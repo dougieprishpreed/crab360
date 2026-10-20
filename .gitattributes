@@ -1,2 +1,6 @@
-# Windows batch files must keep CRLF line endings (also in GitHub ZIP downloads)
+# Files that must keep CRLF line endings exactly as stored, whatever core.autocrlf is set to
+# (and in GitHub ZIP downloads): Windows batch files and the generated VS2010 project files.
 *.bat -text
+*.sln -text
+*.vcxproj -text
+*.vcxproj.filters -text
