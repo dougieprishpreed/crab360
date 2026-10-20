@@ -14,7 +14,7 @@ PC/Linux test build (SDL2 + OpenGL):
 
 ```sh
 cmake -S . -B build/pc && cmake --build build/pc -j
-python -m crabconv --game "<game folder>" --out out/GameData     # run from tools/
+(cd tools && python -m crabconv --game "<game folder>" --out ../out/GameData)
 ./build/pc/crab360 out/GameData
 ```
 
