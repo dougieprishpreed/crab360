@@ -12,6 +12,7 @@
 #include <vector>
 #include "input/input_actions.h"
 #include "flow/game_flow.h"
+#include "world/navigation/nav_grid.h"
 
 namespace crab {
 
@@ -22,6 +23,7 @@ static void register_all() {
     register_particle_components();
     register_anim_components();
     register_tilemap_components();
+    register_navigation_components();
 }
 
 int game_main(const PlatformConfig& cfg, int argc, char** argv) {

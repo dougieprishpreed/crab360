@@ -373,6 +373,7 @@ void RenderSystem::render(int sw, int sh) {
     SpriteBatch& b = sprite_batch();
     for (u32 ci = 0; ci < cams.size(); ++ci) {
         Camera* cam = cams[ci];
+        m_current = cam;
         Mat4 vp = cam->viewProj(aspect);
         Vec3 cp = cam->transform()->position();
         float hh = cam->orthographicSize * 1.1f, hw = hh * aspect;
@@ -395,6 +396,7 @@ void RenderSystem::render(int sw, int sh) {
         b.end();
         m_visible += (u32)items.size();
     }
+    m_current = 0;
     if (m_overlay) m_overlay(sw, sh);
 }
 

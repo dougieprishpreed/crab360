@@ -135,13 +135,16 @@ public:
     typedef void (*OverlayFn)(int screenW, int screenH);
     void setOverlay(OverlayFn f) { m_overlay = f; }
     std::vector<Camera*>& cameras() { return m_cameras; }
+    // camera being rendered (valid inside Renderer::draw), else 0
+    Camera* currentCamera() const { return m_current; }
 private:
-    RenderSystem() : m_seq(0), m_visible(0), m_overlay(0) {}
+    RenderSystem() : m_seq(0), m_visible(0), m_overlay(0), m_current(0) {}
     std::vector<Renderer*> m_renderers;
     std::vector<Camera*> m_cameras;
     u32 m_seq;
     u32 m_visible;
     OverlayFn m_overlay;
+    Camera* m_current;
 };
 
 void register_render_components();

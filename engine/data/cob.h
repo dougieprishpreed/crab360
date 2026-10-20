@@ -144,7 +144,7 @@ enum UnityClassId {
     CID_AnimatorController = 91, CID_MonoBehaviour = 114, CID_Sprite = 213, CID_TextAsset = 49,
     CID_RectTransform = 224, CID_Canvas = 223, CID_CanvasRenderer = 222, CID_CanvasGroup = 225,
     CID_SortingGroup = 210, CID_AnimatorOverrideController = 221, CID_SpriteMask = 331,
-    CID_Tilemap = 1839, CID_TilemapRenderer = 483, CID_Grid = 156049354, CID_CapsuleCollider2D = 70,
+    CID_Tilemap = 1839735485, CID_TilemapRenderer = 483693784, CID_Grid = 156049354, CID_CapsuleCollider2D = 70,
     CID_NavMeshAgent = 195, CID_NavMeshObstacle = 208, CID_ParticleSystem = 198,
     CID_ParticleSystemRenderer = 199, CID_LineRenderer = 120, CID_MeshRenderer = 23,
     CID_SpriteAtlas = 687078895, CID_AudioListener = 81, CID_VideoPlayer = 328, CID_BoxCollider = 65,

@@ -45,6 +45,9 @@ if(NOT CRAB_PPC_TEST)
   add_executable(player_test tests/player_test.cpp)
   target_link_libraries(player_test -Wl,--whole-archive crab_game crab_engine -Wl,--no-whole-archive crab_sdl)
 
+  add_executable(world_test tests/world_test.cpp)
+  target_link_libraries(world_test -Wl,--whole-archive crab_game crab_engine -Wl,--no-whole-archive crab_sdl)
+
   add_executable(render_test tests/render_test.cpp)
   target_link_libraries(render_test -Wl,--whole-archive crab_engine -Wl,--no-whole-archive crab_sdl)
 endif()

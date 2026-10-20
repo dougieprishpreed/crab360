@@ -398,7 +398,8 @@ Vec2 TilemapRenderer::sortPoint() const { return transform()->position2(); }
 void TilemapRenderer::draw(SpriteBatch& b) {
     Tilemap* tm = gameObject()->getComponent<Tilemap>();
     if (!tm || tm->tileCount() == 0) return;
-    Camera* cam = Camera::main();
+    Camera* cam = RenderSystem::get().currentCamera();
+    if (!cam) cam = Camera::main();
     if (!cam || !rhi()) return;
     float aspect = (float)rhi()->width() / (float)crab_max(1, rhi()->height());
     Vec3 cp = cam->transform()->position();
