@@ -969,12 +969,14 @@ bool TextMeshPro3D::getBounds(Vec2& mn, Vec2& mx) const {
 void TextMeshPro3D::draw(SpriteBatch& b) {
     RectTransform* r = rt();
     Rect rect = r ? r->rect() : Rect(-10, -2.5f, 20, 5);
+    // TMP 3D text (non-orthographic mode) scales glyphs by 0.1: lay out in a 10x rect, draw at 1/10
+    Rect lr(rect.x * 10.0f, rect.y * 10.0f, rect.w * 10.0f, rect.h * 10.0f);
     if (m_dirty || rect.w != m_lastRect.w || rect.h != m_lastRect.h) {
-        layout(rect, m_color);
+        layout(lr, m_color);
         m_lastRect = rect;
         m_dirty = false;
     }
-    const Mat4& m = transform()->localToWorld();
+    Mat4 m = transform()->localToWorld() * Mat4::trs(Vec3(0, 0, 0), Quat(), Vec3(0.1f, 0.1f, 1.0f));
     float sx = sqrtf(m.m[0] * m.m[0] + m.m[1] * m.m[1]);
     Camera* cam = Camera::main();
     float h = cam ? cam->orthographicSize : 5.0f;

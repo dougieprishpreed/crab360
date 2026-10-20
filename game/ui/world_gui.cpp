@@ -1,0 +1,492 @@
+#include "world_gui.h"
+#include "../flow/game_flow.h"
+#include "../world/characters/stat_character.h"
+#include "../world/evolutions/evolution.h"
+#include "../world/combat/combat.h"
+#include "../world/mapgen/map_generator.h"
+#include "../world/time/time_manager.h"
+#include "../../engine/scene/world.h"
+#include "../../engine/data/assets.h"
+#include "../../engine/anim/animator.h"
+#include <algorithm>
+
+namespace crab {
+
+CRAB_DEFINE_COMPONENT(WorldGuiManager, Component)
+CRAB_DEFINE_COMPONENT(PauseScreenUI, Component)
+CRAB_DEFINE_COMPONENT(EvolutionPickerUI, Component)
+CRAB_DEFINE_COMPONENT(EndResultsScreenUI, Component)
+CRAB_DEFINE_COMPONENT(HudAbilityUI, Component)
+CRAB_DEFINE_COMPONENT(HudDashAbilityUI, HudAbilityUI)
+CRAB_REGISTER_SCRIPT(WorldGuiManager, "World.WorldGuiManager")
+CRAB_REGISTER_SCRIPT(PauseScreenUI, "World.UI.PauseScreenUI")
+CRAB_REGISTER_SCRIPT(EvolutionPickerUI, "World.Evolutions.UI.EvolutionPickerUI")
+CRAB_REGISTER_SCRIPT(EndResultsScreenUI, "World.UI.EndResultsScreen.EndResultsScreenUI")
+static ComponentRegistrar s_reg_HudAttackAbilityUI("World.UI.HudAttackAbilityUI", &component_factory<HudAbilityUI>);
+CRAB_REGISTER_SCRIPT(HudDashAbilityUI, "World.UI.HudDashAbilityUI")
+CRAB_DEFINE_COMPONENT(RarityUISwapper, Component)
+CRAB_REGISTER_SCRIPT(RarityUISwapper, "World.UI.RarityUISwapper")
+
+void RarityUISwapper::load(LoadContext& ctx, const Node& d) {
+    static const Key kImg("_image"), kIcons("_rarityIcons");
+    static const Key kR[5] = { Key("_common"), Key("_rare"), Key("_epic"), Key("_legendary"), Key("_boss") };
+    _image = ctx.get<Image>(d[kImg]);
+    for (int i = 0; i < 5; ++i) m_sprites[i] = d[kIcons][kR[i]].asRef();
+}
+
+void RarityUISwapper::SetRarity(int rarity) {
+    if (!_image || rarity < 0 || rarity > 4 || m_sprites[rarity].isNull()) return;
+    _image->setSprite(assets().load<Sprite>(m_sprites[rarity]));
+}
+
+static std::string fmt_int(const char* f, int a, int b = 0) {
+    char buf[32];
+    crab_snprintf(buf, sizeof(buf), f, a, b);
+    return buf;
+}
+
+// ------------------------------------------------------------------ WorldGuiManager
+WorldGuiManager::WorldGuiManager()
+    : HUD(0), _remainingHealthText(0), _remainingProgressText(0), EvolutionPicker(0), _geneticsManagerUI(0), PoiChoicePickerUI(0),
+      Pause(0), PauseScreen(0), CharacterScreen(0), SettingsScreen(0), _codexScreen(0), _rebindingPanel(0), _uiCanvasRoot(0),
+      _mutagenRoot(0), _minuteText(0), _secondText(0), m_timeFill(0), m_mapHooked(false), m_evoHooked(false), m_runStarted(false),
+      m_deathTimer(-1), m_fpsCounter(0) {}
+
+void WorldGuiManager::load(LoadContext& ctx, const Node& d) {
+    static const Key kHud("HUD"), kHB("HealthBars"), kHT("_remainingHealthText"), kPB("PlatingBars"), kEB("EvolutionProgressBars"),
+        kET("_remainingProgressText"), kEP("EvolutionPickerUI"), kGen("_geneticsManagerUI"), kPoi("PoiChoicePickerUI"),
+        kPause("PauseScreen"), kChar("CharacterScreen"), kSet("SettingsScreen"), kCodex("_codexScreen"), kRebind("_rebindingPanel"),
+        kRoot("_uiCanvasRoot"), kDeath("_deathScreenPrefab"), kWin("_winScreenPrefab"), kMut("_mutagenRoot"), kMin("_minuteText"),
+        kSec("_secondText"), kFps("_fpsCounter");
+    HUD = ctx.gameObject(d[kHud]);
+    load_component_list(ctx, d[kHB], HealthBars);
+    load_component_list(ctx, d[kPB], PlatingBars);
+    load_component_list(ctx, d[kEB], EvolutionProgressBars);
+    _remainingHealthText = ctx.get<Component>(d[kHT]);
+    _remainingProgressText = ctx.get<Component>(d[kET]);
+    EvolutionPicker = ctx.get<EvolutionPickerUI>(d[kEP]);
+    _geneticsManagerUI = ctx.get<Component>(d[kGen]);
+    PoiChoicePickerUI = ctx.get<Component>(d[kPoi]);
+    PauseScreen = ctx.gameObject(d[kPause]);
+    Pause = PauseScreen ? PauseScreen->getComponent<PauseScreenUI>() : 0;
+    CharacterScreen = ctx.gameObject(d[kChar]);
+    SettingsScreen = ctx.gameObject(d[kSet]);
+    _codexScreen = ctx.get<Component>(d[kCodex]);
+    _rebindingPanel = ctx.gameObject(d[kRebind]);
+    _uiCanvasRoot = ctx.transform(d[kRoot]);
+    _deathScreenPrefab = d[kDeath].asRef();
+    _winScreenPrefab = d[kWin].asRef();
+    _mutagenRoot = ctx.gameObject(d[kMut]);
+    _minuteText = ctx.get<Component>(d[kMin]);
+    _secondText = ctx.get<Component>(d[kSec]);
+    m_fpsCounter = ctx.get<Component>(d[kFps]);
+}
+
+void WorldGuiManager::continueAwake() {
+    // every screen starts hidden; the HUD is the only thing visible during a run
+    ui_show(PauseScreen, false);
+    ui_show(CharacterScreen, false);
+    ui_show(SettingsScreen, false);
+    ui_show(_codexScreen, false);
+    ui_show(_rebindingPanel, false);
+    ui_show(_geneticsManagerUI, false);
+    ui_show(EvolutionPicker, false);
+    ui_show(PoiChoicePickerUI, false);
+    ui_show(_mutagenRoot, false);       // meta-progression currency (not ported)
+    ui_show(m_fpsCounter, false);
+    if (HUD) {
+        GameObject* fill = ui_find(ui_find(HUD, "ProgressBar"), "Fill");
+        m_timeFill = fill ? fill->getComponent<Image>() : 0;
+        ui_set_active(HUD, "BossBars", false);
+        ui_set_active(HUD, "CharmCounter", false);
+        ui_set_active(HUD, "TemporaryModifiers", false);
+        ui_set_active(HUD, "MutagenAndCataclysmResistance", false);
+    }
+    ui_install_feedback_hooks();
+}
+
+void WorldGuiManager::continueOnDestroy() {
+    EventSystem::get().autoSelect = true;
+}
+
+void WorldGuiManager::start() {
+    PlayerCharacter::OnPlayerDied.add<WorldGuiManager, &WorldGuiManager::onPlayerDied>(this);
+}
+
+bool WorldGuiManager::IsPaused() const { return Pause && Pause->IsOpen(); }
+
+void WorldGuiManager::onMapRecreated() {
+    // original: MapGenerator.RecreateMap -> TimeManager.RestartTimer (run clock starts with the new map)
+    TimeManager* tm = TimeManager::instance();
+    if (tm) { tm->ResetRun(); tm->StartRun(); }
+    m_runStarted = true;
+}
+
+void WorldGuiManager::onPlayerDied(PlayerCharacter*) {
+    if (m_deathTimer < 0 && !m_endScreen.valid()) m_deathTimer = 1.0f;   // after the death animation
+}
+
+void WorldGuiManager::onEvolutionChoicesReady(EvolutionManager* m) {
+    if (Pause && Pause->IsOpen()) Pause->Close();
+    if (EvolutionPicker) EvolutionPicker->Show(m);
+}
+
+void WorldGuiManager::ShowEndScreen(bool won) {
+    if (m_endScreen.valid()) return;
+    if (Pause && Pause->IsOpen()) Pause->Close();
+    if (EvolutionPicker && EvolutionPicker->IsShown()) EvolutionPicker->Hide();
+    if (TimeManager* tm = TimeManager::instance()) tm->StopRun();
+    const ObjRef& prefab = won ? _winScreenPrefab : _deathScreenPrefab;
+    GameObject* go = prefab.isNull() ? 0 : world().instantiate(prefab, _uiCanvasRoot);
+    m_endScreen = go;
+    ui_show(HUD, false);
+}
+
+void WorldGuiManager::update() {
+    if (!m_mapHooked && MapGenerator::instance()) {
+        MapGenerator::instance()->OnMapRecreated.add<WorldGuiManager, &WorldGuiManager::onMapRecreated>(this);
+        m_mapHooked = true;
+    }
+    if (!m_evoHooked && EvolutionManager::instance()) {
+        EvolutionManager::instance()->OnEvolutionChoicesReady.add<WorldGuiManager, &WorldGuiManager::onEvolutionChoicesReady>(this);
+        m_evoHooked = true;
+    }
+    // the map may have been generated before we could subscribe
+    if (!m_runStarted && MapGenerator::instance() && MapGenerator::instance()->IsMapInitialized() && PlayerCharacter::Instance())
+        onMapRecreated();
+    if (m_deathTimer >= 0) {
+        m_deathTimer -= Time::unscaledDeltaTime;
+        if (m_deathTimer < 0) ShowEndScreen(false);
+    }
+    bool picking = EvolutionPicker && EvolutionPicker->IsShown();
+    if (Pause && !picking && !m_endScreen.valid() && m_deathTimer < 0 && ui_pad_pressed(PAD_START)) {
+        if (Pause->IsOpen()) Pause->Close();
+        else if (PlayerCharacter::IsPlayerAlive()) Pause->Open();
+    }
+    // gameplay has no UI focus: the HUD ability frames are Buttons that must not grab the selection
+    bool uiOpen = picking || (Pause && Pause->IsOpen()) || m_endScreen.valid();
+    EventSystem& es = EventSystem::get();
+    es.autoSelect = uiOpen;
+    if (!uiOpen && es.selected()) es.setSelected(0);
+    updateHud();
+}
+
+void WorldGuiManager::updateHud() {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    Health* h = p ? p->health() : 0;
+    if (h) {
+        for (u32 i = 0; i < HealthBars.size(); ++i) HealthBars[i]->UpdateBar(h->CurrentHealth, 0, h->MaximumHealth);
+        ui_set_text(_remainingHealthText, fmt_int("%d/%d", (int)ceilf(crab_max(0.0f, h->CurrentHealth)), (int)ceilf(h->MaximumHealth)));
+        for (u32 i = 0; i < PlatingBars.size(); ++i) {
+            ui_show(PlatingBars[i], h->MaximumPlating > 0);
+            PlatingBars[i]->UpdateBar(h->CurrentPlating, 0, h->MaximumPlating);
+        }
+    }
+    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
+    if (eh) {
+        int pts = eh->NumEvolutionPointsInLevel, need = pts + eh->NumPointsTillNextLevel();
+        for (u32 i = 0; i < EvolutionProgressBars.size(); ++i) {
+            EvolutionProgressBars[i]->UpdateBar((float)pts, 0, (float)crab_max(1, need));
+            ui_set_text(EvolutionProgressBars[i]->CurrentLevelText, fmt_int("%d", eh->EvolutionLevel));
+        }
+        ui_set_text(_remainingProgressText, fmt_int("%d/%d", pts, need));
+    }
+    TimeManager* tm = TimeManager::instance();
+    if (tm) {
+        int secs = (int)floorf(tm->ProgressTimeWithExtinction());
+        ui_set_text(_minuteText, fmt_int("%02d", secs / 60));
+        ui_set_text(_secondText, fmt_int("%02d", secs % 60));
+        if (m_timeFill) m_timeFill->fillAmount = tm->NormalizedProgress();
+    }
+}
+
+// ------------------------------------------------------------------ PauseScreenUI
+void PauseScreenUI::load(LoadContext& ctx, const Node& d) {
+    static const Key kCG("_contentCanvasGroup");
+    _contentCanvasGroup = ctx.get<CanvasGroup>(d[kCG]);
+}
+
+void PauseScreenUI::Open() {
+    if (m_open) return;
+    m_open = true;
+    m_openFrame = Time::frameCount;
+    m_prevTimeScale = Time::timeScale;
+    Time::timeScale = 0;
+    GameObject* go = gameObject();
+    if (!m_hooked) {
+        m_hooked = true;
+        ui_on_click(ui_button(ui_find(go, "ResumeButton")), this, &PauseScreenUI::onResume);
+        ui_on_click(ui_button(ui_find(go, "RestartButton")), this, &PauseScreenUI::onRestart);
+        ui_on_click(ui_button(ui_find(go, "ExitToMainMenuButton")), this, &PauseScreenUI::onMainMenu);
+    }
+    ui_show(go, true);
+    if (_contentCanvasGroup) { _contentCanvasGroup->alpha = 1; _contentCanvasGroup->interactable = true; }
+    // console alpha: codex / character sheet / settings / endless / feedback / screenshot are not available
+    static const char* hidden[] = { "CodexButton", "CharacterScreenButton", "SettingsButton", "EndEndlessButton",
+                                    "ReportFeedbackButton", "Screenshot", "MPs" };
+    for (u32 i = 0; i < CRAB_ARRAY_COUNT(hidden); ++i) ui_set_active(go, hidden[i], false);
+    // the buttons sit at fixed positions: close the gaps left by the hidden ones
+    GameObject* buttons = ui_find(go, "Buttons");
+    if (buttons) {
+        Transform* t = buttons->transform();
+        if (m_slots.empty()) {
+            for (u32 i = 0; i < t->childCount(); ++i)
+                if (t->child(i)->isRectTransform()) {
+                    RectTransform* rt = static_cast<RectTransform*>(t->child(i));
+                    m_buttons.push_back(rt);
+                    m_slots.push_back(rt->anchoredPosition);
+                }
+            // top to bottom (sibling order isn't the visual order)
+            for (u32 i = 0; i < m_slots.size(); ++i)
+                for (u32 j = i + 1; j < m_slots.size(); ++j)
+                    if (m_slots[j].y > m_slots[i].y) {
+                        std::swap(m_slots[i], m_slots[j]);
+                        std::swap(m_buttons[i], m_buttons[j]);
+                    }
+        }
+        u32 k = 0;
+        for (u32 i = 0; i < m_buttons.size(); ++i)
+            if (m_buttons[i]->gameObject()->activeSelf()) m_buttons[i]->setAnchoredPosition(m_slots[k++]);
+    }
+    EventSystem::get().setSelectedGameObject(ui_find(go, "ResumeButton"));
+}
+
+void PauseScreenUI::Close() {
+    if (!m_open) return;
+    m_open = false;
+    Time::timeScale = m_prevTimeScale > 0 ? m_prevTimeScale : 1.0f;
+    ui_show(gameObject(), false);
+}
+
+void PauseScreenUI::update() {
+    if (m_open && Time::frameCount != m_openFrame && ui_pad_pressed(PAD_B)) Close();
+}
+
+void PauseScreenUI::onRestart() { Close(); GameFlowController::TriggerPlayAgainFlow(); }
+void PauseScreenUI::onMainMenu() { Close(); GameFlowController::GotoMainMenuScene(); }
+
+// ------------------------------------------------------------------ EvolutionPickerUI
+void EvolutionPickerUI::load(LoadContext& ctx, const Node& d) {
+    static const Key kParent("_evolutionCardParent"), kReroll("_rerollButton"), kSkip("_skipEvolutionsButton");
+    _evolutionCardParent = ctx.get<RectTransform>(d[kParent]);
+    _rerollButton = ctx.get<Button>(d[kReroll]);
+    _skipButton = ctx.get<Button>(d[kSkip]);
+    ui_on_click(_rerollButton, this, &EvolutionPickerUI::onReroll);
+    ui_on_click(_skipButton, this, &EvolutionPickerUI::onSkip);
+}
+
+void EvolutionPickerUI::hookCards() {
+    // (the hierarchy isn't linked yet during load)
+    if (!m_cards.empty() || !_evolutionCardParent) return;
+    for (u32 i = 0; i < _evolutionCardParent->childCount(); ++i) m_cards.push_back(_evolutionCardParent->child(i)->gameObject());
+    typedef void (EvolutionPickerUI::*Fn)();
+    static const Fn fns[] = { &EvolutionPickerUI::onCard0, &EvolutionPickerUI::onCard1, &EvolutionPickerUI::onCard2 };
+    for (u32 i = 0; i < m_cards.size() && i < 3; ++i) ui_on_click(ui_button(m_cards[i].get()), this, fns[i]);
+}
+
+void EvolutionPickerUI::Show(EvolutionManager* m) {
+    GameObject* go = gameObject();
+    hookCards();
+    bool wasShown = m_shown;
+    m_shown = true;
+    m_openFrame = Time::frameCount;
+    ui_show(go, true);
+    if (!wasShown) m_rerollsLeft = 1;
+    // regular evolutions only: specializations, twitch polls, loadout slots and side panels are not ported
+    static const char* hidden[] = { "AffinityStats", "CentralInfo_Specializations", "TwitchPoll", "AttackAndDashSelection",
+                                    "DraggableGhostSlot", "PopUpPanels", "Tooltips", "SkipButton_Specializations", "ContinueButton",
+                                    "QuickLevelUps", "NewSkillText", "UpgradeBtn", "TwitchPollChoiceInfo_Reroll",
+                                    "TwitchPollChoiceInfo_Skip", "RerollShortcutHint", "SkipKeyboardShortcutHint" };
+    for (u32 i = 0; i < CRAB_ARRAY_COUNT(hidden); ++i) ui_set_active(go, hidden[i], false);
+    ui_set_active(go, "CentralInfo_Evolutions", true);
+    if (Animator* a = ui_find(go, "Buttons") ? ui_find(go, "Buttons")->getComponent<Animator>() : 0) a->setEnabled(false);
+    ui_show(_rerollButton, m_rerollsLeft > 0);
+    const std::vector<EvolutionUpgradeData>& choices = m->CurrentChoices();
+    for (u32 i = 0; i < m_cards.size(); ++i) {
+        GameObject* card = m_cards[i].get();
+        if (!card) continue;
+        bool on = i < choices.size() && i < 3;
+        ui_show(card, on);
+        if (on) fillCard(card, (int)i);
+    }
+    if (!m_cards.empty()) EventSystem::get().setSelectedGameObject(m_cards[0].get());
+}
+
+void EvolutionPickerUI::fillCard(GameObject* card, int index) {
+    EvolutionManager* m = EvolutionManager::instance();
+    if (!m || index >= (int)m->CurrentChoices().size()) return;
+    const EvolutionUpgradeData& up = m->CurrentChoices()[index];
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    const EvolutionAbilityIdInformationEntry* info = data ? data->TryGetEvolutionDataEntry(up.EvolutionAbilityId) : 0;
+    // the card animator drives reveal/flip states we don't replicate: show the front face statically
+    if (Animator* a = card->getComponent<Animator>()) a->setEnabled(false);
+    static const char* hidden[] = { "Back", "MysteryCardReveal", "DisabledCoverup", "TwitchPollChoiceInfo", "StubbornMpBonus",
+                                    "FlipPage", "KeyboardShortcutHint", "EvolutionRevealVfx", "AmnesiaMysteryIcon", "WIPText",
+                                    "InfiniteIcon", "SpecialSkillsIcon", "CurrentLevel_UnlocksAndBans", "AffinityIcons", "HoveredOutline" };
+    for (u32 i = 0; i < CRAB_ARRAY_COUNT(hidden); ++i) ui_set_active(card, hidden[i], false);
+    ui_set_active(card, "DataCover", true);
+    ui_set_active(card, "Front", true);
+    std::string name, desc;
+    if (info) {
+        static const Key kTitle("_titleLocKey"), kDesc("_descriptionLocKey");
+        name = ui_loc(info->raw[kTitle]);
+        desc = ui_strip_placeholders(ui_loc(info->raw[kDesc]));
+    }
+    if (name.empty()) name = fmt_int("Evolution %d", up.EvolutionAbilityId);
+    if (up.IsUpgrade) {
+        EvolutionHandler* h = m->CurrentHandler();
+        int lvl = h ? h->GetCurrentEvolutionAbilityLevel(up.EvolutionAbilityId) : 0;
+        name += fmt_int(" (Lv %d)", lvl + up.NumLevels);
+    }
+    ui_set_text(ui_find(card, "EvolutionNameText"), name);
+    ui_set_text(ui_find(card, "Description"), desc);
+    Transform* icon = card->transform()->find("DataCover/Front/LeftSide/Icon/Icon");
+    Image* img = icon ? icon->gameObject()->getComponent<Image>() : 0;
+    if (img && info && !info->icon.isNull()) img->setSprite(assets().load<Sprite>(info->icon));
+    // RarityUISwapper children pick their sprite from the card rarity
+    std::vector<RarityUISwapper*> sw;
+    card->getComponentsInChildren(sw, true);
+    for (u32 i = 0; i < sw.size(); ++i) sw[i]->SetRarity(up.Rarity);
+}
+
+void EvolutionPickerUI::update() {
+    if (!m_shown) return;
+    // hovered outline follows the gamepad selection
+    GameObject* sel = EventSystem::get().selectedObject();
+    for (u32 i = 0; i < m_cards.size(); ++i)
+        if (GameObject* c = m_cards[i].get()) ui_set_active(c, "HoveredOutline", c == sel);
+    if (Time::frameCount != m_openFrame) {
+        if (ui_pad_pressed(PAD_Y) && m_rerollsLeft > 0) onReroll();
+        else if (ui_pad_pressed(PAD_BACK)) onSkip();
+    }
+}
+
+void EvolutionPickerUI::Hide() {
+    m_shown = false;
+    ui_show(gameObject(), false);
+}
+
+void EvolutionPickerUI::choose(int i) {
+    EvolutionManager* m = EvolutionManager::instance();
+    if (!m_shown || !m || Time::frameCount == m_openFrame) return;
+    // hide first: applying can immediately start the next level-up (excess points) and re-show us
+    Hide();
+    if (!m->ApplyChoice(i)) m->SkipChoice();
+}
+
+void EvolutionPickerUI::onReroll() {
+    EvolutionManager* m = EvolutionManager::instance();
+    if (!m_shown || !m || m_rerollsLeft <= 0) return;
+    --m_rerollsLeft;
+    m->RerollChoices();       // re-invokes OnEvolutionChoicesReady -> Show
+}
+
+void EvolutionPickerUI::onSkip() {
+    EvolutionManager* m = EvolutionManager::instance();
+    if (!m_shown || !m) return;
+    Hide();
+    m->SkipChoice();
+}
+
+// ------------------------------------------------------------------ EndResultsScreenUI
+void EndResultsScreenUI::start() {
+    m_openFrame = Time::frameCount;
+    GameObject* go = gameObject();
+    // stats we can't fill yet (meta progression / run statistics) are hidden
+    static const char* hidden[] = { "ChallengeName_EndScreenStat", "Difficulty_EndScreenStat", "MutagenPoints_EndScreenStat",
+                                    "Kills_EndScreenStat", "DamageTaken_EndScreenStat", "DamageDealt_EndScreenStat",
+                                    "POIsFound_EndScreenStat", "EndlessBtn", "ShowProgressBtn", "DiscordQrCode", "SteamQrCode",
+                                    "ConsumedByParent", "ContextualDeathTipRoot", "DamageElementPortraitUI_Predator",
+                                    "DamageElementPortraitUI_Prey", "PlayerVisualsFullUIRendererForUICanvas",
+                                    "CaughtPreviously_VerySpecialPoint", "CaughtThisSession_VerySpecialPoint", "Tooltip" };
+    for (u32 i = 0; i < CRAB_ARRAY_COUNT(hidden); ++i) ui_set_active(go, hidden[i], false);
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
+    // each stat row: [label box] icon [value box] [record trophy]; records need save data
+    static const char* rows[] = { "Level_EndScreenStat", "Time_EndScreenStat" };
+    for (u32 i = 0; i < CRAB_ARRAY_COUNT(rows); ++i) {
+        GameObject* row = ui_find(go, rows[i]);
+        ui_set_active(row, "InfoBoxHolder", false);
+        ui_set_active(row, "Trophy", false);
+    }
+    if (eh) ui_set_text(ui_find(ui_find(ui_find(go, "Level_EndScreenStat"), "StatValueBox"), "Text (TMP)"), fmt_int("%d", eh->EvolutionLevel));
+    if (TimeManager* tm = TimeManager::instance()) {
+        int secs = (int)floorf(tm->TotalRunTime_TimePassedSoFar);
+        ui_set_text(ui_find(ui_find(ui_find(go, "Time_EndScreenStat"), "StatValueBox"), "Text (TMP)"), fmt_int("%02d:%02d", secs / 60, secs % 60));
+    }
+    ui_on_click(ui_button(ui_find(go, "RetryBtn")), this, &EndResultsScreenUI::onRetry);
+    ui_on_click(ui_button(ui_find(go, "MainMenuBtn")), this, &EndResultsScreenUI::onMainMenu);
+    EventSystem::get().setSelectedGameObject(ui_find(go, "RetryBtn"));
+}
+
+void EndResultsScreenUI::update() {
+    if (Time::frameCount == m_openFrame) return;
+    // gamepad shortcuts shown on the buttons: B home, X retry
+    if (ui_pad_pressed(PAD_B)) onMainMenu();
+    else if (ui_pad_pressed(PAD_X)) onRetry();
+}
+
+void EndResultsScreenUI::onRetry() { GameFlowController::TriggerPlayAgainFlow(); }
+void EndResultsScreenUI::onMainMenu() { GameFlowController::GotoMainMenuScene(); }
+
+// ------------------------------------------------------------------ HUD abilities
+void HudAbilityUI::load(LoadContext& ctx, const Node& d) {
+    static const Key kSlot("_attackSlot"), kIcon("_abilityIconImage"), kRech("_abilityRechargeImage"), kEmpty("_emptyAbilityImage"),
+        kCd("_cooldownCountdown"), kCtx("_contextualInfo"), kPh("_placeholderArtText");
+    _attackSlot = d[kSlot].asInt();
+    _abilityIconImage = ctx.get<Image>(d[kIcon]);
+    _abilityRechargeImage = ctx.get<Image>(d[kRech]);
+    _emptyAbilityImage = ctx.get<Image>(d[kEmpty]);
+    _cooldownCountdown = ctx.get<TextMeshProUGUI>(d[kCd]);
+    _contextualInfo = ctx.get<TextMeshProUGUI>(d[kCtx]);
+    _placeholderArtText = ctx.get<TextMeshProUGUI>(d[kPh]);
+}
+
+void HudAbilityUI::start() {
+    ui_show(_contextualInfo, false);
+    ui_show(_placeholderArtText, false);
+    // keyboard/mouse prompt images (gamepad glyph swapping is not ported)
+    ui_set_active(gameObject(), "InputButton", false);
+}
+
+void HudAbilityUI::update() {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    AEvolutionAbility* ability = 0;
+    float remaining = 0, duration = 0;
+    if (p) {
+        if (m_isDash) {
+            CharacterDashManager* dm = p->getComponent<CharacterDashManager>();
+            if (!dm) dm = p->getComponentInChildren<CharacterDashManager>(true);
+            if (dm) {
+                ability = dm->CurrentDashEvolution();
+                if (ADashCharacterAbility* d = dm->CurrentDashAbility()) { remaining = d->CooldownRemaining(); duration = d->CooldownDuration(); }
+            }
+        } else {
+            CharacterAttackManager* am = p->getComponent<CharacterAttackManager>();
+            if (!am) am = p->getComponentInChildren<CharacterAttackManager>(true);
+            int slot = _attackSlot - 1;      // C# EAttackSlot: Invalid = 0, Primary = 1...
+            if (am) {
+                ability = am->SlotAbility(slot);
+                AAttackHandler* h = am->HandlerForSlot(slot);
+                EICCharacterAttack* a = h ? h->CurrentAttack() : 0;
+                if (a) { remaining = a->CooldownRemaining(); duration = a->AttackCooldown; }
+            }
+        }
+    }
+    int id = ability ? ability->EvolutionAbilityId() : 0;
+    if (id != m_lastAbility) {
+        m_lastAbility = id;
+        const EvolutionAbilityIdInformationEntry* info = ability ? ability->AbilityInformation() : 0;
+        Sprite* s = info && !info->icon.isNull() ? assets().load<Sprite>(info->icon) : 0;
+        if (_abilityIconImage) { _abilityIconImage->setSprite(s); ui_show(_abilityIconImage, s != 0); }
+        ui_show(_emptyAbilityImage, s == 0);
+    }
+    if (_abilityRechargeImage) _abilityRechargeImage->fillAmount = duration > 0 ? 1.0f - clamp01(remaining / duration) : 1.0f;
+    if (_cooldownCountdown) {
+        bool show = remaining > 0.05f && duration > 1.0f;
+        ui_show(_cooldownCountdown, show);
+        if (show) _cooldownCountdown->setText(fmt_int("%d", (int)ceilf(remaining)));
+    }
+}
+
+} // namespace crab

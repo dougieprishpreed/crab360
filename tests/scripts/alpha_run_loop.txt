@@ -1,0 +1,53 @@
+# ALPHA run loop walkthrough (crab360 <GameData> --headless --script tests/scripts/alpha_run_loop.txt)
+# title -> menu -> settings (volume, language) -> new run -> level up -> evolution picker -> pause/resume
+# -> damage -> death -> results screen -> main menu -> second run.  Screenshots go to the working directory.
+60 shot 01_title.png
+70 tap A
+160 shot 02_menu.png
+170 tap DOWN
+185 tap A
+220 shot 03_settings.png
+230 tap LEFT
+250 tap DOWN
+260 tap DOWN
+270 tap DOWN
+290 tap RIGHT
+320 shot 04_settings_language.png
+325 tap LEFT
+330 tap B
+370 tap UP
+390 tap A
+400 log
+520 stick 1 0
+580 stick 0 0
+600 floattext 12
+610 shot 05_gameplay_hud.png
+620 xp 25
+650 shot 06_evolution_picker.png
+660 tap DOWN
+680 shot 07_picker_second_card.png
+690 tap A
+700 log
+720 shot 08_after_choice.png
+730 tap START
+760 shot 09_pause.png
+770 log
+780 tap B
+800 log
+810 shot 10_resumed.png
+820 tap START
+840 tap A
+850 log
+860 damage 20
+875 shot 11_damaged.png
+880 kill
+1150 shot 12_death_results.png
+1155 log
+1160 tap LEFT
+1175 tap A
+1300 shot 13_back_to_menu.png
+1305 log
+1320 tap A
+1500 shot 14_second_run.png
+1505 log
+1510 quit

@@ -4,6 +4,7 @@
 #define CRAB_UI_SELECT_H
 
 #include "ui.h"
+#include "../platform/platform.h"
 
 namespace crab {
 
@@ -221,6 +222,8 @@ public:
     // Called every frame by UISystem (reads platform_pad(0) unless input is disabled)
     void update(float unscaledDt);
     bool inputEnabled;
+    // Pad read by update() (0 = platform_pad(0)); the game points it at its active/test pad
+    const GamepadState* padOverride;
     // When true, Selectables whose navigation mode is None still get automatic
     // spatial navigation (the PC game uses a virtual mouse on gamepad instead).
     bool forceAutoNavigation;

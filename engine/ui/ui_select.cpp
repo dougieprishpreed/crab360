@@ -504,7 +504,7 @@ EventSystem& EventSystem::get() {
 }
 
 EventSystem::EventSystem()
-    : inputEnabled(true), forceAutoNavigation(true), autoSelect(true), injectMoveX(0), injectMoveY(0), injectSubmit(false),
+    : inputEnabled(true), padOverride(0), forceAutoNavigation(true), autoSelect(true), injectMoveX(0), injectMoveY(0), injectSubmit(false),
       injectCancel(false), m_repeatTimer(0), m_lastDir(-1), m_prevButtons(0) {}
 
 void EventSystem::registerSelectable(Selectable* s) {
@@ -560,7 +560,7 @@ void EventSystem::pickDefault() {
 
 void EventSystem::move(int dx, int dy) {
     Selectable* s = selected();
-    if (!s) { pickDefault(); return; }
+    if (!s) { if (autoSelect) pickDefault(); return; }
     if (s->onMove(dx, dy)) return;
     GameObject* go = s->gameObject();
     for (u32 i = 0; i < go->componentCount(); ++i) {
@@ -598,8 +598,8 @@ void EventSystem::update(float dt) {
     int dx = 0, dy = 0;
     bool sub = false, can = false;
     if (inputEnabled) {
-        const GamepadState& p = platform_pad(0);
-        u32 b = p.connected ? p.buttons : 0;
+        const GamepadState& p = padOverride ? *padOverride : platform_pad(0);
+        u32 b = p.connected || padOverride ? p.buttons : 0;
         if ((b & PAD_UP) || p.ly > 0.5f) dy = 1;
         else if ((b & PAD_DOWN) || p.ly < -0.5f) dy = -1;
         else if ((b & PAD_LEFT) || p.lx < -0.5f) dx = -1;

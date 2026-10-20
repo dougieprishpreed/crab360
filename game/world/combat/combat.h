@@ -30,6 +30,7 @@ public:
     virtual void SetOwner(StatCharacter* owner, AAttackHandler* handler);
     virtual void SetDamage(const Vec2& range) { m_damageRange = range; }
     bool IsOnCooldown() const { return Time::time < m_cooldownEnd; }
+    float CooldownRemaining() const { return crab_max(0.0f, m_cooldownEnd - Time::time); }    // HUD
     bool IsAttacking() const { return m_phase != 0; }
     // starts the attack towards dir; false while on cooldown / busy
     bool TryLaunchAttack(const Vec2& dir);
@@ -131,6 +132,7 @@ public:
     void load(LoadContext& ctx, const Node& d);
     void Initialization();
     AAttackHandler* HandlerForSlot(int slot) const;
+    AAttackEvolutionAbility* SlotAbility(int slot) const { return slot >= 0 && slot < 5 ? m_slotAbility[slot] : 0; }   // HUD
     bool HasAttackEquipped(int attackAbilityId) const;
     bool EquipWeaponToFirstAvailableSlot(AAttackEvolutionAbility* a);
     bool CanAttack() const { return Time::time >= m_globalCooldownEnd; }
@@ -197,6 +199,7 @@ public:
     void load(LoadContext& ctx, const Node& d);
     bool CooldownReady() const { return _cooldownUnlimited || Time::time >= m_cooldownEnd; }
     float CooldownRemaining() const { return crab_max(0.0f, m_cooldownEnd - Time::time); }
+    float CooldownDuration() const { return _refillDuration; }     // HUD
     void SetCooldownDuration(float t) { _refillDuration = t; }
     virtual bool DashStart(const Vec2& dir) = 0;
     virtual bool IsDashing() const = 0;
@@ -238,6 +241,7 @@ public:
     void Initialization();
     void SetCurrentDash(ADashEvolutionAbility* evo, ADashCharacterAbility* dash);
     ADashCharacterAbility* CurrentDashAbility() const { return m_current; }
+    ADashEvolutionAbility* CurrentDashEvolution() const { return m_currentEvo; }    // HUD
     bool TryDash(const Vec2& dir);
     Event0 OnDashStarted;
 protected:

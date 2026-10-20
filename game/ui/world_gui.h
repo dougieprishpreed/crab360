@@ -1,0 +1,167 @@
+// Gameplay UI: WorldGuiManager (HUD + screen orchestration), pause screen, evolution picker,
+// end-of-run results screen and HUD ability icons.
+#ifndef CRAB_GAME_UI_WORLD_GUI_H
+#define CRAB_GAME_UI_WORLD_GUI_H
+
+#include "ui_common.h"
+
+namespace crab {
+
+class EvolutionManager;
+class PlayerCharacter;
+class PauseScreenUI;
+class EvolutionPickerUI;
+class EndResultsScreenUI;
+
+// World.WorldGuiManager
+class WorldGuiManager : public Singleton<WorldGuiManager> {
+    CRAB_DECLARE_COMPONENT(WorldGuiManager)
+public:
+    WorldGuiManager();
+    void load(LoadContext& ctx, const Node& d);
+    void continueAwake();
+    void start();
+    void continueOnDestroy();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    bool IsPaused() const;
+    bool IsEndScreenShown() const { return m_endScreen.valid(); }
+    void ShowEndScreen(bool won);
+    void onMapRecreated();
+    void onPlayerDied(PlayerCharacter* p);
+    void onEvolutionChoicesReady(EvolutionManager* m);
+private:
+    void updateHud();
+    GameObject* HUD;
+    std::vector<MMProgressBar*> HealthBars, PlatingBars, EvolutionProgressBars;
+    Component* _remainingHealthText;
+    Component* _remainingProgressText;
+    EvolutionPickerUI* EvolutionPicker;
+    Component* _geneticsManagerUI;
+    Component* PoiChoicePickerUI;
+    PauseScreenUI* Pause;
+    GameObject* PauseScreen;
+    GameObject* CharacterScreen;
+    GameObject* SettingsScreen;
+    Component* _codexScreen;
+    GameObject* _rebindingPanel;
+    Transform* _uiCanvasRoot;
+    ObjRef _deathScreenPrefab, _winScreenPrefab;
+    GameObject* _mutagenRoot;
+    Component* _minuteText;
+    Component* _secondText;
+    Image* m_timeFill;
+    Ref<GameObject> m_endScreen;
+    bool m_mapHooked, m_evoHooked, m_runStarted;
+    float m_deathTimer;
+    Component* m_fpsCounter;
+};
+
+// World.UI.PauseScreenUI: Start opens it; resume / restart / main menu
+class PauseScreenUI : public Component {
+    CRAB_DECLARE_COMPONENT(PauseScreenUI)
+public:
+    PauseScreenUI() : _contentCanvasGroup(0), m_hooked(false), m_open(false), m_prevTimeScale(1), m_openFrame(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void Open();
+    void Close();
+    bool IsOpen() const { return m_open; }
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void onResume() { Close(); }
+    void onRestart();
+    void onMainMenu();
+private:
+    CanvasGroup* _contentCanvasGroup;
+    bool m_hooked, m_open;
+    std::vector<Vec2> m_slots;
+    std::vector<RectTransform*> m_buttons;
+    float m_prevTimeScale;
+    u32 m_openFrame;
+};
+
+// World.Evolutions.UI.EvolutionPickerUI: cards driven by EvolutionManager choices
+class EvolutionPickerUI : public Component {
+    CRAB_DECLARE_COMPONENT(EvolutionPickerUI)
+public:
+    EvolutionPickerUI() : _evolutionCardParent(0), _rerollButton(0), _skipButton(0), m_shown(false), m_rerollsLeft(0), m_openFrame(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void Show(EvolutionManager* m);
+    void Hide();
+    bool IsShown() const { return m_shown; }
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void onCard0() { choose(0); }
+    void onCard1() { choose(1); }
+    void onCard2() { choose(2); }
+    void onReroll();
+    void onSkip();
+private:
+    void choose(int i);
+    void fillCard(GameObject* card, int index);
+    void hookCards();
+    RectTransform* _evolutionCardParent;
+    Button* _rerollButton;
+    Button* _skipButton;
+    std::vector<Ref<GameObject> > m_cards;
+    bool m_shown;
+    int m_rerollsLeft;
+    u32 m_openFrame;
+};
+
+// World.UI.EndResultsScreen.EndResultsScreenUI (death / win prefab)
+class EndResultsScreenUI : public Component {
+    CRAB_DECLARE_COMPONENT(EndResultsScreenUI)
+public:
+    EndResultsScreenUI() : m_openFrame(0) {}
+    void start();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void onRetry();
+    void onMainMenu();
+private:
+    u32 m_openFrame;
+};
+
+// World.UI.HudAttackAbilityUI / HudDashAbilityUI: icon + cooldown fill
+class HudAbilityUI : public Component {
+    CRAB_DECLARE_COMPONENT(HudAbilityUI)
+public:
+    HudAbilityUI() : m_isDash(false), _attackSlot(0), _abilityIconImage(0), _abilityRechargeImage(0), _emptyAbilityImage(0),
+                     _cooldownCountdown(0), _contextualInfo(0), _placeholderArtText(0), m_lastAbility(-1) {}
+    void load(LoadContext& ctx, const Node& d);
+    void start();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+protected:
+    bool m_isDash;
+    int _attackSlot;
+    Image* _abilityIconImage;
+    Image* _abilityRechargeImage;
+    Image* _emptyAbilityImage;
+    TextMeshProUGUI* _cooldownCountdown;
+    TextMeshProUGUI* _contextualInfo;
+    TextMeshProUGUI* _placeholderArtText;
+    int m_lastAbility;
+};
+class HudDashAbilityUI : public HudAbilityUI {
+    CRAB_DECLARE_COMPONENT(HudDashAbilityUI)
+public:
+    HudDashAbilityUI() { m_isDash = true; }
+};
+
+// World.UI.RarityUISwapper: sprite per ERarity
+class RarityUISwapper : public Component {
+    CRAB_DECLARE_COMPONENT(RarityUISwapper)
+public:
+    RarityUISwapper() : _image(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void SetRarity(int rarity);
+private:
+    Image* _image;
+    ObjRef m_sprites[5];
+};
+
+} // namespace crab
+
+#endif

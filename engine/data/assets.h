@@ -75,11 +75,12 @@ public:
 class Material : public Asset {
 public:
     enum { TYPE = AT_MATERIAL };
-    Material() : Asset(TYPE), shader(SH_SPRITE), blend(BM_ALPHA), mainTex(0) {}
+    Material() : Asset(TYPE), shader(SH_SPRITE), blend(BM_ALPHA), mainTex(0), effectAmount(1) {}
     bool init();
     ShaderId shader;
     BlendMode blend;
     Texture* mainTex;
+    float effectAmount;          // greyscale UI shader: _EffectAmount (0 = full colour)
     std::string shaderName;
     float getFloat(const char* prop, float def) const;
     Color getColor(const char* prop, const Color& def) const;

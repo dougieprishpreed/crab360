@@ -127,6 +127,7 @@ bool Material::init() {
     else if (strstr(s, "Premultiply")) blend = BM_PREMULTIPLIED;
     Node mt = findProp(d[kProps][kTex], "_MainTex");
     if (mt.valid()) mainTex = assets().load<Texture>(mt[kTexture]);
+    if (shader == SH_GREYSCALE) effectAmount = getFloat("_EffectAmount", 1.0f);
     return true;
 }
 

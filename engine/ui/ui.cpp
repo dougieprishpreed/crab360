@@ -235,7 +235,7 @@ void Graphic::fillAux(Vertex* v) const {
         v->aux[0] = aux[0]; v->aux[1] = aux[1]; v->aux[2] = aux[2]; v->aux[3] = aux[3];
     } else {
         v->aux[0] = v->aux[1] = v->aux[2] = v->aux[3] = 0;
-        if (m_material && m_material->shader == SH_GREYSCALE) v->aux[0] = 1.0f;
+        if (m_material && m_material->shader == SH_GREYSCALE) v->aux[0] = m_material->effectAmount;
     }
 }
 

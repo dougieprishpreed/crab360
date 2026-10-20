@@ -70,6 +70,7 @@ void GameFlowController::Update() {
     world().loadScene(scene_file(target));
     assets().unloadTextures();      // textures reload lazily for the new scene
     s_current = target;
+    Time::timeScale = 1;            // a pause / level-up picker may have frozen time when leaving
     OnSceneChangeFinished.invoke();
 }
 

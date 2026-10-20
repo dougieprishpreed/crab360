@@ -13,8 +13,15 @@
 #include "input/input_actions.h"
 #include "flow/game_flow.h"
 #include "world/navigation/nav_grid.h"
+#include "ui/ui_script.h"
+#include "../engine/ui/ui_select.h"
 
 namespace crab {
+
+static void save_shot(const char* path) {
+    std::vector<u8> px(rhi()->width() * rhi()->height() * 4);
+    if (rhi()->readPixels(&px[0])) png_write(path, &px[0], rhi()->width(), rhi()->height());
+}
 
 // Registration of engine builtin components (script components self-register).
 static void register_all() {
@@ -30,11 +37,13 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
     // dev/test options: --scene levelN, --frames N --shot out.png (fixed 1/60 s steps), --press frame:buttons
     const char* startScene = 0;
     const char* shot = 0;
+    const char* script = 0;
     int frames = -1;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--scene") == 0 && i + 1 < argc) startScene = argv[++i];
         else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frames = atoi(argv[++i]);
         else if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) shot = argv[++i];
+        else if (strcmp(argv[i], "--script") == 0 && i + 1 < argc) script = argv[++i];   // ui/ui_script.cpp
     }
     if (!platform_init(cfg)) return 1;
     if (!assets().init()) return 1;
@@ -43,6 +52,9 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
     audio_backend_init();
     UISystem::get().init();
     input().init();
+    EventSystem::get().padOverride = &input().pad();     // UI follows the active (or scripted) pad
+    if (script && !ui_script_load(script)) return 1;
+    if (script && frames < 0) frames = 1 << 30;            // fixed steps; the script ends the run
     if (startScene) world().loadScene(startScene);
     else GameFlowController::Boot();
 
@@ -53,6 +65,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         float dt = frames >= 0 ? 1.0f / 60.0f : (float)(now - last);
         last = now;
         GameFlowController::Update();
+        if (script && !ui_script_pre_frame(frame)) break;
         input().update();
         if (platform_system_ui_active()) dt = 0;   // Xbox guide open: freeze the game
         world().tick(dt);
@@ -60,11 +73,9 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         rhi()->beginFrame(Color(0, 0, 0, 1));
         RenderSystem::get().render(rhi()->width(), rhi()->height());
         rhi()->endFrame();
+        if (script && !ui_script_post_frame(frame, &save_shot)) break;
         if (frames >= 0 && ++frame >= frames) {
-            if (shot) {
-                std::vector<u8> px(rhi()->width() * rhi()->height() * 4);
-                if (rhi()->readPixels(&px[0])) png_write(shot, &px[0], rhi()->width(), rhi()->height());
-            }
+            if (shot) save_shot(shot);
             break;
         }
         platform_present();
