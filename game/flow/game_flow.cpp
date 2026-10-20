@@ -1,0 +1,66 @@
+#include "game_flow.h"
+
+namespace crab {
+
+int GameFlowController::s_current = -1;
+int GameFlowController::s_pending = -1;
+int GameFlowController::s_loadingFrames = 0;
+int GameFlowController::MainMenuStateOverrideRequest = 0;
+bool GameFlowController::QuitRequested = false;
+bool GameFlowController::LanguageChosen = true;
+Event0 GameFlowController::OnSceneChangeStarted;
+Event0 GameFlowController::OnSceneChangeFinished;
+
+const char* scene_file(int scene) {
+    static const char* names[] = { "level0", "level1", "level2", "level3", "level4", "level5", "level6", "level7" };
+    return scene >= 0 && scene < 8 ? names[scene] : "";
+}
+
+void GameFlowController::Boot() {
+    // Preload holds the persistent managers (input, audio, tooltips, runtime data...).
+    world().loadScene(scene_file(SCENE_PRELOAD));
+    for (u32 i = 0; i < world().rootCount(); ++i) world().dontDestroyOnLoad(world().rootAt(i));
+    s_current = SCENE_PRELOAD;
+    GotoStartupScreenScene();
+}
+
+void GameFlowController::GotoStartupScreenScene() {
+    // The PC version plays two intro videos in the SplashScreen scene and then
+    // shows the Steam/Stove login.  Neither applies to the console port.
+    ProgressWithStartupFlow(true);
+}
+
+void GameFlowController::ProgressWithStartupFlow(bool allowSkippingLoginScreen) {
+    (void)allowSkippingLoginScreen;
+    if (!LanguageChosen) GotoScene(SCENE_LANGUAGE);
+    else GotoMainMenuScene();
+}
+
+void GameFlowController::GotoMainMenuScene() { GotoScene(SCENE_MAINMENU); }
+void GameFlowController::GotoPlayGameScene() { GotoScene(SCENE_GAMEPLAY); }
+void GameFlowController::GoToCreditsScene() { GotoScene(SCENE_CREDITS); }
+void GameFlowController::QuitGame() { QuitRequested = true; }
+
+void GameFlowController::GotoScene(int scene) {
+    if (s_pending >= 0) return;
+    s_pending = scene;
+    s_loadingFrames = 0;
+    OnSceneChangeStarted.invoke();
+}
+
+void GameFlowController::Update() {
+    if (s_pending < 0) return;
+    // show the loading screen for one frame before the (synchronous) load
+    if (s_loadingFrames++ == 0 && s_current != SCENE_PRELOAD) {
+        world().loadScene(scene_file(SCENE_LOADING));
+        return;
+    }
+    int target = s_pending;
+    s_pending = -1;
+    world().loadScene(scene_file(target));
+    assets().unloadTextures();      // textures reload lazily for the new scene
+    s_current = target;
+    OnSceneChangeFinished.invoke();
+}
+
+} // namespace crab
