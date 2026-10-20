@@ -51,6 +51,7 @@ behaviour, then write clean C++ that does the same thing.
   are in csharp.h.
 * Physics → `physics2d()` queries; `Rigidbody2D`, `Collider2D` components in engine/physics2d.
 * Debug logging: `CRAB_LOG(...)`. No exceptions; return early on null like the C# null checks.
+* Don't name nested types `Key` - it shadows `crab::Key` inside member functions.
 
 ## Reference material (developer machine only, never committed)
 Decompiled reference (Ghidra, cleaned) and the asset JSON database are generated
