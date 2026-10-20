@@ -258,8 +258,8 @@ void World::onGameObjectActivated(GameObject* go) {
         if (c->m_enabled && !c->m_enabledCalled && !c->isDestroyed()) {
             c->m_enabledCalled = true;
             c->onEnable();
-            registerUpdates(c);
-            if (!go->m_activeInHierarchy) return;
+            if (!go->m_activeInHierarchy) return;   // onEnable deactivated us (already disabled again)
+            if (c->m_enabledCalled) registerUpdates(c);
         }
     }
 }

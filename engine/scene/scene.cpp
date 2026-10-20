@@ -52,7 +52,7 @@ void Component::setEnabled(bool e) {
         if (!m_enabledCalled) {
             m_enabledCalled = true;
             onEnable();
-            w.registerUpdates(this);
+            if (m_enabledCalled) w.registerUpdates(this);   // onEnable may have disabled/deactivated us
         }
     } else if (m_enabledCalled) {
         m_enabledCalled = false;
@@ -230,7 +230,7 @@ Component* GameObject::addComponent(Component* c) {
         if (c->m_enabled && !c->m_enabledCalled && !c->isDestroyed()) {
             c->m_enabledCalled = true;
             c->onEnable();
-            m_world->registerUpdates(c);
+            if (c->m_enabledCalled) m_world->registerUpdates(c);
         }
     }
     return c;

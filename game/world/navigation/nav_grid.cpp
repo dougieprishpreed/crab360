@@ -196,7 +196,7 @@ bool NavGrid::calculatePath(const Vec2& from, const Vec2& to, u32 mask, std::vec
     if (!toCell(from, sx, sy) || !walk(sx, sy, mask)) {
         if (!samplePosition(from, 4.0f, mask, h)) return false;
         start = h.position;
-        toCell(start, sx, sy);
+        if (!toCell(start, sx, sy)) return false;   // sampled point outside the grid window
     }
     bool goalOk = toCell(goal, gx, gy) && walk(gx, gy, mask);
     if (!goalOk) {
