@@ -192,7 +192,9 @@ def gen_solution():
             '\tEndGlobalSection\r\n'
             'EndGlobal\r\n') % (PROJECT_GUID, ''.join(
                 '\t\t%s.%s|Xbox 360.%s = %s|Xbox 360\r\n' % (PROJECT_GUID, c, k, c)
-                for c in CONFIGS for k in ('ActiveCfg', 'Build.0', 'Deploy.0')))
+                # no 'Deploy.0': building must not need a connected dev kit (enable Deploy in the
+                # Configuration Manager to copy the .xex to devkit:\crab360 on every build)
+                for c in CONFIGS for k in ('ActiveCfg', 'Build.0')))
 
 
 def main():

@@ -97,9 +97,10 @@ The game expects this layout on the console:
 ### Development kit
 
 1. Set your kit as the default console in *Xbox 360 Neighborhood*.
-2. Building with deployment enabled copies the xex to `devkit:\crab360`
-   (project setting *Deployment → Remote Root*). If it doesn't, use
-   *Build → Deploy Solution*.
+2. Copy the xex to `devkit:\crab360` with *Build → Deploy Solution*, or
+   `xbcp /y build\xbox360\Release\crab360.xex devkit:\crab360\` (deployment target:
+   *Deployment → Remote Root*). Plain builds don't deploy, so they work without a kit; tick
+   *Deploy* in *Build → Configuration Manager* to copy the xex on every build.
 3. Copy the converted data once (deployment doesn't handle 500+ MB well):
    ```bat
    xbcp /r /y /t out\GameData devkit:\crab360\GameData

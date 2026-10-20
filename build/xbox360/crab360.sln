@@ -12,13 +12,10 @@ Global
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
 		{7C1A3E6B-2F4D-4C8E-9B1A-3D5E7F9A0C24}.Debug|Xbox 360.ActiveCfg = Debug|Xbox 360
 		{7C1A3E6B-2F4D-4C8E-9B1A-3D5E7F9A0C24}.Debug|Xbox 360.Build.0 = Debug|Xbox 360
-		{7C1A3E6B-2F4D-4C8E-9B1A-3D5E7F9A0C24}.Debug|Xbox 360.Deploy.0 = Debug|Xbox 360
 		{7C1A3E6B-2F4D-4C8E-9B1A-3D5E7F9A0C24}.Profile|Xbox 360.ActiveCfg = Profile|Xbox 360
 		{7C1A3E6B-2F4D-4C8E-9B1A-3D5E7F9A0C24}.Profile|Xbox 360.Build.0 = Profile|Xbox 360
-		{7C1A3E6B-2F4D-4C8E-9B1A-3D5E7F9A0C24}.Profile|Xbox 360.Deploy.0 = Profile|Xbox 360
 		{7C1A3E6B-2F4D-4C8E-9B1A-3D5E7F9A0C24}.Release|Xbox 360.ActiveCfg = Release|Xbox 360
 		{7C1A3E6B-2F4D-4C8E-9B1A-3D5E7F9A0C24}.Release|Xbox 360.Build.0 = Release|Xbox 360
-		{7C1A3E6B-2F4D-4C8E-9B1A-3D5E7F9A0C24}.Release|Xbox 360.Deploy.0 = Release|Xbox 360
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
