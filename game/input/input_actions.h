@@ -1,0 +1,68 @@
+// Gamepad action layer replacing Unity's Input System.  Action maps and their
+// gamepad bindings are read from the game's InputActionAsset data
+// (TopDownEngineInputActions / UIDefaultInputActions).
+#ifndef CRAB_INPUT_ACTIONS_H
+#define CRAB_INPUT_ACTIONS_H
+
+#include "../core/csharp.h"
+#include "../../engine/platform/platform.h"
+
+namespace crab {
+
+enum PadControl {
+    PC_NONE = 0, PC_A, PC_B, PC_X, PC_Y, PC_LB, PC_RB, PC_LT, PC_RT, PC_START, PC_BACK, PC_LS, PC_RS,
+    PC_DUP, PC_DDOWN, PC_DLEFT, PC_DRIGHT,
+    PC_LSTICK, PC_RSTICK, PC_DPAD,                         // 2D values
+    PC_LSTICK_UP, PC_LSTICK_DOWN, PC_LSTICK_LEFT, PC_LSTICK_RIGHT,
+    PC_COUNT
+};
+
+class InputAction {
+public:
+    InputAction() : m_value(0), m_prevValue(0) {}
+    std::string name;
+    std::vector<int> controls;
+    bool isPressed() const { return m_value > 0.5f; }           // held
+    bool wasPressedThisFrame() const { return m_value > 0.5f && m_prevValue <= 0.5f; }
+    bool wasReleasedThisFrame() const { return m_value <= 0.5f && m_prevValue > 0.5f; }
+    float value() const { return m_value; }
+    Vec2 vector2() const { return m_vec; }
+    void update(const GamepadState& pad);
+private:
+    float m_value, m_prevValue;
+    Vec2 m_vec;
+};
+
+class InputActionMap {
+public:
+    std::string name;
+    std::vector<InputAction> actions;
+    bool enabled;
+    InputActionMap() : enabled(true) {}
+    InputAction* find(const char* actionName);
+};
+
+class InputSystem {
+public:
+    static InputSystem& get();
+    void init();                         // parse the InputActionAssets
+    void update();                       // once per frame, before world tick
+    InputActionMap* map(const char* name);
+    InputAction* action(const char* mapName, const char* actionName);
+    const GamepadState& pad() const { return m_pad; }
+    int activePad() const { return m_activePad; }
+    float stickDeadZone;
+private:
+    InputSystem() : stickDeadZone(0.2f), m_activePad(0), m_inited(false) {}
+    void loadAsset(const Node& asset);
+    std::vector<InputActionMap> m_maps;
+    GamepadState m_pad;
+    int m_activePad;
+    bool m_inited;
+};
+
+inline InputSystem& input() { return InputSystem::get(); }
+
+} // namespace crab
+
+#endif

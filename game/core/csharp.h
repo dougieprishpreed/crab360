@@ -1,0 +1,291 @@
+// Support layer for gameplay code ported from the game's C# scripts.
+//
+// Conventions for ported classes (see docs/PORTING.md):
+//  * one C++ class per C# class, same name; serialized fields keep their C# names
+//    and are read in load() with static Keys
+//  * MonoBehaviours derive from crab::Component (or a ported base) and are registered
+//    with CRAB_REGISTER_SCRIPT(Class, "Namespace.Class")
+//  * ScriptableObjects derive from crab::ScriptableObject and are registered with
+//    CRAB_REGISTER_SCRIPTABLE(Class, "Namespace.Class"); fetch with load_so<T>(node)
+//  * C# events -> crab::Event0 / Event1<A> / Event2<A,B> / Event3<A,B,C> ; coroutines -> crab::Task / state machines
+//  * references to other scene objects: Ref<T> (null once destroyed)
+#ifndef CRAB_CSHARP_H
+#define CRAB_CSHARP_H
+
+#include "../../engine/scene/world.h"
+#include "../../engine/physics2d/physics2d.h"
+#include <vector>
+#include <string>
+#include <map>
+
+namespace crab {
+
+// ------------------------------------------------------------------ events
+// Multicast delegate with member-function or free-function listeners.
+
+// Event with no arguments
+class Event0 {
+public:
+    Event0() : m_depth(0), m_dirty(false) {}
+    template <class T, void (T::*M)()> void add(T* obj) { addSlot(obj, &thunk<T, M>, 0, objref(obj)); }
+    template <class T, void (T::*M)()> void remove(T* obj) { removeSlot(obj, (void*)&thunk<T, M>); }
+    void addFn(void (*f)()) { addSlot(0, &fnthunk, (void*)f, 0); }
+    void removeFn(void (*f)()) { removeSlot(0, (void*)&fnthunk, (void*)f); }
+    void invoke() {
+        ++m_depth;
+        for (u32 i = 0; i < m_slots.size(); ++i) {
+            Slot& s = m_slots[i];
+            if (!s.thunk) continue;
+            if (s.tracked && !s.ref.valid()) { s.thunk = 0; m_dirty = true; continue; }
+            s.thunk(s.obj, s.fn);
+        }
+        if (--m_depth == 0 && m_dirty) compact();
+    }
+    void clear() { m_slots.clear(); }
+    bool empty() const { return m_slots.empty(); }
+private:
+    typedef void (*Thunk)(void*, void*);
+    template <class T, void (T::*M)()> static void thunk(void* o, void*) { (static_cast<T*>(o)->*M)(); }
+    static void fnthunk(void*, void* f) { ((void (*)())f)(); }
+    template <class T> static Object* objref(T* o) { return dynamic_cast<Object*>(o); }
+    struct Slot { void* obj; Ref<Object> ref; bool tracked; Thunk thunk; void* fn; };
+    void addSlot(void* obj, Thunk t, void* fn, Object* ref) {
+        Slot s; s.obj = obj; s.thunk = t; s.fn = fn; s.tracked = ref != 0; s.ref = ref;
+        m_slots.push_back(s);
+    }
+    void removeSlot(void* obj, void* t, void* fn = 0) {
+        for (u32 i = 0; i < m_slots.size(); ++i)
+            if (m_slots[i].obj == obj && (void*)m_slots[i].thunk == t && m_slots[i].fn == fn) {
+                m_slots[i].thunk = 0; m_dirty = true;
+                if (!m_depth) compact();
+                return;
+            }
+    }
+    void compact() {
+        u32 w = 0;
+        for (u32 i = 0; i < m_slots.size(); ++i) if (m_slots[i].thunk) m_slots[w++] = m_slots[i];
+        m_slots.resize(w);
+        m_dirty = false;
+    }
+    std::vector<Slot> m_slots;
+    int m_depth;
+    bool m_dirty;
+};
+
+#define CRAB_DEFINE_EVENT_N(NAME, TPL, PARAMS, ARGS, MEMSIG)                                           \
+template <TPL> class NAME {                                                                            \
+public:                                                                                                \
+    NAME() : m_depth(0), m_dirty(false) {}                                                            \
+    template <class T, void (T::*M)(MEMSIG)> void add(T* obj) { addSlot(obj, &thunk<T, M>, 0, objref(obj)); } \
+    template <class T, void (T::*M)(MEMSIG)> void remove(T* obj) { removeSlot(obj, (void*)&thunk<T, M>); } \
+    void addFn(void (*f)(MEMSIG)) { addSlot(0, &fnthunk, (void*)f, 0); }                               \
+    void removeFn(void (*f)(MEMSIG)) { removeSlot(0, (void*)&fnthunk, (void*)f); }                     \
+    void invoke(PARAMS) {                                                                              \
+        ++m_depth;                                                                                     \
+        for (u32 i = 0; i < m_slots.size(); ++i) {                                                     \
+            Slot& s = m_slots[i];                                                                      \
+            if (!s.thunk) continue;                                                                    \
+            if (s.tracked && !s.ref.valid()) { s.thunk = 0; m_dirty = true; continue; }                \
+            s.thunk(s.obj, s.fn, ARGS);                                                                \
+        }                                                                                              \
+        if (--m_depth == 0 && m_dirty) compact();                                                      \
+    }                                                                                                  \
+    void clear() { m_slots.clear(); }                                                                  \
+    bool empty() const { return m_slots.empty(); }                                                     \
+private:                                                                                               \
+    typedef void (*Thunk)(void*, void*, PARAMS);                                                       \
+    template <class T, void (T::*M)(MEMSIG)> static void thunk(void* o, void*, PARAMS) { (static_cast<T*>(o)->*M)(ARGS); } \
+    static void fnthunk(void*, void* f, PARAMS) { ((void (*)(MEMSIG))f)(ARGS); }                       \
+    template <class T> static Object* objref(T* o) { return dynamic_cast<Object*>(o); }                \
+    struct Slot { void* obj; Ref<Object> ref; bool tracked; Thunk thunk; void* fn; };                  \
+    void addSlot(void* obj, Thunk t, void* fn, Object* ref) {                                          \
+        Slot s; s.obj = obj; s.thunk = t; s.fn = fn; s.tracked = ref != 0; s.ref = ref;                \
+        m_slots.push_back(s);                                                                          \
+    }                                                                                                  \
+    void removeSlot(void* obj, void* t, void* fn = 0) {                                                \
+        for (u32 i = 0; i < m_slots.size(); ++i)                                                       \
+            if (m_slots[i].obj == obj && (void*)m_slots[i].thunk == t && m_slots[i].fn == fn) {        \
+                m_slots[i].thunk = 0; m_dirty = true;                                                  \
+                if (!m_depth) compact();                                                               \
+                return;                                                                                \
+            }                                                                                          \
+    }                                                                                                  \
+    void compact() {                                                                                   \
+        u32 w = 0;                                                                                     \
+        for (u32 i = 0; i < m_slots.size(); ++i) if (m_slots[i].thunk) m_slots[w++] = m_slots[i];      \
+        m_slots.resize(w);                                                                             \
+        m_dirty = false;                                                                               \
+    }                                                                                                  \
+    std::vector<Slot> m_slots;                                                                         \
+    int m_depth;                                                                                       \
+    bool m_dirty;                                                                                      \
+};
+
+#define CRAB_COMMA ,
+CRAB_DEFINE_EVENT_N(Event1, class A1, A1 a1, a1, A1)
+CRAB_DEFINE_EVENT_N(Event2, class A1 CRAB_COMMA class A2, A1 a1 CRAB_COMMA A2 a2, a1 CRAB_COMMA a2, A1 CRAB_COMMA A2)
+CRAB_DEFINE_EVENT_N(Event3, class A1 CRAB_COMMA class A2 CRAB_COMMA class A3, A1 a1 CRAB_COMMA A2 a2 CRAB_COMMA A3 a3, a1 CRAB_COMMA a2 CRAB_COMMA a3, A1 CRAB_COMMA A2 CRAB_COMMA A3)
+
+// ------------------------------------------------------------------ singletons
+// AMonoBehaviourSingleton<T>: instance assigned in awake(), cleared in onDestroy()
+template <class T, class Base = Component>
+class Singleton : public Base {
+public:
+    static T* instance() { return s_instance.get(); }
+    static bool exists() { return s_instance.valid(); }
+    void awake() {
+        if (s_instance.valid() && s_instance.get() != static_cast<T*>(this)) {
+            CRAB_LOG("singleton %s: duplicate instance on %s\n", this->typeInfo()->name, this->name());
+        }
+        s_instance = static_cast<T*>(this);
+        continueAwake();
+    }
+    void onDestroy() {
+        continueOnDestroy();
+        if (s_instance.get() == static_cast<T*>(this)) s_instance.reset();
+    }
+    virtual void continueAwake() {}
+    virtual void continueOnDestroy() {}
+private:
+    static Ref<T> s_instance;
+};
+template <class T, class Base> Ref<T> Singleton<T, Base>::s_instance;
+
+// ------------------------------------------------------------------ ScriptableObjects
+class ScriptableObject : public Asset {
+public:
+    enum { TYPE = AT_OTHER + 100 };
+    ScriptableObject() : Asset(TYPE) {}
+    virtual ~ScriptableObject() {}
+    bool init() { load(data()); return true; }
+    virtual void load(const Node& d) { (void)d; }
+    const char* scriptClass() const { return object() ? object()->script : ""; }
+    virtual const TypeInfo* typeInfo() const { return &s_type; }
+    static const TypeInfo s_type;
+};
+
+#define CRAB_DECLARE_SO(Class) CRAB_DECLARE_COMPONENT(Class)
+#define CRAB_DEFINE_SO(Class, Base) CRAB_DEFINE_COMPONENT(Class, Base)
+
+typedef ScriptableObject* (*SOFactory)();
+class SORegistry {
+public:
+    static void add(const char* scriptClass, SOFactory f);
+    static ScriptableObject* load(const ObjRef& r);     // cached
+};
+template <class T> ScriptableObject* so_factory() { return new T(); }
+struct SORegistrar {
+    SORegistrar(const char* sc, SOFactory f) { SORegistry::add(sc, f); }
+};
+#define CRAB_REGISTER_SCRIPTABLE(Class, UnityName) \
+    static ::crab::SORegistrar s_soreg_##Class(UnityName, &::crab::so_factory<Class>);
+
+template <class T> T* load_so(const ObjRef& r) {
+    ScriptableObject* so = SORegistry::load(r);
+    return (so && so->typeInfo()->isA(&T::s_type)) ? static_cast<T*>(so) : 0;
+}
+template <class T> T* load_so(const Node& n) { return load_so<T>(n.asRef()); }
+
+// ------------------------------------------------------------------ math helpers
+struct Random {
+    static void initState(u32 seed);
+    static float value();                         // [0,1]
+    static float range(float lo, float hi);       // [lo,hi]
+    static int range(int lo, int hiExclusive);    // [lo,hi)
+    static Vec2 insideUnitCircle();
+    static Vec2 onUnitCircle();
+    static u32 next();
+};
+
+// Deterministic PRNG (System.Random replacement - not bit-identical to .NET)
+class SeededRandom {
+public:
+    explicit SeededRandom(u32 seed = 1) { setSeed(seed); }
+    void setSeed(u32 seed);
+    u32 next();
+    int nextInt(int lo, int hiExclusive);
+    int nextInt(int hiExclusive) { return nextInt(0, hiExclusive); }
+    float nextFloat();                            // [0,1)
+    float range(float lo, float hi) { return lo + (hi - lo) * nextFloat(); }
+    double nextDouble() { return (double)nextFloat(); }
+private:
+    u32 m_s[4];
+};
+
+// UnityEngine.AnimationCurve
+class AnimationCurve {
+public:
+    struct KeyFrame { float time, value, inSlope, outSlope, inWeight, outWeight; int weightedMode; };
+    AnimationCurve() : m_pre(2), m_post(2) {}
+    void load(const Node& n);
+    float evaluate(float t) const;
+    bool empty() const { return m_keys.empty(); }
+    u32 keyCount() const { return (u32)m_keys.size(); }
+    const KeyFrame& key(u32 i) const { return m_keys[i]; }
+    static AnimationCurve constant(float v);
+    static AnimationCurve linear(float t0, float v0, float t1, float v1);
+    std::vector<KeyFrame> m_keys;
+    int m_pre, m_post;    // WrapMode: 2 = clamp (default), 1 = loop, 4 = pingpong
+};
+
+// UnityEngine.Gradient
+class Gradient {
+public:
+    void load(const Node& n);
+    Color evaluate(float t) const;
+private:
+    struct CK { float t; Color c; };
+    struct AK { float t; float a; };
+    std::vector<CK> m_colors;
+    std::vector<AK> m_alphas;
+    int m_mode;
+};
+
+// LayerMask helpers
+inline u32 layer_mask(const Node& n) { static const Key kBits("m_Bits"); return (u32)n[kBits].asInt64(0); }
+inline bool in_mask(u32 mask, int layer) { return (mask & (1u << layer)) != 0; }
+
+// MoreMountains MMTweenType / MinMax helpers used by many scripts
+struct MinMaxFloat { float min, max; MinMaxFloat() : min(0), max(0) {}
+    void load(const Node& n, const char* a = "x", const char* b = "y") { min = n[a].asFloat(); max = n[b].asFloat(); }
+    float random() const { return Random::range(min, max); } };
+
+// Odin / Unity serialized dictionary helper: { m_keys: [...], m_values: [...] }
+struct SerializedDict {
+    Node keys, values;
+    void load(const Node& n) { static const Key kK("m_keys"), kV("m_values"); keys = n[kK]; values = n[kV]; }
+    u32 size() const { return keys.size(); }
+    Node findInt(int key) const {
+        for (u32 i = 0; i < keys.size(); ++i) if (keys.i32(i) == key) return values.at(i);
+        return Node();
+    }
+};
+
+// Read a list of PPtrs to components inside the same prefab/scene
+template <class T> void load_component_list(LoadContext& ctx, const Node& list, std::vector<T*>& out) {
+    out.clear();
+    for (Node::Iter it = list.iter(); it.valid(); it.next()) {
+        T* c = ctx.get<T>(it.value());
+        if (c) out.push_back(c);
+    }
+}
+
+inline Vec3 v3(const Vec2& v, float z = 0) { return Vec3(v.x, v.y, z); }
+inline float sqr(float x) { return x * x; }
+
+// UnityEngine.Mathf
+struct Mathf {
+    static float lerp(float a, float b, float t) { return a + (b - a) * clamp01(t); }
+    static float lerpUnclamped(float a, float b, float t) { return a + (b - a) * t; }
+    static float clamp(float v, float lo, float hi) { return crab_clamp(v, lo, hi); }
+    static float clamp01(float v) { return crab::clamp01(v); }
+    static int roundToInt(float v) { return (int)floorf(v + 0.5f); }
+    static int floorToInt(float v) { return (int)floorf(v); }
+    static int ceilToInt(float v) { return (int)ceilf(v); }
+    static bool approximately(float a, float b) { return fabsf(a - b) < 1e-5f * crab_max(1.0f, crab_max(fabsf(a), fabsf(b))); }
+    static float pingPong(float t, float len) { t = repeatf(t, len * 2); return len - fabsf(t - len); }
+};
+
+} // namespace crab
+
+#endif

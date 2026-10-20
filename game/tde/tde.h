@@ -1,0 +1,557 @@
+// MoreMountains TopDownEngine core (the subset used by Everything is Crab),
+// re-implemented.  Game classes (PlayerCharacter, enemies, abilities) derive from these.
+#ifndef CRAB_TDE_H
+#define CRAB_TDE_H
+
+#include "../core/csharp.h"
+#include "../input/input_actions.h"
+
+namespace crab {
+
+class Character;
+class CharacterAbility;
+class Health;
+class TopDownController;
+class TopDownController2D;
+class CharacterMovement;
+class CharacterOrientation2D;
+class Animator;
+class DamageType;
+class DamageResistanceProcessor;
+
+// TopDownMonoBehaviour / MMMonoBehaviour are plain MonoBehaviours
+typedef Component TopDownMonoBehaviour;
+
+namespace CharacterStates {
+enum MovementStates {
+    Null = 0, Idle = 1, Falling = 2, Walking = 3, Running = 4, Crouching = 5, Crawling = 6, Dashing = 7,
+    Jetpacking = 8, Jumping = 9, Pushing = 10, DoubleJumping = 11, Attacking = 12, FallingDownHole = 13
+};
+enum CharacterConditions { Normal = 0, ControlledMovement = 1, Frozen = 2, Paused = 3, Dead = 4, Stunned = 5 };
+}
+
+// MMStateMachine<T>
+template <class T>
+class StateMachine {
+public:
+    StateMachine() : CurrentState((T)0), PreviousState((T)0) {}
+    T CurrentState;
+    T PreviousState;
+    Event2<T, T> OnStateChange;     // (new, previous)
+    void ChangeState(T s) {
+        if (s == CurrentState) return;
+        PreviousState = CurrentState;
+        CurrentState = s;
+        OnStateChange.invoke(CurrentState, PreviousState);
+    }
+    void RestorePreviousState() { ChangeState(PreviousState); }
+};
+
+// Bridge between TDE abilities and the game's input layer (ITdeToEicInputBridge)
+class InputBridge {
+public:
+    virtual ~InputBridge() {}
+    virtual Vec2 PrimaryMovement() const = 0;
+    virtual Vec2 SecondaryMovement() const = 0;
+    virtual bool ButtonDown(const char* action) const = 0;      // pressed this frame
+    virtual bool ButtonPressed(const char* action) const = 0;   // held
+    virtual bool ButtonUp(const char* action) const = 0;        // released this frame
+};
+
+// Default implementation over the "PlayerControls" action map
+class PlayerInputBridge : public InputBridge {
+public:
+    Vec2 PrimaryMovement() const;
+    Vec2 SecondaryMovement() const;
+    bool ButtonDown(const char* a) const;
+    bool ButtonPressed(const char* a) const;
+    bool ButtonUp(const char* a) const;
+    bool enabled;
+    PlayerInputBridge() : enabled(true) {}
+    static PlayerInputBridge& get() { static PlayerInputBridge b; return b; }
+};
+
+// ------------------------------------------------------------------ Character
+class Character : public Component {
+    CRAB_DECLARE_COMPONENT(Character)
+public:
+    enum CharacterTypes { Player = 0, AI = 1 };
+    enum FacingDirections { West = 0, East = 1, North = 2, South = 3 };
+    Character();
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void onEnable();
+    void onDisable();
+
+    virtual void Initialization();
+    void CacheAbilities();
+    template <class T> T* FindAbility() const {
+        for (u32 i = 0; i < _characterAbilities.size(); ++i)
+            if (_characterAbilities[i]->typeInfo()->isA(&T::s_type)) return static_cast<T*>(_characterAbilities[i]);
+        return 0;
+    }
+    const std::vector<CharacterAbility*>& abilities() const { return _characterAbilities; }
+    virtual void EveryFrame();
+    virtual void EarlyProcessAbilities();
+    virtual void ProcessAbilities();
+    virtual void LateProcessAbilities();
+    virtual void UpdateAnimators();
+    void SetInputManager(InputBridge* im);
+    InputBridge* LinkedInputManager() const { return m_input; }
+    void Freeze();
+    void UnFreeze();
+    virtual void Reset();
+    virtual void RespawnAt(const Vec3& pos, FacingDirections dir);
+    virtual void OnDeath();
+    virtual void OnRevive();
+    virtual void OnHit();
+    bool IsPlayer() const { return CharacterType == Player; }
+    TopDownController* controller() const { return _controller; }
+    CharacterOrientation2D* Orientation2D() const { return m_orientation2D; }
+    Animator* animator() const { return m_animator; }
+
+    // serialized
+    int CharacterType;
+    std::string PlayerID;
+    Animator* CharacterAnimator;
+    bool UseDefaultMecanim;
+    Ref<GameObject> CharacterModel;
+    Health* CharacterHealth;
+    bool SendStateChangeEvents;
+    std::vector<GameObject*> AdditionalAbilityNodes;
+
+    StateMachine<CharacterStates::MovementStates> MovementState;
+    StateMachine<CharacterStates::CharacterConditions> ConditionState;
+    Ref<GameObject> CameraTarget;
+protected:
+    std::vector<CharacterAbility*> _characterAbilities;
+    bool _abilitiesCachedOnce;
+    TopDownController* _controller;
+    CharacterOrientation2D* m_orientation2D;
+    Animator* m_animator;
+    InputBridge* m_input;
+    bool m_initialized;
+};
+
+// ------------------------------------------------------------------ CharacterAbility
+class CharacterAbility : public Component {
+    CRAB_DECLARE_COMPONENT(CharacterAbility)
+public:
+    CharacterAbility();
+    void load(LoadContext& ctx, const Node& d);
+    void awake() { PreInitialization(); }
+    void start() { Initialization(); }
+    void onEnable() {}
+
+    virtual void PreInitialization();
+    virtual void Initialization();
+    void ForceInitialization() { Initialization(); }
+    virtual bool AbilityAuthorized() const;
+    bool AbilityInitialized() const { return _abilityInitialized; }
+    virtual void InternalHandleInput();
+    virtual void HandleInput() {}
+    virtual void ResetInput() { _horizontalInput = _verticalInput = 0; }
+    virtual void EarlyProcessAbility() { InternalHandleInput(); }
+    virtual void ProcessAbility() {}
+    virtual void LateProcessAbility() {}
+    virtual void UpdateAnimator() {}
+    virtual void PermitAbility(bool p) { AbilityPermitted = p; }
+    virtual void Flip() {}
+    virtual void ResetAbility() {}
+    virtual void OnRespawn() {}
+    virtual void OnDeath() {}
+    virtual void OnHit() {}
+    void SetInputManager(InputBridge* im) { _inputManager = im; }
+    Character* character() const { return _character; }
+    virtual void PlayAbilityStartFeedbacks() {}
+    virtual void PlayAbilityStopFeedbacks() {}
+    virtual void StopStartFeedbacks() {}
+
+    bool AbilityPermitted;
+    std::vector<int> BlockingMovementStates;
+    std::vector<int> BlockingConditionStates;
+protected:
+    Character* _character;
+    TopDownController* _controller;
+    TopDownController2D* _controller2D;
+    Ref<GameObject> _model;
+    Health* _health;
+    CharacterMovement* _characterMovement;
+    InputBridge* _inputManager;
+    Animator* _animator;
+    float _verticalInput, _horizontalInput;
+    bool _abilityInitialized;
+    bool _startFeedbackIsPlaying;
+};
+
+// ------------------------------------------------------------------ controllers
+class TopDownController : public Component {
+    CRAB_DECLARE_COMPONENT(TopDownController)
+public:
+    TopDownController();
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void update();
+    void lateUpdate();
+    int updateFlags() const { return WANT_UPDATE | WANT_LATE_UPDATE | WANT_FIXED_UPDATE; }
+    virtual void SetMovement(const Vec3& m) { CurrentMovement = m; if (m.x != 0 || m.y != 0) CurrentDirection = m.normalized(); }
+    virtual void AddForce(const Vec3& f) { AddedForce += f; }
+    virtual void Impact(const Vec3& direction, float force) { _impact = direction.normalized() * force; }
+    virtual void ClearKnockbackImpact() { _impact = Vec3(); }
+    virtual void SetKinematic(bool k) { (void)k; }
+    virtual void CollisionsOn() {}
+    virtual void CollisionsOff() {}
+    virtual void MovePosition(const Vec3& p) { transform()->setPosition(p); }
+    virtual void Reset();
+    virtual void SetGravityActive(bool a) { GravityActive = a; }
+    Vec3 AppliedImpact() const { return _impact; }
+
+    float Gravity;
+    bool GravityActive;
+    Vec3 Speed;
+    Vec3 Velocity;
+    Vec3 VelocityLastFrame;
+    Vec3 Acceleration;
+    bool Grounded;
+    bool JustGotGrounded;
+    Vec3 CurrentMovement;
+    Vec3 CurrentDirection;
+    float Friction;
+    Vec3 AddedForce;
+    bool FreeMovement;
+protected:
+    virtual void HandleFriction() {}
+    virtual void DetermineDirection() {
+        if (CurrentMovement.x != 0 || CurrentMovement.y != 0) CurrentDirection = CurrentMovement.normalized();
+    }
+    virtual void ComputeSpeed();
+    Vec3 _positionLastFrame;
+    Vec3 _impact;
+};
+
+class TopDownController2D : public TopDownController {
+    CRAB_DECLARE_COMPONENT(TopDownController2D)
+public:
+    TopDownController2D();
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void fixedUpdate();
+    void SetKinematic(bool k);
+    void CollisionsOn();
+    void CollisionsOff();
+    void MovePosition(const Vec3& p);
+    void Reset();
+    Rigidbody2D* rigidBody() const { return _rigidBody; }
+    void ResizeColliderRadius(float r);
+    u32 ObstaclesLayerMask;
+    u32 GroundLayerMask;
+    u32 HoleLayerMask;
+protected:
+    void ApplyImpact();
+    Rigidbody2D* _rigidBody;
+    Collider2D* _collider;
+};
+
+// ------------------------------------------------------------------ CharacterMovement
+class CharacterMovement : public CharacterAbility {
+    CRAB_DECLARE_COMPONENT(CharacterMovement)
+public:
+    CharacterMovement();
+    void load(LoadContext& ctx, const Node& d);
+    void Initialization();
+    void ProcessAbility();
+    void HandleInput();
+    virtual void HandleMovement();
+    virtual void HandleFrozen();
+    virtual void SetMovementVector();
+    void SetMovement(const Vec2& v) { _horizontalMovement = v.x; _verticalMovement = v.y; }
+    void ResetSpeed() { MovementSpeed = WalkSpeed; }
+    void SetContextSpeedMultiplier(float m) { ContextSpeedStack.push_back(m); }
+    void ResetContextSpeedMultiplier() { if (!ContextSpeedStack.empty()) ContextSpeedStack.pop_back(); }
+    float ContextSpeedMultiplier() const { return ContextSpeedStack.empty() ? 1.0f : ContextSpeedStack.back(); }
+    void OnDeath();
+    void OnRespawn();
+    void ResetAbility();
+
+    int Movement;
+    bool InputAuthorized;
+    bool AnalogInput;
+    bool ScriptDrivenInput;
+    float WalkSpeed;
+    bool ShouldSetMovement;
+    float IdleThreshold;
+    float Acceleration;
+    float Deceleration;
+    bool InterpolateMovementSpeed;
+    float MovementSpeed;
+    bool MovementForbidden;
+    float MovementSpeedMaxMultiplier;
+    float MovementSpeedMultiplier;
+    std::vector<float> ContextSpeedStack;
+protected:
+    float _movementSpeed;
+    float _horizontalMovement, _verticalMovement;
+    Vec3 _movementVector;
+    Vec2 _currentInput, _normalizedInput, _lerpedInput;
+    float _acceleration;
+};
+
+// ------------------------------------------------------------------ CharacterOrientation2D
+class CharacterOrientation2D : public CharacterAbility {
+    CRAB_DECLARE_COMPONENT(CharacterOrientation2D)
+public:
+    enum FacingModes { None = 0, MovementDirection = 1, WeaponDirection = 2, Both = 3 };
+    CharacterOrientation2D();
+    void load(LoadContext& ctx, const Node& d);
+    void Initialization();
+    void ProcessAbility();
+    void Face(Character::FacingDirections dir);
+    void FaceDirection(int direction);   // 1 = right, -1 = left
+    void FlipModel(int direction);
+
+    int FacingMode;
+    bool ModelShouldFlip;
+    Vec3 ModelFlipValueLeft, ModelFlipValueRight;
+    bool ModelShouldRotate;
+    int InitialFacingDirection;
+    float AbsoluteThresholdMovement;
+    float AbsoluteThresholdWeapon;
+    int CurrentFacingDirection;
+    bool IsFacingRight;
+    Vec2 WeaponAimDirection;           // set by aiming abilities (WeaponAim2D replacement)
+protected:
+    int _direction;
+    float _lastNonNullXMovement;
+    float _timeNeededInDirection;
+    float _timeInIntendedDirection;
+    int _intendedDirection;
+};
+
+// ------------------------------------------------------------------ damage
+class DamageType : public ScriptableObject {
+    CRAB_DECLARE_SO(DamageType)
+};
+
+struct TypedDamage {
+    DamageType* AssociatedDamageType;
+    float MinDamageCaused, MaxDamageCaused;
+    bool PiercePlating;
+    bool IsDodgeable;
+    bool ForceCharacterCondition;
+    int ForcedCondition;
+    float ForcedConditionDuration;
+    bool ApplyMovementMultiplier;
+    float MovementMultiplier;
+    float MovementMultiplierDuration;
+    void load(const Node& n);
+    float damageCaused() const { return Random::range(MinDamageCaused, MaxDamageCaused); }
+};
+
+class DamageResistance : public Component {
+    CRAB_DECLARE_COMPONENT(DamageResistance)
+public:
+    enum DamageModifierModes { Multiplier = 0, Flat = 1 };
+    enum DamageTypeModes { BaseDamage = 0, TypedDamageMode = 1 };
+    void load(LoadContext& ctx, const Node& d);
+    float Priority;
+    std::string Label;
+    int DamageTypeMode;
+    DamageType* TypeResistance;
+    int DamageModifierMode;
+    float DamageMultiplier;
+    float FlatDamageReduction;
+    bool ClampDamage;
+    Vec2 DamageModifierClamps;
+    bool ImmuneToKnockback;
+    float KnockbackMultiplier;
+    float ProcessDamage(float damage, DamageType* type, bool typedDamage) const;
+};
+
+class DamageResistanceProcessor : public Component {
+    CRAB_DECLARE_COMPONENT(DamageResistanceProcessor)
+public:
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    virtual float ProcessDamage(float damage, const std::vector<TypedDamage>& typed, bool damageApplied);
+    bool AutoFillDamageResistanceList;
+    bool IgnoreDisabledResistances;
+    std::vector<DamageResistance*> PermanentDamageResistanceList;
+    std::vector<DamageResistance*> DamageResistanceList;
+};
+
+// ------------------------------------------------------------------ Health
+class Health : public Component {
+    CRAB_DECLARE_COMPONENT(Health)
+public:
+    Health();
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void start();
+    void onEnable();
+
+    virtual void Initialization();
+    // TDE: Damage(damage, instigator, flickerDuration, invincibilityDuration, damageDirection, typedDamages)
+    virtual void Damage(float damage, GameObject* instigator, float flickerDuration, float invincibilityDuration,
+                        const Vec3& damageDirection, const std::vector<TypedDamage>* typedDamages = 0);
+    virtual bool CanTakeDamageThisFrame() const;
+    virtual float ComputeDamageOutput(float damage, const std::vector<TypedDamage>* typed, bool damageApplied);
+    virtual void Kill();
+    virtual void Revive();
+    virtual void ReceiveHealth(float health, GameObject* instigator);
+    void SetHealth(float h);
+    void ResetHealthToMaxHealth();
+    void DamageDisabled() { Invulnerable = true; }
+    void DamageEnabled() { Invulnerable = false; }
+    void DamageEnabledAfter(float delay);
+    bool IsAlive() const { return CurrentHealth > 0; }
+    float CurrentRemainingNormalizedHealth() const { return MaximumHealth > 0 ? CurrentHealth / MaximumHealth : 0; }
+    virtual void UpdateHealthBar(bool show) { (void)show; }
+    void DestroyObject();
+
+    // serialized
+    Ref<GameObject> Model;
+    float CurrentHealth;
+    float CurrentPlating;
+    bool Invulnerable;
+    float InitialHealth, MaximumHealth;
+    bool ResetHealthOnEnable;
+    float InitialPlating, MaximumPlating;
+    bool ImmuneToDamage;
+    bool PreventTakeSelfDamage;
+    bool ImmuneToKnockback;
+    bool ImmuneToKnockbackIfZeroDamage;
+    float KnockbackForceMultiplier;
+    bool DestroyOnDeath;
+    float DelayBeforeDestruction;
+    int PointsWhenDestroyed;
+    bool DisableControllerOnDeath;
+    bool DisableModelOnDeath;
+    bool DisableCollisionsOnDeath;
+    bool DisableChildCollisionsOnDeath;
+    bool ChangeLayerOnDeath;
+    bool ChangeLayersRecursivelyOnDeath;
+    int LayerOnDeath;
+    Health* MasterHealth;
+    DamageResistanceProcessor* TargetDamageResistanceProcessor;
+    Animator* TargetAnimator;
+
+    float LastHealed, LastDamage, LastDamageActuallyTaken;
+    Vec3 LastDamageDirection;
+    Ref<GameObject> LastDamageInstigator;
+
+    // events
+    Event3<float, GameObject*, Health*> OnHit;          // damage, instigator, this
+    Event2<float, GameObject*> OnTookHit;               // damage actually taken, instigator
+    Event1<Health*> OnRevive;
+    Event1<Health*> OnDeath;
+    Event1<Health*> OnHealthChanged;
+protected:
+    Character* _character;
+    CharacterMovement* _characterMovement;
+    TopDownController* _controller;
+    Collider2D* _collider2D;
+    bool _initialized;
+    int _initialLayer;
+    Vec3 _initialPosition;
+    float _invulnerableUntil;
+    float _lastDamageTime;
+};
+
+// ------------------------------------------------------------------ DamageOnTouch
+class DamageOnTouch : public Component {
+    CRAB_DECLARE_COMPONENT(DamageOnTouch)
+public:
+    enum KnockbackStyles { NoKnockback = 0, AddForce = 1 };
+    enum KnockbackDirections { BasedOnOwnerPosition = 0, BasedOnSpeed = 1, BasedOnDirection = 2, BasedOnScriptDirection = 3 };
+    enum DamageDirections { DD_BasedOnOwnerPosition = 0, DD_BasedOnVelocity = 1, DD_BasedOnScriptDirection = 2 };
+    enum TriggerAndCollisionMask { IgnoreAll = 0, OnTriggerEnter = 1, OnTriggerStay = 2, OnTriggerEnter2D = 4, OnTriggerStay2D = 8 };
+    DamageOnTouch();
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void onEnable();
+    void update();
+    void lateUpdate();
+    int updateFlags() const { return WANT_UPDATE | WANT_LATE_UPDATE; }
+    void onTriggerEnter2D(Collider2D* c);
+    void onTriggerStay2D(Collider2D* c);
+    virtual void Colliding(GameObject* collider);
+    virtual void OnCollideWithDamageable(Health* health);
+    virtual void OnCollideWithNonDamageable() {}
+    virtual float ComputeDamage() const { return Random::range(MinDamageCaused, MaxDamageCaused); }
+    void IgnoreGameObject(GameObject* go) { _ignored.push_back(Ref<GameObject>(go)); }
+    void StopIgnoringObject(GameObject* go);
+    void ClearIgnoreList() { _ignored.clear(); }
+    void SetGizmoSize(const Vec3&) {}
+    void SetKnockbackScriptDirection(const Vec3& d) { _knockbackScriptDirection = d; }
+    void SetDamageScriptDirection(const Vec3& d) { _damageScriptDirection = d; }
+
+    u32 TargetLayerMask;
+    Ref<GameObject> Owner;
+    int TriggerFilter;
+    float MinDamageCaused, MaxDamageCaused;
+    std::vector<TypedDamage> TypedDamages;
+    int DamageDirectionMode;
+    int DamageCausedKnockbackType;
+    int DamageCausedKnockbackDirection;
+    Vec3 DamageCausedKnockbackForce;
+    float InvincibilityDuration;
+    Health* DamageTakenHealth;
+    float DamageTakenEveryTime, DamageTakenDamageable, DamageTakenNonDamageable;
+    float DamageTakenInvincibilityDuration;
+    // Fired after damage is applied (C# UnityEvent HitDamageableEvent)
+    Event1<Health*> HitDamageableEvent;
+    Event1<GameObject*> HitAnythingEvent;
+protected:
+    bool isIgnored(GameObject* go) const;
+    std::vector<Ref<GameObject> > _ignored;
+    Vec3 _lastPosition, _velocity, _knockbackScriptDirection, _damageScriptDirection;
+    float _minDurationBetweenHitsToSameHealth;
+    HashMap<u32, float> _lastHitTimes;
+    bool _allowOnlyOneDamagePerInstance;
+};
+
+class CheckPoint : public Component {
+    CRAB_DECLARE_COMPONENT(CheckPoint)
+public:
+    void load(LoadContext& ctx, const Node& d);
+    int FacingDirection;
+    int CheckPointOrder;
+};
+
+// TDE LevelManager: spawns the player prefab(s) at the initial spawn point
+class LevelManager : public Singleton<LevelManager> {
+    CRAB_DECLARE_COMPONENT(LevelManager)
+public:
+    LevelManager();
+    void load(LoadContext& ctx, const Node& d);
+    void start();
+    virtual void SpawnPlayers();
+    const std::vector<Ref<Character> >& Players() const { return m_players; }
+    Character* MainPlayer() const { return m_players.empty() ? 0 : m_players[0].get(); }
+    std::vector<ObjRef> PlayerPrefabs;
+    CheckPoint* InitialSpawnPoint;
+    float RespawnDelay, DelayBeforeDeathScreen;
+    Event1<Character*> OnPlayerSpawned;
+private:
+    std::vector<Ref<Character> > m_players;
+};
+
+class GameManager : public Singleton<GameManager> {
+    CRAB_DECLARE_COMPONENT(GameManager)
+public:
+    GameManager() : Paused(false), m_savedTimeScale(1) {}
+    void load(LoadContext& ctx, const Node& d);
+    void Pause(bool pauseMenu = true);
+    void UnPause(bool pauseMenu = true);
+    bool Paused;
+private:
+    float m_savedTimeScale;
+};
+
+void register_tde_components();
+
+} // namespace crab
+
+#endif
