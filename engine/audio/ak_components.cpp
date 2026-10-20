@@ -94,12 +94,10 @@ void AkTriggerHandler::onTriggerExit2D(Collider2D* other) {
     (void)other;
     if (hasTrigger(AK_TRIGGER_TRIGGER_EXIT)) handleEvent(0);
 }
-void AkTriggerHandler::onCollisionEnter2D(const Collision2D& c) {
-    (void)c;
+void AkTriggerHandler::onCollisionEnter2D(const Collision2D&) {   // unnamed: Collision2D is incomplete here (VS2010 C2027)
     if (hasTrigger(AK_TRIGGER_COLLISION_ENTER)) handleEvent(0);
 }
-void AkTriggerHandler::onCollisionExit2D(const Collision2D& c) {
-    (void)c;
+void AkTriggerHandler::onCollisionExit2D(const Collision2D&) {
     if (hasTrigger(AK_TRIGGER_COLLISION_EXIT)) handleEvent(0);
 }
 

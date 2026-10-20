@@ -28,9 +28,9 @@ class Event0 {
 public:
     Event0() : m_depth(0), m_dirty(false) {}
     template <class T, void (T::*M)()> void add(T* obj) { addSlot(obj, &thunk<T, M>, 0, objref(obj)); }
-    template <class T, void (T::*M)()> void remove(T* obj) { removeSlot(obj, (void*)&thunk<T, M>); }
+    template <class T, void (T::*M)()> void remove(T* obj) { removeSlot(obj, &thunk<T, M>); }
     void addFn(void (*f)()) { addSlot(0, &fnthunk, (void*)f, 0); }
-    void removeFn(void (*f)()) { removeSlot(0, (void*)&fnthunk, (void*)f); }
+    void removeFn(void (*f)()) { removeSlot(0, &fnthunk, (void*)f); }
     void invoke() {
         ++m_depth;
         for (u32 i = 0; i < m_slots.size(); ++i) {
@@ -53,9 +53,9 @@ private:
         Slot s; s.obj = obj; s.thunk = t; s.fn = fn; s.tracked = ref != 0; s.ref = ref;
         m_slots.push_back(s);
     }
-    void removeSlot(void* obj, void* t, void* fn = 0) {
+    void removeSlot(void* obj, Thunk t, void* fn = 0) {
         for (u32 i = 0; i < m_slots.size(); ++i)
-            if (m_slots[i].obj == obj && (void*)m_slots[i].thunk == t && m_slots[i].fn == fn) {
+            if (m_slots[i].obj == obj && m_slots[i].thunk == t && m_slots[i].fn == fn) {
                 m_slots[i].thunk = 0; m_dirty = true;
                 if (!m_depth) compact();
                 return;
@@ -77,9 +77,9 @@ template <TPL> class NAME {                                                     
 public:                                                                                                \
     NAME() : m_depth(0), m_dirty(false) {}                                                            \
     template <class T, void (T::*M)(MEMSIG)> void add(T* obj) { addSlot(obj, &thunk<T, M>, 0, objref(obj)); } \
-    template <class T, void (T::*M)(MEMSIG)> void remove(T* obj) { removeSlot(obj, (void*)&thunk<T, M>); } \
+    template <class T, void (T::*M)(MEMSIG)> void remove(T* obj) { removeSlot(obj, &thunk<T, M>); } \
     void addFn(void (*f)(MEMSIG)) { addSlot(0, &fnthunk, (void*)f, 0); }                               \
-    void removeFn(void (*f)(MEMSIG)) { removeSlot(0, (void*)&fnthunk, (void*)f); }                     \
+    void removeFn(void (*f)(MEMSIG)) { removeSlot(0, &fnthunk, (void*)f); }                     \
     void invoke(PARAMS) {                                                                              \
         ++m_depth;                                                                                     \
         for (u32 i = 0; i < m_slots.size(); ++i) {                                                     \
@@ -102,9 +102,9 @@ private:                                                                        
         Slot s; s.obj = obj; s.thunk = t; s.fn = fn; s.tracked = ref != 0; s.ref = ref;                \
         m_slots.push_back(s);                                                                          \
     }                                                                                                  \
-    void removeSlot(void* obj, void* t, void* fn = 0) {                                                \
+    void removeSlot(void* obj, Thunk t, void* fn = 0) {                                                \
         for (u32 i = 0; i < m_slots.size(); ++i)                                                       \
-            if (m_slots[i].obj == obj && (void*)m_slots[i].thunk == t && m_slots[i].fn == fn) {        \
+            if (m_slots[i].obj == obj && m_slots[i].thunk == t && m_slots[i].fn == fn) {        \
                 m_slots[i].thunk = 0; m_dirty = true;                                                  \
                 if (!m_depth) compact();                                                               \
                 return;                                                                                \
