@@ -75,6 +75,13 @@ public:
     virtual void onTransformParentChanged() {}
     // Called when an animation event fires on this GameObject (Unity SendMessage)
     virtual bool onMessage(const char* fn, const Node& param) { (void)fn; (void)param; return false; }
+    // Animator property hooks: called for animated fields of this component
+    // (attr is the Unity property path, e.g. "m_Color.a" or a script field name).
+    // Return false if the property is unknown.
+    virtual bool setAnimatedFloat(const char* attr, float v) { (void)attr; (void)v; return false; }
+    virtual bool getAnimatedFloat(const char* attr, float& v) const { (void)attr; (void)v; return false; }
+    virtual bool setAnimatedRef(const char* attr, const ObjRef& r) { (void)attr; (void)r; return false; }
+    virtual bool getAnimatedRef(const char* attr, ObjRef& r) const { (void)attr; (void)r; return false; }
 
     // Flags telling the World which per-frame callbacks this component wants.
     enum { WANT_UPDATE = 1, WANT_LATE_UPDATE = 2, WANT_FIXED_UPDATE = 4 };

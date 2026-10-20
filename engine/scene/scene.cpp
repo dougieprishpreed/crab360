@@ -319,7 +319,7 @@ Component* ComponentRegistry::create(int classId, const char* sc) {
     }
     std::map<int, ComponentFactory>::iterator it = builtin_map().find(classId);
     if (it != builtin_map().end()) return it->second();
-    if (classId == CID_Transform) return new Transform();
+    if (classId == CID_Transform || classId == CID_RectTransform) return new Transform();   // RectTransform: UI module registers a real one
     return 0;
 }
 
