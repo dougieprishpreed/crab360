@@ -63,16 +63,23 @@ Big-endian check without hardware: `-DCRAB_PPC_TEST=ON` with `powerpc-linux-gnu-
 ## Reverse-engineering reference
 The decompiled game code, Il2CppDumper output and the object database are on the private, temporary
 orphan branch `re-reference` (never merge it into `main`; it gets deleted when the port no longer needs
-it). Check it out next to the repo and read its `re/README.md`:
+it). Set it up yourself the first time (the user doesn't do this by hand):
 ```bat
 git fetch origin re-reference
 git worktree add ..\crab360-re re-reference
+cd ..\crab360-re\re && tar -xf large\db.zip
 ```
-Most used: `re\ref\<Assembly>\<Class>.c` (decompiled methods), `re\dump\dump.cs` (classes/fields),
-`python re\tools\fn.py <Class> <method>`, and `re\tools\q.py` over the object db (unzip
-`re\large\db.zip` first). Regeneration from scratch: `tools/dev/re/README.md`.
+`tar -xf large\db.zip` (or `py -3 -m zipfile -e large\db.zip .`) creates `re\db\*.jsonl`; `large\il2cpp_large.zip` is only needed to re-run Ghidra.
+Then read `..\crab360-re\re\README.md`. Most used: `re\ref\<Assembly>\<Class>.c` (decompiled methods;
+C# `<>` in file names is written `{}`), `re\dump\dump.cs` (classes/fields), `py -3 re\tools\fn.py <Class> <method>`,
+and `py -3 re\tools\q.py` over the object db (the first run builds an index, a few minutes).
+Regeneration from scratch: `tools/dev/re/README.md`.
 
 ## Git
 * The user's GitHub is `dougieprishpreed/crab360`; `main` is the working branch.
-* Commit locally with clear messages; push when the user asks (their git may not be logged in).
-* GitHub ZIP downloads are also used to update this folder: keep `.bat` files CRLF (`.gitattributes`).
+* Git for Windows is logged in and this folder is a normal clone tracking `origin/main`
+  (`core.autocrlf=false`: files are kept exactly as stored).
+* Commit with clear messages after each working step; push to `origin main` when the user agrees
+  (at least at the end of each phase step). Never push `out/`, `release/` or anything from `..\crab360-re`.
+* `.bat`, `.sln` and `.vcxproj*` files keep CRLF (`.gitattributes`); `tools/gen_vcxproj.py` writes them that way.
+* The cloud session (claude.ai/code) may also push to `main`: `git pull` before starting work.

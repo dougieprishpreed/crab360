@@ -34,13 +34,15 @@ on 360: no sound, graphical glitches. Testing now iterates in Xenia (see the end
 * 360: storage-device removal handling, TCR saving indicator, atomic save writes
 
 ## Xbox 360 testing loop
-Each build packages `release\crab360\` (`default.xex` + `GameData`, `tools/make_release.bat`). The user
-runs it in Xenia and sends back `crab360.log` (next to default.xex) plus screenshots; once it looks right
-in Xenia, the same folder is tested on a console (ABadAvatar). See `docs/BUILDING.md`.
+Each build packages `release\crab360\` (`default.xex` + `GameData`, `tools/make_release.bat`). The local
+Claude Code session builds it, runs it in Xenia and reads `crab360.log` (next to default.xex) and
+screenshots itself; once it looks right in Xenia, the user tests the same folder on a console
+(ABadAvatar). See `CLAUDE.md` and `docs/BUILDING.md`.
 
 ## Developer notes
 * Development continues in a local Windows Claude Code session with the XDK and Xenia; the workflow
   is in `CLAUDE.md`.
-* Reference material (decompile, object JSON db) is local-only; regenerate with `tools/dev/re/README.md`.
+* Reference material (decompile, object JSON db) is on the temporary `re-reference` branch (see `CLAUDE.md`);
+  regenerate from scratch with `tools/dev/re/README.md`.
 * Coding rules: `docs/PORTING.md`. Design overview: `docs/DESIGN.md`.
 * Work one track at a time (cloud quota).
