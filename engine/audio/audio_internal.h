@@ -68,7 +68,6 @@ void media_set_budget(u32 compressed, u32 pcm, float pcmMaxSeconds);
 u32 media_bytes();
 u32 media_pcm_bytes();
 void media_clear();
-void media_preload_all(const char* dir, u32 maxFileBytes);
 void media_set_dir(const char* dir);
 
 struct VoiceDesc {

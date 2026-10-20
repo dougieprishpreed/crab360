@@ -142,7 +142,7 @@ void InputSystem::update() {
             break;
         }
     }
-    m_pad = platform_pad(m_activePad);
+    m_pad = m_testPad ? *m_testPad : platform_pad(m_activePad);
     for (u32 m = 0; m < m_maps.size(); ++m)
         for (u32 a = 0; a < m_maps[m].actions.size(); ++a) m_maps[m].actions[a].update(m_pad);
 }

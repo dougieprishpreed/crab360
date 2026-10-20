@@ -38,7 +38,7 @@ static const Key kChildren("children"), kParent("parent"), kBus("bus"), kParentB
     kSync("sync"), kPostExit("postExit"), kEntry("entry"), kJumpType("jumpType"), kTransObj("transObj"), kSeg("seg"),
     kArgs("args"), kTree("tree"), kKey("key"), kNode("node"), kMeter("meter"), kTempo("tempo"), kNum("num"),
     kGrid("grid"), kGridOff("gridOff"), kOverride("override"), kWeight("weight"), kInTime("inTime"),
-    kOutTime("outTime"), kFlags("flags");
+    kOutTime("outTime"), kFlags("flags"), kLayers("layers"), kAssocs("assocs"), kChild("child"), kRtpcId("rtpcId");
 
 static const u32 ENTRY_CUE = 43573010u, EXIT_CUE = 1539036744u;
 
@@ -242,9 +242,27 @@ static void accumulate(u32 nodeId, Emitter* em, Accum& a, bool* pos3d) {
     u32 bus = 0;
     bool posDecided = false;
     if (pos3d) *pos3d = false;
+    u32 prev = 0;
     for (int depth = 0; nodeId && depth < 32; ++depth) {
         NodeData* d = node(nodeId);
         if (!d) break;
+        if (d->type == HT_LAYER && prev) {
+            // layer crossfades: child gain from the association curve at the layer's RTPC value
+            Node layers = d->n[kLayers];
+            for (Node::Iter it = layers.iter(); it.valid(); it.next()) {
+                Node L = it.value();
+                for (Node::Iter as = L[kAssocs].iter(); as.valid(); as.next()) {
+                    if (U(as.value()[kChild].asInt()) != prev) continue;
+                    float g = eval_curve(as.value()[kPts], rtpc_value(U(L[kRtpcId].asInt()), em), 0);
+                    a.volDb += g <= 0.0000158f ? -96.3f : 20.0f * log10f(g);
+                    Node lr = L[kRtpc];
+                    for (Node::Iter r = lr.iter(); r.valid(); r.next())
+                        apply_param(a, r.value()[kParam].asString(),
+                                    eval_curve(r.value()[kPts], rtpc_value(U(r.value()[kId].asInt()), em), r.value()[kScale].asInt()));
+                }
+            }
+        }
+        prev = nodeId;
         a.volDb += d->vol + d->makeUp;
         a.pitch += d->pitch;
         a.lpf += d->lpf;
@@ -1424,6 +1442,19 @@ void mix(s16* out, int frames) {
         return;
     }
     mixer_render(out, frames);
+}
+
+void debugDump() {
+    CRAB_LOG("audio: %u instances, %u music players\n", (u32)g_instances.size(), (u32)g_music.size());
+    for (u32 i = 0; i < g_instances.size(); ++i) {
+        Instance& in = *g_instances[i];
+        CRAB_LOG("  #%u %s: %u voices, %u containers, %d pending\n", in.playingId, name_of(in.eventId), (u32)in.voices.size(),
+                 (u32)in.conts.size(), in.pendingActions);
+        ScopedLock lock(audio_mutex());
+        for (u32 v = 0; v < in.voices.size(); ++v)
+            CRAB_LOG("     sound %u alive %d remaining %u\n", in.voices[v].sound, (int)mixer_alive(in.voices[v].handle),
+                     mixer_remaining(in.voices[v].handle));
+    }
 }
 
 Stats stats() {

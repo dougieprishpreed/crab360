@@ -49,6 +49,8 @@ int main(int argc, char** argv) {
         { 9.0f, OP_RTPC, "GP_Volume_Music", "0.5" },
         { 10.0f, OP_STATE, "STGR_GameState", "ST_Gameplay" },
         { 10.0f, OP_STATE, "STGR_Music", "ST_MU_Gameplay_Int_1" },
+        { 13.5f, OP_STATE, "STGR_Music", "ST_MU_Pause" },
+        { 15.5f, OP_STATE, "STGR_Music", "ST_MU_Gameplay_Int_1" },
         { 18.0f, OP_EVENT, "Stop_Music", 0 },
         { 18.0f, OP_STOPALL, 0, 0 },
     };
@@ -99,6 +101,7 @@ int main(int argc, char** argv) {
     audio::Stats st = audio::stats();
     CRAB_LOG("rendered %.1fs, max voices %d, media %u KB, pcm cache %u KB, instances left %d\n", total, maxVoices,
              st.mediaBytes / 1024, st.pcmBytes / 1024, st.instances);
+    audio::debugDump();
     write_wav(out, pcm);
     audio::shutdown();
     CRAB_LOG("ok\n");

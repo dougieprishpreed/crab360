@@ -51,14 +51,17 @@ public:
     InputAction* action(const char* mapName, const char* actionName);
     const GamepadState& pad() const { return m_pad; }
     int activePad() const { return m_activePad; }
+    // Tests: when set, this state replaces the real gamepad (pass 0 to restore)
+    void setTestPad(const GamepadState* pad) { m_testPad = pad; }
     float stickDeadZone;
 private:
-    InputSystem() : stickDeadZone(0.2f), m_activePad(0), m_inited(false) {}
+    InputSystem() : stickDeadZone(0.2f), m_activePad(0), m_inited(false), m_testPad(0) {}
     void loadAsset(const Node& asset);
     std::vector<InputActionMap> m_maps;
     GamepadState m_pad;
     int m_activePad;
     bool m_inited;
+    const GamepadState* m_testPad;
 };
 
 inline InputSystem& input() { return InputSystem::get(); }

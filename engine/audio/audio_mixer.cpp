@@ -131,13 +131,6 @@ void media_clear() {
     g_mediaBytes = g_pcmBytes = 0;
 }
 
-void media_preload_all(const char* dir, u32 maxFileBytes) {
-    // Preloading needs a file list: use the object ids of Sound nodes is done by
-    // the engine; here we just keep the policy hook (see audio_engine.cpp).
-    (void)dir;
-    (void)maxFileBytes;
-}
-
 // ============================================================================
 // voices
 // ============================================================================

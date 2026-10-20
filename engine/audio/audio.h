@@ -82,6 +82,7 @@ void mix(s16* out, int frames);
 // Stats for debugging
 struct Stats { int voices; int instances; u32 mediaBytes; u32 pcmBytes; u64 framesMixed; };
 Stats stats();
+void debugDump();      // log playing instances
 
 } // namespace audio
 
