@@ -13,6 +13,7 @@ CRAB_DEFINE_COMPONENT(Scrollbar, Selectable)
 CRAB_DEFINE_COMPONENT(ScrollRect, Component)
 
 // ------------------------------------------------------------- UIEvent
+float UIEvent::currentValue = 0;
 UIEvent::~UIEvent() { removeAll(); }
 
 void UIEvent::removeAll() {
@@ -25,6 +26,25 @@ void UIEvent::invoke(float value) {
     std::vector<UICallback*> l = m_list;
     for (u32 i = 0; i < l.size(); ++i)
         if (l[i]->alive()) l[i]->call(value);
+    if (!dispatchPersistent) return;
+    currentValue = value;
+    static const Key kM("m_MethodName"), kArgs("m_Arguments"), kBool("m_BoolArgument");
+    for (u32 i = 0; i < persistentObjects.size() && i < persistent.size(); ++i) {
+        Object* o = persistentObjects[i].get();
+        if (!o) continue;
+        Node call = persistent.at(i);
+        const char* m = call[kM].asString();
+        GameObject* go = dynamic_cast<GameObject*>(o);
+        if (go) {
+            if (strcmp(m, "SetActive") == 0) go->setActive(call[kArgs][kBool].asBool());
+            else go->sendMessage(m, call);
+            continue;
+        }
+        Component* c = dynamic_cast<Component*>(o);
+        if (!c) continue;
+        if (strcmp(m, "set_enabled") == 0) c->setEnabled(call[kArgs][kBool].asBool());
+        else c->onMessage(m, call);
+    }
 }
 
 const char* UIEvent::persistentMethod(u32 i) const {
@@ -37,9 +57,12 @@ ObjRef UIEvent::persistentTarget(u32 i) const {
     return persistent.at(i)[kT].asRef();
 }
 
-static void load_event(UIEvent& e, const Node& n) {
-    static const Key kPC("m_PersistentCalls"), kCalls("m_Calls");
+static void load_event(UIEvent& e, const Node& n, LoadContext& ctx) {
+    static const Key kPC("m_PersistentCalls"), kCalls("m_Calls"), kT("m_Target");
     e.persistent = n[kPC][kCalls];
+    e.persistentObjects.clear();
+    for (u32 i = 0; i < e.persistent.size(); ++i)
+        e.persistentObjects.push_back(Ref<Object>(ctx.instance(e.persistent.at(i)[kT].asRef())));
 }
 
 void ui_dispatch(GameObject* go, int ev) {
@@ -260,7 +283,7 @@ Selectable* Selectable::findOnRight() {
 void Button::load(LoadContext& ctx, const Node& d) {
     Selectable::load(ctx, d);
     static const Key kClick("m_OnClick");
-    load_event(onClick, d[kClick]);
+    load_event(onClick, d[kClick], ctx);
 }
 
 void Button::onSubmit() {
@@ -275,7 +298,7 @@ void Toggle::load(LoadContext& ctx, const Node& d) {
     isOn = d[kOn].asBool();
     graphic = ctx.get<Graphic>(d[kG]);
     group = ctx.component(d[kGroup]);
-    load_event(onValueChanged, d[kVC]);
+    load_event(onValueChanged, d[kVC], ctx);
 }
 
 void Toggle::start() { refreshGraphic(); }
@@ -322,7 +345,7 @@ void Slider::load(LoadContext& ctx, const Node& d) {
     direction = d[kDir].asInt();
     fillRect = ctx.get<RectTransform>(d[kFill]);
     handleRect = ctx.get<RectTransform>(d[kHandle]);
-    load_event(onValueChanged, d[kVC]);
+    load_event(onValueChanged, d[kVC], ctx);
 }
 
 void Slider::setValue(float v, bool notify) {
@@ -370,7 +393,7 @@ void Scrollbar::load(LoadContext& ctx, const Node& d) {
     size = d[kS].asFloat(0.2f);
     direction = d[kDir].asInt();
     handleRect = ctx.get<RectTransform>(d[kH]);
-    load_event(onValueChanged, d[kVC]);
+    load_event(onValueChanged, d[kVC], ctx);
 }
 
 bool Scrollbar::onMove(int dx, int dy) {

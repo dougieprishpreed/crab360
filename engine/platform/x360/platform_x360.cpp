@@ -85,8 +85,7 @@ bool platform_init(const PlatformConfig& cfg) {
     rhi_set(r);
     g_notify = XNotifyCreateListener(XNOTIFY_SYSTEM);
     init_save_root();
-    // TODO(audio): audio_backend_init() (engine/audio) is called by whoever starts
-    // audio on PC; if that ends up being the platform layer, call it here too.
+    // Audio: game_main() calls audio::init() + audio_backend_init() on all platforms.
     return true;
 }
 

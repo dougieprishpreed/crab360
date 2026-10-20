@@ -803,7 +803,7 @@ void Physics2D::step(float dt) {
                 float wb = bDyn ? 1.0f / crab_max(rb->mass, 0.001f) : 0.0f;
                 float tot = wa + wb;
                 if (tot <= 0) continue;
-                float push = depth + 0.001f;
+                float push = depth + 0.001f; if (getenv("PHYSDBG")) CRAB_LOG("push %s(%d) vs %s(%d) n(%.2f,%.2f) d %.3f\n", a->gameObject()->name().c_str(), a->gameObject()->layer(), b->gameObject()->name().c_str(), b->gameObject()->layer(), nrm.x, nrm.y, depth);
                 if (aDyn) {
                     Transform* t = ra->transform();
                     t->setPosition2(t->position2() - nrm * (push * wa / tot));

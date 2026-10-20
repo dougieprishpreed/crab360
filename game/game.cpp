@@ -6,6 +6,7 @@
 #include "../engine/anim/animator.h"
 #include "../engine/tilemap/tilemap.h"
 #include "../engine/ui/ui_system.h"
+#include "../engine/audio/audio.h"
 #include "../engine/core/file.h"
 #include "../engine/core/png_write.h"
 #include <vector>
@@ -36,6 +37,8 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
     if (!platform_init(cfg)) return 1;
     if (!assets().init()) return 1;
     register_all();
+    audio::init();
+    audio_backend_init();
     UISystem::get().init();
     input().init();
     if (startScene) world().loadScene(startScene);
@@ -51,6 +54,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         input().update();
         if (platform_system_ui_active()) dt = 0;   // Xbox guide open: freeze the game
         world().tick(dt);
+        audio::update(dt);
         rhi()->beginFrame(Color(0, 0, 0, 1));
         RenderSystem::get().render(rhi()->width(), rhi()->height());
         rhi()->endFrame();
@@ -63,6 +67,8 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         }
         platform_present();
     }
+    audio_backend_shutdown();
+    audio::shutdown();
     platform_shutdown();
     return 0;
 }

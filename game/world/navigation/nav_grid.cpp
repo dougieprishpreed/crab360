@@ -1,0 +1,460 @@
+#include "nav_grid.h"
+#include "../mapgen/map_generator.h"
+#include <algorithm>
+#include <float.h>
+
+namespace crab {
+
+CRAB_DEFINE_COMPONENT(NavMeshObstacle, Component)
+CRAB_DEFINE_COMPONENT(NavMeshAgent, Component)
+
+// ------------------------------------------------------------------ grid
+NavGrid& NavGrid::get() {
+    static NavGrid g;
+    return g;
+}
+
+NavGrid::NavGrid() : m_cell(1.0f), m_w(192), m_h(128), m_built(false), m_dirty(true), m_stampId(0) {}
+
+void NavGrid::configure(float cellSize, int w, int h) {
+    m_cell = cellSize;
+    m_w = w;
+    m_h = h;
+    m_built = false;
+    m_dirty = true;
+}
+
+void NavGrid::removeObstacle(NavMeshObstacle* o) {
+    for (u32 i = 0; i < m_obstacles.size(); ++i)
+        if (m_obstacles[i] == o) { m_obstacles.erase(m_obstacles.begin() + i); break; }
+    m_dirty = true;
+}
+
+static int terrain_area(int terrain) {
+    switch (terrain) {
+    case TT_Grass: return NAV_AREA_GRASS;
+    case TT_Sand: return NAV_AREA_SAND;
+    case TT_Water: return NAV_AREA_WATER;
+    case TT_Snow: return NAV_AREA_SNOW;
+    }
+    return NAV_AREA_WALKABLE;
+}
+
+void NavGrid::rebuild(const Vec2& center) {
+    m_center = center;
+    m_origin = Vec2(floorf(center.x / m_cell) * m_cell - m_w * m_cell * 0.5f, floorf(center.y / m_cell) * m_cell - m_h * m_cell * 0.5f);
+    m_area.assign(m_w * m_h, (u8)NAV_AREA_WALKABLE);
+    MapGenerator* mg = MapGenerator::instance();
+    if (mg) {
+        // sample terrain once per map cell
+        float cs = mg->GridCellSize();
+        for (int y = 0; y < m_h; ++y)
+            for (int x = 0; x < m_w; ++x) {
+                Vec2 p = cellCenter(x, y);
+                (void)cs;
+                m_area[y * m_w + x] = (u8)terrain_area(mg->GetTerrainTypeAtWorldPos(p));
+            }
+    }
+    // carve obstacles
+    for (u32 i = 0; i < m_obstacles.size(); ++i) {
+        NavMeshObstacle* o = m_obstacles[i];
+        if (!o->carve || !o->isActiveAndEnabled()) continue;
+        Transform* t = o->transform();
+        Vec3 s = t->lossyScale();
+        Vec2 c = t->transformPoint(o->center).xy();
+        float ex = fabsf(o->extents.x * s.x), ey = fabsf(o->extents.y * s.y);
+        int x0, y0, x1, y1;
+        if (!toCell(c - Vec2(ex, ey), x0, y0)) { x0 = crab_clamp((int)((c.x - ex - m_origin.x) / m_cell), 0, m_w - 1); y0 = crab_clamp((int)((c.y - ey - m_origin.y) / m_cell), 0, m_h - 1); }
+        if (!toCell(c + Vec2(ex, ey), x1, y1)) { x1 = crab_clamp((int)((c.x + ex - m_origin.x) / m_cell), 0, m_w - 1); y1 = crab_clamp((int)((c.y + ey - m_origin.y) / m_cell), 0, m_h - 1); }
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) {
+                if (o->shape == 0) {
+                    Vec2 d = cellCenter(x, y) - c;
+                    float r = crab_max(ex, ey);
+                    if (d.sqrLength() > r * r) continue;
+                }
+                m_area[y * m_w + x] = NAV_AREA_NONE;
+            }
+    }
+    m_built = true;
+    m_dirty = false;
+    m_g.assign(m_w * m_h, 0.0f);
+    m_parent.assign(m_w * m_h, -1);
+    m_stamp.assign(m_w * m_h, 0);
+}
+
+void NavGrid::update() {
+    MapGenerator* mg = MapGenerator::instance();
+    Transform* t = mg ? mg->TrackedTarget() : 0;
+    Vec2 c = t ? t->position2() : m_center;
+    if (!m_built || m_dirty || (c - m_center).length() > m_cell * crab_min(m_w, m_h) * 0.2f) rebuild(c);
+}
+
+bool NavGrid::toCell(const Vec2& p, int& x, int& y) const {
+    x = (int)floorf((p.x - m_origin.x) / m_cell);
+    y = (int)floorf((p.y - m_origin.y) / m_cell);
+    return x >= 0 && y >= 0 && x < m_w && y < m_h;
+}
+
+int NavGrid::areaAt(const Vec2& p) const {
+    int x, y;
+    if (!m_built || !toCell(p, x, y)) return NAV_AREA_NONE;
+    return m_area[y * m_w + x];
+}
+
+bool NavGrid::isWalkable(const Vec2& p, u32 mask) const {
+    int x, y;
+    if (!m_built || !toCell(p, x, y)) return false;
+    return walk(x, y, mask);
+}
+
+bool NavGrid::samplePosition(const Vec2& p, float maxDist, u32 mask, NavHit& hit) const {
+    int cx, cy;
+    if (!m_built) return false;
+    toCell(p, cx, cy);
+    int r = (int)ceilf(maxDist / m_cell);
+    float best = FLT_MAX;
+    for (int y = cy - r; y <= cy + r; ++y)
+        for (int x = cx - r; x <= cx + r; ++x) {
+            if (!walk(x, y, mask)) continue;
+            Vec2 c = cellCenter(x, y);
+            // clamp the query point into the cell so on-mesh points return themselves
+            Vec2 q(crab_clamp(p.x, c.x - m_cell * 0.5f, c.x + m_cell * 0.5f), crab_clamp(p.y, c.y - m_cell * 0.5f, c.y + m_cell * 0.5f));
+            float d = (q - p).length();
+            if (d < best && d <= maxDist) {
+                best = d;
+                hit.position = q;
+                hit.distance = d;
+                hit.area = m_area[y * m_w + x];
+            }
+        }
+    return best < FLT_MAX;
+}
+
+bool NavGrid::lineWalkable(int x0, int y0, int x1, int y1, u32 mask) const {
+    int dx = abs(x1 - x0), dy = abs(y1 - y0);
+    int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    int err = dx - dy;
+    for (;;) {
+        if (!walk(x0, y0, mask)) return false;
+        if (x0 == x1 && y0 == y1) return true;
+        int e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; x0 += sx; }
+        if (e2 < dx) { err += dx; y0 += sy; }
+        // conservative for diagonal steps: both side cells must be open
+        if (e2 > -dy && e2 < dx && (!walk(x0 - sx, y0, mask) || !walk(x0, y0 - sy, mask))) return false;
+    }
+}
+
+bool NavGrid::raycast(const Vec2& a, const Vec2& b, u32 mask, NavHit& hit) const {
+    int x0, y0, x1, y1;
+    toCell(a, x0, y0);
+    toCell(b, x1, y1);
+    if (lineWalkable(x0, y0, x1, y1, mask)) { hit.position = b; hit.distance = (b - a).length(); return false; }
+    // march to find the blocking point
+    Vec2 d = b - a;
+    float len = d.length();
+    int steps = crab_max(1, (int)(len / (m_cell * 0.5f)));
+    for (int i = 1; i <= steps; ++i) {
+        Vec2 p = a + d * ((float)i / steps);
+        if (!isWalkable(p, mask)) {
+            hit.position = a + d * ((float)(i - 1) / steps);
+            hit.distance = (hit.position - a).length();
+            return true;
+        }
+    }
+    return true;
+}
+
+bool NavGrid::findClosestEdge(const Vec2& p, u32 mask, NavHit& hit) const {
+    int cx, cy;
+    if (!m_built || !toCell(p, cx, cy)) return false;
+    for (int r = 1; r < 16; ++r)
+        for (int y = cy - r; y <= cy + r; ++y)
+            for (int x = cx - r; x <= cx + r; ++x) {
+                if (crab_max(abs(x - cx), abs(y - cy)) != r) continue;
+                if (walk(x, y, mask)) continue;
+                hit.position = cellCenter(x, y);
+                hit.distance = (hit.position - p).length();
+                return true;
+            }
+    return false;
+}
+
+struct OpenNode {
+    float f;
+    int idx;
+    bool operator<(const OpenNode& o) const { return f > o.f; }   // min-heap via std::push_heap
+};
+
+bool NavGrid::calculatePath(const Vec2& from, const Vec2& to, u32 mask, std::vector<Vec2>& corners, bool allowPartial) const {
+    corners.clear();
+    if (!m_built) return false;
+    int sx, sy, gx, gy;
+    NavHit h;
+    Vec2 start = from, goal = to;
+    if (!toCell(from, sx, sy) || !walk(sx, sy, mask)) {
+        if (!samplePosition(from, 4.0f, mask, h)) return false;
+        start = h.position;
+        toCell(start, sx, sy);
+    }
+    bool goalOk = toCell(goal, gx, gy) && walk(gx, gy, mask);
+    if (!goalOk) {
+        if (samplePosition(goal, 6.0f, mask, h)) { goal = h.position; toCell(goal, gx, gy); goalOk = walk(gx, gy, mask); }
+    }
+    if (goalOk && lineWalkable(sx, sy, gx, gy, mask)) {
+        corners.push_back(start);
+        corners.push_back(goal);
+        return true;
+    }
+    if (!goalOk) {
+        // aim for the clamped goal inside the window
+        gx = crab_clamp(gx, 0, m_w - 1);
+        gy = crab_clamp(gy, 0, m_h - 1);
+    }
+    ++m_stampId;
+    std::vector<OpenNode> open;
+    open.reserve(1024);
+    int s = sy * m_w + sx, g = gy * m_w + gx;
+    m_g[s] = 0;
+    m_parent[s] = -1;
+    m_stamp[s] = m_stampId;
+    OpenNode n0 = { 0, s };
+    open.push_back(n0);
+    int best = s;
+    float bestH = FLT_MAX;
+    static const int DX[8] = { 1, -1, 0, 0, 1, 1, -1, -1 };
+    static const int DY[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
+    static const float COST[8] = { 1, 1, 1, 1, 1.41421356f, 1.41421356f, 1.41421356f, 1.41421356f };
+    int expanded = 0;
+    bool found = false;
+    while (!open.empty() && expanded < 12000) {
+        std::pop_heap(open.begin(), open.end());
+        OpenNode cur = open.back();
+        open.pop_back();
+        int cx = cur.idx % m_w, cy = cur.idx / m_w;
+        float hcur = sqrtf((float)((cx - gx) * (cx - gx) + (cy - gy) * (cy - gy)));
+        if (hcur < bestH) { bestH = hcur; best = cur.idx; }
+        if (cur.idx == g) { found = true; break; }
+        ++expanded;
+        for (int k = 0; k < 8; ++k) {
+            int nx = cx + DX[k], ny = cy + DY[k];
+            if (!walk(nx, ny, mask)) continue;
+            if (k >= 4 && (!walk(cx + DX[k], cy, mask) || !walk(cx, cy + DY[k], mask))) continue;
+            int ni = ny * m_w + nx;
+            float ng = m_g[cur.idx] + COST[k];
+            if (m_stamp[ni] == m_stampId && ng >= m_g[ni]) continue;
+            m_stamp[ni] = m_stampId;
+            m_g[ni] = ng;
+            m_parent[ni] = cur.idx;
+            float hh = sqrtf((float)((nx - gx) * (nx - gx) + (ny - gy) * (ny - gy)));
+            OpenNode on = { ng + hh, ni };
+            open.push_back(on);
+            std::push_heap(open.begin(), open.end());
+        }
+    }
+    if (!found && !allowPartial) return false;
+    int end = found ? g : best;
+    std::vector<int> cells;
+    for (int c = end; c != -1; c = m_parent[c]) {
+        cells.push_back(c);
+        if (c == s) break;
+    }
+    std::reverse(cells.begin(), cells.end());
+    // string pulling
+    corners.push_back(start);
+    int anchor = 0;
+    for (u32 i = 2; i < cells.size(); ++i) {
+        int ax = cells[anchor] % m_w, ay = cells[anchor] / m_w;
+        int bx = cells[i] % m_w, by = cells[i] / m_w;
+        if (!lineWalkable(ax, ay, bx, by, mask)) {
+            anchor = (int)i - 1;
+            corners.push_back(cellCenter(cells[anchor] % m_w, cells[anchor] / m_w));
+        }
+    }
+    corners.push_back(found ? goal : cellCenter(end % m_w, end / m_w));
+    return true;
+}
+
+// ------------------------------------------------------------------ components
+void NavMeshObstacle::load(LoadContext& ctx, const Node& d) {
+    (void)ctx;
+    static const Key kShape("m_Shape"), kCenter("m_Center"), kExt("m_Extents"), kCarve("m_Carve");
+    shape = d[kShape].asInt(1);
+    center = d[kCenter].asVec3();
+    extents = d[kExt].asVec3(Vec3(0.5f, 0.5f, 0.5f));
+    carve = d[kCarve].asBool(true);
+}
+
+void NavMeshObstacle::onEnable() {
+    if (!m_registered) { NavGrid::get().addObstacle(this); m_registered = true; }
+}
+
+void NavMeshObstacle::onDisable() {
+    if (m_registered) { NavGrid::get().removeObstacle(this); m_registered = false; }
+}
+
+NavMeshAgent::NavMeshAgent()
+    : speed(3.5f), acceleration(8), angularSpeed(120), stoppingDistance(0), radius(0.5f), height(2), baseOffset(0), isStopped(false),
+      autoBraking(true), updatePosition(true), updateRotation(false), areaMask(0xFFFFFFFFu), obstacleAvoidanceType(0),
+      m_cornerIndex(0), m_pathStatus(2), m_repathTimer(0) {
+    for (int i = 0; i < 32; ++i) areaCost[i] = 1.0f;
+}
+
+void NavMeshAgent::load(LoadContext& ctx, const Node& d) {
+    (void)ctx;
+    static const Key kSpeed("m_Speed"), kAcc("m_Acceleration"), kAng("m_AngularSpeed"), kStop("m_StoppingDistance"),
+        kRad("m_Radius"), kH("m_Height"), kBase("m_BaseOffset"), kAB("m_AutoBraking"), kMask("m_WalkableMask"),
+        kOA("m_ObstacleAvoidanceType");
+    speed = d[kSpeed].asFloat(3.5f);
+    acceleration = d[kAcc].asFloat(8);
+    angularSpeed = d[kAng].asFloat(120);
+    stoppingDistance = d[kStop].asFloat();
+    radius = d[kRad].asFloat(0.5f);
+    height = d[kH].asFloat(2);
+    baseOffset = d[kBase].asFloat();
+    autoBraking = d[kAB].asBool(true);
+    areaMask = (u32)d[kMask].asInt64(-1);
+    obstacleAvoidanceType = d[kOA].asInt();
+}
+
+static std::vector<NavMeshAgent*>& agents() {
+    static std::vector<NavMeshAgent*> v;
+    return v;
+}
+
+void NavMeshAgent::onEnable() { agents().push_back(this); }
+
+void NavMeshAgent::onDisable() {
+    std::vector<NavMeshAgent*>& v = agents();
+    for (u32 i = 0; i < v.size(); ++i)
+        if (v[i] == this) { v.erase(v.begin() + i); break; }
+    velocity = Vec2();
+}
+
+bool NavMeshAgent::isOnNavMesh() const {
+    NavGrid& g = NavGrid::get();
+    if (!g.valid()) return false;
+    NavHit h;
+    return g.samplePosition(transform()->position2(), crab_max(radius, g.cellSize()), areaMask, h);
+}
+
+bool NavMeshAgent::SetDestination(const Vec2& t) {
+    if (!isActiveAndEnabled()) return false;
+    if (hasPath() && (t - m_destination).sqrLength() < 0.25f && m_repathTimer > 0) {
+        m_destination = t;
+        if (!m_corners.empty()) m_corners.back() = t;
+        return true;
+    }
+    m_destination = t;
+    repath();
+    return m_pathStatus != 2;
+}
+
+void NavMeshAgent::repath() {
+    NavGrid& g = NavGrid::get();
+    m_corners.clear();
+    m_cornerIndex = 1;
+    m_repathTimer = 0.35f;
+    if (!g.valid()) { m_pathStatus = 2; return; }
+    if (!g.calculatePath(transform()->position2(), m_destination, areaMask, m_corners, true)) {
+        m_pathStatus = 2;
+        return;
+    }
+    m_pathStatus = (m_corners.back() - m_destination).sqrLength() < 1.0f ? 0 : 1;
+}
+
+void NavMeshAgent::ResetPath() {
+    m_corners.clear();
+    m_cornerIndex = 0;
+    velocity = Vec2();
+    desiredVelocity = Vec2();
+}
+
+bool NavMeshAgent::Warp(const Vec2& p) {
+    transform()->setPosition2(p);
+    ResetPath();
+    return true;
+}
+
+void NavMeshAgent::Move(const Vec2& offset) { transform()->setPosition2(transform()->position2() + offset); }
+
+float NavMeshAgent::remainingDistance() const {
+    if (m_corners.empty()) return 0;
+    float d = 0;
+    Vec2 p = transform()->position2();
+    for (u32 i = m_cornerIndex; i < m_corners.size(); ++i) {
+        d += (m_corners[i] - p).length();
+        p = m_corners[i];
+    }
+    return d;
+}
+
+void NavMeshAgent::update() {
+    float dt = Time::deltaTime;
+    if (m_repathTimer > 0) m_repathTimer -= dt;
+    if (m_corners.empty() || isStopped) {
+        // decelerate
+        velocity = Vec2::lerp(velocity, Vec2(), clamp01(dt * acceleration / crab_max(speed, 0.01f)));
+        desiredVelocity = Vec2();
+        if (isStopped || !updatePosition) return;
+        if (velocity.sqrLength() > 1e-6f) transform()->setPosition2(transform()->position2() + velocity * dt);
+        return;
+    }
+    Vec2 pos = transform()->position2();
+    while (m_cornerIndex < m_corners.size() && (m_corners[m_cornerIndex] - pos).sqrLength() < 0.04f) ++m_cornerIndex;
+    if (m_cornerIndex >= m_corners.size()) {
+        ResetPath();
+        return;
+    }
+    float remaining = remainingDistance();
+    Vec2 target = m_corners[m_cornerIndex];
+    Vec2 dir = (target - pos).normalized();
+    float s = speed;
+    if (autoBraking && m_cornerIndex == m_corners.size() - 1) s = crab_min(s, remaining * 4.0f);
+    if (remaining <= stoppingDistance && m_cornerIndex == m_corners.size() - 1) s = 0;
+    desiredVelocity = dir * s;
+    Vec2 dv = desiredVelocity - velocity;
+    float maxDv = acceleration * dt;
+    if (dv.length() > maxDv) dv = dv.normalized() * maxDv;
+    velocity += dv;
+    if (!updatePosition) return;
+    Vec2 step = velocity * dt;
+    if (step.length() > (target - pos).length() && m_cornerIndex == m_corners.size() - 1) step = target - pos;
+    transform()->setPosition2(pos + step);
+    if (m_repathTimer <= 0 && m_pathStatus == 1) repath();
+}
+
+// NavigationSystem: keep the grid around the target.  Driven by a tiny component that the
+// world test / game bootstrap adds, or lazily from agent updates.
+class NavigationUpdater : public Component {
+    CRAB_DECLARE_COMPONENT(NavigationUpdater)
+public:
+    void update() { NavGrid::get().update(); }
+    int updateFlags() const { return WANT_UPDATE; }
+};
+CRAB_DEFINE_COMPONENT(NavigationUpdater, Component)
+
+// The game's NearbyNavMeshGenerator lives on PlayerFollowingNavMesh: drive the grid from it.
+class NearbyNavMeshGenerator : public Component {
+    CRAB_DECLARE_COMPONENT(NearbyNavMeshGenerator)
+public:
+    void start() {
+        MapGenerator* mg = MapGenerator::instance();
+        if (mg) {
+            mg->ForceRebuildNavMesh.add<NearbyNavMeshGenerator, &NearbyNavMeshGenerator::onRebuild>(this);
+        }
+    }
+    void onRebuild() { NavGrid::get().markDirty(); }
+    void update() { NavGrid::get().update(); }
+    int updateFlags() const { return WANT_UPDATE; }
+};
+CRAB_DEFINE_COMPONENT(NearbyNavMeshGenerator, Component)
+CRAB_REGISTER_SCRIPT(NearbyNavMeshGenerator, "World.MapGeneration.NearbyNavMeshGenerator")
+
+void register_navigation_components() {
+    ComponentRegistry::addBuiltin(CID_NavMeshAgent, &component_factory<NavMeshAgent>);
+    ComponentRegistry::addBuiltin(CID_NavMeshObstacle, &component_factory<NavMeshObstacle>);
+}
+
+} // namespace crab

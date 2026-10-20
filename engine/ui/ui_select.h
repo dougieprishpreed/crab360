@@ -56,6 +56,7 @@ private:
 
 class UIEvent {
 public:
+    UIEvent() : dispatchPersistent(true) {}
     ~UIEvent();
     template <class T> void add(T* obj, void (T::*fn)()) { m_list.push_back(new UIMemberCallback<T>(obj, fn)); }
     template <class T> void addValue(T* obj, void (T::*fn)(float)) { m_list.push_back(new UIMemberCallback<T>(obj, fn)); }
@@ -63,6 +64,13 @@ public:
     void invoke(float value = 0);
     // The serialized persistent calls (m_PersistentCalls.m_Calls) for gameplay code to inspect
     Node persistent;
+    // Resolved persistent call targets (same scene/prefab).  On invoke each call is
+    // delivered as target->onMessage(methodName, callNode) (callNode has m_Arguments);
+    // GameObject targets support SetActive(bool).
+    std::vector<Ref<Object> > persistentObjects;
+    bool dispatchPersistent;
+    // value of the event being invoked (Toggle/Slider dynamic persistent calls)
+    static float currentValue;
     u32 persistentCount() const { return persistent.size(); }
     const char* persistentMethod(u32 i) const;
     ObjRef persistentTarget(u32 i) const;
