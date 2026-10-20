@@ -39,6 +39,8 @@ runs it in Xenia and sends back `crab360.log` (next to default.xex) plus screens
 in Xenia, the same folder is tested on a console (ABadAvatar). See `docs/BUILDING.md`.
 
 ## Developer notes
+* Development continues in a local Windows Claude Code session with the XDK and Xenia; the workflow
+  is in `CLAUDE.md`.
 * Reference material (decompile, object JSON db) is local-only; regenerate with `tools/dev/re/README.md`.
 * Coding rules: `docs/PORTING.md`. Design overview: `docs/DESIGN.md`.
 * Work one track at a time (cloud quota).
