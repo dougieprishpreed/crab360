@@ -19,6 +19,16 @@ const char* scene_file(int scene) {
 void GameFlowController::Boot() {
     // Preload holds the persistent managers (input, audio, tooltips, runtime data...).
     world().loadScene(scene_file(SCENE_PRELOAD));
+    // PC-only services/overlays have no console equivalent
+    static const char* pcOnly[] = { "Quantum Console (SRP)", "TwitchPanel", "GifCreator", "GifRecorder", "BugReporting",
+                                    "UGSAnalytics", "RemoteConfig", "CrashNotifier", "ResolutionMonitor" };
+    for (u32 i = 0; i < CRAB_ARRAY_COUNT(pcOnly); ++i) {
+        GameObject* g = world().find(pcOnly[i]);
+        if (g) g->setActive(false);
+    }
+    // the generic decision popup is shown on demand by gameplay/UI code
+    GameObject* popup = world().find("GenericDecisionPopup");
+    if (popup) popup->setActive(false);
     for (u32 i = 0; i < world().rootCount(); ++i) world().dontDestroyOnLoad(world().rootAt(i));
     s_current = SCENE_PRELOAD;
     GotoStartupScreenScene();

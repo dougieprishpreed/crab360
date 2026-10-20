@@ -1,25 +1,66 @@
 #include "game.h"
 #include "../engine/scene/world.h"
 #include "../engine/render/renderer2d.h"
+#include "../engine/physics2d/physics2d.h"
+#include "../engine/particles/particles.h"
+#include "../engine/anim/animator.h"
+#include "../engine/tilemap/tilemap.h"
+#include "../engine/ui/ui_system.h"
 #include "../engine/core/file.h"
+#include "../engine/core/png_write.h"
+#include <vector>
+#include "input/input_actions.h"
+#include "flow/game_flow.h"
 
 namespace crab {
 
-int game_main(const PlatformConfig& cfg, int argc, char** argv) {
-    (void)argc; (void)argv;
-    if (!platform_init(cfg)) return 1;
+// Registration of engine builtin components (script components self-register).
+static void register_all() {
     register_render_components();
+    register_physics_components();
+    register_particle_components();
+    register_anim_components();
+    register_tilemap_components();
+}
+
+int game_main(const PlatformConfig& cfg, int argc, char** argv) {
+    // dev/test options: --scene levelN, --frames N --shot out.png (fixed 1/60 s steps), --press frame:buttons
+    const char* startScene = 0;
+    const char* shot = 0;
+    int frames = -1;
+    for (int i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "--scene") == 0 && i + 1 < argc) startScene = argv[++i];
+        else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frames = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) shot = argv[++i];
+    }
+    if (!platform_init(cfg)) return 1;
     if (!assets().init()) return 1;
-    // TODO: boot sequence (Preload -> SplashScreen -> MainMenu -> Gameplay)
-    world().loadScene("level6");
+    register_all();
+    UISystem::get().init();
+    input().init();
+    if (startScene) world().loadScene(startScene);
+    else GameFlowController::Boot();
+
     double last = platform_time();
-    while (platform_pump()) {
+    int frame = 0;
+    while (platform_pump() && !GameFlowController::QuitRequested) {
         double now = platform_time();
-        world().tick((float)(now - last));
+        float dt = frames >= 0 ? 1.0f / 60.0f : (float)(now - last);
         last = now;
+        GameFlowController::Update();
+        input().update();
+        if (platform_system_ui_active()) dt = 0;   // Xbox guide open: freeze the game
+        world().tick(dt);
         rhi()->beginFrame(Color(0, 0, 0, 1));
         RenderSystem::get().render(rhi()->width(), rhi()->height());
         rhi()->endFrame();
+        if (frames >= 0 && ++frame >= frames) {
+            if (shot) {
+                std::vector<u8> px(rhi()->width() * rhi()->height() * 4);
+                if (rhi()->readPixels(&px[0])) png_write(shot, &px[0], rhi()->width(), rhi()->height());
+            }
+            break;
+        }
         platform_present();
     }
     platform_shutdown();
