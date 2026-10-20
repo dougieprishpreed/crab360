@@ -44,7 +44,9 @@ Never commit or share `out\` - it is derived from your copy of the game.
 
 ## 2. Build the .xex
 
-The project file list is generated from the source tree. After every `git pull`:
+The project file list is generated from the source tree. After every update of the source
+(`git pull`, or a ZIP download from GitHub: *Code → Download ZIP*, then copy the contents of the
+extracted `crab360-main` folder over your crab360 folder; your `out\` and `tools\.venv\` are kept):
 
 ```bat
 py -3 tools\gen_vcxproj.py
