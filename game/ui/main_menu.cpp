@@ -3,6 +3,7 @@
 // a reduced settings panel (volumes + language).  PC-only buttons are hidden on console.
 #include "ui_common.h"
 #include "../flow/game_flow.h"
+#include "../save/save_manager.h"
 #include "../input/input_actions.h"
 #include "../../engine/anim/animator.h"
 #include "../../engine/audio/audio.h"
@@ -39,6 +40,7 @@ class SettingsPanel : public Component {
     CRAB_DECLARE_COMPONENT(SettingsPanel)
 public:
     SettingsPanel() : _globalVolumeSlider(0), _sfxVolumeSlider(0), _musicVolumeSlider(0), m_owner(0), m_openFrame(0), m_hooked(false) {}
+    static float* VolumeRef(int i);    // global, sfx, music (0..1) in the save data
     void load(LoadContext& ctx, const Node& d);
     void Open(MainMenuScreenUI* owner);
     void Close();
@@ -48,7 +50,6 @@ public:
     void onVolumeChanged(float);
     void onClose() { Close(); }
     static void ApplyVolumes();
-    static float s_volume[3];          // global, sfx, music (0..1)
 private:
     Slider* _globalVolumeSlider;
     Slider* _sfxVolumeSlider;
@@ -56,6 +57,7 @@ private:
     MainMenuScreenUI* m_owner;
     u32 m_openFrame;
     bool m_hooked;
+    SettingsSaveData m_openedWith;
 };
 
 // World.UI.LanguageDropdown: left/right cycles the locale (replaces the TMP_Dropdown popup)
@@ -76,7 +78,6 @@ CRAB_REGISTER_SCRIPT(SettingsPanel, "World.UI.SettingsPanel")
 CRAB_REGISTER_SCRIPT(LanguageDropdown, "World.UI.LanguageDropdown")
 
 bool MainMenuScreenUI::ShouldShowWelcomeWaitingScreen = true;
-float SettingsPanel::s_volume[3] = { 1, 1, 1 };
 
 // ------------------------------------------------------------------ MainMenuScreenUI
 void MainMenuScreenUI::load(LoadContext& ctx, const Node& d) {
@@ -174,12 +175,20 @@ void SettingsPanel::Open(MainMenuScreenUI* owner) {
     for (u32 i = 0; i < CRAB_ARRAY_COUNT(hidden); ++i) ui_set_active(go, hidden[i], false);
     ui_set_active(go, "AudiovisualSettings", true);
     Slider* s[3] = { _globalVolumeSlider, _sfxVolumeSlider, _musicVolumeSlider };
-    for (int i = 0; i < 3; ++i) if (s[i]) s[i]->setValue(s[i]->minValue + s_volume[i] * (s[i]->maxValue - s[i]->minValue), false);
+    for (int i = 0; i < 3; ++i) if (s[i]) s[i]->setValue(s[i]->minValue + *VolumeRef(i) * (s[i]->maxValue - s[i]->minValue), false);
+    m_openedWith = SaveManager::Instance().Settings;
     if (_globalVolumeSlider) EventSystem::get().setSelectedGameObject(_globalVolumeSlider->gameObject());
 }
 
 void SettingsPanel::Close() {
     ui_show(gameObject(), false);
+    // persist the settings when they changed (GameSettings.Settings.Save)
+    SaveManager& save = SaveManager::Instance();
+    save.Settings.Language = loc().locale();
+    const SettingsSaveData& a = save.Settings;
+    const SettingsSaveData& b = m_openedWith;
+    if (a.MasterVolume != b.MasterVolume || a.SfxVolume != b.SfxVolume || a.MusicVolume != b.MusicVolume || a.Language != b.Language)
+        save.Save();
     if (m_owner) m_owner->onSettingsClosed();
 }
 
@@ -189,16 +198,16 @@ void SettingsPanel::update() {
 
 void SettingsPanel::onVolumeChanged(float) {
     Slider* s[3] = { _globalVolumeSlider, _sfxVolumeSlider, _musicVolumeSlider };
-    for (int i = 0; i < 3; ++i) if (s[i]) s_volume[i] = clamp01(s[i]->normalizedValue());
+    for (int i = 0; i < 3; ++i) if (s[i]) *VolumeRef(i) = clamp01(s[i]->normalizedValue());
     ApplyVolumes();
 }
 
-void SettingsPanel::ApplyVolumes() {
-    // same RTPCs as AudioManager (values 0..1)
-    audio::setRTPC(audio::id("GP_Volume_Master"), s_volume[0]);
-    audio::setRTPC(audio::id("GP_Volume_SFX"), s_volume[1]);
-    audio::setRTPC(audio::id("GP_Volume_Music"), s_volume[2]);
+float* SettingsPanel::VolumeRef(int i) {
+    SettingsSaveData& st = SaveManager::Instance().Settings;
+    return i == 0 ? &st.MasterVolume : i == 1 ? &st.SfxVolume : &st.MusicVolume;
 }
+
+void SettingsPanel::ApplyVolumes() { SaveManager::Instance().ApplyVolumes(); }
 
 // ------------------------------------------------------------------ LanguageDropdown
 void LanguageDropdown::refresh() {

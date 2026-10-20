@@ -17,7 +17,10 @@ bool file_exists(const char* rel);
 // Writable storage (saves/screenshots) - set by the platform layer
 void file_set_save_root(const char* root);
 std::string file_save_path(const char* rel);
+// Writes a whole file into the save root (creates the root directory if needed) and
+// then runs the platform commit hook (Xbox 360 XContent: XContentFlush).
 bool file_write_all_save(const char* rel, const void* data, u32 size);
+void file_set_save_commit_hook(bool (*commit)());
 bool file_read_all_save(const char* rel, u8** data, u32* size);
 
 } // namespace crab

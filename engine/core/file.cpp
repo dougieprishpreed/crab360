@@ -1,4 +1,11 @@
 #include "file.h"
+#if defined(CRAB_X360)
+// the platform layer creates the save root (game:\save or the XContent "save:" drive)
+#elif defined(_WIN32)
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
 
 namespace crab {
 
@@ -61,11 +68,30 @@ bool file_exists(const char* rel) {
     return true;
 }
 
+static bool (*g_saveCommit)() = 0;
+void file_set_save_commit_hook(bool (*commit)()) { g_saveCommit = commit; }
+
+static FILE* open_save_for_write(const std::string& path) {
+    FILE* f = fopen(path.c_str(), "wb");
+    if (f) return f;
+#if !defined(CRAB_X360)
+    // first save: create the save root (one level, e.g. "save" next to the executable)
+#  if defined(_WIN32)
+    _mkdir(g_saveRoot.c_str());
+#  else
+    mkdir(g_saveRoot.c_str(), 0755);
+#  endif
+    f = fopen(path.c_str(), "wb");
+#endif
+    return f;
+}
+
 bool file_write_all_save(const char* rel, const void* data, u32 size) {
-    FILE* f = fopen(file_save_path(rel).c_str(), "wb");
+    FILE* f = open_save_for_write(file_save_path(rel));
     if (!f) return false;
     bool ok = fwrite(data, 1, size, f) == size;
-    fclose(f);
+    if (fclose(f) != 0) ok = false;
+    if (ok && g_saveCommit) ok = g_saveCommit();
     return ok;
 }
 

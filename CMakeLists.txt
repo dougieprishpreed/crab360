@@ -67,6 +67,13 @@ if(CRAB_PPC_TEST)
   target_link_options(scene_test PRIVATE -static)
 endif()
 
+# save system test (round trip / corrupt / missing files; byte-identical on PPC)
+add_executable(save_test tests/save_test.cpp game/save/save_manager.cpp tests/platform_null.cpp)
+target_link_libraries(save_test crab_engine)
+if(CRAB_PPC_TEST)
+  target_link_options(save_test PRIVATE -static)
+endif()
+
 # offline audio test (renders the mixer to a WAV file; no audio device needed)
 add_executable(audio_test tests/audio_test.cpp)
 if(CRAB_PPC_TEST)

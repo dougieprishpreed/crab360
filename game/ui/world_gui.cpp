@@ -5,6 +5,8 @@
 #include "../world/combat/combat.h"
 #include "../world/mapgen/map_generator.h"
 #include "../world/time/time_manager.h"
+#include "../world/characters/enemies/enemies.h"
+#include "../save/save_manager.h"
 #include "../../engine/scene/world.h"
 #include "../../engine/data/assets.h"
 #include "../../engine/anim/animator.h"
@@ -50,7 +52,7 @@ WorldGuiManager::WorldGuiManager()
     : HUD(0), _remainingHealthText(0), _remainingProgressText(0), EvolutionPicker(0), _geneticsManagerUI(0), PoiChoicePickerUI(0),
       Pause(0), PauseScreen(0), CharacterScreen(0), SettingsScreen(0), _codexScreen(0), _rebindingPanel(0), _uiCanvasRoot(0),
       _mutagenRoot(0), _minuteText(0), _secondText(0), m_timeFill(0), m_mapHooked(false), m_evoHooked(false), m_runStarted(false),
-      m_deathTimer(-1), m_fpsCounter(0) {}
+      m_runRecorded(false), m_deathTimer(-1), m_fpsCounter(0) {}
 
 void WorldGuiManager::load(LoadContext& ctx, const Node& d) {
     static const Key kHud("HUD"), kHB("HealthBars"), kHT("_remainingHealthText"), kPB("PlatingBars"), kEB("EvolutionProgressBars"),
@@ -136,10 +138,22 @@ void WorldGuiManager::ShowEndScreen(bool won) {
     if (Pause && Pause->IsOpen()) Pause->Close();
     if (EvolutionPicker && EvolutionPicker->IsShown()) EvolutionPicker->Hide();
     if (TimeManager* tm = TimeManager::instance()) tm->StopRun();
+    RecordRunEnd(won);
     const ObjRef& prefab = won ? _winScreenPrefab : _deathScreenPrefab;
     GameObject* go = prefab.isNull() ? 0 : world().instantiate(prefab, _uiCanvasRoot);
     m_endScreen = go;
     ui_show(HUD, false);
+}
+
+void WorldGuiManager::RecordRunEnd(bool won) {
+    if (m_runRecorded) return;
+    m_runRecorded = true;
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
+    TimeManager* tm = TimeManager::instance();
+    EnemyDirector* ed = EnemyDirector::instance();
+    SaveManager::Instance().RecordRunEnd(won, eh ? eh->EvolutionLevel : 0, tm ? (int)floorf(tm->TotalRunTime_TimePassedSoFar) : 0,
+                                         ed ? ed->TotalEnemiesKilled : 0);
 }
 
 void WorldGuiManager::update() {
@@ -394,7 +408,7 @@ void EndResultsScreenUI::start() {
     GameObject* go = gameObject();
     // stats we can't fill yet (meta progression / run statistics) are hidden
     static const char* hidden[] = { "ChallengeName_EndScreenStat", "Difficulty_EndScreenStat", "MutagenPoints_EndScreenStat",
-                                    "Kills_EndScreenStat", "DamageTaken_EndScreenStat", "DamageDealt_EndScreenStat",
+                                    "DamageTaken_EndScreenStat", "DamageDealt_EndScreenStat",
                                     "POIsFound_EndScreenStat", "EndlessBtn", "ShowProgressBtn", "DiscordQrCode", "SteamQrCode",
                                     "ConsumedByParent", "ContextualDeathTipRoot", "DamageElementPortraitUI_Predator",
                                     "DamageElementPortraitUI_Prey", "PlayerVisualsFullUIRendererForUICanvas",
@@ -402,13 +416,18 @@ void EndResultsScreenUI::start() {
     for (u32 i = 0; i < CRAB_ARRAY_COUNT(hidden); ++i) ui_set_active(go, hidden[i], false);
     PlayerCharacter* p = PlayerCharacter::Instance();
     EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
-    // each stat row: [label box] icon [value box] [record trophy]; records need save data
-    static const char* rows[] = { "Level_EndScreenStat", "Time_EndScreenStat" };
+    // each stat row: [label box] icon [value box] [record trophy] (EndScreenStatInfo.SetValue(value, isRecord));
+    // the run was recorded in the save data by WorldGuiManager.ShowEndScreen
+    const RunRecordFlags& rec = SaveManager::Instance().LastRunRecords();
+    static const char* rows[] = { "Level_EndScreenStat", "Time_EndScreenStat", "Kills_EndScreenStat" };
+    const bool records[] = { rec.HighestPlayerLevelAchieved, rec.FastestTimeAchievedWin, rec.MostKills };
     for (u32 i = 0; i < CRAB_ARRAY_COUNT(rows); ++i) {
         GameObject* row = ui_find(go, rows[i]);
         ui_set_active(row, "InfoBoxHolder", false);
-        ui_set_active(row, "Trophy", false);
+        ui_set_active(row, "Trophy", records[i]);
     }
+    EnemyDirector* ed = EnemyDirector::instance();
+    ui_set_text(ui_find(ui_find(ui_find(go, "Kills_EndScreenStat"), "StatValueBox"), "Text (TMP)"), fmt_int("%d", ed ? ed->TotalEnemiesKilled : 0));
     if (eh) ui_set_text(ui_find(ui_find(ui_find(go, "Level_EndScreenStat"), "StatValueBox"), "Text (TMP)"), fmt_int("%d", eh->EvolutionLevel));
     if (TimeManager* tm = TimeManager::instance()) {
         int secs = (int)floorf(tm->TotalRunTime_TimePassedSoFar);

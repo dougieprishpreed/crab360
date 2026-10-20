@@ -51,12 +51,23 @@ static bool mount_xcontent_save() {
     r = XContentCreate(0, "save", &cd, XCONTENTFLAG_OPENALWAYS, &disposition, NULL, NULL);
     return r == ERROR_SUCCESS;
 }
+
+// Writes into an XContent package are only committed when the package is flushed or
+// closed.  Called by file_write_all_save after every save (SaveManager writes rarely:
+// settings closed, run end).  If the storage device was removed the flush fails, the
+// save is reported as failed and the game keeps running with its in-memory data.
+// TODO(x360): handle XN_SYS_STORAGEDEVICESCHANGED (re-select a device) and show the
+// TCR "saving, don't turn off your console" icon for long writes.
+static bool commit_xcontent_save() {
+    return XContentFlush("save", NULL) == ERROR_SUCCESS;
+}
 #endif
 
 static void init_save_root() {
 #ifdef CRAB_X360_XCONTENT_SAVES
     if (mount_xcontent_save()) {
         file_set_save_root("save:\\");
+        file_set_save_commit_hook(&commit_xcontent_save);
         return;
     }
 #endif

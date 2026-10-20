@@ -27,6 +27,7 @@ public:
     bool IsPaused() const;
     bool IsEndScreenShown() const { return m_endScreen.valid(); }
     void ShowEndScreen(bool won);
+    void RecordRunEnd(bool won);    // meta progression (TrackRunData -> SaveManager)
     void onMapRecreated();
     void onPlayerDied(PlayerCharacter* p);
     void onEvolutionChoicesReady(EvolutionManager* m);
@@ -52,7 +53,7 @@ private:
     Component* _secondText;
     Image* m_timeFill;
     Ref<GameObject> m_endScreen;
-    bool m_mapHooked, m_evoHooked, m_runStarted;
+    bool m_mapHooked, m_evoHooked, m_runStarted, m_runRecorded;
     float m_deathTimer;
     Component* m_fpsCounter;
 };

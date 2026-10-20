@@ -72,6 +72,14 @@ Optional compile switches (add to *C/C++ → Preprocessor Definitions*):
   Not yet verified on hardware; if textures look scrambled, remove it.
 * `CRAB_X360_XCONTENT_SAVES` - store saves in an XContent container on the signed-in
   profile's storage device (shows the device selector) instead of `game:\save`.
+  Every save is committed with `XContentFlush("save")` (hook registered in
+  `platform_x360.cpp`).  Without a signed-in profile, or if the selector is cancelled,
+  the game falls back to `game:\save`.  Not handled yet: storage device removal while
+  running (`XN_SYS_STORAGEDEVICESCHANGED`) and the TCR saving indicator.
+
+The save file is `crab360.sav` (one slot: settings + meta progression, see
+`game/save/save_manager.h`).  It is little-endian with a CRC-32, so a save copied from the
+PC build works on the console and vice versa; a corrupt file is ignored (defaults load).
 
 ## 3. Deploying and running
 

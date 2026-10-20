@@ -34,18 +34,22 @@ static void register_all() {
 }
 
 int game_main(const PlatformConfig& cfg, int argc, char** argv) {
-    // dev/test options: --scene levelN, --frames N --shot out.png (fixed 1/60 s steps), --press frame:buttons
+    // dev/test options: --scene levelN, --frames N --shot out.png (fixed 1/60 s steps), --press frame:buttons,
+    // --script file, --save-dir dir (saves are only written after a normal boot, not with --scene)
     const char* startScene = 0;
     const char* shot = 0;
     const char* script = 0;
+    const char* saveDir = 0;
     int frames = -1;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--scene") == 0 && i + 1 < argc) startScene = argv[++i];
         else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frames = atoi(argv[++i]);
         else if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) shot = argv[++i];
         else if (strcmp(argv[i], "--script") == 0 && i + 1 < argc) script = argv[++i];   // ui/ui_script.cpp
+        else if (strcmp(argv[i], "--save-dir") == 0 && i + 1 < argc) saveDir = argv[++i]; // default: ./save
     }
     if (!platform_init(cfg)) return 1;
+    if (saveDir) file_set_save_root(saveDir);
     if (!assets().init()) return 1;
     register_all();
     audio::init();

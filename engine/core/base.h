@@ -92,6 +92,20 @@ CRAB_FORCEINLINE double load_lef64(const void* p) {
     memcpy(&d, &v, 8);
     return d;
 }
+// --- little-endian stores (save files are written little-endian on every platform)
+CRAB_FORCEINLINE void store_le16(void* p, u16 v) {
+    u8* b = (u8*)p;
+    b[0] = (u8)v; b[1] = (u8)(v >> 8);
+}
+CRAB_FORCEINLINE void store_le32(void* p, u32 v) {
+    u8* b = (u8*)p;
+    b[0] = (u8)v; b[1] = (u8)(v >> 8); b[2] = (u8)(v >> 16); b[3] = (u8)(v >> 24);
+}
+CRAB_FORCEINLINE void store_lef32(void* p, float f) {
+    u32 v;
+    memcpy(&v, &f, 4);
+    store_le32(p, v);
+}
 CRAB_FORCEINLINE u32 bswap32(u32 v) {
     return (v >> 24) | ((v >> 8) & 0xFF00) | ((v << 8) & 0xFF0000) | (v << 24);
 }

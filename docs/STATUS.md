@@ -26,8 +26,14 @@ Resume them **one at a time**.
    * done: BehaviorDesigner runtime compiles, tree data export
    * missing: game AI tasks, EnemyDirector, enemy characters/attacks, tests/enemy_test
 3. **Meta-progression / saves** (`game/save`, `game/unlockables`, `game/runtime`)
-   * done: converter fix (39,659/39,660 MonoBehaviours parse)
-   * missing: everything else (SaveManager, unlockables, RuntimeDataManager)
+   * done (alpha): `SaveManager` (one slot `crab360.sav`, tagged little-endian key/value + CRC-32,
+     corrupt/missing -> defaults), loaded/applied in `GameFlowController::Boot`; persists volumes +
+     language (saved when the settings panel closes) and a CoreSaveDataSnapshot/PersonalRunRecords subset
+     (runs, wins/losses, play time, total kills, best level, most kills, longest run, fastest win), recorded at
+     run end; results screen shows the kills row and record trophies. `tests/save_test` (byte-identical on PPC/qemu).
+     PC saves go to `./save` (`--save-dir` overrides; only written after a normal boot, not `--scene`/tests).
+   * missing: unlockables (difficulties, genetics, challenges, achievements, codex), RuntimeDataManager run data,
+     progress screens, 360 device-removal handling
 4. **Game UI screens** (`game/ui`)
    * started: UnityEvent persistent-call dispatch
    * missing: main menu flow, HUD, pause, evolution picker, end screens, credits, language select

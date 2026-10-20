@@ -16,6 +16,9 @@
     <Filter Include="engine\data">
       <UniqueIdentifier>{0BE73CA0-FD99-5261-B374-3176F74C7273}</UniqueIdentifier>
     </Filter>
+    <Filter Include="engine\particles">
+      <UniqueIdentifier>{C8DE0B49-28C8-5991-A452-BBA9C98E5732}</UniqueIdentifier>
+    </Filter>
     <Filter Include="engine\physics2d">
       <UniqueIdentifier>{DFA453F0-11ED-5091-BC1C-59424C405AD7}</UniqueIdentifier>
     </Filter>
@@ -34,11 +37,23 @@
     <Filter Include="engine\third_party">
       <UniqueIdentifier>{DC29E3D1-8EB7-58AF-A84D-CC7D600BF32E}</UniqueIdentifier>
     </Filter>
+    <Filter Include="engine\tilemap">
+      <UniqueIdentifier>{B7283AE2-5F2F-5D38-B588-A928D7A2C71A}</UniqueIdentifier>
+    </Filter>
     <Filter Include="engine\ui">
       <UniqueIdentifier>{57ED5DAD-D6F0-5574-84B0-CD4936CD9FCF}</UniqueIdentifier>
     </Filter>
     <Filter Include="game">
       <UniqueIdentifier>{0AB2345E-777B-544B-97C4-EB7478D19424}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\ai">
+      <UniqueIdentifier>{6D4C8B3C-1112-5F17-A94B-8C681EA88B1F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\ai\bd">
+      <UniqueIdentifier>{71AA89B0-213B-5B88-A369-D27E8717FB64}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\ai\tasks">
+      <UniqueIdentifier>{9E11BBFF-51F6-53BC-AFF9-D5754C5CC258}</UniqueIdentifier>
     </Filter>
     <Filter Include="game\core">
       <UniqueIdentifier>{DF789AE2-472E-5791-94C1-E1FDA164DCD5}</UniqueIdentifier>
@@ -46,11 +61,56 @@
     <Filter Include="game\feedbacks">
       <UniqueIdentifier>{57E0869D-A94C-5ABC-9747-8B1611EF8CEB}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\flow">
+      <UniqueIdentifier>{85E37B4C-BD1A-5477-81CB-5910BADF7E6B}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\input">
       <UniqueIdentifier>{EDBB2E08-EDC4-53FE-BE02-F12FBFD98565}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\save">
+      <UniqueIdentifier>{20284001-03C0-512F-A444-B3B39BBB6A4B}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\tde">
       <UniqueIdentifier>{4F74AA75-1CA1-5A0A-8B48-FCF5FEE7E326}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\ui">
+      <UniqueIdentifier>{0BF9FA8E-B6D3-5F59-8441-873AC5A4CB3E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\world">
+      <UniqueIdentifier>{06E8ECEA-4B4F-5F64-9574-86D865986C44}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\world\camera">
+      <UniqueIdentifier>{3391C450-7894-5BB6-AA0A-AAEB1D7990CE}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\world\characters">
+      <UniqueIdentifier>{2258411E-D400-5AC1-B465-A4C49FAAC731}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\world\characters\enemies">
+      <UniqueIdentifier>{29BBE2D4-7275-5F3B-832A-B1F18FBD0E95}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\world\combat">
+      <UniqueIdentifier>{35857DB7-56ED-5CA9-950A-19E617F07F83}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\world\evolutions">
+      <UniqueIdentifier>{52C8642B-4050-5109-944A-35E75502FA36}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\world\items">
+      <UniqueIdentifier>{D2CF58BA-1D8C-59E6-BA83-0B98F4177A25}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\world\mapgen">
+      <UniqueIdentifier>{5BEF33B5-7420-59FB-A787-605DAD42E16A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\world\navigation">
+      <UniqueIdentifier>{93056FAE-32EF-5004-AFFD-D3C7F73EC7F5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\world\stats">
+      <UniqueIdentifier>{7D021BFD-2B3B-5A5C-A514-B530D3E6AF81}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\world\stats\ai">
+      <UniqueIdentifier>{67312DF7-2A1D-5F30-95AB-F01B5819310E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\world\time">
+      <UniqueIdentifier>{FBF1C591-80E3-5745-884C-1EADB5EEAE85}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -59,6 +119,9 @@
     </ClCompile>
     <ClCompile Include="..\..\engine\anim\animator.cpp">
       <Filter>engine\anim</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\audio\ak_components.cpp">
+      <Filter>engine\audio</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\audio\audio_engine.cpp">
       <Filter>engine\audio</Filter>
@@ -75,6 +138,9 @@
     <ClCompile Include="..\..\engine\core\math.cpp">
       <Filter>engine\core</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\engine\core\noise.cpp">
+      <Filter>engine\core</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\core\png_write.cpp">
       <Filter>engine\core</Filter>
     </ClCompile>
@@ -84,8 +150,14 @@
     <ClCompile Include="..\..\engine\data\cob.cpp">
       <Filter>engine\data</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\engine\particles\particles.cpp">
+      <Filter>engine\particles</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\physics2d\physics2d.cpp">
       <Filter>engine\physics2d</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\platform\x360\audio_xaudio2_x360.cpp">
+      <Filter>engine\platform\x360</Filter>
     </ClCompile>
     <ClCompile Include="..\..\engine\platform\x360\main_x360.cpp">
       <Filter>engine\platform\x360</Filter>
@@ -111,6 +183,9 @@
     <ClCompile Include="..\..\engine\third_party\stb_vorbis.c">
       <Filter>engine\third_party</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\engine\tilemap\tilemap.cpp">
+      <Filter>engine\tilemap</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\ui\localization.cpp">
       <Filter>engine\ui</Filter>
     </ClCompile>
@@ -132,17 +207,92 @@
     <ClCompile Include="..\..\game\game.cpp">
       <Filter>game</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\ai\bd\bd.cpp">
+      <Filter>game\ai\bd</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\ai\tasks\bd_tasks.cpp">
+      <Filter>game\ai\tasks</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\core\csharp.cpp">
       <Filter>game\core</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\feedbacks\mmf.cpp">
       <Filter>game\feedbacks</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\flow\game_flow.cpp">
+      <Filter>game\flow</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\input\input_actions.cpp">
       <Filter>game\input</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\save\save_manager.cpp">
+      <Filter>game\save</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\tde\tde.cpp">
       <Filter>game\tde</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\ui\health_bars.cpp">
+      <Filter>game\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\ui\main_menu.cpp">
+      <Filter>game\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\ui\ui_common.cpp">
+      <Filter>game\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\ui\ui_script.cpp">
+      <Filter>game\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\ui\world_gui.cpp">
+      <Filter>game\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\player_test_hooks.cpp">
+      <Filter>game\world</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\camera\cinemachine.cpp">
+      <Filter>game\world\camera</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\characters\stat_character.cpp">
+      <Filter>game\world\characters</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\characters\water_splash.cpp">
+      <Filter>game\world\characters</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\characters\enemies\enemies.cpp">
+      <Filter>game\world\characters\enemies</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\combat\combat.cpp">
+      <Filter>game\world\combat</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\evolutions\evolution.cpp">
+      <Filter>game\world\evolutions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\evolutions\passives_gen.cpp">
+      <Filter>game\world\evolutions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\items\items.cpp">
+      <Filter>game\world\items</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\mapgen\map_generator.cpp">
+      <Filter>game\world\mapgen</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\mapgen\seeds.cpp">
+      <Filter>game\world\mapgen</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\navigation\nav_grid.cpp">
+      <Filter>game\world\navigation</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\stats\stats.cpp">
+      <Filter>game\world\stats</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\stats\world_stats.cpp">
+      <Filter>game\world\stats</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\stats\ai\ai_stats.cpp">
+      <Filter>game\world\stats\ai</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\time\time_manager.cpp">
+      <Filter>game\world\time</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -173,6 +323,9 @@
     <ClInclude Include="..\..\engine\core\math.h">
       <Filter>engine\core</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\engine\core\noise.h">
+      <Filter>engine\core</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\core\png_write.h">
       <Filter>engine\core</Filter>
     </ClInclude>
@@ -181,6 +334,9 @@
     </ClInclude>
     <ClInclude Include="..\..\engine\data\cob.h">
       <Filter>engine\data</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\particles\particles.h">
+      <Filter>engine\particles</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\physics2d\physics2d.h">
       <Filter>engine\physics2d</Filter>
@@ -206,8 +362,14 @@
     <ClInclude Include="..\..\engine\scene\world.h">
       <Filter>engine\scene</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\engine\third_party\FastNoiseLite.h">
+      <Filter>engine\third_party</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\engine\third_party\stb_vorbis.h">
       <Filter>engine\third_party</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\tilemap\tilemap.h">
+      <Filter>engine\tilemap</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\ui\localization.h">
       <Filter>engine\ui</Filter>
@@ -230,17 +392,80 @@
     <ClInclude Include="..\..\game\game.h">
       <Filter>game</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\ai\bd\bd.h">
+      <Filter>game\ai\bd</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\core\csharp.h">
       <Filter>game\core</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\feedbacks\mmf.h">
       <Filter>game\feedbacks</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\flow\game_flow.h">
+      <Filter>game\flow</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\input\input_actions.h">
       <Filter>game\input</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\save\save_manager.h">
+      <Filter>game\save</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\tde\tde.h">
       <Filter>game\tde</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\ui\ui_common.h">
+      <Filter>game\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\ui\ui_script.h">
+      <Filter>game\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\ui\world_gui.h">
+      <Filter>game\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\player_test_hooks.h">
+      <Filter>game\world</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\world_events.h">
+      <Filter>game\world</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\camera\cinemachine.h">
+      <Filter>game\world\camera</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\characters\stat_character.h">
+      <Filter>game\world\characters</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\characters\enemies\enemies.h">
+      <Filter>game\world\characters\enemies</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\combat\combat.h">
+      <Filter>game\world\combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\evolutions\evolution.h">
+      <Filter>game\world\evolutions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\items\items.h">
+      <Filter>game\world\items</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\mapgen\map_generator.h">
+      <Filter>game\world\mapgen</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\mapgen\seeds.h">
+      <Filter>game\world\mapgen</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\navigation\nav_grid.h">
+      <Filter>game\world\navigation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\stats\stats.h">
+      <Filter>game\world\stats</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\stats\world_stats.h">
+      <Filter>game\world\stats</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\stats\ai\ai_stats.h">
+      <Filter>game\world\stats\ai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\time\time_manager.h">
+      <Filter>game\world\time</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

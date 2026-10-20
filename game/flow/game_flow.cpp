@@ -1,4 +1,5 @@
 #include "game_flow.h"
+#include "../save/save_manager.h"
 
 namespace crab {
 
@@ -17,6 +18,10 @@ const char* scene_file(int scene) {
 }
 
 void GameFlowController::Boot() {
+    // SaveSystem.SaveManager.LoadCoreSaveData: settings + meta progression (defaults if missing/corrupt)
+    SaveManager& save = SaveManager::Instance();
+    save.Load();
+    save.ApplySettings();
     // Preload holds the persistent managers (input, audio, tooltips, runtime data...).
     world().loadScene(scene_file(SCENE_PRELOAD));
     // PC-only services/overlays have no console equivalent
