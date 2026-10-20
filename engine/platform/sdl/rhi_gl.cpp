@@ -15,26 +15,27 @@ namespace crab {
 
 static const char* VS_SRC =
     "#version 120\n"
-    "attribute vec3 a_pos; attribute vec2 a_uv; attribute vec4 a_col; attribute vec4 a_aux;\n"
+    "attribute vec3 a_pos; attribute vec2 a_uv; attribute vec4 a_col; attribute vec4 a_aux; attribute vec4 a_tint;\n"
     "uniform mat4 u_vp;\n"
-    "varying vec2 v_uv; varying vec4 v_col; varying vec4 v_aux;\n"
-    "void main() { gl_Position = u_vp * vec4(a_pos.xy, 0.0, 1.0); v_uv = a_uv; v_col = a_col; v_aux = a_aux; }\n";
+    "varying vec2 v_uv; varying vec4 v_col; varying vec4 v_aux; varying vec4 v_tint;\n"
+    "void main() { gl_Position = u_vp * vec4(a_pos.xy, 0.0, 1.0); v_uv = a_uv; v_col = a_col; v_aux = a_aux; v_tint = a_tint; }\n";
 
 // Fragment shaders, indexed by ShaderId.  Keep in sync with rhi_d3d9_x360.cpp
 static const char* FS_HEADER =
     "#version 120\n"
     "uniform sampler2D u_tex;\n"
-    "varying vec2 v_uv; varying vec4 v_col; varying vec4 v_aux;\n";
+    "varying vec2 v_uv; varying vec4 v_col; varying vec4 v_aux; varying vec4 v_tint;\n"
+    "vec4 tinted(vec4 c) { return vec4(mix(c.rgb, v_tint.rgb, v_tint.a), c.a); }\n";
 static const char* FS_SRC[SH_COUNT] = {
     // SH_SPRITE
-    "void main() { gl_FragColor = texture2D(u_tex, v_uv) * v_col; }\n",
+    "void main() { gl_FragColor = tinted(texture2D(u_tex, v_uv) * v_col); }\n",
     // SH_SPRITE_FILL: aux.x = fill amount, aux.y = mode (0 = vertical, 1 = horizontal), aux.z/w = local v/u
     "void main() { float t = v_aux.y > 0.5 ? v_aux.w : v_aux.z; if (t > v_aux.x) discard;"
-    " gl_FragColor = texture2D(u_tex, v_uv) * v_col; }\n",
+    " gl_FragColor = tinted(texture2D(u_tex, v_uv) * v_col); }\n",
     // SH_WATER_LEVEL: aux.x = water level (local 0..1), aux.y = underwater alpha, aux.z = local v
     "void main() { vec4 c = texture2D(u_tex, v_uv) * v_col;"
     " if (v_aux.z < v_aux.x) { c.rgb = mix(c.rgb, vec3(0.35,0.62,0.78), 0.45); c.a *= v_aux.y; }"
-    " gl_FragColor = c; }\n",
+    " gl_FragColor = tinted(c); }\n",
     // SH_GREYSCALE: aux.x = amount
     "void main() { vec4 c = texture2D(u_tex, v_uv) * v_col; float g = dot(c.rgb, vec3(0.299,0.587,0.114));"
     " gl_FragColor = vec4(mix(c.rgb, vec3(g), v_aux.x), c.a); }\n",
@@ -105,6 +106,7 @@ bool RHI_GL::init() {
         glBindAttribLocation(p, 1, "a_uv");
         glBindAttribLocation(p, 2, "a_col");
         glBindAttribLocation(p, 3, "a_aux");
+        glBindAttribLocation(p, 4, "a_tint");
         glLinkProgram(p);
         GLint ok = 0;
         glGetProgramiv(p, GL_LINK_STATUS, &ok);
@@ -214,10 +216,12 @@ void RHI_GL::draw(const Vertex* v, int nv, const u16* idx, int ni, TexHandle tex
     glEnableVertexAttribArray(1);
     glEnableVertexAttribArray(2);
     glEnableVertexAttribArray(3);
+    glEnableVertexAttribArray(4);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, x));
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, u));
     glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vertex), (void*)offsetof(Vertex, color));
     glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, aux));
+    glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vertex), (void*)offsetof(Vertex, tint));
     glDrawElements(GL_TRIANGLES, ni, GL_UNSIGNED_SHORT, 0);
 }
 

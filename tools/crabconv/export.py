@@ -28,8 +28,11 @@ SKIP_SCRIPT_PREFIX = ('Twitch.', 'QFSW.', 'EIC.Analytics', 'BugReporting', 'Unit
 # Plug-in points for specialised converters (animation, audio, localisation...):
 #   TYPE_CONVERTERS['AnimationClip'] = fn(exporter, serialized_file, obj, parsed_dict) -> value
 #   POST_STEPS.append(fn(exporter))      run after all object files are written
+#   SCRIPT_POSTPROCESS.append(fn(exporter, serialized_file, obj, parsed_dict, value, script_class))
+#       may modify the converted value of a MonoBehaviour in place
 TYPE_CONVERTERS = {}
 POST_STEPS = []
+SCRIPT_POSTPROCESS = []
 
 
 def norm_name(n):
@@ -297,6 +300,9 @@ class Exporter(object):
                     v = self.conv(f, d)
                     if tn == 'Material':
                         v['shaderName'] = self.shader_name(f, d.get('m_Shader'))
+                    if tn == 'MonoBehaviour':
+                        for pp in SCRIPT_POSTPROCESS:
+                            pp(self, f, obj, d, v, script)
                 nm = d.get('m_Name') if isinstance(d, dict) else None
                 w.add(obj.path_id, obj.type.value, script, nm or None, v)
             w.write(os.path.join(self.out, 'objects', name + '.cob'))

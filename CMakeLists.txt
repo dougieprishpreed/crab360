@@ -36,12 +36,31 @@ if(NOT CRAB_PPC_TEST)
   # whole-archive so static component registrations are kept
   target_link_libraries(crab360 -Wl,--whole-archive crab_game crab_engine -Wl,--no-whole-archive crab_sdl)
 
+  add_executable(anim_test tests/anim_test.cpp)
+  target_link_libraries(anim_test -Wl,--whole-archive crab_engine -Wl,--no-whole-archive crab_sdl)
+
+  add_executable(ui_test tests/ui_test.cpp)
+  target_link_libraries(ui_test -Wl,--whole-archive crab_engine -Wl,--no-whole-archive crab_sdl)
+
   add_executable(render_test tests/render_test.cpp)
   target_link_libraries(render_test -Wl,--whole-archive crab_engine -Wl,--no-whole-archive crab_sdl)
+endif()
+
+add_executable(anim_be_test tests/anim_be_test.cpp)
+target_link_libraries(anim_be_test -Wl,--whole-archive crab_engine -Wl,--no-whole-archive)
+if(CRAB_PPC_TEST)
+  target_link_options(anim_be_test PRIVATE -static)
 endif()
 
 add_executable(scene_test tests/scene_test.cpp)
 target_link_libraries(scene_test -Wl,--whole-archive crab_engine -Wl,--no-whole-archive)
 if(CRAB_PPC_TEST)
   target_link_options(scene_test PRIVATE -static)
+endif()
+
+# offline audio test (renders the mixer to a WAV file; no audio device needed)
+add_executable(audio_test tests/audio_test.cpp)
+target_link_libraries(audio_test -Wl,--whole-archive crab_engine -Wl,--no-whole-archive)
+if(CRAB_PPC_TEST)
+  target_link_options(audio_test PRIVATE -static)
 endif()

@@ -1,0 +1,603 @@
+#include "ui_select.h"
+#include "ui_system.h"
+#include "../scene/world.h"
+#include "../platform/platform.h"
+
+namespace crab {
+
+CRAB_DEFINE_COMPONENT(Selectable, Component)
+CRAB_DEFINE_COMPONENT(Button, Selectable)
+CRAB_DEFINE_COMPONENT(Toggle, Selectable)
+CRAB_DEFINE_COMPONENT(Slider, Selectable)
+CRAB_DEFINE_COMPONENT(Scrollbar, Selectable)
+CRAB_DEFINE_COMPONENT(ScrollRect, Component)
+
+// ------------------------------------------------------------- UIEvent
+UIEvent::~UIEvent() { removeAll(); }
+
+void UIEvent::removeAll() {
+    for (u32 i = 0; i < m_list.size(); ++i) delete m_list[i];
+    m_list.clear();
+}
+
+void UIEvent::invoke(float value) {
+    // copy: listeners may modify the list
+    std::vector<UICallback*> l = m_list;
+    for (u32 i = 0; i < l.size(); ++i)
+        if (l[i]->alive()) l[i]->call(value);
+}
+
+const char* UIEvent::persistentMethod(u32 i) const {
+    static const Key kM("m_MethodName");
+    return persistent.at(i)[kM].asString();
+}
+
+ObjRef UIEvent::persistentTarget(u32 i) const {
+    static const Key kT("m_Target");
+    return persistent.at(i)[kT].asRef();
+}
+
+static void load_event(UIEvent& e, const Node& n) {
+    static const Key kPC("m_PersistentCalls"), kCalls("m_Calls");
+    e.persistent = n[kPC][kCalls];
+}
+
+void ui_dispatch(GameObject* go, int ev) {
+    if (!go) return;
+    for (u32 i = 0; i < go->componentCount(); ++i) {
+        Component* c = go->componentAt(i);
+        if (!c->isActiveAndEnabled()) continue;
+        IUIEventHandler* h = dynamic_cast<IUIEventHandler*>(c);
+        if (!h) continue;
+        switch (ev) {
+        case UIEV_SELECT: h->uiSelect(); break;
+        case UIEV_DESELECT: h->uiDeselect(); break;
+        case UIEV_ENTER: h->uiPointerEnter(); break;
+        case UIEV_EXIT: h->uiPointerExit(); break;
+        case UIEV_CLICK: h->uiPointerClick(); break;
+        case UIEV_SUBMIT: h->uiSubmit(); break;
+        case UIEV_CANCEL: h->uiCancel(); break;
+        }
+    }
+}
+
+// ------------------------------------------------------------- Selectable
+Selectable::Selectable()
+    : transition(T_COLOR), targetGraphic(0), normalColor(1, 1, 1, 1), highlightedColor(0.96f, 0.96f, 0.96f, 1),
+      pressedColor(0.78f, 0.78f, 0.78f, 1), selectedColor(0.96f, 0.96f, 0.96f, 1), disabledColor(0.78f, 0.78f, 0.78f, 0.5f),
+      colorMultiplier(1), fadeDuration(0.1f), highlightedSprite(0), pressedSprite(0), selectedSprite(0), disabledSprite(0),
+      m_interactable(true), m_pressTimer(0), m_curTint(1, 1, 1, 1), m_lastState(-1) {}
+
+void Selectable::load(LoadContext& ctx, const Node& d) {
+    static const Key kNav("m_Navigation"), kMode("m_Mode"), kWrap("m_WrapAround"), kUp("m_SelectOnUp"), kDown("m_SelectOnDown"),
+        kLeft("m_SelectOnLeft"), kRight("m_SelectOnRight"), kTrans("m_Transition"), kColors("m_Colors"), kNC("m_NormalColor"),
+        kHC("m_HighlightedColor"), kPC("m_PressedColor"), kSC("m_SelectedColor"), kDC("m_DisabledColor"), kCM("m_ColorMultiplier"),
+        kFD("m_FadeDuration"), kSS("m_SpriteState"), kHS("m_HighlightedSprite"), kPS("m_PressedSprite"), kSelS("m_SelectedSprite"),
+        kDS("m_DisabledSprite"), kInter("m_Interactable"), kTG("m_TargetGraphic"), kAT("m_AnimationTriggers"),
+        kTN("m_NormalTrigger"), kTH("m_HighlightedTrigger"), kTP("m_PressedTrigger"), kTS("m_SelectedTrigger"), kTD("m_DisabledTrigger");
+    Node nav = d[kNav];
+    navigation.mode = nav[kMode].asInt(Navigation::AUTOMATIC);
+    navigation.wrapAround = nav[kWrap].asBool();
+    navigation.up = ctx.get<Selectable>(nav[kUp]);
+    navigation.down = ctx.get<Selectable>(nav[kDown]);
+    navigation.left = ctx.get<Selectable>(nav[kLeft]);
+    navigation.right = ctx.get<Selectable>(nav[kRight]);
+    transition = d[kTrans].asInt(T_COLOR);
+    Node c = d[kColors];
+    normalColor = c[kNC].asColor(normalColor);
+    highlightedColor = c[kHC].asColor(highlightedColor);
+    pressedColor = c[kPC].asColor(pressedColor);
+    selectedColor = c[kSC].asColor(selectedColor);
+    disabledColor = c[kDC].asColor(disabledColor);
+    colorMultiplier = c[kCM].asFloat(1);
+    fadeDuration = c[kFD].asFloat(0.1f);
+    Node ss = d[kSS];
+    highlightedSprite = assets().load<Sprite>(ss[kHS]);
+    pressedSprite = assets().load<Sprite>(ss[kPS]);
+    selectedSprite = assets().load<Sprite>(ss[kSelS]);
+    disabledSprite = assets().load<Sprite>(ss[kDS]);
+    m_interactable = d[kInter].asBool(true);
+    targetGraphic = ctx.get<Graphic>(d[kTG]);
+    Node at = d[kAT];
+    triggerNormal = at[kTN].asString("Normal");
+    triggerHighlighted = at[kTH].asString("Highlighted");
+    triggerPressed = at[kTP].asString("Pressed");
+    triggerSelected = at[kTS].asString("Selected");
+    triggerDisabled = at[kTD].asString("Disabled");
+}
+
+void Selectable::onEnable() {
+    EventSystem::get().registerSelectable(this);
+    m_lastState = -1;
+    applyTransition(true);
+}
+
+void Selectable::onDisable() {
+    EventSystem::get().unregisterSelectable(this);
+    if (EventSystem::get().selected() == this) EventSystem::get().setSelected(0);
+    if (targetGraphic && transition == T_SPRITE && targetGraphic->typeInfo()->isA(&Image::s_type))
+        static_cast<Image*>(targetGraphic)->overrideSprite = 0;
+}
+
+bool Selectable::isInteractable() const {
+    if (!m_interactable) return false;
+    for (Transform* t = transform(); t; t = t->parent()) {
+        CanvasGroup* g = t->gameObject()->getComponent<CanvasGroup>();
+        if (g && g->enabled()) {
+            if (!g->interactable) return false;
+            if (g->ignoreParentGroups) break;
+        }
+    }
+    return true;
+}
+
+bool Selectable::isSelected() const { return EventSystem::get().selected() == this; }
+void Selectable::select() { EventSystem::get().setSelected(this); }
+
+Selectable::State Selectable::currentState() const {
+    if (!isInteractable()) return DISABLED;
+    if (m_pressTimer > 0) return PRESSED;
+    if (isSelected()) return SELECTED;
+    return NORMAL;
+}
+
+void Selectable::update() {
+    if (m_pressTimer > 0) m_pressTimer -= Time::unscaledDeltaTime;
+    applyTransition(false);
+}
+
+void Selectable::applyTransition(bool instant) {
+    State s = currentState();
+    if (transition == T_COLOR && targetGraphic) {
+        Color target;
+        switch (s) {
+        case PRESSED: target = pressedColor; break;
+        case SELECTED: target = selectedColor; break;
+        case HIGHLIGHTED: target = highlightedColor; break;
+        case DISABLED: target = disabledColor; break;
+        default: target = normalColor; break;
+        }
+        target = target * colorMultiplier;
+        if (instant || fadeDuration <= 0) m_curTint = target;
+        else {
+            float t = clamp01(Time::unscaledDeltaTime / fadeDuration);
+            m_curTint = Color::lerp(m_curTint, target, t);
+        }
+        targetGraphic->tint = m_curTint;
+    } else if (transition == T_SPRITE && targetGraphic && targetGraphic->typeInfo()->isA(&Image::s_type)) {
+        Image* im = static_cast<Image*>(targetGraphic);
+        Sprite* sp = 0;
+        switch (s) {
+        case PRESSED: sp = pressedSprite; break;
+        case SELECTED: sp = selectedSprite ? selectedSprite : highlightedSprite; break;
+        case HIGHLIGHTED: sp = highlightedSprite; break;
+        case DISABLED: sp = disabledSprite; break;
+        default: break;
+        }
+        im->overrideSprite = sp;
+    }
+    m_lastState = s;
+}
+
+static Vec2 rect_center(Selectable* s) {
+    Transform* t = s->transform();
+    if (t->isRectTransform()) return static_cast<RectTransform*>(t)->worldRect().center();
+    return t->position2();
+}
+
+static bool navigable(Selectable* s, bool forceAuto) {
+    if (!s->isActiveAndEnabled() || !s->isInteractable()) return false;
+    if (s->navigation.mode == Navigation::NONE && !forceAuto) return false;
+    // must be visible on screen for screen-space canvases
+    Canvas* c = s->gameObject()->getComponentInParent<Canvas>();
+    if (c && c->rootCanvas()->renderMode != Canvas::WORLD) {
+        Vec2 p = rect_center(s);
+        UISystem& u = UISystem::get();
+        if (p.x < 0 || p.y < 0 || p.x > u.screenWidth() || p.y > u.screenHeight()) return false;
+    }
+    // invisible (alpha 0) groups are not navigable
+    for (Transform* t = s->transform(); t; t = t->parent()) {
+        CanvasGroup* g = t->gameObject()->getComponent<CanvasGroup>();
+        if (g && g->enabled() && g->alpha <= 0.01f) return false;
+    }
+    return true;
+}
+
+Selectable* Selectable::findSelectable(const Vec2& dir0) {
+    EventSystem& es = EventSystem::get();
+    Vec2 dir = dir0.normalized();
+    Vec2 pos = rect_center(this);
+    if (transform()->isRectTransform()) {
+        Rect r = static_cast<RectTransform*>(transform())->worldRect();
+        // point on rect edge along dir
+        float hx = r.w * 0.5f, hy = r.h * 0.5f;
+        float tx = fabsf(dir.x) > 1e-5f ? hx / fabsf(dir.x) : 1e9f, ty = fabsf(dir.y) > 1e-5f ? hy / fabsf(dir.y) : 1e9f;
+        float t = crab_min(tx, ty);
+        if (t < 1e8f) pos = pos + dir * t;
+    }
+    float best = -1e30f;
+    Selectable* res = 0;
+    const std::vector<Selectable*>& all = es.selectables();
+    for (u32 i = 0; i < all.size(); ++i) {
+        Selectable* s = all[i];
+        if (s == this || !navigable(s, es.forceAutoNavigation)) continue;
+        Vec2 v = rect_center(s) - pos;
+        float dot = dir.dot(v);
+        if (dot <= 0) continue;
+        float score = dot / crab_max(v.sqrLength(), 1e-6f);
+        if (score > best) { best = score; res = s; }
+    }
+    return res;
+}
+
+static bool nav_allows(const Selectable* s, bool horizontal) {
+    int m = s->navigation.mode;
+    if (m == Navigation::NONE) return EventSystem::get().forceAutoNavigation;
+    if (m == Navigation::AUTOMATIC) return true;
+    if (m == Navigation::HORIZONTAL) return horizontal;
+    if (m == Navigation::VERTICAL) return !horizontal;
+    return false;
+}
+
+Selectable* Selectable::findOnUp() {
+    if (navigation.mode == Navigation::EXPLICIT) return navigation.up.get();
+    return nav_allows(this, false) ? findSelectable(Vec2(0, 1)) : 0;
+}
+Selectable* Selectable::findOnDown() {
+    if (navigation.mode == Navigation::EXPLICIT) return navigation.down.get();
+    return nav_allows(this, false) ? findSelectable(Vec2(0, -1)) : 0;
+}
+Selectable* Selectable::findOnLeft() {
+    if (navigation.mode == Navigation::EXPLICIT) return navigation.left.get();
+    return nav_allows(this, true) ? findSelectable(Vec2(-1, 0)) : 0;
+}
+Selectable* Selectable::findOnRight() {
+    if (navigation.mode == Navigation::EXPLICIT) return navigation.right.get();
+    return nav_allows(this, true) ? findSelectable(Vec2(1, 0)) : 0;
+}
+
+// ------------------------------------------------------------- Button / Toggle
+void Button::load(LoadContext& ctx, const Node& d) {
+    Selectable::load(ctx, d);
+    static const Key kClick("m_OnClick");
+    load_event(onClick, d[kClick]);
+}
+
+void Button::onSubmit() {
+    if (!isActiveAndEnabled() || !isInteractable()) return;
+    pressFlash();
+    onClick.invoke();
+}
+
+void Toggle::load(LoadContext& ctx, const Node& d) {
+    Selectable::load(ctx, d);
+    static const Key kOn("m_IsOn"), kG("graphic"), kGroup("m_Group"), kVC("onValueChanged");
+    isOn = d[kOn].asBool();
+    graphic = ctx.get<Graphic>(d[kG]);
+    group = ctx.component(d[kGroup]);
+    load_event(onValueChanged, d[kVC]);
+}
+
+void Toggle::start() { refreshGraphic(); }
+
+void Toggle::refreshGraphic() {
+    if (graphic) {
+        Color c = graphic->color();
+        c.a = isOn ? 1.0f : 0.0f;
+        graphic->setColor(c);
+    }
+}
+
+void Toggle::setIsOn(bool on, bool notify) {
+    if (on == isOn) return;
+    isOn = on;
+    if (on && group.valid()) {
+        std::vector<Selectable*> all = EventSystem::get().selectables();
+        for (u32 i = 0; i < all.size(); ++i) {
+            if (all[i] == this || !all[i]->typeInfo()->isA(&Toggle::s_type)) continue;
+            Toggle* t = static_cast<Toggle*>(all[i]);
+            if (t->group.get() == group.get() && t->isOn) t->setIsOn(false, true);
+        }
+    }
+    refreshGraphic();
+    if (notify) onValueChanged.invoke(on ? 1.0f : 0.0f);
+}
+
+void Toggle::onSubmit() {
+    if (!isActiveAndEnabled() || !isInteractable()) return;
+    pressFlash();
+    if (isOn && group.valid()) return;   // groups usually don't allow switching off
+    setIsOn(!isOn);
+}
+
+// ------------------------------------------------------------- Slider / Scrollbar
+void Slider::load(LoadContext& ctx, const Node& d) {
+    Selectable::load(ctx, d);
+    static const Key kMin("m_MinValue"), kMax("m_MaxValue"), kV("m_Value"), kW("m_WholeNumbers"), kDir("m_Direction"),
+        kFill("m_FillRect"), kHandle("m_HandleRect"), kVC("m_OnValueChanged");
+    minValue = d[kMin].asFloat();
+    maxValue = d[kMax].asFloat(1);
+    value = d[kV].asFloat();
+    wholeNumbers = d[kW].asBool();
+    direction = d[kDir].asInt();
+    fillRect = ctx.get<RectTransform>(d[kFill]);
+    handleRect = ctx.get<RectTransform>(d[kHandle]);
+    load_event(onValueChanged, d[kVC]);
+}
+
+void Slider::setValue(float v, bool notify) {
+    v = crab_clamp(v, minValue, maxValue);
+    if (wholeNumbers) v = floorf(v + 0.5f);
+    if (v == value) return;
+    value = v;
+    if (notify) onValueChanged.invoke(value);
+}
+
+bool Slider::onMove(int dx, int dy) {
+    bool horiz = direction < 2;
+    int d = horiz ? dx : dy;
+    if (direction == 1 || direction == 3) d = -d;
+    if (!d) return false;
+    float step = wholeNumbers ? 1.0f : (maxValue - minValue) * 0.1f;
+    setValue(value + step * d);
+    return true;
+}
+
+static void set_axis_anchors(RectTransform* r, int axis, float mn, float mx) {
+    if (!r) return;
+    if (axis == 0) { r->anchorMin.x = mn; r->anchorMax.x = mx; }
+    else { r->anchorMin.y = mn; r->anchorMax.y = mx; }
+}
+
+void Slider::lateUpdate() {
+    float n = normalizedValue();
+    int axis = direction < 2 ? 0 : 1;
+    bool rev = direction == 1 || direction == 3;
+    if (fillRect) {
+        if (rev) set_axis_anchors(fillRect, axis, 1 - n, 1);
+        else set_axis_anchors(fillRect, axis, 0, n);
+    }
+    if (handleRect) {
+        float p = rev ? 1 - n : n;
+        set_axis_anchors(handleRect, axis, p, p);
+    }
+}
+
+void Scrollbar::load(LoadContext& ctx, const Node& d) {
+    Selectable::load(ctx, d);
+    static const Key kV("m_Value"), kS("m_Size"), kDir("m_Direction"), kH("m_HandleRect"), kVC("m_OnValueChanged");
+    value = d[kV].asFloat();
+    size = d[kS].asFloat(0.2f);
+    direction = d[kDir].asInt();
+    handleRect = ctx.get<RectTransform>(d[kH]);
+    load_event(onValueChanged, d[kVC]);
+}
+
+bool Scrollbar::onMove(int dx, int dy) {
+    int d = direction < 2 ? dx : dy;
+    if (direction == 1 || direction == 3) d = -d;
+    if (!d) return false;
+    value = clamp01(value + 0.1f * d);
+    onValueChanged.invoke(value);
+    return true;
+}
+
+void Scrollbar::lateUpdate() {
+    if (!handleRect) return;
+    int axis = direction < 2 ? 0 : 1;
+    float v = (direction == 1 || direction == 3) ? 1 - value : value;
+    float mn = v * (1 - size);
+    set_axis_anchors(handleRect, axis, mn, mn + size);
+}
+
+// ------------------------------------------------------------- ScrollRect
+void ScrollRect::load(LoadContext& ctx, const Node& d) {
+    static const Key kC("m_Content"), kV("m_Viewport"), kH("m_Horizontal"), kVe("m_Vertical"), kMT("m_MovementType"),
+        kHS("m_HorizontalScrollbar"), kVS("m_VerticalScrollbar");
+    content = ctx.get<RectTransform>(d[kC]);
+    viewport = ctx.get<RectTransform>(d[kV]);
+    horizontal = d[kH].asBool(true);
+    vertical = d[kVe].asBool(true);
+    movementType = d[kMT].asInt(1);
+    hScrollbar = ctx.get<Scrollbar>(d[kHS]);
+    vScrollbar = ctx.get<Scrollbar>(d[kVS]);
+}
+
+static RectTransform* scroll_view(ScrollRect* s) {
+    if (s->viewport) return s->viewport;
+    Transform* t = s->transform();
+    return t->isRectTransform() ? static_cast<RectTransform*>(t) : 0;
+}
+
+Vec2 ScrollRect::normalizedPosition() const {
+    RectTransform* vp = scroll_view(const_cast<ScrollRect*>(this));
+    if (!content || !vp) return Vec2(0, 1);
+    Rect c = content->worldRect(), v = vp->worldRect();
+    float hx = c.w - v.w, hy = c.h - v.h;
+    Vec2 n;
+    n.x = hx > 0 ? clamp01((v.x - c.x) / hx) : 0;
+    n.y = hy > 0 ? clamp01((v.y - c.y) / hy) : 1;
+    return n;
+}
+
+void ScrollRect::setNormalizedPosition(const Vec2& p) {
+    RectTransform* vp = scroll_view(this);
+    if (!content || !vp) return;
+    Rect c = content->worldRect(), v = vp->worldRect();
+    Vec3 sc = content->lossyScale();
+    float sx = sc.x != 0 ? sc.x : 1, sy = sc.y != 0 ? sc.y : 1;
+    if (horizontal && c.w > v.w) content->anchoredPosition.x += ((v.x - (c.w - v.w) * p.x) - c.x) / sx;
+    if (vertical && c.h > v.h) content->anchoredPosition.y += ((v.y - (c.h - v.h) * p.y) - c.y) / sy;
+}
+
+void ScrollRect::ensureVisible(RectTransform* target) {
+    RectTransform* vp = scroll_view(this);
+    if (!content || !vp || !target) return;
+    Rect v = vp->worldRect(), t = target->worldRect();
+    Vec3 sc = content->lossyScale();
+    float sx = sc.x != 0 ? sc.x : 1, sy = sc.y != 0 ? sc.y : 1;
+    float dx = 0, dy = 0;
+    if (horizontal) {
+        if (t.x < v.x) dx = v.x - t.x;
+        else if (t.xMax() > v.xMax()) dx = v.xMax() - t.xMax();
+    }
+    if (vertical) {
+        if (t.yMax() > v.yMax()) dy = v.yMax() - t.yMax();
+        else if (t.y < v.y) dy = v.y - t.y;
+    }
+    content->anchoredPosition.x += dx / sx;
+    content->anchoredPosition.y += dy / sy;
+}
+
+void ScrollRect::lateUpdate() {
+    RectTransform* vp = scroll_view(this);
+    if (!content || !vp) return;
+    // clamp content inside viewport (Clamped / Elastic both clamp here)
+    if (movementType != 0) {
+        Rect c = content->worldRect(), v = vp->worldRect();
+        Vec3 sc = content->lossyScale();
+        float sx = sc.x != 0 ? sc.x : 1, sy = sc.y != 0 ? sc.y : 1;
+        if (vertical) {
+            if (c.h <= v.h) { /* nothing to scroll: align top */
+                float d = v.yMax() - c.yMax();
+                if (fabsf(d) > 0.01f) content->anchoredPosition.y += d / sy;
+            } else if (c.yMax() < v.yMax()) content->anchoredPosition.y += (v.yMax() - c.yMax()) / sy;
+            else if (c.y > v.y) content->anchoredPosition.y += (v.y - c.y) / sy;
+        }
+        if (horizontal && c.w > v.w) {
+            if (c.x > v.x) content->anchoredPosition.x += (v.x - c.x) / sx;
+            else if (c.xMax() < v.xMax()) content->anchoredPosition.x += (v.xMax() - c.xMax()) / sx;
+        }
+    }
+    Vec2 n = normalizedPosition();
+    if (vScrollbar) vScrollbar->value = n.y;
+    if (hScrollbar) hScrollbar->value = n.x;
+}
+
+// ------------------------------------------------------------- EventSystem
+EventSystem& EventSystem::get() {
+    static EventSystem e;
+    return e;
+}
+
+EventSystem::EventSystem()
+    : inputEnabled(true), forceAutoNavigation(true), autoSelect(true), injectMoveX(0), injectMoveY(0), injectSubmit(false),
+      injectCancel(false), m_repeatTimer(0), m_lastDir(-1), m_prevButtons(0) {}
+
+void EventSystem::registerSelectable(Selectable* s) {
+    for (u32 i = 0; i < m_all.size(); ++i)
+        if (m_all[i] == s) return;
+    m_all.push_back(s);
+}
+
+void EventSystem::unregisterSelectable(Selectable* s) {
+    for (u32 i = 0; i < m_all.size(); ++i)
+        if (m_all[i] == s) { m_all.erase(m_all.begin() + i); return; }
+}
+
+void EventSystem::setSelected(Selectable* s) {
+    Selectable* old = m_selected.get();
+    if (old == s) return;
+    m_selected = s;
+    if (old) {
+        old->onDeselect();
+        ui_dispatch(old->gameObject(), UIEV_DESELECT);
+        ui_dispatch(old->gameObject(), UIEV_EXIT);
+    }
+    if (s) {
+        s->onSelect();
+        ui_dispatch(s->gameObject(), UIEV_SELECT);
+        ui_dispatch(s->gameObject(), UIEV_ENTER);
+        // keep it visible inside scroll views
+        for (Transform* t = s->transform()->parent(); t; t = t->parent()) {
+            ScrollRect* sr = t->gameObject()->getComponent<ScrollRect>();
+            if (sr && sr->isActiveAndEnabled() && s->transform()->isRectTransform())
+                sr->ensureVisible(static_cast<RectTransform*>(s->transform()));
+        }
+        if (UISystem::get().debugLog) CRAB_LOG("ui: select %s\n", s->gameObject()->name().c_str());
+    }
+}
+
+void EventSystem::setSelectedGameObject(GameObject* go) {
+    setSelected(go ? go->getComponent<Selectable>() : 0);
+}
+
+void EventSystem::pickDefault() {
+    Selectable* best = 0;
+    float bestScore = -1e30f;
+    for (u32 i = 0; i < m_all.size(); ++i) {
+        Selectable* s = m_all[i];
+        if (!navigable(s, forceAutoNavigation)) continue;
+        Vec2 p = rect_center(s);
+        float score = p.y * 4.0f - p.x;      // top-most, then left-most
+        if (score > bestScore) { bestScore = score; best = s; }
+    }
+    if (best) setSelected(best);
+}
+
+void EventSystem::move(int dx, int dy) {
+    Selectable* s = selected();
+    if (!s) { pickDefault(); return; }
+    if (s->onMove(dx, dy)) return;
+    GameObject* go = s->gameObject();
+    for (u32 i = 0; i < go->componentCount(); ++i) {
+        IUIEventHandler* h = dynamic_cast<IUIEventHandler*>(go->componentAt(i));
+        if (h && go->componentAt(i)->isActiveAndEnabled() && h->uiMove(dx, dy)) return;
+    }
+    Selectable* n = 0;
+    if (dy > 0) n = s->findOnUp();
+    else if (dy < 0) n = s->findOnDown();
+    else if (dx < 0) n = s->findOnLeft();
+    else if (dx > 0) n = s->findOnRight();
+    if (n) setSelected(n);
+}
+
+void EventSystem::submit() {
+    Selectable* s = selected();
+    if (!s) return;
+    lastSubmitted = s->gameObject()->name();
+    if (UISystem::get().debugLog) CRAB_LOG("ui: submit %s\n", lastSubmitted.c_str());
+    s->onSubmit();
+    ui_dispatch(s->gameObject(), UIEV_SUBMIT);
+    ui_dispatch(s->gameObject(), UIEV_CLICK);
+}
+
+void EventSystem::cancel() {
+    Selectable* s = selected();
+    if (s) ui_dispatch(s->gameObject(), UIEV_CANCEL);
+    onCancel.invoke();
+}
+
+void EventSystem::update(float dt) {
+    Selectable* s = selected();
+    if (s && (!s->isActiveAndEnabled() || !s->isInteractable())) { setSelected(0); s = 0; }
+    if (!s && autoSelect) pickDefault();
+    int dx = 0, dy = 0;
+    bool sub = false, can = false;
+    if (inputEnabled) {
+        const GamepadState& p = platform_pad(0);
+        u32 b = p.connected ? p.buttons : 0;
+        if ((b & PAD_UP) || p.ly > 0.5f) dy = 1;
+        else if ((b & PAD_DOWN) || p.ly < -0.5f) dy = -1;
+        else if ((b & PAD_LEFT) || p.lx < -0.5f) dx = -1;
+        else if ((b & PAD_RIGHT) || p.lx > 0.5f) dx = 1;
+        sub = (b & PAD_A) && !(m_prevButtons & PAD_A);
+        can = (b & PAD_B) && !(m_prevButtons & PAD_B);
+        m_prevButtons = b;
+    }
+    int dir = dx < 0 ? 0 : dx > 0 ? 1 : dy < 0 ? 2 : dy > 0 ? 3 : -1;
+    if (dir < 0) { m_lastDir = -1; }
+    else if (dir != m_lastDir) {
+        m_lastDir = dir;
+        m_repeatTimer = 0.4f;
+        move(dx, dy);
+    } else {
+        m_repeatTimer -= dt;
+        if (m_repeatTimer <= 0) { m_repeatTimer = 0.12f; move(dx, dy); }
+    }
+    if (injectMoveX || injectMoveY) { move(injectMoveX, injectMoveY); injectMoveX = injectMoveY = 0; }
+    if (sub || injectSubmit) { injectSubmit = false; submit(); }
+    if (can || injectCancel) { injectCancel = false; cancel(); }
+}
+
+} // namespace crab

@@ -24,6 +24,11 @@ def _fix(nodes):
     for n in nodes:
         if n[0] == 1 and n[2] == 'm_Enabled':
             n[3] |= 0x4000
+    # ...and emits List<string> as type 'string' (an Array of strings): make it a vector
+    for i, n in enumerate(nodes):
+        if (n[1] == 'string' and i + 3 < len(nodes) and nodes[i + 1][1] == 'Array'
+                and nodes[i + 3][0] == n[0] + 2 and nodes[i + 3][1] == 'string'):
+            n[1] = 'vector'
     return nodes
 
 
@@ -74,7 +79,7 @@ class BundledGenerator(object):
         key = ('ref', asm, ns, cls)
         if key not in self.cache:
             r = self.raw(asm, (ns + '.' if ns else '') + cls)
-            self.cache[key] = _mk(_strip_header([list(x) for x in r])) if r else None
+            self.cache[key] = _mk(_fix(_strip_header([list(x) for x in r]))) if r else None
         return self.cache[key]
 
 

@@ -1,0 +1,71 @@
+// World.WorldStats (global gameplay tuning) and GlobalGameDataHolder access.
+#ifndef CRAB_WORLD_STATS_H
+#define CRAB_WORLD_STATS_H
+
+#include "stats.h"
+
+namespace crab {
+
+// Resources/GlobalGameDataHolder (resources.assets).  Raw data accessors;
+// typed wrappers live with the systems that use them.
+struct GlobalGameData {
+    static Node root();                    // the GlobalGameDataHolder object
+    static Node field(const char* name);   // root()[name] deref'd if it is a pptr
+    static ObjRef ref(const char* name);
+};
+
+class WorldStats : public ScriptableObject {
+    CRAB_DECLARE_SO(WorldStats)
+public:
+    static WorldStats* Instance();
+    static void ResetToOriginal();         // start of a run
+    void load(const Node& d);
+
+    struct EvolutionRarityData { int minLevel, maxLevel; float weights[5]; };
+    std::vector<EvolutionRarityData> _evolutionRarityDatas;
+    const EvolutionRarityData* GetEvolutionRarityDataForPlayerLevel(int level) const;
+    float _baseUpgradeChance, _numEvolutionsChanceOfUpgrade, EvolutionUpgradeReweightingChance;
+    float ProgressNeededToLevelUpMultiplier;
+    int MinLevelForProgressNeededToLevelUpMultiplierToAffect;
+    float LegendaryOnlyWeightBiasMultiplierToShowUp;
+    AnimationCurve _chanceOfEvolutionUpgradeBasedOnNumUnlockedMultiplier;
+    float ChanceOfEvolutionUpgradeMultiplier;
+    int RerollInitialCost, RerollIncrementalCost, RerollBranchingInitialCost, RerollBranchingIncrementalCost;
+    int UpgradeInitialCost, UpgradeIncrementalCost, SpecialisationSkipMpBonus;
+    float _defaultRarityImprovementMultiplier[5];
+    float _exactMatchRarityWeightingMultiplier[5];
+    Node _foodDataRarityMappings;          // raw (per-rarity FoodData)
+    AnimationCurve _foodContributionMultiplierForDiminishingReturnsCurve;
+    float _edibleConsumptionTimeEnemies, _1stBitePlayerEdibleConsumptionTime, _subsequentPlayerBitesEdibleConsumptionTime;
+    SummedPercentageStatValue FoodChanceToBecomeHpModifier;
+    float HpFoodPlayerHealingModifier;
+    float _globalFoodContributionMultiplier;
+    int _startingMutagenPoints, CurrentNumMutagenPoints;
+    float AdditionalMutagenPointsGainMultiplier;
+    PlayerStats _originalPlayerStats;
+    float PlayerHiddenSpeedFlatAddition, EnemyHiddenSpeedFlatAddition;
+    AnimationCurve PlayerSpeedStatToActualSpeedCurve, PlayerDamageReductionStatToDamageReductionCurve;
+    AnimationCurve TimeToAllXpContributionImpact, TimeToPercentageBasedXpContributionImpact;
+    float _dodgePityChanceIncrease, _dodgePityMaxBonusChance;
+    float MushroomIdentificationChanceMultiplier, MushroomDamageLethalityMultiplier, MushroomHealingPotencyMultiplier;
+    float MaxHpGainPerLevel;
+    float ChanceToUpgradeFoodRarityDropsIncreasePerCarcinisationPoint;
+    float CarcinisationEvolutionsBonus;
+    float _enemyDamageIncreasePerCarcinisationPoint, _bossDamageIncreasePerCarcinisationPoint;
+    int CarcinisationLevel;
+    float DayDuration, NightDuration, DayNightChangeDuration;
+    SummedPercentageStatValue VegetationSpawningPercentageIncrease;
+    float EnemyAggressivityChanceTowardsPlayerMultiplier, EnemyAlphasAppearingMultiplier;
+    float WillingnessToGiveUpChaseDuringDayMultiplier, WillingnessToGiveUpChaseDuringNightMultiplier;
+    float _chanceToSpawnShinyEnemy, _regularShinyDamageMultiplier, _alphaShinyDamageMultiplier;
+    float InitialCharmChance;
+    float TerrainEnvironmentDamageModifier;
+    float EntityStatProgressionTimeMultiplier, EntityStatProgressionValueMultiplier;
+    Event1<int> OnCarcinisationLevelChanged;
+    void SetCarcinisationLevel(int v) { if (v != CarcinisationLevel) { CarcinisationLevel = v; OnCarcinisationLevelChanged.invoke(v); } }
+    void AddMutagenPoints(int n) { CurrentNumMutagenPoints += n; }
+};
+
+} // namespace crab
+
+#endif

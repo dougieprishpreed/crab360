@@ -22,6 +22,12 @@ def main():
     if a.only in (None, 'objects'):
         env = unity.load(a.game, dummy_dll=a.dummy_dll)
         export.Exporter(env, a.out, compress=not a.no_compress, mips=not a.no_mips).run()
+    if a.only in (None, 'audio'):
+        from . import audio
+        audio.convert(a.game, a.out)
+    if a.only == 'loc':
+        from . import loc
+        loc.run_only(unity.load(a.game, dummy_dll=a.dummy_dll), a.out)
 
 
 if __name__ == '__main__':
