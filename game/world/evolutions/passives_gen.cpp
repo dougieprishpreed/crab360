@@ -1,5 +1,3 @@
-// WIP (paused): StatPassiveEvoAbility is not implemented yet; enable when evolution.cpp lands.
-#ifdef CRAB_WIP_PASSIVES
 // Generated from the decompiled OnAddedLevel bodies of World.Evolutions.Abilities.Passive.*_EvoAbility
 // (stat delta per level, data field -> stat).  "partial" = the passive also has behaviour beyond its
 // stat changes (timers, spawns, conditional modifiers) that is not ported yet.
@@ -349,4 +347,4 @@ static ComponentRegistrar s_reg_passive_76(k_defs[76].unityClass, &passive_facto
 
 } // namespace crab
 
-#endif // CRAB_WIP_PASSIVES
+
