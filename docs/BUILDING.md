@@ -121,6 +121,8 @@ The engine prints everything through `OutputDebugString`:
 
 * with the debugger attached the log appears in the VS *Output* window;
 * otherwise run `xbWatson.exe` (XDK tools) to capture the log from a kit.
+* the same log is always written to `crab360.log` next to the xex (`game:\crab360.log`),
+  which is the only log on a console without a debugger; it is overwritten on each start.
 
 A fatal error logs `FATAL file:line: message` and breaks into the debugger.
 
