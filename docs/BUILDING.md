@@ -1,0 +1,156 @@
+# Building and running crab360 on the Xbox 360
+
+crab360 contains **no game content**. You need your own copy of the PC version of
+*Everything is Crab* (version 1.1.2; see "Other game versions" below). The pipeline is:
+
+```
+your game folder ──(1) converter, Python──► out\GameData\ ──┐
+source code ──────(2) VS2010 + XDK───────► crab360.xex ─────┴─(3) copy both to the console
+```
+
+## Prerequisites (Windows PC)
+
+* Visual Studio 2010 (SP1 recommended) with the Xbox 360 XDK installed (final XDK,
+  e.g. 2.0.21256). The XDK adds the "Xbox 360" platform to VS2010.
+* Python 3.10 - 3.13, 64-bit (`py -3 --version`).
+* ~1.5 GB free disk space for the converted data.
+* A development kit, or a console able to run unsigned code (retail consoles only run
+  signed software; see "Deploying").
+
+## 1. Convert your game data
+
+From the repository root (for example `F:\downloads\temp\python\hermes\crab360`):
+
+```bat
+cd tools
+py -3 -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python -m crabconv --game "F:\Program Files (x86)\Everything is Crab" --out ..\out\GameData
+```
+
+This takes a few minutes and writes `out\GameData\` (about 500-700 MB):
+
+| path | contents |
+|---|---|
+| `files.txt` | list of converted Unity files |
+| `objects\*.cob` | scenes, prefabs and game data (object trees) |
+| `tex\*.ctx` | textures (DXT1/DXT5/A8/RGBA) |
+| `audio\`, `loc\` | sounds/music and localised text |
+
+Useful options: `--only objects|audio|loc` (re-run one step), `--no-compress`
+(uncompressed textures, much more memory), `--no-mips`.
+
+Never commit or share `out\` - it is derived from your copy of the game.
+
+## 2. Build the .xex
+
+The project file list is generated from the source tree. After every `git pull`:
+
+```bat
+py -3 tools\gen_vcxproj.py
+```
+
+Then open `build\xbox360\crab360.sln` in Visual Studio 2010, pick a configuration
+(`Debug`, `Profile` or `Release`) for the `Xbox 360` platform and build (F7).
+The result is `build\xbox360\<Configuration>\crab360.xex`.
+
+Command line alternative (from a "Visual Studio Command Prompt (2010)"):
+
+```bat
+msbuild build\xbox360\crab360.sln /p:Configuration=Release /p:Platform="Xbox 360" /m > build.log
+```
+
+Configurations:
+
+* **Debug** - no optimisation, debug D3D/XAPI libraries, asserts on. Slow.
+* **Profile** - optimised, links `xbdm.lib`, instrumented D3D (PIX works).
+* **Release** - optimised with LTCG; use this for normal play.
+
+Optional compile switches (add to *C/C++ → Preprocessor Definitions*):
+
+* `CRAB_X360_TILED_TEXTURES` - use tiled textures (faster) instead of linear ones.
+  Not yet verified on hardware; if textures look scrambled, remove it.
+* `CRAB_X360_XCONTENT_SAVES` - store saves in an XContent container on the signed-in
+  profile's storage device (shows the device selector) instead of `game:\save`.
+
+## 3. Deploying and running
+
+The game expects this layout on the console:
+
+```
+<folder>\crab360.xex
+<folder>\GameData\files.txt
+<folder>\GameData\objects\...
+<folder>\GameData\tex\...
+```
+
+### Development kit
+
+1. Set your kit as the default console in *Xbox 360 Neighborhood*.
+2. Building with deployment enabled copies the xex to `devkit:\crab360`
+   (project setting *Deployment → Remote Root*). If it doesn't, use
+   *Build → Deploy Solution*.
+3. Copy the converted data once (deployment doesn't handle 500+ MB well):
+   ```bat
+   xbcp /r /y /t out\GameData devkit:\crab360\GameData
+   ```
+   (or drag the folder into `devkit:\crab360` in Xbox 360 Neighborhood).
+4. Start with F5 (debugger) or `xbreboot devkit:\crab360\crab360.xex`.
+
+### Consoles running unsigned code
+
+Retail consoles only run signed code. If your console has been set up to run unsigned
+executables, copy `crab360.xex` (Release build) and the `GameData` folder into the same
+folder on the HDD or a USB drive (e.g. over FTP) and start the xex from your launcher.
+Run it from a writable drive so saves (`game:\save`) work.
+
+## Logs and crashes
+
+The engine prints everything through `OutputDebugString`:
+
+* with the debugger attached the log appears in the VS *Output* window;
+* otherwise run `xbWatson.exe` (XDK tools) to capture the log from a kit.
+
+A fatal error logs `FATAL file:line: message` and breaks into the debugger.
+
+## Reporting build or runtime problems back
+
+The Xbox 360 code cannot be compiled in the cloud session, so first builds will need a
+few rounds. When something fails, send:
+
+1. **Compile/link errors:** the complete `build.log` from the msbuild command above
+   (or select all in the VS *Output* window, copy and paste). Don't trim the list:
+   later errors are often caused by earlier ones and help find the cause.
+2. **Runtime problems:** the full debug log (Output window or xbWatson), the callstack
+   if it crashed in the debugger (*Debug → Windows → Call Stack*, copy all), and a
+   photo or screenshot if something renders wrongly.
+3. Your XDK version (*Help → About* in Xbox 360 Neighborhood, or the XDK installer name).
+
+## Xbox 360 renderer notes (for developers)
+
+* 1280x720 back buffer (A8R8G8B8) + D24S8 depth: fits the 10 MB EDRAM, no
+  predicated tiling. Non-widescreen TVs get the console's scaler.
+* Shaders are HLSL compiled at startup with `D3DXCompileShader` (`vs_3_0`/`ps_3_0`),
+  mirroring the GLSL shaders of the PC build (`engine/platform/sdl/rhi_gl.cpp`).
+* Texture data stays bottom-up like Unity (same as the GL backend); RGBA bytes are
+  reordered to A,R,G,B; DXT blocks are 16-bit swapped (GPUENDIAN_8IN16).
+* Vertex colours are declared `D3DCOLOR` and swizzled with `.argb` in the vertex shader
+  because the big-endian CPU writes them as `0xRRGGBBAA`.
+* Geometry uses `DrawIndexedPrimitiveUP`, split into chunks of up to 6144 indices.
+
+All console specific code lives in `engine/platform/x360/`. Everything else is shared
+with the PC/Linux build (`CMakeLists.txt`), which is what the automated tests use.
+
+## Future: the open xsdk
+
+Once [xenosworks/xsdk](https://github.com/xenosworks/xsdk) is mature enough, an xsdk
+backend can be added next to `engine/platform/x360/` (platform layer, RHI and audio
+backend only) so the xex can be built without the Microsoft XDK, and in the cloud.
+
+## Other game versions
+
+The converter ships the script layouts for game version 1.1.2. For another version,
+dump the IL2CPP metadata with Il2CppDumper (`GameAssembly.dll` +
+`Everything is Crab_Data\il2cpp_data\Metadata\global-metadata.dat`), install
+`TypeTreeGeneratorAPI` and pass the dump's `DummyDll` folder with `--dummy-dll`.
+Gameplay code may still need changes if the game's logic changed.

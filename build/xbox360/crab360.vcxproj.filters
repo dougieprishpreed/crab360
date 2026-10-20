@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="engine">
+      <UniqueIdentifier>{868EC32A-3E9E-559B-A28E-E86071F14445}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\anim">
+      <UniqueIdentifier>{692DD879-F632-54F9-B72E-0779B7C5496C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\audio">
+      <UniqueIdentifier>{14844B3D-A1FA-5758-8E69-EAA64BCF2872}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\core">
+      <UniqueIdentifier>{B186AD61-94D8-5954-A41C-B0E041C460B9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\data">
+      <UniqueIdentifier>{0BE73CA0-FD99-5261-B374-3176F74C7273}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\physics2d">
+      <UniqueIdentifier>{DFA453F0-11ED-5091-BC1C-59424C405AD7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\platform">
+      <UniqueIdentifier>{B427C7FB-4A88-59E4-947C-57C9CB69AC93}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\platform\x360">
+      <UniqueIdentifier>{598B2252-7985-5583-883C-8F54A0341B8D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\render">
+      <UniqueIdentifier>{B8C6FFE4-CD2A-5580-9069-EA49732C2FB9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\scene">
+      <UniqueIdentifier>{19F96C10-29B4-5832-9366-B820617F4CE3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\third_party">
+      <UniqueIdentifier>{DC29E3D1-8EB7-58AF-A84D-CC7D600BF32E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="engine\ui">
+      <UniqueIdentifier>{57ED5DAD-D6F0-5574-84B0-CD4936CD9FCF}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game">
+      <UniqueIdentifier>{0AB2345E-777B-544B-97C4-EB7478D19424}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\core">
+      <UniqueIdentifier>{DF789AE2-472E-5791-94C1-E1FDA164DCD5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\feedbacks">
+      <UniqueIdentifier>{57E0869D-A94C-5ABC-9747-8B1611EF8CEB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\input">
+      <UniqueIdentifier>{EDBB2E08-EDC4-53FE-BE02-F12FBFD98565}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\tde">
+      <UniqueIdentifier>{4F74AA75-1CA1-5A0A-8B48-FCF5FEE7E326}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\engine\anim\animation.cpp">
+      <Filter>engine\anim</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\anim\animator.cpp">
+      <Filter>engine\anim</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\audio\audio_engine.cpp">
+      <Filter>engine\audio</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\audio\audio_mixer.cpp">
+      <Filter>engine\audio</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\core\file.cpp">
+      <Filter>engine\core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\core\log.cpp">
+      <Filter>engine\core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\core\math.cpp">
+      <Filter>engine\core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\core\png_write.cpp">
+      <Filter>engine\core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\data\assets.cpp">
+      <Filter>engine\data</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\data\cob.cpp">
+      <Filter>engine\data</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\physics2d\physics2d.cpp">
+      <Filter>engine\physics2d</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\platform\x360\main_x360.cpp">
+      <Filter>engine\platform\x360</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\platform\x360\platform_x360.cpp">
+      <Filter>engine\platform\x360</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\platform\x360\rhi_d3d9_x360.cpp">
+      <Filter>engine\platform\x360</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\render\renderer2d.cpp">
+      <Filter>engine\render</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\render\sprite_batch.cpp">
+      <Filter>engine\render</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scene\scene.cpp">
+      <Filter>engine\scene</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\scene\world.cpp">
+      <Filter>engine\scene</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\third_party\stb_vorbis.c">
+      <Filter>engine\third_party</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\ui\localization.cpp">
+      <Filter>engine\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\ui\ui.cpp">
+      <Filter>engine\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\ui\ui_layout.cpp">
+      <Filter>engine\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\ui\ui_select.cpp">
+      <Filter>engine\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\ui\ui_system.cpp">
+      <Filter>engine\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\engine\ui\ui_text.cpp">
+      <Filter>engine\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\game.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\core\csharp.cpp">
+      <Filter>game\core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\feedbacks\mmf.cpp">
+      <Filter>game\feedbacks</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\input\input_actions.cpp">
+      <Filter>game\input</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\tde\tde.cpp">
+      <Filter>game\tde</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\..\engine\anim\animation.h">
+      <Filter>engine\anim</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\anim\animator.h">
+      <Filter>engine\anim</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\audio\ak_components.h">
+      <Filter>engine\audio</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\audio\audio.h">
+      <Filter>engine\audio</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\audio\audio_internal.h">
+      <Filter>engine\audio</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\core\base.h">
+      <Filter>engine\core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\core\file.h">
+      <Filter>engine\core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\core\hashmap.h">
+      <Filter>engine\core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\core\math.h">
+      <Filter>engine\core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\core\png_write.h">
+      <Filter>engine\core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\data\assets.h">
+      <Filter>engine\data</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\data\cob.h">
+      <Filter>engine\data</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\physics2d\physics2d.h">
+      <Filter>engine\physics2d</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\platform\platform.h">
+      <Filter>engine\platform</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\render\renderer2d.h">
+      <Filter>engine\render</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\render\rhi.h">
+      <Filter>engine\render</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\render\sprite_batch.h">
+      <Filter>engine\render</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scene\object.h">
+      <Filter>engine\scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scene\scene.h">
+      <Filter>engine\scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\scene\world.h">
+      <Filter>engine\scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\third_party\stb_vorbis.h">
+      <Filter>engine\third_party</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\ui\localization.h">
+      <Filter>engine\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\ui\ui.h">
+      <Filter>engine\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\ui\ui_layout.h">
+      <Filter>engine\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\ui\ui_select.h">
+      <Filter>engine\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\ui\ui_system.h">
+      <Filter>engine\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\ui\ui_text.h">
+      <Filter>engine\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\game.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\core\csharp.h">
+      <Filter>game\core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\feedbacks\mmf.h">
+      <Filter>game\feedbacks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\input\input_actions.h">
+      <Filter>game\input</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\tde\tde.h">
+      <Filter>game\tde</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

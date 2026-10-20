@@ -133,4 +133,6 @@ bool platform_key_down(int sc) {
     return ks[sc] != 0;
 }
 
+bool platform_system_ui_active() { return false; }
+
 } // namespace crab

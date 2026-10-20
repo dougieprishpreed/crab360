@@ -1,0 +1,8 @@
+# Converter (tools/crabconv) dependencies.  Python 3.10 - 3.13, 64-bit.
+#   pip install -r tools/requirements.txt
+UnityPy==1.25.4
+etcpak>=0.9.15
+Pillow>=10.0
+texture2ddecoder>=1.0.5
+# Optional: only needed for `--dummy-dll` (other game versions, see docs/BUILDING.md)
+# TypeTreeGeneratorAPI

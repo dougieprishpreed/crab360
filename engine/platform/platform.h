@@ -38,6 +38,8 @@ const GamepadState& platform_pad(int index);
 void platform_set_vibration(int index, float low, float high);
 // Optional keyboard state for PC debugging (maps onto pad 0)
 bool platform_key_down(int sdlScancode);
+// True while a system UI (Xbox guide, dashboard blade...) covers the game: pause gameplay.
+bool platform_system_ui_active();
 
 } // namespace crab
 

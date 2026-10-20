@@ -80,7 +80,9 @@ public:
         return static_cast<T*>(findComponent(&T::s_type, includeInactive));
     }
     template <class T> void findObjectsOfType(std::vector<T*>& out, bool includeInactive = false) const {
-        findComponents(&T::s_type, includeInactive, (std::vector<Component*>&)out);
+        std::vector<Component*> tmp;
+        findComponents(&T::s_type, includeInactive, tmp);
+        for (u32 i = 0; i < tmp.size(); ++i) out.push_back(static_cast<T*>(tmp[i]));
     }
     Component* findComponent(const TypeInfo* t, bool includeInactive) const;
     void findComponents(const TypeInfo* t, bool includeInactive, std::vector<Component*>& out) const;

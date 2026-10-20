@@ -223,7 +223,9 @@ public:
         return static_cast<T*>(getComponentInChildren(&T::s_type, includeInactive));
     }
     template <class T> void getComponentsInChildren(std::vector<T*>& out, bool includeInactive = false) const {
-        collectInChildren(&T::s_type, includeInactive, (std::vector<Component*>&)out);
+        std::vector<Component*> tmp;
+        collectInChildren(&T::s_type, includeInactive, tmp);
+        for (u32 i = 0; i < tmp.size(); ++i) out.push_back(static_cast<T*>(tmp[i]));
     }
     template <class I> void getInterfacesInChildren(std::vector<I*>& out, bool includeInactive = false) const {
         std::vector<Component*> all;
