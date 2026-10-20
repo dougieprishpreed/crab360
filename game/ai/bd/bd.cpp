@@ -619,6 +619,25 @@ void Instance::stop() {
     executionStatus = Inactive;
 }
 
+static void running_leaves(const Task* t, std::string& out) {
+    if (!t || !t->isRunning()) return;
+    if (t->isParent()) {
+        const ParentTask* p = static_cast<const ParentTask*>(t);
+        for (u32 i = 0; i < p->children.size(); ++i) running_leaves(p->children[i], out);
+        return;
+    }
+    const std::string& n = t->typeName;
+    size_t dot = n.rfind('.');
+    if (!out.empty()) out += "+";
+    out += dot == std::string::npos ? n : n.substr(dot + 1);
+}
+
+std::string Instance::runningLeaves() const {
+    std::string s;
+    running_leaves(m_rootTask, s);
+    return s;
+}
+
 void Instance::dispatchTriggerEnter(Collider2D* c) {
     for (u32 i = 0; i < m_tasks.size(); ++i)
         if (m_tasks[i]->isRunning()) m_tasks[i]->OnTriggerEnter2D(c);

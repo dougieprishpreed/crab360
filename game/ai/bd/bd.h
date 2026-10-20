@@ -223,6 +223,8 @@ public:
     LoadContext* loadContext() { return 0; }
     void dispatchTriggerEnter(Collider2D* c);
     void dispatchTriggerExit(Collider2D* c);
+    // debug: type names of the running leaf tasks ("EIC_Wander", "EIC_PursueDynamicTarget+MakeAttack" ...)
+    std::string runningLeaves() const;
     TaskStatus executionStatus;
 private:
     Task* buildSubtree(TreeDef* def, Scope* scope, int depth);

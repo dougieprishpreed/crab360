@@ -1,0 +1,676 @@
+// BehaviorDesigner task ports used by the game's trees: stock tasks (Wait, Idle,
+// comparisons, WithinDistance, NavMeshAgent.Stop), the EIC movement tasks
+// (Seek / Flee / Wander / Pursue / KeepTargetInAttackRange / CircleTarget / Flocking)
+// and the custom World.AI.Custom_BT_Support tasks.
+#include "../bd/bd.h"
+#include "../../world/characters/enemies/enemies.h"
+#include "../../world/items/items.h"
+#include "../../world/navigation/nav_grid.h"
+#include "../../../engine/anim/animator.h"
+#include <float.h>
+
+namespace crab {
+namespace bd {
+
+// ======================================================================= helpers
+static Vec2 go_pos(GameObject* g) { return g ? g->transform()->position2() : Vec2(); }
+
+static bool go_exists(GameObject* g, bool active) {
+    if (!g || g->isDestroyed()) return false;
+    if (active && !g->activeInHierarchy()) return false;
+    StatCharacter* s = g->getComponent<StatCharacter>();
+    if (s && !ai_is_alive(s)) return false;
+    return true;
+}
+
+static float go_radius(GameObject* g) {
+    StatCharacter* s = g ? g->getComponent<StatCharacter>() : 0;
+    return s ? s->Radius() : 0.0f;
+}
+
+static Vec2 go_velocity(GameObject* g) {
+    StatCharacter* s = g ? g->getComponent<StatCharacter>() : 0;
+    if (s && s->MovementController()) return s->MovementController()->MovementVelocity();
+    if (s && s->controller()) { Vec3 v = s->controller()->Velocity; return Vec2(v.x, v.y); }
+    return Vec2();
+}
+
+static Vec2 rotate(const Vec2& v, float deg) {
+    float r = deg * 0.0174532925f, c = cosf(r), s = sinf(r);
+    return Vec2(v.x * c - v.y * s, v.x * s + v.y * c);
+}
+
+static bool walkable(const Vec2& p, Vec2& out) {
+    NavGrid& g = NavGrid::get();
+    if (!g.valid()) { out = p; return true; }
+    NavHit h;
+    if (!g.samplePosition(p, 1.5f, 0xFFFFFFFFu, h)) return false;
+    out = h.position;
+    return true;
+}
+
+// ======================================================================= stock tasks
+class Wait : public Action {
+    BD_TASK(Wait, Action)
+public:
+    void load(TaskLoader& l, const Node& f) {
+        m_wait = l.var(f, "waitTime", SV_FLOAT);
+        m_random = l.var(f, "randomWait", SV_BOOL);
+        m_min = l.var(f, "randomWaitMin", SV_FLOAT);
+        m_max = l.var(f, "randomWaitMax", SV_FLOAT);
+    }
+    void OnStart() { m_end = Time::time + (m_random->b ? Random::range(m_min->f, m_max->f) : m_wait->f); }
+    TaskStatus OnUpdate() { return Time::time >= m_end ? Success : Running; }
+private:
+    SharedVar *m_wait, *m_random, *m_min, *m_max;
+    float m_end;
+};
+BD_DEFINE_TASK(Wait, Action, "BehaviorDesigner.Runtime.Tasks.Wait")
+
+class Idle : public Action {
+    BD_TASK(Idle, Action)
+public:
+    TaskStatus OnUpdate() { return Running; }
+};
+BD_DEFINE_TASK(Idle, Action, "BehaviorDesigner.Runtime.Tasks.Idle")
+
+class BoolComparison : public Conditional {
+    BD_TASK(BoolComparison, Conditional)
+public:
+    void load(TaskLoader& l, const Node& f) { m_a = l.var(f, "bool1", SV_BOOL); m_b = l.var(f, "bool2", SV_BOOL); }
+    TaskStatus OnUpdate() { return m_a->b == m_b->b ? Success : Failure; }
+private:
+    SharedVar *m_a, *m_b;
+};
+BD_DEFINE_TASK(BoolComparison, Conditional, "BehaviorDesigner.Runtime.Tasks.Unity.Math.BoolComparison")
+
+class IntComparison : public Conditional {
+    BD_TASK(IntComparison, Conditional)
+public:
+    void load(TaskLoader& l, const Node& f) {
+        m_op = l.i(f, "operation");
+        m_a = l.var(f, "integer1", SV_INT);
+        m_b = l.var(f, "integer2", SV_INT);
+    }
+    TaskStatus OnUpdate() {
+        int a = m_a->i, b = m_b->i;
+        bool r = false;
+        switch (m_op) {
+        case 0: r = a < b; break;
+        case 1: r = a <= b; break;
+        case 2: r = a == b; break;
+        case 3: r = a != b; break;
+        case 4: r = a >= b; break;
+        case 5: r = a > b; break;
+        }
+        return r ? Success : Failure;
+    }
+private:
+    int m_op;
+    SharedVar *m_a, *m_b;
+};
+BD_DEFINE_TASK(IntComparison, Conditional, "BehaviorDesigner.Runtime.Tasks.Unity.Math.IntComparison")
+
+// Movement.WithinDistance (object mode only: m_TargetObject / m_TargetObjects)
+class WithinDistance : public Conditional {
+    BD_TASK(WithinDistance, Conditional)
+public:
+    void load(TaskLoader& l, const Node& f) {
+        m_target = l.var(f, "m_TargetObject", SV_GAMEOBJECT);
+        m_mag = l.var(f, "m_Magnitude", SV_FLOAT);
+        m_returned = l.var(f, "m_ReturnedObject", SV_GAMEOBJECT);
+    }
+    TaskStatus OnUpdate() {
+        GameObject* g = m_target->gameObject();
+        if (!g || !g->activeInHierarchy()) return Failure;
+        if ((go_pos(g) - transform->position2()).length() > m_mag->f) return Failure;
+        m_returned->go = g;
+        return Success;
+    }
+private:
+    SharedVar *m_target, *m_mag, *m_returned;
+};
+BD_DEFINE_TASK(WithinDistance, Conditional, "BehaviorDesigner.Runtime.Tasks.Movement.WithinDistance")
+
+class NavMeshAgentStop : public Action {
+    BD_TASK(NavMeshAgentStop, Action)
+public:
+    TaskStatus OnUpdate() {
+        if (NavMeshController* n = GetComponent<NavMeshController>()) n->Stop();
+        else if (NavMeshAgent* a = GetComponent<NavMeshAgent>()) a->ResetPath();
+        return Success;
+    }
+};
+BD_DEFINE_TASK(NavMeshAgentStop, Action, "BehaviorDesigner.Runtime.Tasks.Unity.UnityNavMeshAgent.Stop")
+
+// ======================================================================= EIC movement base
+class EICMovement : public Action {
+    BD_TASK(EICMovement, Action)
+public:
+    EICMovement() : m_nav(0), m_char(0), m_retryAt(0) {}
+    void load(TaskLoader& l, const Node& f) {
+        m_state = l.var(f, "m_MovementState", SV_INT);
+        m_arrive = l.var(f, "m_ArriveDistance", SV_FLOAT);
+        m_stopOnEnd = l.var(f, "m_StopNavigationOnTaskEnd", SV_BOOL);
+    }
+    void OnAwake() {
+        m_nav = GetComponent<NavMeshController>();
+        m_char = GetComponent<BasicEnemyCharacter>();
+    }
+    void OnEnd() { if (m_stopOnEnd->b && m_nav) m_nav->Stop(); }
+protected:
+    float selfRadius() const { return m_char ? m_char->Radius() : 0.5f; }
+    bool setDestination(const Vec2& p, float stop = 0) {
+        if (!m_nav) return false;
+        m_nav->SetMovementType(m_state->i);
+        Vec2 q;
+        if (!walkable(p, q)) return false;
+        bool ok = m_nav->SetDestination(q, stop);
+        if (!ok) m_retryAt = Time::time + 0.5f;
+        return ok;
+    }
+    // re-issue a destination at most every 0.2 s / when it changed noticeably
+    void follow(const Vec2& p, float stop = 0) {
+        if (!m_nav) return;
+        if (Time::time < m_retryAt) return;
+        if (m_nav->HasPath() && (m_nav->Destination() - p).length() < 0.3f) return;
+        setDestination(p, stop);
+        m_retryAt = crab_max(m_retryAt, Time::time + 0.2f);
+    }
+    bool hasArrived(const Vec2& target, float extra = 0) const {
+        float d = (target - transform->position2()).length();
+        return d <= crab_max(m_arrive->f, 0.1f) + extra;
+    }
+    NavMeshController* m_nav;
+    BasicEnemyCharacter* m_char;
+    SharedVar *m_state, *m_arrive, *m_stopOnEnd;
+    float m_retryAt;
+};
+const ::crab::TypeInfo EICMovement::s_type = { "EICMovement", &Action::s_type };
+
+class EIC_Seek : public EICMovement {
+    BD_TASK(EIC_Seek, EICMovement)
+public:
+    void load(TaskLoader& l, const Node& f) {
+        EICMovement::load(l, f);
+        m_target = l.var(f, "m_Target", SV_GAMEOBJECT);
+        m_targetPos = l.var(f, "m_TargetPosition", SV_VEC3);
+    }
+    void OnStart() { m_retryAt = 0; setDestination(target()); }
+    TaskStatus OnUpdate() {
+        if (m_target->gameObject() && !go_exists(m_target->gameObject(), true)) return Failure;
+        Vec2 t = target();
+        if (hasArrived(t)) return Success;
+        follow(t);
+        return Running;
+    }
+private:
+    Vec2 target() const { GameObject* g = m_target->gameObject(); return g ? go_pos(g) : m_targetPos->vec2(); }
+    SharedVar *m_target, *m_targetPos;
+};
+BD_DEFINE_TASK(EIC_Seek, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_Seek")
+
+class EIC_Flee : public EICMovement {
+    BD_TASK(EIC_Flee, EICMovement)
+public:
+    void load(TaskLoader& l, const Node& f) {
+        EICMovement::load(l, f);
+        m_fleed = l.var(f, "m_FleedDistance", SV_FLOAT);
+        m_look = l.var(f, "m_LookAheadDistance", SV_FLOAT);
+        m_target = l.var(f, "m_Target", SV_GAMEOBJECT);
+    }
+    void OnStart() { m_retryAt = 0; pickFleePoint(); }
+    TaskStatus OnUpdate() {
+        GameObject* g = m_target->gameObject();
+        if (!go_exists(g, true)) return Failure;
+        float d = (go_pos(g) - transform->position2()).length();
+        if (d > m_fleed->f) return Success;
+        if (!m_nav || !m_nav->HasPath() || m_nav->RemainingDistance() < 1.5f) {
+            if (Time::time >= m_retryAt) pickFleePoint();
+        }
+        return Running;
+    }
+private:
+    void pickFleePoint() {
+        GameObject* g = m_target->gameObject();
+        if (!g) return;
+        Vec2 pos = transform->position2();
+        Vec2 away = pos - go_pos(g);
+        if (away.sqrLength() < 1e-4f) away = Random::onUnitCircle();
+        away = away.normalized();
+        float dist = crab_max(crab_max(m_look->f, 1.0f) * 4.0f, 6.0f);
+        static const float kAngles[7] = { 0, 30, -30, 60, -60, 90, -90 };
+        for (int i = 0; i < 7; ++i) {
+            Vec2 p = pos + rotate(away, kAngles[i]) * dist;
+            if (setDestination(p)) return;
+        }
+        m_retryAt = Time::time + 0.5f;
+    }
+    SharedVar *m_fleed, *m_look, *m_target;
+};
+BD_DEFINE_TASK(EIC_Flee, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_Flee")
+
+class EIC_Wander : public EICMovement {
+    BD_TASK(EIC_Wander, EICMovement)
+public:
+    void load(TaskLoader& l, const Node& f) {
+        EICMovement::load(l, f);
+        m_minDist = l.var(f, "m_MinWanderDistance", SV_FLOAT);
+        m_maxDist = l.var(f, "m_MaxWanderDistance", SV_FLOAT);
+        m_maxDeg = l.var(f, "m_MaxWanderDegrees", SV_FLOAT);
+        m_minPause = l.var(f, "m_MinPauseDuration", SV_FLOAT);
+        m_maxPause = l.var(f, "m_MaxPauseDuration", SV_FLOAT);
+        m_retries = l.var(f, "m_TargetRetries", SV_INT);
+    }
+    void OnStart() {
+        m_pauseEnd = -1;
+        m_heading = Random::onUnitCircle();
+        m_retryAt = 0;
+        trySetTarget();
+    }
+    TaskStatus OnUpdate() {
+        bool arrived = !m_nav || !m_nav->HasPath() || m_nav->RemainingDistance() <= crab_max(m_arrive->f, 0.1f);
+        if (arrived) {
+            if (m_pauseEnd < 0) {
+                float mx = m_maxPause->f;
+                m_pauseEnd = Time::time + (mx > 0 ? Random::range(m_minPause->f, mx) : 0.0f);
+                if (m_nav) m_nav->Stop();
+            }
+            if (Time::time >= m_pauseEnd && Time::time >= m_retryAt && trySetTarget()) m_pauseEnd = -1;
+        }
+        return Running;
+    }
+private:
+    bool trySetTarget() {
+        Vec2 pos = transform->position2();
+        int n = crab_max(1, m_retries->i);
+        for (int i = 0; i < n; ++i) {
+            float deg = Random::range(-m_maxDeg->f * 0.5f, m_maxDeg->f * 0.5f);
+            Vec2 dir = rotate(m_heading, deg).normalized();
+            Vec2 p = pos + dir * Random::range(m_minDist->f, crab_max(m_minDist->f, m_maxDist->f));
+            if (setDestination(p)) { m_heading = dir; return true; }
+        }
+        m_heading = Random::onUnitCircle();
+        m_retryAt = Time::time + 0.5f;
+        return false;
+    }
+    SharedVar *m_minDist, *m_maxDist, *m_maxDeg, *m_minPause, *m_maxPause, *m_retries;
+    float m_pauseEnd;
+    Vec2 m_heading;
+};
+BD_DEFINE_TASK(EIC_Wander, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_Wander")
+
+class EIC_PursueDynamicTarget : public EICMovement {
+    BD_TASK(EIC_PursueDynamicTarget, EICMovement)
+public:
+    void load(TaskLoader& l, const Node& f) {
+        EICMovement::load(l, f);
+        m_pred = l.var(f, "m_TargetDistPrediction", SV_FLOAT);
+        m_predMult = l.var(f, "m_TargetDistPredictionMult", SV_FLOAT);
+        m_target = l.var(f, "m_Target", SV_GAMEOBJECT);
+        m_maxTime = l.var(f, "MaxTimeAllowedBeforeEnding", SV_FLOAT);
+    }
+    void OnStart() { m_start = Time::time; m_retryAt = 0; }
+    TaskStatus OnUpdate() {
+        GameObject* g = m_target->gameObject();
+        if (!go_exists(g, true)) return Failure;
+        Vec2 tp = go_pos(g);
+        float edge = (tp - transform->position2()).length() - selfRadius() - go_radius(g);
+        if (edge <= m_arrive->f) return Success;
+        if (m_maxTime->f > 0 && Time::time - m_start > m_maxTime->f) return Success;
+        follow(tp + go_velocity(g) * (m_pred->f * m_predMult->f));
+        return Running;
+    }
+private:
+    SharedVar *m_pred, *m_predMult, *m_target, *m_maxTime;
+    float m_start;
+};
+BD_DEFINE_TASK(EIC_PursueDynamicTarget, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_PursueDynamicTarget")
+
+// Follows the AIDetectionController attack target until the current attack finishes
+class EIC_KeepTargetInAttackRange : public EICMovement {
+    BD_TASK(EIC_KeepTargetInAttackRange, EICMovement)
+public:
+    void load(TaskLoader& l, const Node& f) {
+        EICMovement::load(l, f);
+        m_slot = l.i(f, "AttackSlotToUseForRange", 1);
+    }
+    void OnStart() {
+        EnemyAttackManager* am = m_char ? m_char->enemyAttackManager() : 0;
+        m_count = am ? am->AttacksFinished : 0;
+        m_start = Time::time;
+        m_retryAt = 0;
+    }
+    TaskStatus OnUpdate() {
+        EnemyAttackManager* am = m_char ? m_char->enemyAttackManager() : 0;
+        if (!am) return Failure;
+        if (am->AttacksFinished != m_count || Time::time - m_start > 4.0f) return Success;
+        GameObject* g = m_char->detection() ? m_char->detection()->AttackTarget() : 0;
+        if (!go_exists(g, true)) return Failure;
+        Vec2 tp = go_pos(g);
+        float edge = (tp - transform->position2()).length() - selfRadius() - go_radius(g);
+        if (edge > m_arrive->f) follow(tp);
+        else if (m_nav && m_nav->HasPath()) m_nav->Stop();
+        return Running;
+    }
+private:
+    int m_slot, m_count;
+    float m_start;
+};
+BD_DEFINE_TASK(EIC_KeepTargetInAttackRange, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_KeepTargetInAttackRange")
+
+class EIC_CircleTarget : public EICMovement {
+    BD_TASK(EIC_CircleTarget, EICMovement)
+public:
+    void load(TaskLoader& l, const Node& f) {
+        EICMovement::load(l, f);
+        m_freq = l.f(f, "UpdateTimeFrequency", 0.5f);
+        m_circleTime = l.var(f, "TimeToCompleteOneCircle", SV_FLOAT);
+        m_range = l.var(f, "MinMaxRangeFromTarget", SV_VEC2);
+        m_returnTime = l.var(f, "TimeToCircleBeforeReturningControl", SV_FLOAT);
+        m_target = l.var(f, "Target", SV_GAMEOBJECT);
+    }
+    void OnStart() {
+        m_start = Time::time;
+        m_next = 0;
+        m_dir = Random::value() < 0.5f ? 1.0f : -1.0f;
+        m_radius = Random::range(m_range->v.x, crab_max(m_range->v.x, m_range->v.y));
+    }
+    TaskStatus OnUpdate() {
+        GameObject* g = m_target->gameObject();
+        if (!go_exists(g, true)) return Failure;
+        float total = m_returnTime->f > 0 ? m_returnTime->f : m_circleTime->f;
+        if (total > 0 && Time::time - m_start >= total) return Success;
+        if (Time::time >= m_next) {
+            m_next = Time::time + crab_max(0.1f, m_freq);
+            Vec2 c = go_pos(g);
+            Vec2 off = transform->position2() - c;
+            if (off.sqrLength() < 1e-4f) off = Vec2(1, 0);
+            float step = 360.0f * crab_max(0.1f, m_freq) / crab_max(0.5f, m_circleTime->f);
+            setDestination(c + rotate(off.normalized(), step * m_dir) * m_radius);
+        }
+        return Running;
+    }
+private:
+    float m_freq, m_start, m_next, m_dir, m_radius;
+    SharedVar *m_circleTime, *m_range, *m_returnTime, *m_target;
+};
+BD_DEFINE_TASK(EIC_CircleTarget, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_CircleTarget")
+
+// Simplified flocking: steer towards the pack's centre / heading, keep separation
+class EIC_Flocking : public EICMovement {
+    BD_TASK(EIC_Flocking, EICMovement)
+public:
+    void load(TaskLoader& l, const Node& f) {
+        m_state = l.var(f, "m_MovementState", SV_INT);
+        m_arrive = l.var(Node(), SV_FLOAT);
+        m_stopOnEnd = l.var(Node(), SV_BOOL);
+        m_agents = l.var(f, "m_Agents", SV_GOLIST);
+        m_neigh = l.var(f, "m_NeighborDistance", SV_FLOAT);
+        m_look = l.var(f, "m_LookAheadDistance", SV_FLOAT);
+        m_align = l.var(f, "m_AlignmentWeight", SV_FLOAT);
+        m_coh = l.var(f, "m_CohesionWeight", SV_FLOAT);
+        m_sep = l.var(f, "m_SeparationWeight", SV_FLOAT);
+    }
+    TaskStatus OnUpdate() {
+        Vec2 pos = transform->position2();
+        Vec2 align, centre, sep;
+        int n = 0;
+        for (u32 i = 0; i < m_agents->list.size(); ++i) {
+            GameObject* g = m_agents->list[i].get();
+            if (!g || g == gameObject) continue;
+            Vec2 p = go_pos(g);
+            Vec2 d = p - pos;
+            if (d.length() > m_neigh->f) continue;
+            align += go_velocity(g);
+            centre += p;
+            if (d.sqrLength() > 1e-4f) sep -= d / d.sqrLength();
+            ++n;
+        }
+        if (!n) return Failure;
+        centre = centre / (float)n - pos;
+        Vec2 dir = align.normalized() * m_align->f + centre.normalized() * m_coh->f + sep.normalized() * m_sep->f;
+        if (dir.sqrLength() > 1e-4f) follow(pos + dir.normalized() * m_look->f);
+        return Running;
+    }
+private:
+    SharedVar *m_agents, *m_neigh, *m_look, *m_align, *m_coh, *m_sep;
+};
+BD_DEFINE_TASK(EIC_Flocking, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_Flocking")
+
+// Krabaroo strafing: approximated by circling the attack target briefly
+class FancyFootwork_Krabaroo : public EICMovement {
+    BD_TASK(FancyFootwork_Krabaroo, EICMovement)
+public:
+    void OnStart() { m_end = Time::time + Random::range(0.5f, 1.2f); m_retryAt = 0; }
+    TaskStatus OnUpdate() {
+        if (Time::time >= m_end) return Success;
+        GameObject* g = m_char && m_char->detection() ? m_char->detection()->AttackTarget() : 0;
+        if (!g) return Success;
+        Vec2 off = transform->position2() - go_pos(g);
+        follow(go_pos(g) + rotate(off, 40.0f));
+        return Running;
+    }
+private:
+    float m_end;
+};
+BD_DEFINE_TASK(FancyFootwork_Krabaroo, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.FancyFootwork_Krabaroo")
+
+// ======================================================================= custom conditionals
+class GameObjectExists : public Conditional {
+    BD_TASK(GameObjectExists, Conditional)
+public:
+    void load(TaskLoader& l, const Node& f) {
+        m_go = l.var(f, "TargetGameObject", SV_GAMEOBJECT);
+        m_active = l.b(f, "ShouldAlsoBeActive", true);
+    }
+    TaskStatus OnUpdate() { return go_exists(m_go->gameObject(), m_active) ? Success : Failure; }
+private:
+    SharedVar* m_go;
+    bool m_active;
+};
+BD_DEFINE_TASK(GameObjectExists, Conditional, "World.AI.Custom_BT_Support.GameObjectExists")
+
+class EIC_WithinDistanceToObject : public Conditional {
+    BD_TASK(EIC_WithinDistanceToObject, Conditional)
+public:
+    void load(TaskLoader& l, const Node& f) {
+        m_target = l.var(f, "m_TargetObject", SV_GAMEOBJECT);
+        m_dist = l.var(f, "m_Distance", SV_FLOAT);
+        m_ownRadius = l.b(f, "m_IncludeAgentOwnRadius");
+        m_returned = l.var(f, "m_ReturnedObject", SV_GAMEOBJECT);
+    }
+    TaskStatus OnUpdate() {
+        GameObject* g = m_target->gameObject();
+        if (!g || g->isDestroyed()) return Failure;
+        float d = (go_pos(g) - transform->position2()).length();
+        float lim = m_dist->f;
+        if (m_ownRadius) {
+            StatCharacter* s = GetComponent<StatCharacter>();
+            lim += s ? s->Radius() : 0;
+        }
+        if (d > lim) return Failure;
+        m_returned->go = g;
+        return Success;
+    }
+private:
+    SharedVar *m_target, *m_dist, *m_returned;
+    bool m_ownRadius;
+};
+BD_DEFINE_TASK(EIC_WithinDistanceToObject, Conditional, "World.AI.Custom_BT_Support.EIC_WithinDistanceToObject")
+
+class HasAtLeastXHp : public Conditional {
+    BD_TASK(HasAtLeastXHp, Conditional)
+public:
+    void load(TaskLoader& l, const Node& f) {
+        m_norm = l.b(f, "_isNormalizedValue", true);
+        m_value = l.f(f, "_remainingHealth", 0.25f);
+    }
+    TaskStatus OnUpdate() {
+        StatCharacter* s = GetComponent<StatCharacter>();
+        Health* h = s ? s->health() : 0;
+        if (!h) return Failure;
+        float v = m_norm ? h->CurrentRemainingNormalizedHealth() : h->CurrentHealth;
+        return v >= m_value ? Success : Failure;
+    }
+private:
+    bool m_norm;
+    float m_value;
+};
+BD_DEFINE_TASK(HasAtLeastXHp, Conditional, "World.AI.Custom_BT_Support.HasAtLeastXHp")
+
+class IsAlpha_Conditional : public Conditional {
+    BD_TASK(IsAlpha_Conditional, Conditional)
+public:
+    TaskStatus OnUpdate() {
+        AIDetectionController* d = GetComponent<AIDetectionController>();
+        return d && d->IsAlpha() ? Success : Failure;
+    }
+};
+BD_DEFINE_TASK(IsAlpha_Conditional, Conditional, "World.AI.Custom_BT_Support.IsAlpha_Conditional")
+
+// ======================================================================= attacks
+// Parent task: runs its child if the attack in AttackType (1-based slot) can be used;
+// reports the attack utility to the UtilitySelector.
+class CanUseAttack_Conditional : public Decorator {
+    BD_TASK(CanUseAttack_Conditional, Decorator)
+public:
+    CanUseAttack_Conditional() : m_type(1), m_am(0), m_fail(false) {}
+    void load(TaskLoader& l, const Node& f) {
+        Decorator::load(l, f);
+        m_type = l.i(f, "AttackType", 1);
+    }
+    void OnAwake() {
+        BasicEnemyCharacter* c = GetComponent<BasicEnemyCharacter>();
+        m_am = c ? c->enemyAttackManager() : GetComponent<EnemyAttackManager>();
+    }
+    float GetUtility() {
+        if (!m_am) return -FLT_MAX;
+        if (m_am->CurrentAttackInProgress == m_type && isRunning()) return FLT_MAX;
+        if (!canExecute()) return -FLT_MAX;
+        return 1.0f;
+    }
+    void OnStart() {
+        m_fail = !m_am || (m_am->CurrentAttackInProgress != 0 && m_am->CurrentAttackInProgress != m_type) || !canExecute();
+        if (!m_fail) m_am->CurrentAttackInProgress = m_type;
+    }
+    void OnEnd() {
+        if (m_am && m_am->CurrentAttackInProgress == m_type) m_am->CurrentAttackInProgress = 0;
+    }
+protected:
+    TaskStatus tick() {
+        if (m_fail) return Failure;
+        return Decorator::tick();
+    }
+private:
+    bool canExecute() const { return m_am->CanUseWeapon(m_type); }
+    int m_type;
+    EnemyAttackManager* m_am;
+    bool m_fail;
+};
+BD_DEFINE_TASK(CanUseAttack_Conditional, Decorator, "World.AI.Custom_BT_Support.CanUseAttack_Conditional")
+
+class MakeAttack : public Action {
+    BD_TASK(MakeAttack, Action)
+public:
+    MakeAttack() : m_type(1), m_char(0), m_launched(false), m_start(0) {}
+    void load(TaskLoader& l, const Node& f) {
+        m_type = l.i(f, "AttackType", 1);
+        m_target = l.var(f, "Target", SV_GAMEOBJECT);
+    }
+    void OnAwake() { m_char = GetComponent<BasicEnemyCharacter>(); }
+    void OnStart() { m_launched = false; m_start = Time::time; }
+    TaskStatus OnUpdate() {
+        EnemyAttackManager* am = m_char ? m_char->enemyAttackManager() : 0;
+        EICCharacterAttack* w = am ? am->WeaponForType(m_type) : 0;
+        if (!w) return Failure;
+        if (m_launched) return w->IsAttacking() ? Running : Success;
+        GameObject* g = m_target->gameObject();
+        if (!go_exists(g, true)) return Failure;
+        Vec2 dir = go_pos(g) - transform->position2();
+        if (w->TryLaunchAttack(dir)) {
+            m_launched = true;
+            if (m_char->Orientation2D() && fabsf(dir.x) > 0.01f) m_char->Orientation2D()->FaceDirection(dir.x > 0 ? 1 : -1);
+            const char* p = am->AnimationParameter(m_type);
+            if (p[0] && m_char->animator()) m_char->animator()->setTrigger(crc32_str(p));
+            if (AIDetectionController::s_log)
+                CRAB_LOG("[ai] %s#%u attacks %s (slot %d)\n", gameObject->name().c_str(), gameObject->instanceId(), g->name().c_str(), m_type);
+            return Running;
+        }
+        return Time::time - m_start > 2.0f ? Failure : Running;
+    }
+private:
+    int m_type;
+    SharedVar* m_target;
+    BasicEnemyCharacter* m_char;
+    bool m_launched;
+    float m_start;
+};
+BD_DEFINE_TASK(MakeAttack, Action, "World.AI.Custom_BT_Support.MakeAttack")
+
+// ======================================================================= eating
+class Eat_BTAction : public Action {
+    BD_TASK(Eat_BTAction, Action)
+public:
+    Eat_BTAction() : m_det(0), m_nav(0) {}
+    void OnAwake() {
+        m_det = GetComponent<AIDetectionController>();
+        m_nav = GetComponent<NavMeshController>();
+    }
+    void OnStart() {
+        m_food = m_det ? m_det->FoodTarget() : 0;
+        m_started = false;
+        m_start = Time::time;
+        if (m_nav) m_nav->Stop();
+        setEating(true);
+    }
+    TaskStatus OnUpdate() {
+        GameObject* g = m_food.get();
+        EdibleItem* e = g ? g->getComponent<EdibleItem>() : 0;
+        if (!e || e->isDestroyed() || !g->activeInHierarchy() || e->CurrentState == Edible_FullyEaten) return m_started ? Success : Failure;
+        EdibleItemConsumer* c = m_det ? m_det->consumer() : 0;
+        if (!c) return Failure;
+        if (!m_started) {
+            if (!c->TryStartConsumingEdible(e)) return Failure;
+            m_started = true;
+            if (AIDetectionController::s_log) CRAB_LOG("[ai] %s#%u eats %s\n", gameObject->name().c_str(), gameObject->instanceId(), g->name().c_str());
+        }
+        if (Time::time - m_start > 20.0f) return Failure;
+        return Running;
+    }
+    void OnEnd() { setEating(false); }
+private:
+    void setEating(bool b) {
+        BasicEnemyCharacter* ch = GetComponent<BasicEnemyCharacter>();
+        if (ch && ch->animator()) ch->animator()->setBool("IsEating", b);
+    }
+    AIDetectionController* m_det;
+    NavMeshController* m_nav;
+    Ref<GameObject> m_food;
+    bool m_started;
+    float m_start;
+};
+BD_DEFINE_TASK(Eat_BTAction, Action, "World.AI.Custom_BT_Support.Eat_BTAction")
+
+// ======================================================================= not yet ported (fail safely)
+// Burrows, thief food carrying and dash abilities: return Failure so the trees fall
+// back to their other branches.
+#define BD_FAILING_TASK(Class, Base, Full)                         \
+    class Class : public Base {                                    \
+        BD_TASK(Class, Base)                                       \
+    public:                                                        \
+        TaskStatus OnUpdate() { return Failure; }                  \
+    };                                                             \
+    BD_DEFINE_TASK(Class, Base, Full)
+
+BD_FAILING_TASK(CreateBurrow, Action, "World.AI.Custom_BT_Support.CreateBurrow")
+BD_FAILING_TASK(EnterBurrow, Action, "World.AI.Custom_BT_Support.EnterBurrow")
+BD_FAILING_TASK(ExitBurrow, Action, "World.AI.Custom_BT_Support.ExitBurrow")
+BD_FAILING_TASK(ConsumeFoodInstantly_ThiefBTAction, Action, "World.AI.Custom_BT_Support.Thief.ConsumeFoodInstantly_ThiefBTAction")
+BD_FAILING_TASK(PickUpOrDropFood_ThiefBTAction, Action, "World.AI.Custom_BT_Support.Thief.PickUpOrDropFood_ThiefBTAction")
+BD_FAILING_TASK(CanUseDashAbility, Conditional, "World.AI.Custom_BT_Support.UseCharacterAbility.CanUseDashAbility")
+BD_FAILING_TASK(IsUsingDashAbility, Conditional, "World.AI.Custom_BT_Support.UseCharacterAbility.IsUsingDashAbility")
+BD_FAILING_TASK(StartDashAbility, Action, "World.AI.Custom_BT_Support.UseCharacterAbility.StartDashAbility")
+
+} // namespace bd
+} // namespace crab
