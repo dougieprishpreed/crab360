@@ -25,9 +25,11 @@ if not exist "%ROOT%\out\GameData\files.txt" (
     exit /b 0
 )
 rem /MIR keeps GameData in sync and only copies changed files after the first time
-robocopy "%ROOT%\out\GameData" "%OUT%\GameData" /MIR /NJH /NJS /NFL /NDL /NP >nul
-if errorlevel 8 (
-    echo make_release: error: copying GameData failed
+rem (full path: the PATH the XDK's MSBuild gives Exec doesn't find robocopy, exit 9009)
+"%SystemRoot%\System32\robocopy.exe" "%ROOT%\out\GameData" "%OUT%\GameData" /MIR /NJH /NJS /NFL /NDL /NP >nul
+set "RC=%errorlevel%"
+if %RC% GEQ 8 (
+    echo make_release: error: copying GameData failed ^(robocopy exit %RC%^)
     exit /b 1
 )
 echo make_release: %OUT%\default.xex + GameData

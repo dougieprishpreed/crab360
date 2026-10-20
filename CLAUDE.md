@@ -25,7 +25,9 @@ Paths on the user's PC:
 * XDK: `C:\Program Files (x86)\Microsoft Xbox 360 SDK` (2.0.21256), Visual Studio 2010
 * converted data: `out\GameData` (from `tools\.venv\Scripts\python -m crabconv --game "<game>" --out ..\out\GameData`,
   run in `tools\`; re-run only when the converter changes)
-* Xenia: ask the user for the path to `xenia_canary.exe` once, then note it here.
+* Xenia: `F:\downloads\xenia_canary_windows\xenia_canary.exe` (config `xenia-canary.config.toml` and
+  `xenia.log` in the same folder)
+* Python: `py -3` (3.13); `%VS100COMNTOOLS%` = `C:\Program Files (x86)\Microsoft Visual Studio 10.0\Common7\Tools\`
 
 Build (VS2010 environment needed: run from a "Visual Studio Command Prompt (2010)", or prefix with
 `call "%VS100COMNTOOLS%vsvars32.bat" &&`):
@@ -69,7 +71,8 @@ git fetch origin re-reference
 git worktree add ..\crab360-re re-reference
 cd ..\crab360-re\re && tar -xf large\db.zip
 ```
-`tar -xf large\db.zip` (or `py -3 -m zipfile -e large\db.zip .`) creates `re\db\*.jsonl`; `large\il2cpp_large.zip` is only needed to re-run Ghidra.
+`tar -xf large\db.zip` (Windows' own tar in cmd; Git Bash's GNU tar can't read zips, use `unzip -q large/db.zip`
+or `py -3 -m zipfile -e large\db.zip .` there) creates `re\db\*.jsonl`; `large\il2cpp_large.zip` is only needed to re-run Ghidra.
 Then read `..\crab360-re\re\README.md`. Most used: `re\ref\<Assembly>\<Class>.c` (decompiled methods;
 C# `<>` in file names is written `{}`), `re\dump\dump.cs` (classes/fields), `py -3 re\tools\fn.py <Class> <method>`,
 and `py -3 re\tools\q.py` over the object db (the first run builds an index, a few minutes).

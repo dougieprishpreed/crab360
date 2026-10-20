@@ -129,6 +129,9 @@ def gen_project(srcs, hdrs):
         o.append('    </Link>')
         o.append('    <Deploy>')
         o.append('      <DeploymentType>CopyToHardDrive</DeploymentType>')
+        # the XDK's Deploy target runs after ImageXex on every msbuild run (the .sln's Deploy.0
+        # doesn't stop it), so it stays off: set false to copy to devkit:\crab360 on every build
+        o.append('      <ExcludedFromBuild>true</ExcludedFromBuild>')
         o.append('    </Deploy>')
         o.append('  </ItemDefinitionGroup>')
     o.append('  <ItemGroup>')
