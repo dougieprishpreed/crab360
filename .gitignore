@@ -26,3 +26,5 @@
 *.obj
 __pycache__/
 *.pyc
+# build_x360.bat output
+/build.log

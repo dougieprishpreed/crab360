@@ -29,24 +29,25 @@ Paths on the user's PC:
   `xenia.log` in the same folder)
 * Python: `py -3` (3.13); `%VS100COMNTOOLS%` = `C:\Program Files (x86)\Microsoft Visual Studio 10.0\Common7\Tools\`
 
-Build (VS2010 environment needed: run from a "Visual Studio Command Prompt (2010)", or prefix with
-`call "%VS100COMNTOOLS%vsvars32.bat" &&`):
+Build (from any prompt; from Git Bash: `cmd //c "tools\\build_x360.bat"`):
 ```bat
-py -3 tools\gen_vcxproj.py                 & rem only when .cpp/.h files were added or removed
-msbuild build\xbox360\crab360.sln /p:Configuration=Release /p:Platform="Xbox 360" /m > build.log
+tools\build_x360.bat [Release|Profile|Debug] [rebuild]
 ```
-A successful build ends with `make_release: ...\release\crab360\default.xex + GameData`
-(`tools\make_release.bat`, MSBuild target `CrabRelease`). Errors: search `build.log` for `error`.
-Xenia must be closed before building (it locks `default.xex`).
+It regenerates the project (`tools\gen_vcxproj.py`), sets up the VS2010 environment, runs msbuild
+(full log in `build.log`) and prints only errors/warnings and the `make_release:` line. A successful
+build packages `release\crab360\` (`tools\make_release.bat`, MSBuild target `CrabRelease`).
+Xenia must be closed before building (it locks `default.xex`; the script refuses to start otherwise).
+By hand: `call "%VS100COMNTOOLS%vsvars32.bat"`, then
+`msbuild build\xbox360\crab360.sln /p:Configuration=Release /p:Platform="Xbox 360" /m > build.log`.
 
 Test loop:
-1. Start Xenia on `release\crab360\default.xex`.
-2. Read `release\crab360\crab360.log` (the game's log, rewritten every start). If Xenia doesn't write
-   it, the same lines appear in Xenia's own `xenia.log`.
-3. Look at the screen (screenshots: ask the user, or capture the desktop with PowerShell /
-   `System.Drawing` while Xenia is in front) and compare with the PC reference screenshots
+1. `tools\run_xenia.bat [seconds] [game args...]` starts Xenia on `release\crab360\default.xex`,
+   screenshots the Xenia window after N s (`out\xenia\xenia.png`), closes Xenia and prints
+   `release\crab360\crab360.log` (the game's log, rewritten every start; falls back to the end of
+   Xenia's `xenia.log`).
+2. Look at the screenshot and compare with the PC reference screenshots
    (`tests/scripts/alpha_run_loop.txt` produces them on the PC/Linux build).
-4. Fix, rebuild, repeat. Hardware test on a real console (ABadAvatar) only once Xenia looks right.
+3. Fix, rebuild, repeat. Hardware test on a real console (ABadAvatar) only once Xenia looks right.
 
 Xenia is not exact: if something only breaks in Xenia, check Xenia's known issues before
 changing the engine; the console is the reference.

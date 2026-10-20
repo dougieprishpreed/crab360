@@ -4,3 +4,4 @@
 *.sln -text
 *.vcxproj -text
 *.vcxproj.filters -text
+*.ps1 -text
