@@ -203,7 +203,7 @@ def main():
     with open(os.path.join(OUT, 'crab360.vcxproj.filters'), 'w', newline='', encoding='utf-8') as f:
         f.write(gen_filters(srcs, hdrs))
     sln = os.path.join(OUT, 'crab360.sln')
-    with open(sln, 'w', newline='') as f:
+    with open(sln, 'w', newline='', encoding='utf-8') as f:
         f.write('﻿' + gen_solution())
     print('crab360.vcxproj: %d sources, %d headers' % (len(srcs), len(hdrs)))
 
