@@ -58,7 +58,8 @@ public:
     bool isActiveAndEnabled() const;
 
     // Unity messages
-    virtual void load(LoadContext& ctx, const Node& data) { (void)ctx; (void)data; }
+    // Unnamed parameters: VS2010 rejects (void)x on a reference to the still-incomplete LoadContext
+    virtual void load(LoadContext&, const Node&) {}
     virtual void awake() {}
     virtual void onEnable() {}
     virtual void start() {}
@@ -70,8 +71,8 @@ public:
     virtual void onTriggerEnter2D(Collider2D* other) { (void)other; }
     virtual void onTriggerStay2D(Collider2D* other) { (void)other; }
     virtual void onTriggerExit2D(Collider2D* other) { (void)other; }
-    virtual void onCollisionEnter2D(const Collision2D& c) { (void)c; }
-    virtual void onCollisionExit2D(const Collision2D& c) { (void)c; }
+    virtual void onCollisionEnter2D(const Collision2D&) {}
+    virtual void onCollisionExit2D(const Collision2D&) {}
     virtual void onTransformParentChanged() {}
     // Called when an animation event fires on this GameObject (Unity SendMessage)
     virtual bool onMessage(const char* fn, const Node& param) { (void)fn; (void)param; return false; }
@@ -111,7 +112,7 @@ class ScriptStub : public Component {
     CRAB_DECLARE_COMPONENT(ScriptStub)
 public:
     Node data;
-    void load(LoadContext& ctx, const Node& d) { (void)ctx; data = d; }
+    void load(LoadContext&, const Node& d) { data = d; }
 };
 
 // ---------------------------------------------------------------- Transform

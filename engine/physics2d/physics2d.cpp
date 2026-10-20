@@ -701,11 +701,6 @@ static void send_collision(Collider2D* self, Collider2D* other, const Vec2& norm
     }
 }
 
-static u32 layer_bits(const Collider2D* c, bool include) {
-    (void)c; (void)include;
-    return 0;
-}
-
 struct PairCollector {
     Physics2D* phys;
     Collider2D* self;
@@ -857,7 +852,6 @@ void Physics2D::step(float dt) {
             send_collision(*cb, *ca, Vec2(), Vec2(), false);
         }
     }
-    (void)layer_bits;
 }
 
 // ======================================================================= queries

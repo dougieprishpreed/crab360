@@ -88,11 +88,7 @@ public:
 
     virtual void Initialization();
     void CacheAbilities();
-    template <class T> T* FindAbility() const {
-        for (u32 i = 0; i < _characterAbilities.size(); ++i)
-            if (_characterAbilities[i]->typeInfo()->isA(&T::s_type)) return static_cast<T*>(_characterAbilities[i]);
-        return 0;
-    }
+    template <class T> T* FindAbility() const;   // defined after CharacterAbility
     const std::vector<CharacterAbility*>& abilities() const { return _characterAbilities; }
     virtual void EveryFrame();
     virtual void EarlyProcessAbilities();
@@ -187,6 +183,12 @@ protected:
     bool _abilityInitialized;
     bool _startFeedbackIsPlaying;
 };
+
+template <class T> T* Character::FindAbility() const {
+    for (u32 i = 0; i < _characterAbilities.size(); ++i)
+        if (_characterAbilities[i]->typeInfo()->isA(&T::s_type)) return static_cast<T*>(_characterAbilities[i]);
+    return 0;
+}
 
 // ------------------------------------------------------------------ controllers
 class TopDownController : public Component {

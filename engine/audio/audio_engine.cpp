@@ -70,7 +70,11 @@ static u32 g_nextPlayingId = 1;
 static u32 g_rampFrames = 960;                     // gain update ramp (20 ms)
 static u32 g_stateRamp = 0;
 static Config g_cfg;
+#ifdef _XBOX
+static bool g_debug = false;                     // no environment on the console
+#else
 static bool g_debug = getenv("CRAB_AUDIO_DEBUG") != 0;
+#endif
 static u32 g_rng = 0x12345678u;
 
 static u32 rnd() {
