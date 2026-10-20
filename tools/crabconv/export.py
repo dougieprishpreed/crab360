@@ -25,6 +25,13 @@ SKIP_SCRIPT_PREFIX = ('Twitch.', 'QFSW.', 'EIC.Analytics', 'BugReporting', 'Unit
                       'GifMotion', 'Steamworks', 'Stove', 'CI.HttpClient', 'UnityEngine.Rendering.Universal.UniversalRenderPipelineGlobalSettings')
 
 
+# Plug-in points for specialised converters (animation, audio, localisation...):
+#   TYPE_CONVERTERS['AnimationClip'] = fn(exporter, serialized_file, obj, parsed_dict) -> value
+#   POST_STEPS.append(fn(exporter))      run after all object files are written
+TYPE_CONVERTERS = {}
+POST_STEPS = []
+
+
 def norm_name(n):
     n = n.replace('\\', '/')
     if n.startswith('archive:/'):
@@ -45,6 +52,7 @@ class Exporter(object):
         self.sfiles = []         # serialized files
         self.stats = {}
         self.shader_names = {}
+        self.tex_sizes = {}
 
     # ------------------------------------------------------------------ files
     def collect_files(self):
@@ -142,10 +150,19 @@ class Exporter(object):
         idx = list(struct.unpack('<%dH' % (len(ib) // 2), ib))
         return verts, idx
 
+    def tex_size(self, f, pptr):
+        gi = self.global_file(f, pptr['m_FileID'])
+        key = (gi, pptr['m_PathID'])
+        if key not in self.tex_sizes:
+            r = self.deref(f, pptr)
+            self.tex_sizes[key] = (r[1]['m_Width'], r[1]['m_Height']) if r else (1, 1)
+        return self.tex_sizes[key]
+
     def export_sprite(self, f, d):
         rd = d['m_RD']
         tex = rd['texture']
         rect = rd['textureRect']
+        rect_off = rd['textureRectOffset']
         # sprites packed into a SpriteAtlas carry their render data there
         sa = d.get('m_SpriteAtlas')
         if sa and sa.get('m_PathID'):
@@ -156,24 +173,49 @@ class Exporter(object):
                     if k == key or list(k) == list(key):
                         tex = v['texture']
                         rect = v['textureRect']
-                        rd = dict(rd, texture=tex, textureRect=rect, uvTransform=v.get('uvTransform'))
+                        rect_off = v['textureRectOffset']
+                        tex = dict(m_FileID=tex['m_FileID'], m_PathID=tex['m_PathID'])
+                        # atlas pptrs are relative to the atlas' file
+                        if atlas[0] is not f:
+                            tex = self.rebase_pptr(atlas[0], f, tex)
                         break
         try:
             verts, idx = self.sprite_mesh(d['m_RD'])
         except Exception:
             verts, idx = [], []
+        # Unity strips sprite UVs in player builds; rebuild them from positions
+        tw, th = self.tex_size(f, tex) if tex.get('m_PathID') else (1, 1)
+        ppu = d['m_PixelsToUnits']
+        full = d['m_Rect']
+        piv = d['m_Pivot']
+        bx = rect['x'] + full['width'] * piv['x'] - rect_off['x']
+        by = rect['y'] + full['height'] * piv['y'] - rect_off['y']
+        for i in range(0, len(verts), 4):
+            verts[i + 2] = (bx + verts[i] * ppu) / tw
+            verts[i + 3] = (by + verts[i + 1] * ppu) / th
         return {
             'm_Name': d['m_Name'],
             'texture': self.conv(f, tex),
-            'rect': self.conv(f, d['m_Rect']),
+            'rect': self.conv(f, full),
             'texRect': self.conv(f, rect),
-            'pivot': self.conv(f, d['m_Pivot']),
-            'ppu': d['m_PixelsToUnits'],
+            'texRectOffset': self.conv(f, rect_off),
+            'pivot': self.conv(f, piv),
+            'ppu': ppu,
             'border': self.conv(f, d['m_Border']),
             'verts': F32Array(verts),
             'idx': I32Array(idx),
             'physicsShape': self.conv(f, d.get('m_PhysicsShape', [])),
         }
+
+    def rebase_pptr(self, src_file, dst_file, pptr):
+        """Re-express a pptr from src_file's externals in terms of dst_file's."""
+        gi = self.global_file(src_file, pptr['m_FileID'])
+        if gi == self.file_idx[norm_name(dst_file.name)]:
+            return dict(m_FileID=0, m_PathID=pptr['m_PathID'])
+        for i, e in enumerate(dst_file.externals):
+            if self.file_idx.get(norm_name(e.path)) == gi:
+                return dict(m_FileID=i + 1, m_PathID=pptr['m_PathID'])
+        return pptr
 
     def shader_name(self, f, pptr):
         if not pptr or not pptr.get('m_PathID'):
@@ -247,7 +289,9 @@ class Exporter(object):
                     script, asm = self.script_of(f, d)
                     if script and script.startswith(SKIP_SCRIPT_PREFIX):
                         continue
-                if tn == 'Sprite':
+                if tn in TYPE_CONVERTERS:
+                    v = TYPE_CONVERTERS[tn](self, f, obj, d)
+                elif tn == 'Sprite':
                     v = self.export_sprite(f, d)
                 else:
                     v = self.conv(f, d)
@@ -257,4 +301,6 @@ class Exporter(object):
                 w.add(obj.path_id, obj.type.value, script, nm or None, v)
             w.write(os.path.join(self.out, 'objects', name + '.cob'))
             self.log('%-45s %6d objects %4d errors' % (name, len(w.objects), errors))
+        for step in POST_STEPS:
+            step(self)
         self.log('done in %.0fs' % (time.time() - t0))

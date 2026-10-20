@@ -17,6 +17,7 @@ def main():
     ap.add_argument('--only', choices=['objects', 'audio', 'loc'], help='run one step only')
     a = ap.parse_args()
     from . import unity, export
+    from . import plugins  # noqa: F401  (registers specialised converters)
     os.makedirs(a.out, exist_ok=True)
     if a.only in (None, 'objects'):
         env = unity.load(a.game, dummy_dll=a.dummy_dll)

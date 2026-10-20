@@ -1,0 +1,47 @@
+# PC / Linux build (development + automated tests).  The Xbox 360 build uses
+# build/xbox360/crab360.sln (Visual Studio 2010 + XDK).
+cmake_minimum_required(VERSION 3.10)
+project(crab360 CXX C)
+
+option(CRAB_PPC_TEST "Big-endian PowerPC cross build (headless tests under qemu)" OFF)
+
+set(CMAKE_CXX_STANDARD 98)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+add_compile_options(-Wall -Wno-variadic-macros -Wno-long-long -Wno-unused-parameter -Wno-unused-function)
+
+file(GLOB_RECURSE ENGINE_SRC engine/*.cpp engine/*.c)
+list(FILTER ENGINE_SRC EXCLUDE REGEX ".*/platform/x360/.*")
+list(FILTER ENGINE_SRC EXCLUDE REGEX ".*/platform/sdl/.*")
+file(GLOB_RECURSE GAME_SRC game/*.cpp)
+file(GLOB SDL_SRC engine/platform/sdl/*.cpp)
+
+add_library(crab_engine STATIC ${ENGINE_SRC})
+target_include_directories(crab_engine PUBLIC ${CMAKE_SOURCE_DIR})
+add_library(crab_game STATIC ${GAME_SRC})
+target_include_directories(crab_game PUBLIC ${CMAKE_SOURCE_DIR})
+
+if(NOT CRAB_PPC_TEST)
+  find_package(SDL2 REQUIRED)
+  find_package(OpenGL REQUIRED)
+  add_library(crab_sdl STATIC ${SDL_SRC})
+  target_include_directories(crab_sdl PUBLIC ${CMAKE_SOURCE_DIR} ${SDL2_INCLUDE_DIRS})
+  target_link_libraries(crab_sdl PUBLIC crab_engine ${SDL2_LIBRARIES} OpenGL::GL)
+
+  # The game for PC (development / testing)
+  add_executable(crab360 main/main.cpp)
+  # whole-archive so static component registrations are kept
+  target_link_libraries(crab360 -Wl,--whole-archive crab_game crab_engine -Wl,--no-whole-archive crab_sdl)
+
+  add_executable(render_test tests/render_test.cpp)
+  target_link_libraries(render_test -Wl,--whole-archive crab_engine -Wl,--no-whole-archive crab_sdl)
+endif()
+
+add_executable(scene_test tests/scene_test.cpp)
+target_link_libraries(scene_test -Wl,--whole-archive crab_engine -Wl,--no-whole-archive)
+if(CRAB_PPC_TEST)
+  target_link_options(scene_test PRIVATE -static)
+endif()

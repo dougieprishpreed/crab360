@@ -1,0 +1,44 @@
+// Platform abstraction (window/device, input, timing, storage)
+#ifndef CRAB_PLATFORM_H
+#define CRAB_PLATFORM_H
+
+#include "../core/base.h"
+
+namespace crab {
+
+enum PadButton {
+    PAD_A = 1 << 0, PAD_B = 1 << 1, PAD_X = 1 << 2, PAD_Y = 1 << 3,
+    PAD_LB = 1 << 4, PAD_RB = 1 << 5, PAD_BACK = 1 << 6, PAD_START = 1 << 7,
+    PAD_LS = 1 << 8, PAD_RS = 1 << 9,
+    PAD_UP = 1 << 10, PAD_DOWN = 1 << 11, PAD_LEFT = 1 << 12, PAD_RIGHT = 1 << 13,
+    PAD_GUIDE = 1 << 14
+};
+
+struct GamepadState {
+    bool connected;
+    float lx, ly, rx, ry;   // -1..1, y up
+    float lt, rt;           // 0..1
+    u32 buttons;
+};
+
+struct PlatformConfig {
+    int width, height;
+    const char* title;
+    const char* dataRoot;
+    bool headless;          // PC: hidden window (tests)
+    PlatformConfig() : width(1280), height(720), title("crab360"), dataRoot(0), headless(false) {}
+};
+
+bool platform_init(const PlatformConfig& cfg);
+void platform_shutdown();
+bool platform_pump();                       // process events; false = quit requested
+double platform_time();                     // seconds
+void platform_present();
+const GamepadState& platform_pad(int index);
+void platform_set_vibration(int index, float low, float high);
+// Optional keyboard state for PC debugging (maps onto pad 0)
+bool platform_key_down(int sdlScancode);
+
+} // namespace crab
+
+#endif
