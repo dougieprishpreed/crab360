@@ -1,0 +1,26 @@
+# Never commit game data or converter output
+/out/
+/GameData/
+*.cob
+*.ctx
+*.bnk
+*.wem
+*.assets
+*.resS
+*.resource
+# build output
+/build/pc/
+/build/ppc/
+/build/xbox360/Debug/
+/build/xbox360/Release/
+/build/xbox360/Profile/
+/build/xbox360/ipch/
+*.sdf
+*.suo
+*.user
+*.opensdf
+*.xex
+*.pdb
+*.obj
+__pycache__/
+*.pyc
