@@ -9,8 +9,8 @@
 *.resS
 *.resource
 # build output
-/build/pc/
-/build/ppc/
+/build/pc*/
+/build/ppc*/
 /build/xbox360/Debug/
 /build/xbox360/Release/
 /build/xbox360/Profile/

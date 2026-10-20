@@ -43,6 +43,7 @@ public:
     // per-renderer shader params (MaterialPropertyBlock replacement)
     float aux[4];
     bool auxOverride;
+    Color tint;         // flash/flicker tint: rgb target, a = strength (0 = off)
     SortingGroup* sortingGroup() const;
     u32 registrationSeq() const { return m_seq; }
 protected:

@@ -26,8 +26,10 @@ enum BlendMode { BM_ALPHA = 0, BM_ADDITIVE, BM_PREMULTIPLIED, BM_MULTIPLY, BM_OP
 struct Vertex {
     float x, y, z;
     float u, v;
-    u32 color;          // R,G,B,A bytes in memory order
+    u32 color;          // R,G,B,A bytes in memory order (multiplied with the texture)
+    u32 tint;           // R,G,B,A bytes: final.rgb = mix(final.rgb, tint.rgb, tint.a)  (hit flashes); 0 = none
     float aux[4];       // per-sprite shader parameters
+    Vertex() : tint(0) {}
 };
 
 typedef u32 TexHandle;

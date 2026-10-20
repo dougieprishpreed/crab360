@@ -67,7 +67,7 @@ int layer_by_name(const char* name) {
 
 // ---------------------------------------------------------------- Renderer
 Renderer::Renderer()
-    : auxOverride(false), m_sortingLayer(0), m_sortingOrder(0), m_material(0), m_seq(0), m_listIndex(-1), m_groupCache(0),
+    : auxOverride(false), tint(0, 0, 0, 0), m_sortingLayer(0), m_sortingOrder(0), m_material(0), m_seq(0), m_listIndex(-1), m_groupCache(0),
       m_groupCacheVersion(0) {
     aux[0] = aux[1] = aux[2] = aux[3] = 0;
 }
@@ -152,6 +152,7 @@ void SpriteRenderer::draw(SpriteBatch& b) {
     material_state(m_material, m_sprite->texture, sh, bm);
     const Mat4& m = transform()->localToWorld();
     u32 col = m_color.toRGBA8();
+    u32 tnt = tint.a > 0 ? tint.toRGBA8() : 0;
     if (m_drawMode != DM_SIMPLE && (m_sprite->border.x > 0 || m_sprite->border.y > 0 || m_sprite->border.z > 0 || m_sprite->border.w > 0)) {
         drawSliced(b, m, col, tex, sh, bm);
         return;
@@ -176,6 +177,7 @@ void SpriteRenderer::draw(SpriteBatch& b) {
         v->u = s.verts[i * 4 + 2];
         v->v = s.verts[i * 4 + 3];
         v->color = col;
+        v->tint = tnt;
         if (auxOverride) {
             v->aux[0] = aux[0]; v->aux[1] = aux[1]; v->aux[2] = aux[2]; v->aux[3] = aux[3];
         } else {
@@ -211,6 +213,7 @@ void SpriteRenderer::drawSliced(SpriteBatch& b, const Mat4& m, u32 col, TexHandl
             v->x = w.x; v->y = w.y; v->z = z;
             v->u = us[i]; v->v = vs[j];
             v->color = col;
+            v->tint = tint.a > 0 ? tint.toRGBA8() : 0;
             v->aux[0] = aux[0]; v->aux[1] = aux[1]; v->aux[2] = aux[2]; v->aux[3] = aux[3];
         }
     for (int j = 0; j < 3; ++j)
