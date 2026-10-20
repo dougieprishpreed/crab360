@@ -627,7 +627,9 @@ public:
     TaskStatus OnUpdate() {
         GameObject* g = m_food.get();
         EdibleItem* e = g ? g->getComponent<EdibleItem>() : 0;
-        if (!e || e->isDestroyed() || !g->activeInHierarchy() || e->CurrentState == Edible_FullyEaten) return m_started ? Success : Failure;
+        if (!e || e->isDestroyed() || !g->activeInHierarchy() || e->CurrentState == Edible_FullyEaten) {
+            return m_started ? Success : Failure;
+        }
         EdibleItemConsumer* c = m_det ? m_det->consumer() : 0;
         if (!c) return Failure;
         if (!m_started) {

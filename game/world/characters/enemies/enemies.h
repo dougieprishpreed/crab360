@@ -147,6 +147,17 @@ private:
     bool m_dropped;
 };
 
+// World.Characters.EnemyPassiveCharmController: passive charming is not ported yet;
+// keeps the interaction prompt / chance visuals hidden.
+class EnemyPassiveCharmController : public Component {
+    CRAB_DECLARE_COMPONENT(EnemyPassiveCharmController)
+public:
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+private:
+    Ref<GameObject> _statusVisuals, _interactableRoot;
+};
+
 // ------------------------------------------------------------------ AI detection
 class AIDetectionController : public Component {
     CRAB_DECLARE_COMPONENT(AIDetectionController)
@@ -192,9 +203,11 @@ public:
     // diagnostics
     int stateChanges;
     static bool s_log;
+    static int s_mealsEaten;
 private:
     void onBehaviorStart(BehaviorTree* t);
     void onTookHit(float dmg, GameObject* instigator);
+    void onEdibleEaten(EdibleItem* e);
     bool rollAggressivity(StatCharacter* target);
     void setVar(const char* n, GameObject* g);
     BehaviorTree* _behaviourTree;

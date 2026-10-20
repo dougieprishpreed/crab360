@@ -299,11 +299,27 @@ int DropItemsOnDeath::DropItems() {
     return made;
 }
 
+// ======================================================================= EnemyPassiveCharmController
+CRAB_DEFINE_COMPONENT(EnemyPassiveCharmController, Component)
+CRAB_REGISTER_SCRIPT(EnemyPassiveCharmController, "World.Characters.EnemyPassiveCharmController")
+
+void EnemyPassiveCharmController::load(LoadContext& ctx, const Node& d) {
+    static const Key kS("_statusVisuals"), kI("_interactableRoot");
+    _statusVisuals = ctx.gameObject(d[kS]);
+    _interactableRoot = ctx.gameObject(d[kI]);
+}
+
+void EnemyPassiveCharmController::awake() {
+    if (_statusVisuals.valid()) _statusVisuals->setActive(false);
+    if (_interactableRoot.valid()) _interactableRoot->setActive(false);
+}
+
 // ======================================================================= AIDetectionController
 CRAB_DEFINE_COMPONENT(AIDetectionController, Component)
 CRAB_REGISTER_SCRIPT(AIDetectionController, "World.AI.AIDetectionController")
 
 bool AIDetectionController::s_log = false;
+int AIDetectionController::s_mealsEaten = 0;
 
 AIDetectionController::AIDetectionController()
     : stateChanges(0), _behaviourTree(0), _edibleItemConsumer(0), _health(0), _enemyArchetype(0), _enemyRank(0), _shinyState(0),
@@ -341,6 +357,7 @@ void AIDetectionController::InitEnemy(int archetype, int rank, int shiny) {
 void AIDetectionController::start() {
     if (!m_character) m_character = getComponent<BasicEnemyCharacter>();
     if (_health) _health->OnTookHit.add<AIDetectionController, &AIDetectionController::onTookHit>(this);
+    if (_edibleItemConsumer) _edibleItemConsumer->OnEdibleEaten.add<AIDetectionController, &AIDetectionController::onEdibleEaten>(this);
     if (_behaviourTree) _behaviourTree->OnBehaviorStart.add<AIDetectionController, &AIDetectionController::onBehaviorStart>(this);
     m_nextEval = Time::time + Random::range(0.0f, 0.25f);
     if (EnemyDirector* d = EnemyDirector::instance()) d->RegisterAIReadyToStart(this);
@@ -464,6 +481,12 @@ void AIDetectionController::onTookHit(float dmg, GameObject* instigator) {
     m_lastAttacker = s->gameObject();
     m_lastAttackedTime = Time::time;
     m_nextEval = 0;     // react on the next frame
+}
+
+void AIDetectionController::onEdibleEaten(EdibleItem* e) {
+    if (!e || e->CurrentState != Edible_FullyEaten) return;
+    ++s_mealsEaten;
+    if (s_log) CRAB_LOG("[ai] %s#%u finished eating %s\n", gameObject()->name().c_str(), gameObject()->instanceId(), e->gameObject()->name().c_str());
 }
 
 bool AIDetectionController::rollAggressivity(StatCharacter* target) {

@@ -97,6 +97,15 @@ static int count_food() {
     return n;
 }
 
+static int count_food_near(const Vec2& c, float r) {
+    std::vector<BasicFood*> f;
+    world().findObjectsOfType<BasicFood>(f);
+    int n = 0;
+    for (u32 i = 0; i < f.size(); ++i)
+        if (f[i]->gameObject()->activeInHierarchy() && (f[i]->transform()->position2() - c).length() <= r) ++n;
+    return n;
+}
+
 int main(int argc, char** argv) {
     PlatformConfig cfg;
     cfg.dataRoot = argc > 1 ? argv[1] : "GameData";
@@ -192,7 +201,12 @@ int main(int argc, char** argv) {
     CHECK(g_leafTicks.size() >= 2, "behaviour trees ran several different leaf tasks (%u kinds)", (u32)g_leafTicks.size());
     CHECK(g_leafTicks.count("EIC_Wander") != 0, "enemies wander");
     CHECK(moved > 0, "enemies moved (%d of the initial ones moved > 2 units)", moved);
-    CRAB_LOG("  AI target changes: %d, player hits taken: %d (%.0f dmg)\n", aiChanges, playerHits, playerDamage);
+    CRAB_LOG("  AI target changes: %d, player hits taken: %d (%.0f dmg), meals eaten by enemies: %d, enemies killed by enemies: %d\n",
+             aiChanges, playerHits, playerDamage, AIDetectionController::s_mealsEaten, dir->TotalEnemiesKilled);
+    CHECK(g_leafTicks.count("EIC_Flee") != 0, "enemies flee from predators / the player");
+    CHECK(g_leafTicks.count("EIC_PursueDynamicTarget") != 0 && g_leafTicks.count("EIC_KeepTargetInAttackRange+MakeAttack") != 0,
+          "enemies chase and attack");
+    CHECK(AIDetectionController::s_mealsEaten > 0, "enemies eat food");
 
     // --- the player hunts enemies with its basic attack
     CRAB_LOG("--- player attacks enemies\n");
@@ -239,7 +253,13 @@ int main(int argc, char** argv) {
         CRAB_LOG("  -> %s after %d attacks (hp %.0f -> %.0f)\n", dead ? "killed" : "survived", attacks, hp0,
                  er.valid() && eh ? eh->CurrentHealth : 0.0f);
         if (dead && !deathShot) {
-            frames(20);
+            // step aside and let the corpse disappear, then look at the drop
+            Vec2 aside = deathPos + Vec2(4.0f, 0);
+            p->transform()->setPosition2(aside);
+            if (Rigidbody2D* rb = p->getComponent<Rigidbody2D>()) rb->setPosition(aside);
+            frames(100);
+            CRAB_LOG("  corpse %s, food items within 4 units of the death point: %d\n", er.valid() ? "still present" : "removed",
+                     count_food_near(deathPos, 4.0f));
             crab_snprintf(path, sizeof(path), "%s/enemy_death_drop.png", outDir);
             shot(path, deathPos, 6);
             deathShot = true;
