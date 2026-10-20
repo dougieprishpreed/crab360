@@ -45,7 +45,12 @@ Test loop:
    screenshots the Xenia window after N s (`out\xenia\xenia.png`), closes Xenia and prints
    `release\crab360\crab360.log` (the game's log, rewritten every start; falls back to the end of
    Xenia's `xenia.log`).
-2. Look at the screenshot and compare with the PC reference screenshots
+   Unattended walkthrough: `tools\run_xenia.bat 75 --script scripts\alpha_run_loop.txt` (about 50 s in
+   Xenia). Game args reach the 360 build through `game:\crab360_args.txt` (`main_x360.cpp`; paths are
+   relative to the release folder, `tests\scripts` is packaged as `scripts\`); the script's `shot` PNGs
+   (`RHI_D3D9::readPixels`, needs Xenia `--readback_resolve=full`, passed by the script) end up in
+   `out\xenia\shots\`; saves go to a throwaway `test_save\`.
+2. Look at the screenshots and compare with the PC reference screenshots
    (`tests/scripts/alpha_run_loop.txt` produces them on the PC/Linux build).
 3. Fix, rebuild, repeat. Hardware test on a real console (ABadAvatar) only once Xenia looks right.
 

@@ -40,6 +40,7 @@ static std::string join(const std::string& root, const char* rel) {
 }
 
 std::string file_path(const char* rel) { return join(g_root, rel); }
+std::string file_join(const char* dir, const char* rel) { return join(dir, rel); }
 std::string file_save_path(const char* rel) { return join(g_saveRoot, rel); }
 
 static bool read_abs(const std::string& path, u8** data, u32* size) {

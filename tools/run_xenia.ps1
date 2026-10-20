@@ -2,7 +2,9 @@
 # Xenia and prints the game's log.  Called by tools\run_xenia.bat (see there for usage).
 #   -Seconds N        how long to let the game run (returns early if Xenia exits on its own)
 #   $env:CRAB_ARGS    extra game command-line arguments: written to release\crab360\crab360_args.txt
-#                     for the run (read by main_x360.cpp) and removed afterwards
+#                     for the run (read by main_x360.cpp) and removed afterwards.  Unless they
+#                     contain --save-dir, saves go to a fresh release\crab360\test_save (deleted
+#                     before and after), so scripted runs start from defaults and leave no save.
 #   $env:XENIA        path of xenia_canary.exe (default: the one noted in CLAUDE.md)
 # Output (out\xenia\): xenia.png (the Xenia window after N seconds), shots\*.png (the game's
 # script screenshots, moved out of the release folder), crab360.log (copy of the game log).
@@ -28,8 +30,11 @@ Remove-Item $gameLog -ErrorAction SilentlyContinue
 if (Test-Path $gameShots) { Remove-Item (Join-Path $gameShots '*.png') -ErrorAction SilentlyContinue }
 
 $gameArgs = if ($env:CRAB_ARGS) { $env:CRAB_ARGS.Trim() } else { '' }
+$testSave = Join-Path $rel 'test_save'
+Remove-Item $testSave -Recurse -Force -ErrorAction SilentlyContinue
 $xeniaArgs = @()
 if ($gameArgs) {
+    if ($gameArgs -notmatch '--save-dir') { $gameArgs += ' --save-dir test_save' }
     Set-Content -Path $argsFile -Value $gameArgs -Encoding Ascii
     Write-Host "run_xenia: game args: $gameArgs"
     # the game's screenshots read the frame back on the CPU (RHI_D3D9::readPixels -> Resolve)
@@ -98,6 +103,7 @@ if (-not $p.HasExited) {
 
 # leave the release folder as the console should get it
 Remove-Item $argsFile -ErrorAction SilentlyContinue
+Remove-Item $testSave -Recurse -Force -ErrorAction SilentlyContinue
 if (Test-Path $gameShots) {
     $n = @(Get-ChildItem (Join-Path $gameShots '*.png')).Count
     if ($n -gt 0) { Move-Item (Join-Path $gameShots '*.png') (Join-Path $out 'shots') -Force; Write-Host "run_xenia: $n game screenshots -> $out\shots" }

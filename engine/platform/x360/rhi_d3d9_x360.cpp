@@ -24,6 +24,8 @@
 //   big-endian 360 is 0xRRGGBBAA.  It is declared D3DDECLTYPE_D3DCOLOR (which decodes
 //   0xAARRGGBB), so the VS input arrives as (G,B,A,R) and is swizzled back with .argb.
 // * D3DRS_HALFPIXELOFFSET = TRUE gives GL/D3D10-style pixel centres, like the PC build.
+// * readPixels (test screenshots): the finished frame is still in EDRAM until present(), so it is
+//   resolved into a linear A8R8G8B8 texture and read on the CPU (Xenia: --readback_resolve=full).
 #include "../../render/rhi.h"
 #include "../../core/hashmap.h"
 #include <xtl.h>
@@ -89,7 +91,7 @@ struct D3DTex {
 
 class RHI_D3D9 : public RHI {
 public:
-    RHI_D3D9(int w, int h) : m_w(w), m_h(h), m_d3d(0), m_dev(0), m_decl(0), m_vs(0), m_white(0), m_nextTex(1) {
+    RHI_D3D9(int w, int h) : m_w(w), m_h(h), m_d3d(0), m_dev(0), m_decl(0), m_vs(0), m_white(0), m_readback(0), m_nextTex(1) {
         for (int i = 0; i < SH_COUNT; ++i) m_ps[i] = 0;
     }
     bool init();
@@ -107,6 +109,7 @@ public:
     void setViewProj(const Mat4& vp) { m_vp = vp; }
     void setScissor(bool enable, int x, int y, int w, int h);
     void draw(const Vertex* v, int nv, const u16* idx, int ni, TexHandle tex, ShaderId sh, BlendMode bm);
+    bool readPixels(u8* rgba);
 private:
     void bindTexture(TexHandle t);
     void drawChunk(const Vertex* v, int nv, const u16* idx, int ni);
@@ -117,6 +120,7 @@ private:
     IDirect3DVertexShader9* m_vs;
     IDirect3DPixelShader9* m_ps[SH_COUNT];
     IDirect3DTexture9* m_white;
+    IDirect3DTexture9* m_readback;   // readPixels resolve target, created on first use
     HashMap<u32, D3DTex> m_tex;
     TexHandle m_nextTex;
     Mat4 m_vp;
@@ -195,12 +199,13 @@ void RHI_D3D9::shutdown() {
         if (m_tex.usedAt(i) && m_tex.valueAt(i).tex) m_tex.valueAt(i).tex->Release();
     m_tex.clear();
     if (m_white) m_white->Release();
+    if (m_readback) m_readback->Release();
     for (int i = 0; i < SH_COUNT; ++i) if (m_ps[i]) m_ps[i]->Release();
     if (m_vs) m_vs->Release();
     if (m_decl) m_decl->Release();
     if (m_dev) m_dev->Release();
     if (m_d3d) m_d3d->Release();
-    m_white = 0; m_vs = 0; m_decl = 0; m_dev = 0; m_d3d = 0;
+    m_white = 0; m_readback = 0; m_vs = 0; m_decl = 0; m_dev = 0; m_d3d = 0;
 }
 
 // Converts one CTX mip level into the byte order the GPU expects.
@@ -416,6 +421,33 @@ void RHI_D3D9::draw(const Vertex* v, int nv, const u16* idx, int ni, TexHandle t
         drawChunk(v + mn, mx - mn + 1, &m_tmpIdx[0], count);
         start += count;
     }
+}
+
+bool RHI_D3D9::readPixels(u8* rgba) {
+    if (!m_readback &&
+        FAILED(m_dev->CreateTexture(m_w, m_h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &m_readback, NULL))) {
+        CRAB_LOG("x360: readPixels: CreateTexture failed\n");
+        m_readback = 0;
+        return false;
+    }
+    // copy render target 0 out of EDRAM (no clear: present() still shows this frame) into a tiled
+    // texture - the usual resolve destination - and untile it on the CPU
+    m_dev->Resolve(D3DRESOLVE_RENDERTARGET0, NULL, m_readback, NULL, 0, 0, NULL, 1.0f, 0, NULL);
+    m_dev->BlockUntilIdle();
+    D3DLOCKED_RECT lr;
+    if (FAILED(m_readback->LockRect(0, &lr, NULL, D3DLOCK_READONLY))) return false;
+    const int pitch = m_w * 4;
+    m_tmpTex.resize(pitch * m_h);
+    XGUntileTextureLevel(m_w, m_h, 0, XGGetGpuFormat(D3DFMT_A8R8G8B8), 0, &m_tmpTex[0], pitch, NULL, lr.pBits, NULL);
+    m_readback->UnlockRect(0);
+    for (int y = 0; y < m_h; ++y) {
+        const u8* s = &m_tmpTex[y * pitch];   // big-endian 0xAARRGGBB: bytes A,R,G,B
+        u8* d = rgba + y * m_w * 4;
+        for (int x = 0; x < m_w; ++x, s += 4, d += 4) {
+            d[0] = s[1]; d[1] = s[2]; d[2] = s[3]; d[3] = s[0];
+        }
+    }
+    return true;
 }
 
 RHI* create_rhi_d3d9_x360(int width, int height, bool widescreen) {

@@ -20,6 +20,14 @@ if errorlevel 1 (
     echo make_release: error: cannot write %OUT%\default.xex - is it still open in Xenia?
     exit /b 1
 )
+rem test scripts for --script runs (game:\scripts\...); an args file left by an interrupted
+rem tools\run_xenia.bat run would start a script on the console, so it never stays in the package
+"%SystemRoot%\System32\robocopy.exe" "%ROOT%\tests\scripts" "%OUT%\scripts" /MIR /NJH /NJS /NFL /NDL /NP >nul
+if errorlevel 8 (
+    echo make_release: error: copying tests\scripts failed
+    exit /b 1
+)
+if exist "%OUT%\crab360_args.txt" del "%OUT%\crab360_args.txt"
 if not exist "%ROOT%\out\GameData\files.txt" (
     echo make_release: warning: out\GameData not found - run the converter ^(docs\BUILDING.md step 1^)
     exit /b 0
@@ -32,5 +40,5 @@ if %RC% GEQ 8 (
     echo make_release: error: copying GameData failed ^(robocopy exit %RC%^)
     exit /b 1
 )
-echo make_release: %OUT%\default.xex + GameData
+echo make_release: %OUT%\default.xex + GameData + scripts
 exit /b 0

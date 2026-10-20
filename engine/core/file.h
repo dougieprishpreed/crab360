@@ -11,6 +11,7 @@ namespace crab {
 void file_set_root(const char* root);       // e.g. "GameData" or "game:\\GameData"
 const char* file_get_root();
 std::string file_path(const char* rel);     // root + platform separators
+std::string file_join(const char* dir, const char* rel);   // dir + rel (rel as-is if absolute), platform separators
 // Reads a whole file (relative to the root unless absolute) into a malloc'd buffer.
 bool file_read_all(const char* rel, u8** data, u32* size);
 bool file_exists(const char* rel);

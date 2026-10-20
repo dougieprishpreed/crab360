@@ -18,9 +18,13 @@
 
 namespace crab {
 
+static const char* s_shotDir = "";   // --shot-dir: where relative screenshot paths go (default: working directory)
+
 static void save_shot(const char* path) {
     std::vector<u8> px(rhi()->width() * rhi()->height() * 4);
-    if (rhi()->readPixels(&px[0])) png_write(path, &px[0], rhi()->width(), rhi()->height());
+    std::string p = file_join(s_shotDir, path);
+    if (!rhi()->readPixels(&px[0])) CRAB_LOG("shot: %s: this renderer can't read pixels back\n", p.c_str());
+    else if (!png_write(p.c_str(), &px[0], rhi()->width(), rhi()->height())) CRAB_LOG("shot: cannot write %s\n", p.c_str());
 }
 
 // Registration of engine builtin components (script components self-register).
@@ -35,7 +39,8 @@ static void register_all() {
 
 int game_main(const PlatformConfig& cfg, int argc, char** argv) {
     // dev/test options: --scene levelN, --frames N --shot out.png (fixed 1/60 s steps), --press frame:buttons,
-    // --script file, --save-dir dir (saves are only written after a normal boot, not with --scene)
+    // --script file, --save-dir dir (saves are only written after a normal boot, not with --scene),
+    // --shot-dir dir (relative --shot / script screenshot paths)
     const char* startScene = 0;
     const char* shot = 0;
     const char* script = 0;
@@ -47,6 +52,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         else if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) shot = argv[++i];
         else if (strcmp(argv[i], "--script") == 0 && i + 1 < argc) script = argv[++i];   // ui/ui_script.cpp
         else if (strcmp(argv[i], "--save-dir") == 0 && i + 1 < argc) saveDir = argv[++i]; // default: ./save
+        else if (strcmp(argv[i], "--shot-dir") == 0 && i + 1 < argc) s_shotDir = argv[++i];
     }
     if (!platform_init(cfg)) return 1;
     if (saveDir) file_set_save_root(saveDir);
