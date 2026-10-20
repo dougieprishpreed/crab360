@@ -61,10 +61,16 @@ cd /tmp && <repo>/build/pc/crab360 <repo>/out/GameData --headless --script <repo
 Big-endian check without hardware: `-DCRAB_PPC_TEST=ON` with `powerpc-linux-gnu-g++`, run under `qemu-ppc`.
 
 ## Reverse-engineering reference
-The decompiled game code and object dumps used for porting are local-only and are **not** in the repo.
-Regenerate them when porting new behaviour (`tools/dev/re/README.md`): Il2CppDumper's `dump.cs`
-(class and field layouts) takes minutes and is enough for most tasks; the Ghidra decompile takes
-hours and is only needed for function bodies.
+The decompiled game code, Il2CppDumper output and the object database are on the private, temporary
+orphan branch `re-reference` (never merge it into `main`; it gets deleted when the port no longer needs
+it). Check it out next to the repo and read its `re/README.md`:
+```bat
+git fetch origin re-reference
+git worktree add ..\crab360-re re-reference
+```
+Most used: `re\ref\<Assembly>\<Class>.c` (decompiled methods), `re\dump\dump.cs` (classes/fields),
+`python re\tools\fn.py <Class> <method>`, and `re\tools\q.py` over the object db (unzip
+`re\large\db.zip` first). Regeneration from scratch: `tools/dev/re/README.md`.
 
 ## Git
 * The user's GitHub is `dougieprishpreed/crab360`; `main` is the working branch.
