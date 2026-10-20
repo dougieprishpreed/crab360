@@ -35,14 +35,32 @@ static HANDLE g_thread = NULL;
 static volatile LONG g_running = 0;
 static s16 g_buffers[NUM_BUFFERS][BUFFER_FRAMES * 2];
 
+// Diagnostics: every ~5 s for the first minute, log what XAudio2 consumed and what the mixer produced
+enum { REPORT_BUFFERS = 234, MAX_REPORTS = 12 };
+
 static DWORD WINAPI feed_thread(LPVOID) {
     int next = 0;
+    u32 submitted = 0, reports = 0;
+    int peak = 0;
     while (g_running) {
         XAUDIO2_VOICE_STATE st;
         g_source->GetState(&st);
         while (st.BuffersQueued < NUM_BUFFERS) {
             s16* buf = g_buffers[next];
             audio::mix(buf, BUFFER_FRAMES);
+            if (reports < MAX_REPORTS) {
+                for (int i = 0; i < BUFFER_FRAMES * 2; ++i) {
+                    int v = buf[i] < 0 ? -buf[i] : buf[i];
+                    if (v > peak) peak = v;
+                }
+                if (++submitted % REPORT_BUFFERS == 0) {
+                    audio::Stats as = audio::stats();
+                    CRAB_LOG("audio: xaudio2 played %u samples, queued %u, mixer voices %d, instances %d, peak %d\n",
+                             (u32)st.SamplesPlayed, (u32)st.BuffersQueued, as.voices, as.instances, peak);
+                    peak = 0;
+                    ++reports;
+                }
+            }
             XAUDIO2_BUFFER xb;
             ZeroMemory(&xb, sizeof(xb));
             xb.AudioBytes = BUFFER_FRAMES * 2 * sizeof(s16);
@@ -84,7 +102,11 @@ bool audio_backend_init() {
         audio_backend_shutdown();
         return false;
     }
-    g_source->Start(0, XAUDIO2_COMMIT_NOW);
+    HRESULT hr = g_source->Start(0, XAUDIO2_COMMIT_NOW);
+    XAUDIO2_VOICE_DETAILS md;
+    g_master->GetVoiceDetails(&md);
+    CRAB_LOG("audio: XAudio2 ready, master %u ch @ %u Hz, source %u ch @ %u Hz, start 0x%08x\n", (u32)md.InputChannels,
+             (u32)md.InputSampleRate, (u32)wfx.nChannels, (u32)wfx.nSamplesPerSec, (u32)hr);
     g_running = 1;
     g_thread = CreateThread(NULL, 0, feed_thread, NULL, CREATE_SUSPENDED, NULL);
     if (g_thread) {

@@ -1,14 +1,15 @@
 # Project status / handoff
 
-_Alpha release candidate 1 (alpha-rc1). Verified in the cloud PC/Linux build; the Xbox 360 build has not
-been compiled yet — that is the next step (see the end of this file)._
+_Alpha release candidate 1 (alpha-rc1). Verified in the cloud PC/Linux build. The Xbox 360 build compiles
+with VS2010 + XDK 2.0.21256 and boots on a retail console into gameplay at a reasonable speed; open issues
+on 360: no sound, graphical glitches. Testing now iterates in Xenia (see the end of this file)._
 
 ## What works
 | Area | State |
 |---|---|
-| Converter (`tools/crabconv`) | objects (COB), textures (DXT1/5, A8, RGBA, mips), sprites (UVs rebuilt), animation clips/controllers, localization (14 locales), Wwise audio → Ogg + event table, BehaviorDesigner trees. Only run on Linux so far. |
+| Converter (`tools/crabconv`) | objects (COB), textures (DXT1/5, A8, RGBA, mips), sprites (UVs rebuilt), animation clips/controllers, localization (14 locales), Wwise audio → Ogg + event table, BehaviorDesigner trees. Verified on Linux and Windows (identical output). |
 | Engine | COB data, asset DB, scene graph/prefabs/lifecycle, Ref<T>, 2D renderer + Unity sort order, physics2d, particles, Animator, tilemaps + RuleTiles, uGUI + TextMeshPro + localization, audio mixer + interactive music, nav grid + NavMeshAgent |
-| Platforms | SDL2/OpenGL (PC, tests); Xbox 360 (D3D9, XInput, XAudio2, XContent saves, VS2010 project) **written but never compiled** |
+| Platforms | SDL2/OpenGL (PC, tests); Xbox 360 (D3D9, XInput, XAudio2, XContent saves, VS2010 project): builds, boots on hardware; no sound yet, graphical glitches |
 | Game flow | boot → title → main menu (settings: volumes, language) → run → evolution picker → pause → death/results → main menu / retry |
 | Player | stats, health/plating, eating + XP, evolution flow and passive stats, basic attack and dash, hit flash feedbacks |
 | Enemies | BehaviorDesigner runtime + AI tasks, EnemyDirector spawning, enemy characters/attacks (melee), health/plating bars shown after hits, water splash ring on water |
@@ -32,12 +33,10 @@ been compiled yet — that is the next step (see the end of this file)._
 * Water depth shader coverage (WaterShader.WaterLevelController)
 * 360: storage-device removal handling, TCR saving indicator, atomic save writes
 
-## Next step for the user: first Xbox 360 build
-Follow `docs/BUILDING.md`: run the converter on the PC game folder, `py -3 tools\gen_vcxproj.py`, build
-`build\xbox360\crab360.sln` (Release, Xbox 360) with VS2010 + XDK, and send back the full `build.log`.
-Expect a few rounds of compile fixes — none of the 360 code has been through a compiler yet. Hardware
-assumptions to confirm are listed in BUILDING.md (vertex colour swizzle, DXT 16-bit swap,
-D3DXCompileShader at runtime, XAudio2 feed thread, tiled textures).
+## Xbox 360 testing loop
+Each build packages `release\crab360\` (`default.xex` + `GameData`, `tools/make_release.bat`). The user
+runs it in Xenia and sends back `crab360.log` (next to default.xex) plus screenshots; once it looks right
+in Xenia, the same folder is tested on a console (ABadAvatar). See `docs/BUILDING.md`.
 
 ## Developer notes
 * Reference material (decompile, object JSON db) is local-only; regenerate with `tools/dev/re/README.md`.

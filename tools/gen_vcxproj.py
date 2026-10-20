@@ -142,6 +142,10 @@ def gen_project(srcs, hdrs):
     o.append('  <Import Project="$(VCTargetsPath)\\Microsoft.Cpp.targets" />')
     o.append('  <ImportGroup Label="ExtensionTargets">')
     o.append('  </ImportGroup>')
+    # After every successful build: release\crab360\default.xex + GameData (tools\make_release.bat)
+    o.append('  <Target Name="CrabRelease" AfterTargets="Build">')
+    o.append('    <Exec Command="call &quot;$(MSBuildProjectDirectory)\\..\\..\\tools\\make_release.bat&quot; $(Configuration)" />')
+    o.append('  </Target>')
     o.append('</Project>')
     return '\r\n'.join(o) + '\r\n'
 

@@ -276,4 +276,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <Target Name="CrabRelease" AfterTargets="Build">
+    <Exec Command="call &quot;$(MSBuildProjectDirectory)\..\..\tools\make_release.bat&quot; $(Configuration)" />
+  </Target>
 </Project>

@@ -14,8 +14,8 @@ source code ──────(2) VS2010 + XDK───────► crab360.x
   e.g. 2.0.21256). The XDK adds the "Xbox 360" platform to VS2010.
 * Python 3.10 - 3.13, 64-bit (`py -3 --version`).
 * ~1.5 GB free disk space for the converted data.
-* A development kit, or a console able to run unsigned code (retail consoles only run
-  signed software; see "Deploying").
+* For testing: [Xenia](https://xenia.jp) (recommended while iterating), and a development kit
+  or a retail console running unsigned code via ABadAvatar (see "Deploying").
 
 ## 1. Convert your game data
 
@@ -56,6 +56,16 @@ Then open `build\xbox360\crab360.sln` in Visual Studio 2010, pick a configuratio
 (`Debug`, `Profile` or `Release`) for the `Xbox 360` platform and build (F7).
 The result is `build\xbox360\<Configuration>\crab360.xex`.
 
+Every successful build then packages a ready-to-run folder (`tools\make_release.bat`, run by
+the `CrabRelease` step at the end of the build):
+
+```
+release\crab360\default.xex        (Release; Debug/Profile go to release\crab360-<Configuration>\)
+release\crab360\GameData\...       (mirror of out\GameData; only changed files are copied)
+```
+
+Close Xenia before rebuilding, otherwise `default.xex` is locked and the step fails.
+
 Command line alternative (from a "Visual Studio Command Prompt (2010)"):
 
 ```bat
@@ -85,35 +95,29 @@ PC build works on the console and vice versa; a corrupt file is ignored (default
 
 ## 3. Deploying and running
 
-The game expects this layout on the console:
+Always run the packaged `release\crab360\` folder: `default.xex` loads its data from the
+`GameData` folder next to it (`game:\GameData`), and writes `crab360.log` and `save\` there.
 
-```
-<folder>\crab360.xex
-<folder>\GameData\files.txt
-<folder>\GameData\objects\...
-<folder>\GameData\tex\...
-```
+### Xenia (day-to-day testing)
+
+Open `release\crab360\default.xex` in Xenia (*File → Open*, or `xenia_canary.exe
+release\crab360\default.xex`). Iterate there; take a build to real hardware once it looks right
+in Xenia, because Xenia's GPU and audio emulation are not exact.
+
+### Retail console (ABadAvatar)
+
+Any retail console can run unsigned code with the ABadAvatar exploit; follow its instructions.
+Then copy the whole `release\crab360` folder to the console's HDD or a USB drive (FTP or USB)
+and start `default.xex` from your homebrew launcher. Use a writable drive so saves and the log
+work.
 
 ### Development kit
 
 1. Set your kit as the default console in *Xbox 360 Neighborhood*.
-2. Copy the xex to `devkit:\crab360` with *Build → Deploy Solution*, or
-   `xbcp /y build\xbox360\Release\crab360.xex devkit:\crab360\` (deployment target:
-   *Deployment → Remote Root*). Plain builds don't deploy, so they work without a kit; tick
-   *Deploy* in *Build → Configuration Manager* to copy the xex on every build.
-3. Copy the converted data once (deployment doesn't handle 500+ MB well):
-   ```bat
-   xbcp /r /y /t out\GameData devkit:\crab360\GameData
-   ```
-   (or drag the folder into `devkit:\crab360` in Xbox 360 Neighborhood).
-4. Start with F5 (debugger) or `xbreboot devkit:\crab360\crab360.xex`.
-
-### Consoles running unsigned code
-
-Retail consoles only run signed code. If your console has been set up to run unsigned
-executables, copy `crab360.xex` (Release build) and the `GameData` folder into the same
-folder on the HDD or a USB drive (e.g. over FTP) and start the xex from your launcher.
-Run it from a writable drive so saves (`game:\save`) work.
+2. Copy the packaged folder: `xbcp /r /y /t release\crab360 devkit:\crab360`
+   (the first copy takes a while; GameData is 500+ MB).
+3. Start it with `xbreboot devkit:\crab360\default.xex`, or set *Deployment → Remote Root*
+   and press F5 to debug.
 
 ## Logs and crashes
 

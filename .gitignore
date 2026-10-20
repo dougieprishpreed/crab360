@@ -15,6 +15,8 @@
 /build/xbox360/Release/
 /build/xbox360/Profile/
 /build/xbox360/ipch/
+# packaged test builds (tools/make_release.bat)
+/release/
 *.sdf
 *.suo
 *.user
