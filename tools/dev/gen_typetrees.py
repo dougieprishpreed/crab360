@@ -9,6 +9,7 @@ Records every MonoBehaviour class used by the game data plus every
 import gzip, json, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from crabconv import unity
+from crabconv import plugins  # noqa: F401  (type tree fixes)
 
 game_root, dll = sys.argv[1], sys.argv[2]
 gen = unity.DummyDllGenerator(dll)

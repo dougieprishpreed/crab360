@@ -25,6 +25,42 @@ from . import export
 from . import unity
 
 
+# Type tree fix: LazyLoadReference<T> is serialized as a PPtr (m_FileID + m_PathID)
+# but the generator emits a single int m_InstanceID.  Used by Unity Localization's
+# UnityObjectProperty (per-locale sprites, e.g. the localized main menu logo).
+# (Could move to unity.py; kept here to stay self-contained.)
+def _fix_lazy(nodes):
+    if not nodes:
+        return nodes
+    out = []
+    i = 0
+    changed = False
+    while i < len(nodes):
+        n = nodes[i]
+        if n[1].startswith('LazyLoadReference') and i + 1 < len(nodes) and nodes[i + 1][2] == 'm_InstanceID':
+            out.append([n[0], 'PPtr<Object>', n[2], n[3]])
+            out.append([n[0] + 1, 'int', 'm_FileID', 0])
+            out.append([n[0] + 1, 'SInt64', 'm_PathID', 0])
+            i += 2
+            changed = True
+            continue
+        out.append(n)
+        i += 1
+    return out if changed else nodes
+
+
+def _wrap_raw(cls):
+    orig = cls.raw
+
+    def raw(self, asm, fullname):
+        return _fix_lazy(orig(self, asm, fullname))
+    cls.raw = raw
+
+
+_wrap_raw(unity.BundledGenerator)
+_wrap_raw(unity.DummyDllGenerator)
+
+
 def _w_str(out, s):
     b = (s or '').encode('utf-8')
     out.append(struct.pack('<I', len(b)))

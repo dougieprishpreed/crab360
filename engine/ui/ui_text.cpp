@@ -220,7 +220,7 @@ TextMeshProBase::TextMeshProBase()
     : autoSize(false), fontSizeMin(18), fontSizeMax(72), hAlign(1), vAlign(256), wrapMode(1), overflowMode(0), fontStyle(0),
       characterSpacing(0), wordSpacing(0), lineSpacing(0), paragraphSpacing(0), richText(true), isRightToLeft(false), spriteAsset(0),
       maxVisibleCharacters(-1), m_font(0), m_fontMaterial(0), m_fontSize(36), m_dirty(true), m_usedSize(36), m_renderedW(0),
-      m_renderedH(0), m_charCount(0), m_locVersion(0) {}
+      m_renderedH(0), m_charCount(0), m_locVersion(0), m_prefN(0) {}
 
 void TextMeshProBase::loadText(LoadContext& ctx, const Node& d) {
     (void)ctx;
@@ -254,6 +254,7 @@ void TextMeshProBase::loadText(LoadContext& ctx, const Node& d) {
     lineSpacing = d[kLS].asFloat();
     paragraphSpacing = d[kPS].asFloat();
     margin = d[kMargin].asVec4();
+    m_prefN = 0;
     richText = d[kRich].asBool(true);
     isRightToLeft = d[kRTL].asBool();
     spriteAsset = assets().load<TMPSpriteAsset>(d[kSprite]);
@@ -324,6 +325,8 @@ struct TElem {
     const TMPSpriteAsset::SpriteGlyph* sg;
     TMPSpriteAsset* sa;
     bool tintSprite;
+    TElem() : type(0), code(0), size(0), color(1, 1, 1, 1), bold(false), italic(false), underline(false), strike(false),
+              align(-1), lineHeight(-1), indent(0), g(0), font(0), sg(0), sa(0), tintSprite(false) {}
 };
 
 static void tokenize(const std::string& text, bool rich, int style, float fontSize, const Color& base, TMPFont* font,
@@ -342,7 +345,7 @@ static void tokenize(const std::string& text, bool rich, int style, float fontSi
     const char* p = text.c_str();
     while (*p) {
         if (*p == '\\' && (p[1] == 'n' || p[1] == 'r' || p[1] == 't')) {
-            TElem e; memset(&e, 0, sizeof(e));
+            TElem e;
             e.type = p[1] == 't' ? 4 : 2;
             e.size = size;
             e.lineHeight = lineH;
@@ -387,7 +390,7 @@ static void tokenize(const std::string& text, bool rich, int style, float fontSi
                 else if (lt == "lowercase") lower = true;
                 else if (lt == "/lowercase") lower = (style & 8) != 0;
                 else if (lt == "br") {
-                    TElem el; memset(&el, 0, sizeof(el));
+                    TElem el;
                     el.type = 2; el.size = size; el.lineHeight = lineH; el.indent = indent;
                     out.push_back(el);
                 } else if (lt.compare(0, 5, "align") == 0) {
@@ -413,7 +416,7 @@ static void tokenize(const std::string& text, bool rich, int style, float fontSi
                         std::string first = sp == std::string::npos ? v : v.substr(0, sp);
                         if (!first.empty() && first[0] == '"') { an = first.substr(1, first.size() - 2); }
                         else if (!first.empty() && first[0] >= '0' && first[0] <= '9') {
-                            TElem el; memset(&el, 0, sizeof(el));
+                            TElem el;
                             el.type = 1; el.size = size; el.color = col; el.sa = sa;
                             el.sg = sa ? sa->findIndex(atoi(first.c_str())) : 0;
                             el.lineHeight = lineH; el.indent = indent;
@@ -428,7 +431,7 @@ static void tokenize(const std::string& text, bool rich, int style, float fontSi
                     }
                     std::string nm = attr(tag, "name");
                     std::string ix = attr(tag, "index");
-                    TElem el; memset(&el, 0, sizeof(el));
+                    TElem el;
                     el.type = 1; el.size = size; el.color = col; el.sa = sa;
                     el.tintSprite = attr(tag, "tint") == "1";
                     el.lineHeight = lineH; el.indent = indent;
@@ -451,7 +454,7 @@ static void tokenize(const std::string& text, bool rich, int style, float fontSi
         }
         u32 c = utf8_decode(p);
         if (c == '\r') continue;
-        TElem el; memset(&el, 0, sizeof(el));
+        TElem el;
         el.size = size; el.color = col; el.bold = bold; el.italic = italic; el.underline = underline; el.strike = strike;
         el.align = align; el.lineHeight = lineH; el.indent = indent;
         if (c == '\n') { el.type = 2; out.push_back(el); continue; }
@@ -758,6 +761,8 @@ void TextMeshProBase::layout(const Rect& r, Color base) {
 }
 
 Vec2 TextMeshProBase::preferredValues(float width) {
+    for (int i = 0; i < m_prefN; ++i)
+        if (m_prefW[i] == width) return m_prefV[i];
     float w, h;
     Rect r(0, 0, width < 0 ? 1e7f : width, 1e7f);
     int savedWrap = wrapMode;
@@ -765,7 +770,11 @@ Vec2 TextMeshProBase::preferredValues(float width) {
     float size = autoSize ? fontSizeMax : m_fontSize;
     layoutPass(size, r, false, w, h, Color());
     wrapMode = savedWrap;
-    return Vec2(w + margin.x + margin.z, h + margin.y + margin.w);
+    Vec2 res(w + margin.x + margin.z, h + margin.y + margin.w);
+    int slot = m_prefN < 2 ? m_prefN++ : 1;
+    m_prefW[slot] = width;
+    m_prefV[slot] = res;
+    return res;
 }
 
 struct SdfParams {
@@ -1054,6 +1063,7 @@ void GameObjectLocalizer::load(LoadContext& ctx, const Node& d) {
                 v.locales.push_back(vi.value()[kLI][kCode].asString());
                 Node val = vi.value()[kValue];
                 v.values.push_back(val.type() == VT_STR ? (float)atof(val.asString()) : val.asFloat());
+                v.objects.push_back(val.asRef());
             }
             if (!v.locales.empty()) m_variants.push_back(v);
         }
@@ -1073,6 +1083,11 @@ void GameObjectLocalizer::apply() {
                 if (v.locales[k] == "en-GB") idx = (int)k;
         if (idx < 0) continue;
         float val = v.values[idx];
+        if (v.path == "m_Sprite") {
+            if (v.target->typeInfo()->isA(&Image::s_type) && !v.objects[idx].isNull())
+                static_cast<Image*>(v.target)->setSprite(assets().load<Sprite>(v.objects[idx]));
+            continue;
+        }
         TextMeshProBase* t = tmp_text_of(v.target);
         if (t) {
             if (v.path == "m_fontSize") t->setFontSize(val);

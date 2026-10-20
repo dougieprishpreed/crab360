@@ -1,0 +1,234 @@
+// World.Characters: AStatCharacter<TStats> (as a non-template base), statuses,
+// movement controllers and the player character.
+#ifndef CRAB_STAT_CHARACTER_H
+#define CRAB_STAT_CHARACTER_H
+
+#include "../../tde/tde.h"
+#include "../stats/stats.h"
+#include "../stats/world_stats.h"
+
+namespace crab {
+
+class CharacterAttackManager;
+class CharacterDashManager;
+class EvolutionHandler;
+
+// World.Statuses.EAppliedStatus (flags)
+enum EAppliedStatus {
+    Status_None = 0, Status_Shielded = 1, Status_ShellFullProtection = 2, Status_Stunned = 4, Status_Charmed = 8,
+    Status_Poisoned = 16, Status_CourtedAttackTarget = 32, Status_Surrender = 64, Status_Hibernation = 128,
+    Status_Tracked = 256, Status_PassiveCharmChance = 512
+};
+
+enum ETemporaryModifierType { TempMod_None = 0, TempMod_Revenge = 1, TempMod_Poison = 2, TempMod_Sharpen = 3,
+    TempMod_CheekPouch = 4, TempMod_Ruminant = 5, TempMod_ScalesBasking = 6 };
+enum ESprintMode { Sprint_None = 0, Sprint_Sprinting = 1, Sprint_Recovering = 2 };
+enum EAttackDamageType { AttackDamage_Physical = 0, AttackDamage_Ability = 1, AttackDamage_None = 2, AttackDamage_Highest = 3, AttackDamage_Average = 4 };
+
+// Status bookkeeping (logic part of World.Statuses.StatusController): each status is
+// active while at least one "changer" holds it.
+class StatusSet {
+public:
+    StatusSet() : m_flags(0) {}
+    void AddStatus(int status, const void* changer);
+    void RemoveStatus(int status, const void* changer);
+    void ClearStatus(int status);
+    void ClearAll();
+    bool HasStatus(int status) const { return (m_flags & (u32)status) != 0; }
+    bool HasCausedStatus(int status, const void* changer) const;
+    u32 flags() const { return m_flags; }
+    // owner: the object that owns this StatusSet (the timer is dropped if it is destroyed)
+    void AddStatusForTime(int status, const void* changer, float seconds, Object* owner);
+    Event1<int> OnStatusAdded;
+    Event1<int> OnStatusRemoved;
+private:
+    struct Entry { int status; const void* changer; };
+    std::vector<Entry> m_entries;
+    u32 m_flags;
+    void recompute(int status);
+};
+
+// Something that blocks movement while registered (IMovementDisabler)
+class AMovementController : public Component {
+    CRAB_DECLARE_COMPONENT(AMovementController)
+public:
+    void AddMovementDisabler(const void* d);
+    void RemoveMovementDisabler(const void* d);
+    bool IsMovementDisabled() const { return !m_disablers.empty(); }
+    virtual Vec2 MovementVelocity() const = 0;
+    virtual void StopCurrentMovement() = 0;
+    virtual void RecalculateMovementSpeed() {}
+protected:
+    virtual void DoRefreshMovementState(bool isEnabled) = 0;
+    std::vector<const void*> m_disablers;
+};
+
+class PlayerMovementController : public AMovementController {
+    CRAB_DECLARE_COMPONENT(PlayerMovementController)
+public:
+    PlayerMovementController() : _characterMovement(0), _topDownController(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    Vec2 MovementVelocity() const;
+    void StopCurrentMovement();
+    void RecalculateMovementSpeed();
+protected:
+    void DoRefreshMovementState(bool isEnabled);
+    CharacterMovement* _characterMovement;
+    TopDownController2D* _topDownController;
+};
+
+// MovementSpeedModificationController: product of all active speed multipliers
+class MovementSpeedModificationController : public Component {
+    CRAB_DECLARE_COMPONENT(MovementSpeedModificationController)
+public:
+    MovementSpeedModificationController() : m_current(1) {}
+    void SetModifier(const void* key, float multiplier);
+    void RemoveModifier(const void* key);
+    float CurrentModifier() const { return m_current; }
+    Event1<float> MovementSpeedChangedEvent;
+private:
+    struct Mod { const void* key; float m; };
+    std::vector<Mod> m_mods;
+    float m_current;
+    void recompute();
+};
+
+class HealthAutoRefill : public Component {
+    CRAB_DECLARE_COMPONENT(HealthAutoRefill)
+public:
+    enum RefillModes { Linear = 0, Bursts = 1 };
+    HealthAutoRefill();
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void onEnable();
+    void onDisable();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void onHit(float damage, GameObject* inst, Health* h);
+    int RefillMode;
+    Health* TargetHealth;
+    float CooldownAfterHit;
+    bool RefillHealth;
+    float HealthPerSecond, HealthPerBurst, DurationBetweenBursts;
+private:
+    float _lastHitTime, _healthToGive, _lastBurstTimestamp;
+};
+
+// AStatCharacter<TStats>
+class StatCharacter : public Character {
+    CRAB_DECLARE_COMPONENT(StatCharacter)
+public:
+    StatCharacter();
+    void load(LoadContext& ctx, const Node& d);
+    void Initialization();
+    void onEnable();
+    void onDisable();
+    void onDestroy();
+    void onCollisionEnter2D(const Collision2D& c);
+
+    virtual AEntityStats* EntityStats() = 0;
+    virtual void SetupInitialStats();
+    virtual bool IsPlayerCharacter() const { return false; }
+    virtual float Radius() const;
+    virtual void RecalculateMovementSpeed() {}
+    float CalculateDamageValue(int damageType, float multiplier = 1.0f);
+    float ApplyGeneralDamageModifier(float d) { return d * EntityStats()->GeneralDamageMultiplier.value(); }
+    float ApplyPoisonDamageModifier(float d) { return d * EntityStats()->PoisonDamageMultiplier.value(); }
+    virtual void OnSizeChanged();
+    virtual void OnMaxHpChanged();
+    virtual void OnHpRegenerationChanged();
+    virtual void OnMaxPlatingChanged();
+    virtual void OnAttackAreaChanged();
+    void SetSprintMode(int m);
+    int SprintMode() const { return m_sprintMode; }
+    float TimeLastSprinting() const { return m_timeLastSprinting; }
+    bool IsVisibleToEnemies() const { return m_visibilityCloakers.empty(); }
+    void RegisterVisibilityCloaker(const void* c);
+    void UnregisterVisibilityCloaker(const void* c);
+    void SetTemporaryModifier(int type, int value) { OnTemporaryModifierChanged.invoke(type, value); }
+    void SetTemporaryModifierFill(int type, float value) { OnFillableTemporaryModifierChanged.invoke(type, value); }
+    void HideTemporaryModifier(int type) { OnHideTemporaryModifier.invoke(type); }
+
+    Health* health() const { return CharacterHealth; }
+    StatusSet& Status() { return m_status; }
+    CharacterAttackManager* AttackManager() const { return _attackManager; }
+    CharacterDashManager* DashManager() const { return _dashManager; }
+    AMovementController* MovementController() const { return _movementController; }
+    MovementSpeedModificationController* SpeedModifiers() const { return _movementSpeedModificationController; }
+    CircleCollider2D* PhysicalCollider() const { return _physicalCollider; }
+    HealthAutoRefill* HpRegenerator() const { return _hpRegenerator; }
+    float CooldownMultiplierDueToSoak() const { return m_soakCooldown; }
+
+    Event2<int, int> OnTemporaryModifierChanged;
+    Event2<int, float> OnFillableTemporaryModifierChanged;
+    Event1<int> OnHideTemporaryModifier;
+    Event1<const Collision2D*> OnCollidedWithObject;
+    Event1<StatCharacter*> OnDeathAnimComplete;
+protected:
+    void bindStats();
+    void unbindStats();
+    void onStatusAdded(int s);
+    void onStatusRemoved(int s);
+    CharacterAttackManager* _attackManager;
+    CharacterDashManager* _dashManager;
+    AMovementController* _movementController;
+    MovementSpeedModificationController* _movementSpeedModificationController;
+    CircleCollider2D* _physicalCollider;
+    HealthAutoRefill* _hpRegenerator;
+    Transform* _reachParentTransform;
+    Rigidbody2D* _rigidbody;
+    StatusSet m_status;
+    std::vector<const void*> m_visibilityCloakers;
+    int m_sprintMode;
+    float m_timeLastSprinting;
+    float m_soakCooldown;
+    bool m_statsBound;
+    float m_baseRadius;
+};
+
+class PlayerCharacter : public StatCharacter, public IHitAvoider {
+    CRAB_DECLARE_COMPONENT(PlayerCharacter)
+public:
+    PlayerCharacter();
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void start();
+    void onDestroy();
+    void Initialization();
+    AEntityStats* EntityStats() { return PlayerStats::Instance(); }
+    PlayerStats* Stats() { return PlayerStats::Instance(); }
+    bool IsPlayerCharacter() const { return true; }
+    void SetupInitialStats();
+    void OnSizeChanged();
+    void RecalculateMovementSpeed();
+    float CalculateBaseMovementSpeed() const;
+    float CalculateScaleCompensationFactor() const;
+    bool OnTryAvoidHitCheck(float damage, GameObject* instigator, const std::vector<TypedDamage>* typed, int damageMode);
+    void OnDeath();
+    void OnDeathAnimFinished();
+    void onTookHit(float damage, GameObject* instigator);
+    void onHealthDeath(Health* h);
+    EvolutionHandler* evolutionHandler() const { return _evolutionHandler; }
+    Component* EdibleItemConsumer() const { return _edibleItemConsumer; }
+    int EvolutionLevel() const;
+
+    static PlayerCharacter* Instance() { return s_instance.get(); }
+    static bool IsPlayerAlive();
+    static Event1<PlayerCharacter*> OnPlayerSpawned;
+    static Event1<PlayerCharacter*> OnPlayerDied;
+private:
+    static Ref<PlayerCharacter> s_instance;
+    EvolutionHandler* _evolutionHandler;
+    Component* _edibleItemConsumer;
+    Animator* _deathAnimator;
+    Ref<GameObject> _deathVisualsRoot, _regularDeathVisuals;
+    AnimationCurve _sizeToMassCurve, _playerSizeToAreaModifier;
+    Vec2 _minMaxVisualSizeRange;
+    int _numUnsuccessfulConsecutiveDodges;
+    float _timeToMakeInvisibleToEnemiesAtStartOfRun;
+    bool m_dead;
+};
+
+} // namespace crab
+
+#endif

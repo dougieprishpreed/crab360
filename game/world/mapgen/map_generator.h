@@ -1,0 +1,264 @@
+// World.MapGeneration.MapGenerator port: infinite, region based terrain generation
+// (heat/humidity Perlin biomes, ground tile variations, borders/overlays, patches,
+// decorations) and region-driven spawning of map elements (food spawners, decorative
+// elements, points of interest).  Enemy spawning is delegated through events.
+#ifndef CRAB_MAP_GENERATOR_H
+#define CRAB_MAP_GENERATOR_H
+
+#include "../../core/csharp.h"
+#include "../../../engine/tilemap/tilemap.h"
+#include "seeds.h"
+#include <map>
+#include <set>
+
+namespace crab {
+
+enum ETerrainType { TT_Invalid = 0, TT_Grass = 1, TT_Sand = 2, TT_Water = 3, TT_Snow = 4 };
+enum ERegionState { RS_Inactive = 0, RS_LowlySimulated = 1, RS_HighlySimulated = 2, RS_Active = 3 };
+
+// ESurroundingTilesDirection bit flags
+enum ESurroundingTilesDirection {
+    STD_Invalid = 0, STD_Top = 1, STD_Bottom = 2, STD_Left = 4, STD_Right = 8,
+    STD_TopPlusLeft = 5, STD_TopPlusRight = 9, STD_BottomPlusLeft = 6, STD_BottomPlusRight = 10,
+    STD_SurroundedTop = 13, STD_SurroundedBottom = 14, STD_SurroundedLeft = 7, STD_SurroundedRight = 11,
+    STD_AllCardinal = 15
+};
+
+struct GridCellId {
+    int X, Y;
+    GridCellId() : X(0), Y(0) {}
+    GridCellId(int x, int y) : X(x), Y(y) {}
+    bool operator==(const GridCellId& o) const { return X == o.X && Y == o.Y; }
+    bool operator!=(const GridCellId& o) const { return !(*this == o); }
+    bool operator<(const GridCellId& o) const { return X != o.X ? X < o.X : Y < o.Y; }
+    u64 pack() const { return ((u64)(u32)X << 32) | (u32)Y; }
+};
+
+struct RegionId {
+    int X, Y;
+    RegionId() : X(0), Y(0) {}
+    RegionId(int x, int y) : X(x), Y(y) {}
+    bool operator==(const RegionId& o) const { return X == o.X && Y == o.Y; }
+    bool operator!=(const RegionId& o) const { return !(*this == o); }
+    bool operator<(const RegionId& o) const { return X != o.X ? X < o.X : Y < o.Y; }
+    u64 pack() const { return ((u64)(u32)X << 32) | (u32)Y; }
+};
+
+struct RectInt {
+    int x, y, w, h;
+    RectInt() : x(0), y(0), w(0), h(0) {}
+    RectInt(int x_, int y_, int w_, int h_) : x(x_), y(y_), w(w_), h(h_) {}
+    int xMax() const { return x + w; }
+    int yMax() const { return y + h; }
+    bool contains(int px, int py) const { return px >= x && px <= x + w && py >= y && py <= y + h; }
+};
+
+class Region {
+public:
+    Region(const RegionId& id, const RectInt& cells) : regionId(id), cells(cells), state(RS_Inactive), highestState(RS_Inactive),
+        timeLastRepopulated(-1000.0f) {}
+    RegionId regionId;
+    RectInt cells;                 // associated grid cells (inclusive bounds)
+    ERegionState state;
+    ERegionState highestState;
+    float timeLastRepopulated;
+    std::vector<Ref<GameObject> > mapElements;   // spawned elements owned by this region
+    bool hasBeenActivated() const { return highestState != RS_Inactive; }
+    bool allowsEnemies() const { return state >= RS_HighlySimulated; }
+};
+
+// Data mirrors of the ScriptableObjects used by the generator
+struct WeightedTile { float weight; TileBase* tile; };
+struct OverlayTileset { std::vector<WeightedTile> lists[16]; };   // indexed by ESurroundingTilesDirection
+struct TerrainTileMapData {
+    int terrainType;
+    Node terrainTypeData;
+    float groundTileVariationDensity;
+    TileBase* defaultGroundTile;
+    std::vector<TileBase*> groundVariations;
+    float patchVariationDensity;
+    std::vector<TileBase*> patchTiles;
+    float movementPenalty;
+    const OverlayTileset* defaultOverlay;
+    std::map<int, const OverlayTileset*> overlayOverrides;
+    Tilemap* decorationsTilemap;
+    struct Deco { int w, h; std::vector<WeightedTile> tiles; };
+    std::vector<Deco> decorations;
+    std::vector<ObjRef> foodSpawners;
+    TerrainTileMapData() : terrainType(0), groundTileVariationDensity(0), defaultGroundTile(0), patchVariationDensity(0),
+        movementPenalty(0), defaultOverlay(0), decorationsTilemap(0) {}
+};
+
+class WorldMapGridCellTrackable;
+
+class MapGenerator : public Singleton<MapGenerator> {
+    CRAB_DECLARE_COMPONENT(MapGenerator)
+public:
+    MapGenerator();
+    ~MapGenerator();
+    void load(LoadContext& ctx, const Node& d);
+    void continueAwake();
+    void start();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+
+    // --- generation control
+    // (Re)creates the map around the tracked player: synchronous initial generation.
+    void RecreateMap(bool newSeed = true);
+    void NukeExistingMap();
+    bool IsMapInitialized() const { return m_isMapInitialized; }
+    // The map follows this target (normally the player).  If unset the generator looks for
+    // a WorldMapGridCellTrackable registered as the player.
+    void SetTrackedTarget(Transform* t) { m_target = t; }
+    Transform* TrackedTarget() const;
+
+    // --- queries other systems use
+    int GetTerrainTypeAtGridCell(int x, int y) const;
+    int GetTerrainTypeAtGridCell(const GridCellId& c) const { return GetTerrainTypeAtGridCell(c.X, c.Y); }
+    int GetTerrainTypeAtWorldPos(const Vec2& p) const { return GetTerrainTypeAtGridCell(GetGridCellIdFromWorldPos(p)); }
+    bool TryGetExistingTerrainTypeAtCell(const GridCellId& c, int& terrain, TileBase** tile) const;
+    const TerrainTileMapData* GetTerrainTileData(int terrainType) const;
+    GridCellId GetGridCellIdFromWorldPos(const Vec2& p) const;
+    Vec2 GetWorldPosFromGridCellId(const GridCellId& c) const;     // cell centre
+    float GridCellSize() const;
+    RegionId GetRegionIdFromGridCellId(const GridCellId& c) const;
+    RegionId GetRegionIdFromWorldPos(const Vec2& p) const { return GetRegionIdFromGridCellId(GetGridCellIdFromWorldPos(p)); }
+    Region* GetRegionFromRegionId(const RegionId& id, bool create);
+    Region* GetRegionFromWorldPos(const Vec2& p) { return GetRegionFromRegionId(GetRegionIdFromWorldPos(p), false); }
+    RectInt GetGridCellsInsideRegionId(const RegionId& id) const;
+    Vec2 GetWorldPosFromRegionId(const RegionId& id) const;
+    void GetActiveRegions(std::vector<Region*>& out, ERegionState minState = RS_HighlySimulated);
+    // Distance in tiles to a different biome (0..MAX_DEPTH_TO_CALCULATE)
+    int GetNumTilesToDifferentBiome(const GridCellId& c) const;
+    // Water depth (0..1) and the matching speed penalty factor
+    float GetWaterDepth(const GridCellId& c) const;
+    float GetWaterPenaltySpeedImpact(const Vec2& worldPos) const;
+    float GetTerrainMovementPenalty(const Vec2& worldPos) const;
+    Tilemap* GetAssociatedGroundTileMap(int terrainType) const;
+    Tilemap* GetAssociatedPatchesTileMap(int terrainType) const;
+    int RegionWidth() const { return m_regionWidth; }
+    int RegionHeight() const { return m_regionHeight; }
+    const RunSeed& Seed() const { return m_seed; }
+    const RectInt& VisibleGridBox() const { return m_visibleBox; }
+    int NumRegionsExplored() const { return (int)m_regionsExplored.size(); }
+
+    // Register a spawned element with the region containing it (deactivated with the region)
+    void AssociateMapElementToRegion(GameObject* go, const Vec2& pos);
+
+    // --- events (EnemyDirector etc. hook in here)
+    Event1<Region*> OnRegionInitialized;            // first time a region becomes >= HighlySimulated
+    Event2<Region*, int> OnRegionStateChanged;      // (region, previous state)
+    Event0 OnMapRecreated;
+    Event0 ForceRebuildNavMesh;
+
+    static const int MAX_DEPTH_TO_CALCULATE = 10;
+private:
+    struct CellInfo { int terrain; TileBase* tile; };
+    void initSeedDrivenRandoms();
+    void loadTerrainData(const Node& mappings, LoadContext& ctx);
+    const OverlayTileset* loadOverlayTileset(const ObjRef& r);
+    TileBase* GetBaseGroundTerrainTileForCell(int terrain, int x, int y) const;
+    void CreateCell(int x, int y);
+    void DoCreateCellVisualsFromKnownData(const GridCellId& c, int terrain, TileBase* tile);
+    bool TryAddBorderOverlayTileInDirection(const GridCellId& c, int terrain, int dir);
+    void ExpandBoxInCells(int xMin, int xMax, int yMin, int yMax, const RectInt& prev);
+    bool CheckNeedsToExpandRegions(bool force);
+    void SetRegionState(Region* r, ERegionState s);
+    void InitializeRegion(Region* r);
+    void RefreshKnownGridCells(Region* r);
+    void InitializeTerrainPatchesInRegion(Region* r);
+    void InitializeTileDecorationsInRegion(Region* r);
+    void InitializeFoodSpawnersInRegion(Region* r);
+    void InitializeMapElementsInRegion(Region* r);
+    void InitializePoisInRegion(Region* r);
+    bool CanCreateTileDecorationOfSize(const GridCellId& topLeft, int w, int h) const;
+    RectInt GenerateFloodFillPatch(const RectInt& bounds, const GridCellId& start, int terrain, int maxW, int maxH) const;
+    bool IsGoodTileForPatch(const GridCellId& c, const RectInt& bounds, int terrain) const;
+    bool IsSurroundedByCorrectTerrainTypes(const GridCellId& c, float radius) const;
+    bool IsFarEnoughAway(const Vec2& pos, float radius) const;
+    void ClearRadius(const GridCellId& c, float radius);
+    GameObject* SpawnElement(const ObjRef& prefab, const GridCellId& c, Transform* parent, Region* r, float radius);
+    GridCellId TargetCell() const;
+    Vec2 TargetVelocityDir() const;
+    void fetchRing(const RegionId& center, int ring, std::vector<RegionId>& out) const;
+
+    // serialized
+    Tilemap* m_groundMaps[5];
+    Tilemap* m_patchMaps[5];
+    Tilemap* m_overlayMaps[16];
+    Tilemap* m_brambleMap;
+    float m_patchesDensity;
+    Node m_config;
+    int m_numCellsAboveBelow, m_numCellsToSides;
+    Node m_groundTileNoiseData, m_groundTerrainNoiseData, m_poiTypeNoiseData, m_mapElementsNoiseData, m_decorationsNoiseData;
+    int m_regionWidth, m_regionHeight, m_halfRegionWidth, m_halfRegionHeight;
+    Transform* m_foodSpawnerParent;
+    Transform* m_poiParent;
+    float m_decorationsDensity;
+    AnimationCurve m_numTilesToShoreToWaterDepth;
+    AnimationCurve m_waterDepthToSpeedImpact;
+    // config
+    std::vector<int> m_ruleTerrain;
+    std::vector<Vec2> m_ruleHeat, m_ruleHumidity;
+    float m_heatScale, m_humidityScale, m_heatPower, m_humidityPower;
+    int m_safetyMin, m_safetyMax;
+    // runtime
+    TerrainTileMapData m_terrain[5];
+    std::map<s64, OverlayTileset*> m_overlayCache;
+    RunSeed m_seed;
+    HeatAndHumidity m_heatHumidity;
+    DeterministicNoise m_groundTileAllowSpawning, m_groundTileVariation, m_decorationsStartOffset, m_decorationsTilesToUse,
+        m_borderTilesToUse, m_mapElementsNoise, m_poiNoise;
+    SeedIndexRandom m_safetyRandom, m_patchesRandom, m_listShuffler, m_elementsRandom;
+    int m_numSquaresOfSafety;
+    int m_forcedStartingArea;
+    int m_forcedTerrainType;
+    bool m_isMapInitialized;
+    mutable HashMap<u64, CellInfo> m_cells;          // _previouslySetTiles
+    std::set<GridCellId> m_noDecorations;            // _tilesNoLongerAllowedDecorations
+    std::vector<GridCellId> m_visualCellsToCreate;   // stack
+    RectInt m_visibleBox;
+    GridCellId m_lastPlayerCell;
+    RegionId m_lastPlayerRegion;
+    bool m_haveLastRegion;
+    std::map<RegionId, Region*> m_regions;
+    std::set<RegionId> m_regionsExplored;
+    std::vector<std::pair<RegionId, int> > m_pendingStates;
+    std::vector<GridCellId> m_reusableCells;
+    std::vector<Vec2> m_spawnedPositions;
+    std::vector<float> m_spawnedRadii;
+    Ref<Transform> m_target;
+    mutable HashMap<u64, int> m_depthCache;
+    Node m_mapElementsMappings, m_poiMappings;
+};
+
+class WorldMapGridCellTrackable : public Component {
+    CRAB_DECLARE_COMPONENT(WorldMapGridCellTrackable)
+public:
+    WorldMapGridCellTrackable() : m_terrainType(0), m_initialised(false), m_isPlayer(false) {}
+    void awake();
+    void onDestroy();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void RefreshPosition(bool force);
+    const GridCellId& CurrentGridCellId() const { return m_cell; }
+    const RegionId& CurrentRegionId() const { return m_region; }
+    int CurrentTerrainType() const { return m_terrainType; }
+    const TerrainTileMapData* CurrentTerrainTileData() const;
+    Event3<WorldMapGridCellTrackable*, GridCellId, GridCellId> OnCurrentTilePosChanged;
+    Event3<WorldMapGridCellTrackable*, RegionId, RegionId> OnCurrentRegionChanged;
+    Event2<WorldMapGridCellTrackable*, int> OnCurrentTerrainChanged;
+    static WorldMapGridCellTrackable* player();        // trackable on the player character
+private:
+    GridCellId m_cell;
+    RegionId m_region;
+    int m_terrainType;
+    bool m_initialised;
+    bool m_isPlayer;
+};
+
+void register_mapgen_components();
+
+} // namespace crab
+
+#endif

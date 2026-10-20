@@ -66,14 +66,14 @@ public:
     void loadText(LoadContext& ctx, const Node& d);
 
     const std::string& text() const { return m_text; }
-    void setText(const std::string& s) { if (s != m_text) { m_text = s; m_dirty = true; } }
+    void setText(const std::string& s) { if (s != m_text) { m_text = s; touch(); } }
     void setText(const char* s) { setText(std::string(s ? s : "")); }
     TMPFont* font() const { return m_font; }
-    void setFont(TMPFont* f) { if (f != m_font) { m_font = f; m_dirty = true; } }
+    void setFont(TMPFont* f) { if (f != m_font) { m_font = f; touch(); } }
     Material* fontMaterial() const { return m_fontMaterial; }
-    void setFontMaterial(Material* m) { m_fontMaterial = m; m_dirty = true; }
+    void setFontMaterial(Material* m) { m_fontMaterial = m; touch(); }
     float fontSize() const { return m_fontSize; }
-    void setFontSize(float s) { if (s != m_fontSize) { m_fontSize = s; m_dirty = true; } }
+    void setFontSize(float s) { if (s != m_fontSize) { m_fontSize = s; touch(); } }
     bool autoSize;
     float fontSizeMin, fontSizeMax;
     int hAlign, vAlign;          // TMP HorizontalAlignmentOptions / VerticalAlignmentOptions flags
@@ -86,7 +86,8 @@ public:
     bool isRightToLeft;
     TMPSpriteAsset* spriteAsset;
     int maxVisibleCharacters;    // -1 = all (typewriter effects)
-    void markDirty() { m_dirty = true; }
+    void markDirty() { touch(); }
+    void touch() { m_dirty = true; m_prefN = 0; }
 
     // Laid-out size of the text for a given width (-1 = unlimited)
     Vec2 preferredValues(float width);
@@ -120,6 +121,10 @@ protected:
     float m_renderedW, m_renderedH;
     int m_charCount;
     u32 m_locVersion;
+    // preferred size cache (width -> size)
+    float m_prefW[2];
+    Vec2 m_prefV[2];
+    int m_prefN;
 };
 
 class TextMeshProUGUI : public Graphic, public TextMeshProBase {
@@ -129,7 +134,7 @@ public:
     void draw(SpriteBatch& b, const UIDrawState& st);
     float preferredWidth();
     float preferredHeight();
-    void onRectChanged() { m_dirty = true; }
+    void onRectChanged() { touch(); }
 private:
     Color m_baseColor;
 };
@@ -182,6 +187,7 @@ private:
         std::string path;
         std::vector<std::string> locales;
         std::vector<float> values;
+        std::vector<ObjRef> objects;     // UnityObjectProperty (e.g. m_Sprite)
     };
     std::vector<Variant> m_variants;
     u32 m_version;

@@ -31,6 +31,7 @@ int main(int argc, char** argv) {
     file_set_root(argc > 1 ? argv[1] : "GameData");
     const char* out = argc > 2 ? argv[2] : "audio_test.wav";
     bool scene = argc > 3 && strcmp(argv[3], "--scene") == 0;
+    bool sfx = argc > 3 && strcmp(argv[3], "--sfx") == 0;
     audio::Config cfg;
     if (!audio::init(cfg)) return 1;
     CRAB_LOG("id(play_music) = %u (expect 2932040671)\n", audio::id("Play_Music"));
@@ -51,7 +52,18 @@ int main(int argc, char** argv) {
         { 18.0f, OP_EVENT, "Stop_Music", 0 },
         { 18.0f, OP_STOPALL, 0, 0 },
     };
-    const float total = 21.0f;
+    static const Script sfxScript[] = {
+        { 0.0f, OP_STATE, "STGR_GameState", "ST_Gameplay" },
+        { 0.5f, OP_EVENT, "Play_SFX_UI_Hover", 0 },
+        { 1.5f, OP_EVENT, "Play_SFX_Player_Eat", 0 },
+        { 2.5f, OP_EVENT, "Play_SFX_Player_Eat", 0 },
+        { 3.5f, OP_EVENT, "Play_SFX_Enemy_Beeware_Attack", 0 },
+        { 4.5f, OP_EVENT, "Play_AMB_Grass", 0 },
+        { 7.5f, OP_STOPALL, 0, 0 },
+    };
+    const Script* scr = sfx ? sfxScript : script;
+    u32 nscr = sfx ? CRAB_ARRAY_COUNT(sfxScript) : CRAB_ARRAY_COUNT(script);
+    const float total = sfx ? 9.0f : 21.0f;
     const int block = 1024;
     std::vector<s16> pcm;
     std::vector<s16> buf(block * 2);
@@ -60,8 +72,9 @@ int main(int argc, char** argv) {
     float dt = (float)block / audio::OUTPUT_RATE;
     int maxVoices = 0;
     while (t < total) {
-        while (si < CRAB_ARRAY_COUNT(script) && script[si].t <= t) {
-            const Script& s = script[si++];
+        while (si < nscr && scr[si].t <= t) {
+            const Script& s = scr[si++];
+            if (scene && s.op == OP_STATE && s.t == 0.0f) continue;   // the scene's AkState components set these
             if (s.op == OP_EVENT) {
                 u32 pid = audio::postEvent(s.a);
                 CRAB_LOG("%6.2f post %s -> %u\n", t, s.a, pid);

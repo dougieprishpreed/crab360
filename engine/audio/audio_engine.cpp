@@ -378,6 +378,8 @@ static u32 start_sound(Instance& inst, u32 soundId, double delaySec, u32 fadeMs)
     vd.panL = pan.x;
     vd.panR = pan.y;
     vd.fadeInFrames = ms2frames(fadeMs);
+    if (g_debug) CRAB_LOG("audio: sound %u media %u gain %.3f (%.1f dB) pitch %.3f loops %d\n", soundId, src, vd.gain,
+                          vd.gain > 0 ? 20.0f * log10f(vd.gain) : -96.0f, vd.pitch, vd.loops);
     double delay = delaySec + initDelay;
     ScopedLock lock(audio_mutex());
     vd.startFrame = delay > 0 ? mixer_now() + (u64)(delay * OUTPUT_RATE) : 0;
@@ -502,7 +504,7 @@ static void update_conts(Instance& inst) {
         NodeData* d = node(cs.cntr);
         if (!d) continue;
         int mode = d->n[kTransMode].asInt();
-        float tt = d->n[kTransTime].asFloat();     // seconds
+        float tt = d->n[kTransTime].asFloat() * 0.001f;     // stored in ms
         bool curAlive = false;
         u32 remaining = 0xFFFFFFFFu;
         {
@@ -524,6 +526,7 @@ static void update_conts(Instance& inst) {
             fire = !curAlive && cs.nextTime >= 0 && g_time >= cs.nextTime;
         } else fire = !curAlive;
         if (!fire) continue;
+        if (g_debug) CRAB_LOG("audio: container %u fires (mode %d, alive %d, left %d)\n", cs.cntr, mode, (int)curAlive, cs.loopsLeft);
         if (cs.loopsLeft == 0) {
             if (!curAlive) { inst.conts.erase(inst.conts.begin() + i); --i; }
             continue;
@@ -1172,6 +1175,13 @@ void shutdown() {
     for (u32 i = 0; i < g_emitters.capacity(); ++i)
         if (g_emitters.usedAt(i)) delete g_emitters.valueAt(i);
     g_emitters.clear();
+    for (u32 i = 0; i < g_history.capacity(); ++i)
+        if (g_history.usedAt(i)) delete g_history.valueAt(i);
+    g_history.clear();
+    g_seqIndex.clear();
+    g_pending.clear();
+    g_stateValues.clear();
+    g_rtpcGlobal.clear();
     delete g_db;
     g_db = 0;
     g_inited = false;
@@ -1180,6 +1190,7 @@ void shutdown() {
 u32 postEvent(u32 eventId, GameObject* go) {
     if (!g_inited) return 0;
     NodeData* ev = node(eventId);
+    if (g_debug) CRAB_LOG("audio: postEvent %s (%u)%s\n", name_of(eventId), eventId, go ? " on object" : "");
     if (!ev || ev->type != HT_EVENT) {
         CRAB_LOG("audio: unknown event %u (%s)\n", eventId, name_of(eventId));
         return 0;
@@ -1260,6 +1271,7 @@ void setState(u32 group, u32 state) {
     u32* cur = g_stateValues.find(group);
     if (cur && *cur == state) return;
     g_stateValues[group] = state;
+    if (g_debug) CRAB_LOG("audio: setState %s = %s\n", name_of(group), name_of(state));
     u32* t = g_stateTransMs.find(group);
     g_stateRamp = ms2frames(t ? *t : 0);
     if (g_inited) music_on_state(group);

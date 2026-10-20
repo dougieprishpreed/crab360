@@ -72,6 +72,8 @@ void Character::load(LoadContext& ctx, const Node& d) {
     CharacterType = d[kType].asInt();
     PlayerID = d[kPid].asString();
     CharacterModel = ctx.gameObject(d[kModel]);
+    static const Key kAnim("CharacterAnimator");
+    CharacterAnimator = ctx.get<Animator>(d[kAnim]);
     CharacterHealth = ctx.get<Health>(d[kHealth]);
     SendStateChangeEvents = d[kSend].asBool(true);
     UseDefaultMecanim = d[kMecanim].asBool(true);
@@ -92,6 +94,8 @@ void Character::Initialization() {
     _controller = getComponent<TopDownController>();
     if (!CharacterHealth) CharacterHealth = getComponent<Health>();
     if (!CharacterModel.valid()) CharacterModel = gameObject();
+    m_animator = CharacterAnimator;
+    if (!m_animator && CharacterModel.valid()) m_animator = CharacterModel->getComponent<Animator>();
     CacheAbilities();
     m_orientation2D = FindAbility<CharacterOrientation2D>();
     if (CharacterType == Player) SetInputManager(&PlayerInputBridge::get());
@@ -616,9 +620,15 @@ Health::Health()
       ImmuneToKnockbackIfZeroDamage(false), KnockbackForceMultiplier(1), DestroyOnDeath(true), DelayBeforeDestruction(0),
       PointsWhenDestroyed(0), DisableControllerOnDeath(true), DisableModelOnDeath(true), DisableCollisionsOnDeath(true),
       DisableChildCollisionsOnDeath(false), ChangeLayerOnDeath(false), ChangeLayersRecursivelyOnDeath(false), LayerOnDeath(0),
-      MasterHealth(0), TargetDamageResistanceProcessor(0), TargetAnimator(0), LastHealed(0), LastDamage(0),
-      LastDamageActuallyTaken(0), _character(0), _characterMovement(0), _controller(0), _collider2D(0), _initialized(false),
-      _initialLayer(0), _invulnerableUntil(0), _lastDamageTime(-1) {}
+      MasterHealth(0), TargetDamageResistanceProcessor(0), TargetAnimator(0), FeedbackIsProportionalToDamage(false),
+      _changeSub1DamageToChancedDamage(false), _avoidUpdatingHpWhen0Damage(false), _recalculateDamageFromBossesHack(false),
+      _recalculatedDamageFromBossesAmount(0.25f), CanPlayVisualFeedbacks(true), FlickerOnDamageMMFeedbacks(0),
+      DamageMMFeedbacks(0), DamageMMFeedbacks_BAD(0), NonZeroDamageTakenMMFeedbacks(0), NonZeroPassiveDamageTakenMMFeedbacks(0),
+      NonZeroPoisonDamageTakenMMFeedbacks(0), PlatingHitTakenMMFeedbacks(0), HealMMFeedbacks(0), DodgeMMFeedbacks(0),
+      DeathMMFeedbacks(0), LastHealed(0), LastDamage(0), LastDamageActuallyTaken(0), LastDamageContextualTip(0),
+      OnTryAvoidHit(0), CanIgnoreDamageFromTargetCallback(0), CanIgnoreDamageFromTargetContext(0), _character(0),
+      _characterMovement(0), _controller(0), _collider2D(0), _initialized(false), _initialLayer(0), _invulnerableUntil(0),
+      _lastDamageTime(-1) {}
 
 void Health::load(LoadContext& ctx, const Node& d) {
     static const Key kModel("Model"), kCH("CurrentHealth"), kInv("Invulnerable"), kIH("InitialHealth"), kMH("MaximumHealth"),
@@ -627,7 +637,12 @@ void Health::load(LoadContext& ctx, const Node& d) {
         kKFM("KnockbackForceMultiplier"), kDOD("DestroyOnDeath"), kDBD("DelayBeforeDestruction"), kPWD("PointsWhenDestroyed"),
         kDCOD("DisableControllerOnDeath"), kDMOD("DisableModelOnDeath"), kDColOD("DisableCollisionsOnDeath"),
         kDCCOD("DisableChildCollisionsOnDeath"), kCLOD("ChangeLayerOnDeath"), kCLROD("ChangeLayersRecursivelyOnDeath"),
-        kLOD("LayerOnDeath"), kLI("LayerIndex"), kMaster("MasterHealth"), kTDRP("TargetDamageResistanceProcessor");
+        kLOD("LayerOnDeath"), kLI("_layerIndex"), kMaster("MasterHealth"), kTDRP("TargetDamageResistanceProcessor"),
+        kTA("TargetAnimator"), kFIP("FeedbackIsProportionalToDamage"), kSub1("_changeSub1DamageToChancedDamage"),
+        kAvoid0("_avoidUpdatingHpWhen0Damage"), kBH("_recalculateDamageFromBossesHack"), kBHA("_recalculatedDamageFromBossesAmount"),
+        kF1("FlickerOnDamageMMFeedbacks"), kF2("DamageMMFeedbacks"), kF3("DamageMMFeedbacks_BAD"), kF4("NonZeroDamageTakenMMFeedbacks"),
+        kF5("NonZeroPassiveDamageTakenMMFeedbacks"), kF6("NonZeroPoisonDamageTakenMMFeedbacks"), kF7("PlatingHitTakenMMFeedbacks"),
+        kF8("HealMMFeedbacks"), kF9("DodgeMMFeedbacks"), kF10("DeathMMFeedbacks");
     Model = ctx.gameObject(d[kModel]);
     CurrentHealth = d[kCH].asFloat();
     Invulnerable = d[kInv].asBool();
@@ -653,6 +668,22 @@ void Health::load(LoadContext& ctx, const Node& d) {
     LayerOnDeath = d[kLOD][kLI].asInt();
     MasterHealth = ctx.get<Health>(d[kMaster]);
     TargetDamageResistanceProcessor = ctx.get<DamageResistanceProcessor>(d[kTDRP]);
+    TargetAnimator = ctx.get<Animator>(d[kTA]);
+    FeedbackIsProportionalToDamage = d[kFIP].asBool();
+    _changeSub1DamageToChancedDamage = d[kSub1].asBool();
+    _avoidUpdatingHpWhen0Damage = d[kAvoid0].asBool();
+    _recalculateDamageFromBossesHack = d[kBH].asBool();
+    _recalculatedDamageFromBossesAmount = d[kBHA].asFloat(0.25f);
+    FlickerOnDamageMMFeedbacks = ctx.get<MMFeedbacks>(d[kF1]);
+    DamageMMFeedbacks = ctx.get<MMFeedbacks>(d[kF2]);
+    DamageMMFeedbacks_BAD = ctx.get<MMFeedbacks>(d[kF3]);
+    NonZeroDamageTakenMMFeedbacks = ctx.get<MMFeedbacks>(d[kF4]);
+    NonZeroPassiveDamageTakenMMFeedbacks = ctx.get<MMFeedbacks>(d[kF5]);
+    NonZeroPoisonDamageTakenMMFeedbacks = ctx.get<MMFeedbacks>(d[kF6]);
+    PlatingHitTakenMMFeedbacks = ctx.get<MMFeedbacks>(d[kF7]);
+    HealMMFeedbacks = ctx.get<MMFeedbacks>(d[kF8]);
+    DodgeMMFeedbacks = ctx.get<MMFeedbacks>(d[kF9]);
+    DeathMMFeedbacks = ctx.get<MMFeedbacks>(d[kF10]);
 }
 
 void Health::awake() { Initialization(); }
@@ -667,18 +698,23 @@ void Health::Initialization() {
     _collider2D = getComponent<Collider2D>();
     _initialLayer = gameObject()->layer();
     _initialPosition = transform()->position();
-    CurrentHealth = InitialHealth;
-    CurrentPlating = InitialPlating;
+    InitializeCurrentHealth();
     _initialized = true;
 }
 
+void Health::InitializeCurrentHealth() {
+    SetHealth(MasterHealth ? MasterHealth->CurrentHealth : InitialHealth);
+    CurrentPlating = InitialPlating;
+}
+
 void Health::onEnable() {
-    if (ResetHealthOnEnable) {
-        CurrentHealth = InitialHealth;
-        CurrentPlating = InitialPlating;
-    }
+    if (ResetHealthOnEnable) InitializeCurrentHealth();
     if (Model.valid()) Model->setActive(true);
     DamageEnabled();
+}
+
+void Health::playFeedback(MMFeedbacks* fb, float intensity) {
+    if (fb && CanPlayVisualFeedbacks) fb->PlayFeedbacks(transform()->position(), intensity);
 }
 
 bool Health::CanTakeDamageThisFrame() const {
@@ -700,41 +736,98 @@ float Health::ComputeDamageOutput(float damage, const std::vector<TypedDamage>* 
     return damage;
 }
 
+static float round_with_chance(float v) {
+    float f = floorf(v);
+    return f + (Random::value() < (v - f) ? 1.0f : 0.0f);
+}
+
 void Health::Damage(float damage, GameObject* instigator, float flicker, float invincibility, const Vec3& dir,
                     const std::vector<TypedDamage>* typed) {
     (void)flicker;
-    if (!CanTakeDamageThisFrame()) return;
-    if (PreventTakeSelfDamage && instigator == gameObject()) return;
-    damage = ComputeDamageOutput(damage, typed, true);
-    float previous = CurrentHealth;
-    // plating absorbs damage first unless pierced
-    bool pierce = false;
-    if (typed)
-        for (u32 i = 0; i < typed->size(); ++i) pierce |= (*typed)[i].PiercePlating;
-    float taken = damage;
-    if (!pierce && CurrentPlating > 0 && damage > 0) {
-        float absorbed = crab_min(CurrentPlating, damage);
-        CurrentPlating -= absorbed;
-        taken -= absorbed;
+    DamageFull(damage, instigator, invincibility, dir, typed, true, 0, 0, false, 0);
+}
+
+HitResponseInfo Health::DamageFull(float requested, GameObject* instigator, float invincibility, const Vec3& dir,
+                                   const std::vector<TypedDamage>* typed, bool canBeAvoided, DamageType* damageType,
+                                   int contextualTip, bool avoidZeroFeedback, int damageMode) {
+    HitResponseInfo info;
+    info.Instigator = instigator;
+    info.RequestedDamage = requested;
+    info.DamageMode = damageMode;
+    LastDamageActuallyTaken = 0;
+    if (!CanTakeDamageThisFrame()) return info;
+    if (instigator && CanIgnoreDamageFromTargetCallback && CanIgnoreDamageFromTargetCallback(CanIgnoreDamageFromTargetContext, instigator))
+        return info;
+    if (PreventTakeSelfDamage && instigator == gameObject()) return info;
+    if (canBeAvoided && OnTryAvoidHit && !OnTryAvoidHit->OnTryAvoidHitCheck(requested, instigator, typed, damageMode)) {
+        playFeedback(DodgeMMFeedbacks);
+        OnSuccessfulDodge.invoke(this);
+        return info;
     }
-    if (MasterHealth) {
-        MasterHealth->SetHealth(MasterHealth->CurrentHealth - taken);
-    } else {
-        SetHealth(CurrentHealth - taken);
-    }
+    float preHit = requested;
+    for (u32 i = 0; i < OnPreHit.size(); ++i) preHit = OnPreHit[i]->ModifyPreHit(preHit, instigator);
+    float damage = ComputeDamageOutput(preHit, typed, true);
+    if (damage < 0) damage = 0;
+    bool pierce = damageMode == 1;
+    if (!pierce && typed)
+        for (u32 i = 0; i < typed->size(); ++i)
+            if ((*typed)[i].PiercePlating) { pierce = true; break; }
+    if (!_changeSub1DamageToChancedDamage || damage >= 1.0f || damage <= 0) damage = round_with_chance(damage);
+    else damage = (!canBeAvoided || Random::value() < damage) ? 1.0f : 0.0f;
     LastDamage = damage;
-    LastDamageActuallyTaken = previous - CurrentHealth;
-    LastDamageDirection = dir;
     LastDamageInstigator = instigator;
+    LastDamageContextualTip = contextualTip;
+    info.DamageAfterPreHit = preHit;
+    info.FinalDamage = damage;
+    info.HitLanded = true;
+    info.PiercedPlating = pierce;
+    if (!avoidZeroFeedback || damage > 0) {
+        MMFeedbacks* fb = (damageType && DamageMMFeedbacks_BAD) ? DamageMMFeedbacks_BAD : DamageMMFeedbacks;
+        playFeedback(fb, 1.0f);
+    }
+    if (_avoidUpdatingHpWhen0Damage && damage <= 0) {
+        OnTookHitInfo.invoke(info);
+        return info;
+    }
+    float absorbed = 0, rest = damage;
+    if (!pierce && CurrentPlating > 0) {
+        absorbed = crab_min(CurrentPlating, damage);
+        rest = damage - absorbed;
+        CurrentPlating -= absorbed;
+        if (absorbed > 0) playFeedback(PlatingHitTakenMMFeedbacks);
+        OnPlatingChanged.invoke(this);
+    }
+    float before;
+    if (MasterHealth) {
+        before = MasterHealth->CurrentHealth;
+        MasterHealth->SetHealth(MasterHealth->CurrentHealth - rest);
+        LastDamageActuallyTaken = (before - MasterHealth->CurrentHealth) + absorbed;
+    } else {
+        before = CurrentHealth;
+        SetHealth(CurrentHealth - rest);
+        LastDamageActuallyTaken = (before - CurrentHealth) + absorbed;
+    }
+    LastDamageDirection = dir;
+    info.DamageActuallyTaken = LastDamageActuallyTaken;
     _lastDamageTime = Time::time;
     OnHit.invoke(damage, instigator, this);
     if (LastDamageActuallyTaken > 0) OnTookHit.invoke(LastDamageActuallyTaken, instigator);
+    OnTookHitInfo.invoke(info);
     if (invincibility > 0) _invulnerableUntil = Time::time + invincibility;
-    if (_character) _character->OnHit();
-    if (CurrentHealth <= 0) {
-        CurrentHealth = 0;
-        Kill();
+    if (TargetAnimator) TargetAnimator->setTrigger("Damage");
+    if (LastDamageActuallyTaken > 0) {
+        MMFeedbacks* fb = damageMode == 1 ? NonZeroPoisonDamageTakenMMFeedbacks
+                        : (typed && !typed->empty() ? NonZeroPassiveDamageTakenMMFeedbacks : NonZeroDamageTakenMMFeedbacks);
+        playFeedback(fb);
     }
+    UpdateHealthBar(true);
+    if (_character) _character->OnHit();
+    Health* h = MasterHealth ? MasterHealth : this;
+    if (h->CurrentHealth <= 0) {
+        h->CurrentHealth = 0;
+        h->Kill();
+    }
+    return info;
 }
 
 void Health::Kill() {
@@ -745,6 +838,7 @@ void Health::Kill() {
     }
     SetHealth(0);
     DamageDisabled();
+    playFeedback(DeathMMFeedbacks);
     OnDeath.invoke(this);
     if (DisableCollisionsOnDeath) {
         if (_collider2D) _collider2D->setEnabled(false);
@@ -758,6 +852,7 @@ void Health::Kill() {
     if (ChangeLayerOnDeath) gameObject()->setLayer(LayerOnDeath);
     if (DisableControllerOnDeath && _controller) _controller->setEnabled(false);
     if (DisableModelOnDeath && Model.valid()) Model->setActive(false);
+    if (!DestroyOnDeath) return;
     if (DelayBeforeDestruction > 0) world().invoke(this, &Health::DestroyObject, DelayBeforeDestruction);
     else DestroyObject();
 }
@@ -776,15 +871,16 @@ void Health::Revive() {
     if (Model.valid()) Model->setActive(true);
     ResetHealthToMaxHealth();
     DamageEnabled();
+    _invulnerableUntil = 0;
     if (_character) _character->OnRevive();
     OnRevive.invoke(this);
 }
 
 void Health::ReceiveHealth(float h, GameObject* instigator) {
-    (void)instigator;
     if (MasterHealth) { MasterHealth->ReceiveHealth(h, instigator); return; }
     SetHealth(crab_min(CurrentHealth + h, MaximumHealth));
     LastHealed = h;
+    if (h > 0) playFeedback(HealMMFeedbacks);
 }
 
 void Health::SetHealth(float h) {
@@ -796,6 +892,18 @@ void Health::ResetHealthToMaxHealth() {
     CurrentHealth = MaximumHealth;
     CurrentPlating = MaximumPlating;
     OnHealthChanged.invoke(this);
+    OnPlatingChanged.invoke(this);
+}
+
+void Health::SetMaximumPlating(float p) {
+    MaximumPlating = p;
+    if (CurrentPlating > p) CurrentPlating = p;
+    OnPlatingChanged.invoke(this);
+}
+
+void Health::SetCurrentPlating(float p) {
+    CurrentPlating = crab_clamp(p, 0.0f, MaximumPlating);
+    OnPlatingChanged.invoke(this);
 }
 
 struct DamageEnableTask : public Task {

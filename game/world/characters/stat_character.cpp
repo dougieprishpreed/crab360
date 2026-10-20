@@ -1,0 +1,533 @@
+#include "stat_character.h"
+#include <algorithm>
+
+namespace crab {
+
+CRAB_DEFINE_COMPONENT(AMovementController, Component)
+CRAB_DEFINE_COMPONENT(PlayerMovementController, AMovementController)
+CRAB_DEFINE_COMPONENT(MovementSpeedModificationController, Component)
+CRAB_DEFINE_COMPONENT(HealthAutoRefill, Component)
+CRAB_DEFINE_COMPONENT(StatCharacter, Character)
+CRAB_DEFINE_COMPONENT(PlayerCharacter, StatCharacter)
+
+CRAB_REGISTER_SCRIPT(PlayerMovementController, "World.Characters.PlayerMovementController")
+CRAB_REGISTER_SCRIPT(MovementSpeedModificationController, "World.Characters.MovementSpeedModifiers.MovementSpeedModificationController")
+CRAB_REGISTER_SCRIPT(HealthAutoRefill, "MoreMountains.TopDownEngine.HealthAutoRefill")
+CRAB_REGISTER_SCRIPT(PlayerCharacter, "World.Characters.PlayerCharacter")
+
+// ======================================================================= StatusSet
+void StatusSet::recompute(int status) {
+    bool any = false;
+    for (u32 i = 0; i < m_entries.size(); ++i)
+        if (m_entries[i].status == status) { any = true; break; }
+    bool had = (m_flags & (u32)status) != 0;
+    if (any) m_flags |= (u32)status; else m_flags &= ~(u32)status;
+    if (any && !had) OnStatusAdded.invoke(status);
+    if (!any && had) OnStatusRemoved.invoke(status);
+}
+
+void StatusSet::AddStatus(int status, const void* changer) {
+    if (!HasCausedStatus(status, changer)) {
+        Entry e = { status, changer };
+        m_entries.push_back(e);
+    }
+    recompute(status);
+}
+
+void StatusSet::RemoveStatus(int status, const void* changer) {
+    for (u32 i = 0; i < m_entries.size(); ++i)
+        if (m_entries[i].status == status && m_entries[i].changer == changer) { m_entries.erase(m_entries.begin() + i); break; }
+    recompute(status);
+}
+
+void StatusSet::ClearStatus(int status) {
+    for (u32 i = 0; i < m_entries.size();) {
+        if (m_entries[i].status == status) m_entries.erase(m_entries.begin() + i);
+        else ++i;
+    }
+    recompute(status);
+}
+
+void StatusSet::ClearAll() {
+    u32 f = m_flags;
+    m_entries.clear();
+    for (int b = 0; b < 32; ++b)
+        if (f & (1u << b)) recompute(1 << b);
+}
+
+bool StatusSet::HasCausedStatus(int status, const void* changer) const {
+    for (u32 i = 0; i < m_entries.size(); ++i)
+        if (m_entries[i].status == status && m_entries[i].changer == changer) return true;
+    return false;
+}
+
+struct TimedStatusTask : public Task {
+    StatusSet* set;
+    Ref<Object> owner;
+    int status;
+    const void* changer;
+    float left;
+    bool step(float dt) {
+        left -= dt;
+        if (left > 0) return false;
+        if (owner.valid()) set->RemoveStatus(status, changer);
+        return true;
+    }
+};
+
+void StatusSet::AddStatusForTime(int status, const void* changer, float seconds, Object* owner) {
+    AddStatus(status, changer);
+    TimedStatusTask* t = new TimedStatusTask();
+    t->set = this;
+    t->owner = owner;
+    t->status = status;
+    t->changer = changer;
+    t->left = seconds;
+    world().addTask(t);
+}
+
+// ======================================================================= movement controllers
+void AMovementController::AddMovementDisabler(const void* d) {
+    if (std::find(m_disablers.begin(), m_disablers.end(), d) != m_disablers.end()) return;
+    m_disablers.push_back(d);
+    if (m_disablers.size() == 1) { StopCurrentMovement(); DoRefreshMovementState(false); }
+}
+
+void AMovementController::RemoveMovementDisabler(const void* d) {
+    std::vector<const void*>::iterator it = std::find(m_disablers.begin(), m_disablers.end(), d);
+    if (it == m_disablers.end()) return;
+    m_disablers.erase(it);
+    if (m_disablers.empty()) DoRefreshMovementState(true);
+}
+
+void PlayerMovementController::load(LoadContext& ctx, const Node& d) {
+    static const Key kCM("_characterMovement"), kTDC("_topDownController");
+    _characterMovement = ctx.get<CharacterMovement>(d[kCM]);
+    _topDownController = ctx.get<TopDownController2D>(d[kTDC]);
+}
+
+Vec2 PlayerMovementController::MovementVelocity() const {
+    if (!_topDownController) return Vec2();
+    return Vec2(_topDownController->Velocity.x, _topDownController->Velocity.y);
+}
+
+void PlayerMovementController::StopCurrentMovement() {
+    if (_characterMovement) _characterMovement->SetMovement(Vec2());
+    if (_topDownController) _topDownController->SetMovement(Vec3());
+}
+
+void PlayerMovementController::RecalculateMovementSpeed() {
+    PlayerCharacter* p = getComponent<PlayerCharacter>();
+    if (p) p->RecalculateMovementSpeed();
+}
+
+void PlayerMovementController::DoRefreshMovementState(bool isEnabled) {
+    if (_characterMovement) _characterMovement->MovementForbidden = !isEnabled;
+}
+
+void MovementSpeedModificationController::SetModifier(const void* key, float m) {
+    for (u32 i = 0; i < m_mods.size(); ++i)
+        if (m_mods[i].key == key) { m_mods[i].m = m; recompute(); return; }
+    Mod md = { key, m };
+    m_mods.push_back(md);
+    recompute();
+}
+
+void MovementSpeedModificationController::RemoveModifier(const void* key) {
+    for (u32 i = 0; i < m_mods.size(); ++i)
+        if (m_mods[i].key == key) { m_mods.erase(m_mods.begin() + i); recompute(); return; }
+}
+
+void MovementSpeedModificationController::recompute() {
+    float m = 1;
+    for (u32 i = 0; i < m_mods.size(); ++i) m *= m_mods[i].m;
+    if (m != m_current) {
+        m_current = m;
+        MovementSpeedChangedEvent.invoke(m);
+    }
+}
+
+// ======================================================================= HealthAutoRefill
+HealthAutoRefill::HealthAutoRefill()
+    : RefillMode(Linear), TargetHealth(0), CooldownAfterHit(1), RefillHealth(true), HealthPerSecond(0), HealthPerBurst(0),
+      DurationBetweenBursts(1), _lastHitTime(-1000), _healthToGive(0), _lastBurstTimestamp(0) {}
+
+void HealthAutoRefill::load(LoadContext& ctx, const Node& d) {
+    static const Key kRM("RefillMode"), kTH("TargetHealth"), kCAH("CooldownAfterHit"), kRH("RefillHealth"), kHPS("HealthPerSecond"),
+        kHPB("HealthPerBurst"), kDBB("DurationBetweenBursts");
+    RefillMode = d[kRM].asInt();
+    TargetHealth = ctx.get<Health>(d[kTH]);
+    CooldownAfterHit = d[kCAH].asFloat(1);
+    RefillHealth = d[kRH].asBool(true);
+    HealthPerSecond = d[kHPS].asFloat();
+    HealthPerBurst = d[kHPB].asFloat();
+    DurationBetweenBursts = d[kDBB].asFloat(1);
+}
+
+void HealthAutoRefill::awake() {
+    if (!TargetHealth) TargetHealth = getComponent<Health>();
+}
+
+void HealthAutoRefill::onEnable() {
+    if (TargetHealth) TargetHealth->OnHit.add<HealthAutoRefill, &HealthAutoRefill::onHit>(this);
+}
+
+void HealthAutoRefill::onDisable() {
+    if (TargetHealth) TargetHealth->OnHit.remove<HealthAutoRefill, &HealthAutoRefill::onHit>(this);
+}
+
+void HealthAutoRefill::onHit(float, GameObject*, Health*) { _lastHitTime = Time::time; }
+
+void HealthAutoRefill::update() {
+    if (!RefillHealth || !TargetHealth || !TargetHealth->IsAlive()) return;
+    if (Time::time - _lastHitTime < CooldownAfterHit) return;
+    if (TargetHealth->CurrentHealth >= TargetHealth->MaximumHealth) return;
+    if (RefillMode == Linear) {
+        _healthToGive += HealthPerSecond * Time::deltaTime;
+        if (_healthToGive >= 1.0f) {
+            float whole = floorf(_healthToGive);
+            _healthToGive -= whole;
+            TargetHealth->ReceiveHealth(whole, gameObject());
+        }
+    } else if (Time::time - _lastBurstTimestamp > DurationBetweenBursts) {
+        if (HealthPerBurst > 0) TargetHealth->ReceiveHealth(HealthPerBurst, gameObject());
+        _lastBurstTimestamp = Time::time;
+    }
+}
+
+// ======================================================================= StatCharacter
+StatCharacter::StatCharacter()
+    : _attackManager(0), _dashManager(0), _movementController(0), _movementSpeedModificationController(0), _physicalCollider(0),
+      _hpRegenerator(0), _reachParentTransform(0), _rigidbody(0), m_sprintMode(Sprint_None), m_timeLastSprinting(-1000),
+      m_soakCooldown(1), m_statsBound(false), m_baseRadius(0.5f) {}
+
+void StatCharacter::load(LoadContext& ctx, const Node& d) {
+    Character::load(ctx, d);
+    static const Key kAM("_attackManager"), kDM("_dashManager"), kMC("_movementController"), kMSMC("_movementSpeedModificationController"),
+        kPC("_physicalCollider"), kHR("_hpRegenerator"), kRPT("_reachParentTransform"), kRB("_rigidbody");
+    _attackManager = (CharacterAttackManager*)ctx.component(d[kAM]);
+    _dashManager = (CharacterDashManager*)ctx.component(d[kDM]);
+    _movementController = ctx.get<AMovementController>(d[kMC]);
+    _movementSpeedModificationController = ctx.get<MovementSpeedModificationController>(d[kMSMC]);
+    _physicalCollider = ctx.get<CircleCollider2D>(d[kPC]);
+    _hpRegenerator = ctx.get<HealthAutoRefill>(d[kHR]);
+    _reachParentTransform = ctx.transform(d[kRPT]);
+    _rigidbody = ctx.get<Rigidbody2D>(d[kRB]);
+}
+
+void StatCharacter::Initialization() {
+    Character::Initialization();
+    if (!_physicalCollider) _physicalCollider = getComponent<CircleCollider2D>();
+    if (_physicalCollider) m_baseRadius = _physicalCollider->radius;
+    if (!_rigidbody) _rigidbody = getComponent<Rigidbody2D>();
+    if (CharacterHealth) {
+        CharacterHealth->InitialHealth = CharacterHealth->MaximumHealth;
+        CharacterHealth->CurrentHealth = CharacterHealth->MaximumHealth;
+    }
+    m_status.OnStatusAdded.add<StatCharacter, &StatCharacter::onStatusAdded>(this);
+    m_status.OnStatusRemoved.add<StatCharacter, &StatCharacter::onStatusRemoved>(this);
+}
+
+void StatCharacter::onStatusAdded(int s) {
+    if (s == Status_Stunned && _movementController) _movementController->AddMovementDisabler(&m_status);
+    if (m_animator && s == Status_Stunned) m_animator->setBool("IsStunned", true);
+}
+
+void StatCharacter::onStatusRemoved(int s) {
+    if (s == Status_Stunned && _movementController) _movementController->RemoveMovementDisabler(&m_status);
+    if (m_animator && s == Status_Stunned) m_animator->setBool("IsStunned", false);
+}
+
+void StatCharacter::onEnable() {
+    Character::onEnable();
+    if (m_animator) m_animator->setBool("Alive", true);
+}
+
+void StatCharacter::onDisable() { Character::onDisable(); }
+
+void StatCharacter::onDestroy() { unbindStats(); }
+
+void StatCharacter::onCollisionEnter2D(const Collision2D& c) { OnCollidedWithObject.invoke(&c); }
+
+void StatCharacter::bindStats() {
+    AEntityStats* s = EntityStats();
+    if (!s || m_statsBound) return;
+    m_statsBound = true;
+    s->MaxHp.OnChanged.add<StatCharacter, &StatCharacter::OnMaxHpChanged>(this);
+    s->HpRegeneration.OnChanged.add<StatCharacter, &StatCharacter::OnHpRegenerationChanged>(this);
+    s->MaxPlating.OnChanged.add<StatCharacter, &StatCharacter::OnMaxPlatingChanged>(this);
+    s->Size.OnChanged.add<StatCharacter, &StatCharacter::OnSizeChanged>(this);
+    s->AttackAreaModifier.OnChanged.add<StatCharacter, &StatCharacter::OnAttackAreaChanged>(this);
+    s->MovementSpeed.OnChanged.add<StatCharacter, &StatCharacter::RecalculateMovementSpeed>(this);
+    s->SprintSpeedMultiplier.OnChanged.add<StatCharacter, &StatCharacter::RecalculateMovementSpeed>(this);
+    s->TerrainAdaptation.OnChanged.add<StatCharacter, &StatCharacter::RecalculateMovementSpeed>(this);
+    s->SandTerrainAdaptation.OnChanged.add<StatCharacter, &StatCharacter::RecalculateMovementSpeed>(this);
+    s->SnowTerrainAdaptation.OnChanged.add<StatCharacter, &StatCharacter::RecalculateMovementSpeed>(this);
+    s->WaterTerrainAdaptation.OnChanged.add<StatCharacter, &StatCharacter::RecalculateMovementSpeed>(this);
+}
+
+void StatCharacter::unbindStats() {
+    AEntityStats* s = EntityStats();
+    if (!s || !m_statsBound) return;
+    m_statsBound = false;
+    s->MaxHp.OnChanged.remove<StatCharacter, &StatCharacter::OnMaxHpChanged>(this);
+    s->HpRegeneration.OnChanged.remove<StatCharacter, &StatCharacter::OnHpRegenerationChanged>(this);
+    s->MaxPlating.OnChanged.remove<StatCharacter, &StatCharacter::OnMaxPlatingChanged>(this);
+    s->Size.OnChanged.remove<StatCharacter, &StatCharacter::OnSizeChanged>(this);
+    s->AttackAreaModifier.OnChanged.remove<StatCharacter, &StatCharacter::OnAttackAreaChanged>(this);
+    s->MovementSpeed.OnChanged.remove<StatCharacter, &StatCharacter::RecalculateMovementSpeed>(this);
+    s->SprintSpeedMultiplier.OnChanged.remove<StatCharacter, &StatCharacter::RecalculateMovementSpeed>(this);
+    s->TerrainAdaptation.OnChanged.remove<StatCharacter, &StatCharacter::RecalculateMovementSpeed>(this);
+    s->SandTerrainAdaptation.OnChanged.remove<StatCharacter, &StatCharacter::RecalculateMovementSpeed>(this);
+    s->SnowTerrainAdaptation.OnChanged.remove<StatCharacter, &StatCharacter::RecalculateMovementSpeed>(this);
+    s->WaterTerrainAdaptation.OnChanged.remove<StatCharacter, &StatCharacter::RecalculateMovementSpeed>(this);
+}
+
+void StatCharacter::SetupInitialStats() {
+    unbindStats();
+    bindStats();
+    if (CharacterHealth) CharacterHealth->CurrentPlating = CharacterHealth->MaximumPlating;
+    OnMaxHpChanged();
+    if (CharacterHealth) CharacterHealth->SetHealth(CharacterHealth->MaximumHealth);
+    OnHpRegenerationChanged();
+    OnMaxPlatingChanged();
+    OnSizeChanged();
+    OnAttackAreaChanged();
+    RecalculateMovementSpeed();
+}
+
+void StatCharacter::OnMaxHpChanged() {
+    Health* h = CharacterHealth;
+    AEntityStats* s = EntityStats();
+    if (!h || !s) return;
+    float old = h->MaximumHealth;
+    h->MaximumHealth = s->MaxHp.value();
+    float delta = h->MaximumHealth - old;
+    if (fabsf(delta) > 1e-6f) {
+        float nh = floorf(h->CurrentHealth + delta + 0.5f);
+        h->SetHealth(crab_clamp(nh, h->CurrentHealth > 0 ? 1.0f : 0.0f, h->MaximumHealth));
+    }
+}
+
+void StatCharacter::OnHpRegenerationChanged() {
+    AEntityStats* s = EntityStats();
+    if (!s || !_hpRegenerator) return;
+    float v = s->HpRegeneration.value();
+    _hpRegenerator->RefillHealth = v > 0;
+    if (_hpRegenerator->RefillMode == HealthAutoRefill::Linear) _hpRegenerator->HealthPerSecond = v;
+    else _hpRegenerator->HealthPerBurst = v;
+}
+
+void StatCharacter::OnMaxPlatingChanged() {
+    Health* h = CharacterHealth;
+    AEntityStats* s = EntityStats();
+    if (!h || !s) return;
+    float cur = h->CurrentPlating;
+    float newMax = s->MaxPlating.value();
+    float delta = newMax - h->MaximumPlating;
+    h->SetMaximumPlating(newMax);
+    if (delta > 0) h->SetCurrentPlating(cur + delta);
+    else if (cur > newMax) h->SetCurrentPlating(newMax);
+}
+
+void StatCharacter::OnSizeChanged() {
+    AEntityStats* s = EntityStats();
+    if (!s) return;
+    float sz = s->Size.value();
+    transform()->setLocalScale(Vec3(sz, sz, sz));
+}
+
+void StatCharacter::OnAttackAreaChanged() {
+    AEntityStats* s = EntityStats();
+    if (!s || !_reachParentTransform) return;
+    float a = s->AttackAreaModifier.value();
+    _reachParentTransform->setLocalScale(Vec3(a, a, a));
+}
+
+float StatCharacter::Radius() const {
+    if (!_physicalCollider) return 0.5f;
+    return _physicalCollider->worldRadius();
+}
+
+float StatCharacter::CalculateDamageValue(int type, float mult) {
+    AEntityStats* s = const_cast<StatCharacter*>(this)->EntityStats();
+    if (!s) return 0;
+    float phys = s->BasePhysicalDamage.value(), abil = s->BaseAbilityDamage.value();
+    float base = 0;
+    switch (type) {
+    case AttackDamage_Physical: base = phys; break;
+    case AttackDamage_Ability: base = abil; break;
+    case AttackDamage_Highest: base = crab_max(phys, abil); break;
+    case AttackDamage_Average: base = (phys + abil) * 0.5f; break;
+    default: base = 0; break;
+    }
+    return ApplyGeneralDamageModifier(base * mult);
+}
+
+void StatCharacter::SetSprintMode(int m) {
+    if (m_sprintMode == Sprint_Sprinting && m != Sprint_Sprinting) m_timeLastSprinting = Time::time;
+    m_sprintMode = m;
+    RecalculateMovementSpeed();
+}
+
+void StatCharacter::RegisterVisibilityCloaker(const void* c) {
+    if (std::find(m_visibilityCloakers.begin(), m_visibilityCloakers.end(), c) == m_visibilityCloakers.end())
+        m_visibilityCloakers.push_back(c);
+}
+
+void StatCharacter::UnregisterVisibilityCloaker(const void* c) {
+    std::vector<const void*>::iterator it = std::find(m_visibilityCloakers.begin(), m_visibilityCloakers.end(), c);
+    if (it != m_visibilityCloakers.end()) m_visibilityCloakers.erase(it);
+}
+
+// ======================================================================= PlayerCharacter
+Ref<PlayerCharacter> PlayerCharacter::s_instance;
+Event1<PlayerCharacter*> PlayerCharacter::OnPlayerSpawned;
+Event1<PlayerCharacter*> PlayerCharacter::OnPlayerDied;
+
+PlayerCharacter::PlayerCharacter()
+    : _evolutionHandler(0), _edibleItemConsumer(0), _deathAnimator(0), _minMaxVisualSizeRange(0.4f, 3.0f),
+      _numUnsuccessfulConsecutiveDodges(0), _timeToMakeInvisibleToEnemiesAtStartOfRun(5), m_dead(false) {
+    CharacterType = Player;
+}
+
+void PlayerCharacter::load(LoadContext& ctx, const Node& d) {
+    StatCharacter::load(ctx, d);
+    static const Key kEH("_evolutionHandler"), kEIC("_edibleItemConsumer"), kDA("_deathAnimator"), kDVR("_deathVisualsRoot"),
+        kRDV("_regularDeathVisuals"), kSTM("_sizeToMassCurve"), kPSA("_playerSizeToAreaModifier"), kMMV("_minMaxVisualSizeRange"),
+        kInv("_timeToMakeInvisibleToEnemiesAtStartOfRun"), kMC("_movementController");
+    _evolutionHandler = (EvolutionHandler*)ctx.component(d[kEH]);
+    _edibleItemConsumer = ctx.component(d[kEIC]);
+    _deathAnimator = ctx.get<Animator>(d[kDA]);
+    _deathVisualsRoot = ctx.gameObject(d[kDVR]);
+    _regularDeathVisuals = ctx.gameObject(d[kRDV]);
+    _sizeToMassCurve.load(d[kSTM]);
+    _playerSizeToAreaModifier.load(d[kPSA]);
+    _minMaxVisualSizeRange = d[kMMV].asVec2(Vec2(0.4f, 3.0f));
+    _timeToMakeInvisibleToEnemiesAtStartOfRun = d[kInv].asFloat(5);
+    _movementController = ctx.get<AMovementController>(d[kMC]);
+}
+
+void PlayerCharacter::awake() {
+    s_instance = this;
+    Character::awake();
+}
+
+void PlayerCharacter::Initialization() {
+    if (m_initialized) return;
+    StatCharacter::Initialization();
+    if (CharacterHealth) {
+        CharacterHealth->OnTryAvoidHit = this;
+        CharacterHealth->OnTookHit.add<PlayerCharacter, &PlayerCharacter::onTookHit>(this);
+        CharacterHealth->OnDeath.add<PlayerCharacter, &PlayerCharacter::onHealthDeath>(this);
+    }
+}
+
+void PlayerCharacter::start() {
+    SetupInitialStats();
+    OnPlayerSpawned.invoke(this);
+}
+
+void PlayerCharacter::onDestroy() {
+    StatCharacter::onDestroy();
+    if (s_instance.get() == this) s_instance.reset();
+}
+
+bool PlayerCharacter::IsPlayerAlive() {
+    PlayerCharacter* p = Instance();
+    return p && p->CharacterHealth && p->CharacterHealth->IsAlive() && !p->m_dead;
+}
+
+void PlayerCharacter::SetupInitialStats() { StatCharacter::SetupInitialStats(); }
+
+void PlayerCharacter::OnSizeChanged() {
+    PlayerStats* s = Stats();
+    if (!s) return;
+    float sz = s->Size.value();
+    float vis = crab_clamp(sz, _minMaxVisualSizeRange.x, _minMaxVisualSizeRange.y);
+    transform()->setLocalScale(Vec3(vis, vis, vis));
+    if (_rigidbody && !_sizeToMassCurve.empty()) _rigidbody->mass = _sizeToMassCurve.evaluate(vis);
+}
+
+float PlayerCharacter::CalculateBaseMovementSpeed() const {
+    WorldStats* ws = WorldStats::Instance();
+    PlayerStats* s = PlayerStats::Instance();
+    if (!ws || !s) return 0;
+    return ws->PlayerSpeedStatToActualSpeedCurve.evaluate(s->MovementSpeed.value());
+}
+
+float PlayerCharacter::CalculateScaleCompensationFactor() const {
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return 1;
+    float orig = ws->_originalPlayerStats.Size.value();
+    float x = transform()->localScale().x;
+    if (x == 0) return 1;
+    float m = _playerSizeToAreaModifier.evaluate(x);
+    return (orig - m * (orig - x)) / x;
+}
+
+void PlayerCharacter::RecalculateMovementSpeed() {
+    WorldStats* ws = WorldStats::Instance();
+    PlayerStats* s = Stats();
+    if (!ws || !s) return;
+    float speed = ws->PlayerSpeedStatToActualSpeedCurve.evaluate(s->MovementSpeed.value());
+    if (m_sprintMode == Sprint_Sprinting) speed *= s->SprintSpeedMultiplier.value();
+    else if (m_sprintMode == Sprint_Recovering) speed *= s->SprintRecoveryImpactSpeedMultiplier.value();
+    if (_movementSpeedModificationController) speed *= _movementSpeedModificationController->CurrentModifier();
+    speed += ws->PlayerHiddenSpeedFlatAddition;
+    CharacterMovement* cm = FindAbility<CharacterMovement>();
+    if (cm) {
+        cm->WalkSpeed = speed;
+        cm->MovementSpeed = speed;
+    }
+}
+
+bool PlayerCharacter::OnTryAvoidHitCheck(float damage, GameObject* instigator, const std::vector<TypedDamage>* typed, int damageMode) {
+    (void)damage;
+    if (typed && !typed->empty()) {
+        bool anyDodgeable = false;
+        for (u32 i = 0; i < typed->size(); ++i)
+            if ((*typed)[i].IsDodgeable) { anyDodgeable = true; break; }
+        if (!anyDodgeable) return true;
+    }
+    if (!instigator || damageMode == 1) return true;
+    Health* ih = instigator->getComponentInParent<Health>();
+    if (ih == CharacterHealth) return true;
+    PlayerStats* s = Stats();
+    float chance = s ? s->DodgeChance.value() : 0;
+    if (chance <= 0) return true;
+    if (_numUnsuccessfulConsecutiveDodges > 0) {
+        WorldStats* ws = WorldStats::Instance();
+        if (ws) chance += crab_clamp(_numUnsuccessfulConsecutiveDodges * ws->_dodgePityChanceIncrease, 0.0f, ws->_dodgePityMaxBonusChance);
+    }
+    float r = Random::value();
+    if (chance < r) { ++_numUnsuccessfulConsecutiveDodges; return true; }
+    _numUnsuccessfulConsecutiveDodges = 0;
+    return false;
+}
+
+void PlayerCharacter::onTookHit(float damage, GameObject* instigator) { (void)damage; (void)instigator; }
+
+void PlayerCharacter::onHealthDeath(Health*) {}
+
+void PlayerCharacter::OnDeath() {
+    if (m_dead) return;
+    m_dead = true;
+    StatCharacter::OnDeath();
+    m_status.ClearAll();
+    if (m_animator) m_animator->setBool("Alive", false);
+    if (_deathVisualsRoot.valid()) _deathVisualsRoot->setActive(true);
+    if (_regularDeathVisuals.valid()) _regularDeathVisuals->setActive(true);
+    if (_deathAnimator) {
+        _deathAnimator->gameObject()->setActive(true);
+        _deathAnimator->setTrigger("Death");
+    }
+    world().invoke(this, &PlayerCharacter::OnDeathAnimFinished, 1.5f);
+}
+
+void PlayerCharacter::OnDeathAnimFinished() {
+    OnDeathAnimComplete.invoke(this);
+    OnPlayerDied.invoke(this);
+}
+
+} // namespace crab

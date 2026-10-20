@@ -27,7 +27,7 @@ public:
     Vec2 worldToScreen(const Vec2& world) const;
     bool debugLog;
 private:
-    UISystem() : m_sw(1280), m_sh(720), m_lastFrame(0xFFFFFFFF), debugLog(false), m_inited(false) {}
+    UISystem() : debugLog(false), m_sw(1280), m_sh(720), m_lastFrame(0xFFFFFFFF), m_inited(false) {}
     std::vector<Canvas*> m_canvases;
     int m_sw, m_sh;
     u32 m_lastFrame;

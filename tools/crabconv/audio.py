@@ -987,6 +987,28 @@ def parse_hirc_object(t, oid, r, ver):
     elif t == 9:    # Layer container
         read_node_base(r, o)
         o['children'] = cob.I32Array(_s32(read_children(r)))
+        nl = r.u32()
+        layers = []
+        for _ in range(nl):
+            lid = r.u32()
+            rt = read_rtpcs(r)
+            rid = r.u32()
+            rtype = r.u8()
+            na = r.u32()
+            assocs = []
+            for _k in range(na):
+                child = r.u32()
+                npts = r.u32()
+                pts = []
+                for _j in range(npts):
+                    pts.extend((r.f32(), r.f32(), float(r.u32())))
+                assocs.append({'child': _id(child), 'pts': cob.F32Array(pts)})
+            layer = {'id': _id(lid), 'rtpcId': _id(rid), 'rtpcType': rtype, 'assocs': assocs}
+            if rt:
+                layer['rtpc'] = rt
+            layers.append(layer)
+        o['layers'] = layers
+        o['continuousValidation'] = r.u8()
     elif t == 10:   # Music segment
         read_music_node(r, o)
         o['duration'] = r.d64()

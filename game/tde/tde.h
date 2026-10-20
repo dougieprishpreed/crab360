@@ -5,6 +5,8 @@
 
 #include "../core/csharp.h"
 #include "../input/input_actions.h"
+#include "../../engine/anim/animator.h"
+#include "../feedbacks/mmf.h"
 
 namespace crab {
 
@@ -15,7 +17,6 @@ class TopDownController;
 class TopDownController2D;
 class CharacterMovement;
 class CharacterOrientation2D;
-class Animator;
 class DamageType;
 class DamageResistanceProcessor;
 
@@ -111,6 +112,7 @@ public:
     TopDownController* controller() const { return _controller; }
     CharacterOrientation2D* Orientation2D() const { return m_orientation2D; }
     Animator* animator() const { return m_animator; }
+    bool hasAnimatorParameter(const char* n) const { return m_animator && m_animator->hasParameter(crc32_str(n)); }
 
     // serialized
     int CharacterType;
@@ -382,6 +384,30 @@ public:
 };
 
 // ------------------------------------------------------------------ Health
+// Result of a Damage() call (HitResponseInfo in the game)
+struct HitResponseInfo {
+    GameObject* Instigator;
+    float RequestedDamage, DamageAfterPreHit, FinalDamage, DamageActuallyTaken;
+    int DamageMode;          // 0 = regular, 1 = damage over time (poison)
+    bool HitLanded;
+    bool PiercedPlating;
+    HitResponseInfo() : Instigator(0), RequestedDamage(0), DamageAfterPreHit(0), FinalDamage(0), DamageActuallyTaken(0),
+                        DamageMode(0), HitLanded(false), PiercedPlating(false) {}
+};
+
+// Health.OnTryAvoidHit: return true if the hit lands, false if it was dodged
+class IHitAvoider {
+public:
+    virtual ~IHitAvoider() {}
+    virtual bool OnTryAvoidHitCheck(float damage, GameObject* instigator, const std::vector<TypedDamage>* typed, int damageMode) = 0;
+};
+// Health.OnPreHit (MultiPreHitWrapper): modifies the requested damage before resistances
+class IPreHitModifier {
+public:
+    virtual ~IPreHitModifier() {}
+    virtual float ModifyPreHit(float damage, GameObject* instigator) = 0;
+};
+
 class Health : public Component {
     CRAB_DECLARE_COMPONENT(Health)
 public:
@@ -392,9 +418,15 @@ public:
     void onEnable();
 
     virtual void Initialization();
+    virtual void InitializeCurrentHealth();
     // TDE: Damage(damage, instigator, flickerDuration, invincibilityDuration, damageDirection, typedDamages)
     virtual void Damage(float damage, GameObject* instigator, float flickerDuration, float invincibilityDuration,
                         const Vec3& damageDirection, const std::vector<TypedDamage>* typedDamages = 0);
+    // Full game version
+    virtual HitResponseInfo DamageFull(float requestedDamage, GameObject* instigator, float invincibilityDuration,
+                                       const Vec3& damageDirection, const std::vector<TypedDamage>* typedDamages,
+                                       bool canBeAvoided, DamageType* damageType, int contextualTip,
+                                       bool avoidPlayingZeroDamageFeedback, int damageMode);
     virtual bool CanTakeDamageThisFrame() const;
     virtual float ComputeDamageOutput(float damage, const std::vector<TypedDamage>* typed, bool damageApplied);
     virtual void Kill();
@@ -402,6 +434,9 @@ public:
     virtual void ReceiveHealth(float health, GameObject* instigator);
     void SetHealth(float h);
     void ResetHealthToMaxHealth();
+    void SetMaximumPlating(float p);
+    void SetCurrentPlating(float p);
+    void ResetPlatingToMaxPlating() { SetCurrentPlating(MaximumPlating); }
     void DamageDisabled() { Invulnerable = true; }
     void DamageEnabled() { Invulnerable = false; }
     void DamageEnabledAfter(float delay);
@@ -409,6 +444,7 @@ public:
     float CurrentRemainingNormalizedHealth() const { return MaximumHealth > 0 ? CurrentHealth / MaximumHealth : 0; }
     virtual void UpdateHealthBar(bool show) { (void)show; }
     void DestroyObject();
+    void playFeedback(MMFeedbacks* fb, float intensity = 1.0f);
 
     // serialized
     Ref<GameObject> Model;
@@ -436,17 +472,36 @@ public:
     Health* MasterHealth;
     DamageResistanceProcessor* TargetDamageResistanceProcessor;
     Animator* TargetAnimator;
+    bool FeedbackIsProportionalToDamage;
+    bool _changeSub1DamageToChancedDamage;
+    bool _avoidUpdatingHpWhen0Damage;
+    bool _recalculateDamageFromBossesHack;
+    float _recalculatedDamageFromBossesAmount;
+    bool CanPlayVisualFeedbacks;
+    MMFeedbacks *FlickerOnDamageMMFeedbacks, *DamageMMFeedbacks, *DamageMMFeedbacks_BAD, *NonZeroDamageTakenMMFeedbacks,
+        *NonZeroPassiveDamageTakenMMFeedbacks, *NonZeroPoisonDamageTakenMMFeedbacks, *PlatingHitTakenMMFeedbacks,
+        *HealMMFeedbacks, *DodgeMMFeedbacks, *DeathMMFeedbacks;
 
     float LastHealed, LastDamage, LastDamageActuallyTaken;
     Vec3 LastDamageDirection;
     Ref<GameObject> LastDamageInstigator;
+    int LastDamageContextualTip;
+
+    IHitAvoider* OnTryAvoidHit;
+    std::vector<IPreHitModifier*> OnPreHit;
+    // Returns true when damage from this instigator must be ignored (CanIgnoreDamageFromTargetCallback)
+    bool (*CanIgnoreDamageFromTargetCallback)(void* ctx, GameObject* instigator);
+    void* CanIgnoreDamageFromTargetContext;
 
     // events
     Event3<float, GameObject*, Health*> OnHit;          // damage, instigator, this
     Event2<float, GameObject*> OnTookHit;               // damage actually taken, instigator
+    Event1<const HitResponseInfo&> OnTookHitInfo;
+    Event1<Health*> OnSuccessfulDodge;
     Event1<Health*> OnRevive;
     Event1<Health*> OnDeath;
     Event1<Health*> OnHealthChanged;
+    Event1<Health*> OnPlatingChanged;
 protected:
     Character* _character;
     CharacterMovement* _characterMovement;

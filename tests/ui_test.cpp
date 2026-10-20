@@ -73,6 +73,18 @@ int main(int argc, char** argv) {
     shot(out + "/ui_gameplay.png");
     n = 0;
     for (u32 i = 0; i < world().rootCount(); ++i) dump_texts(world().rootAt(i)->transform(), 0, n);
+
+    // world-space canvases (player prefab: ability cooldown feedback etc.)
+    world().loadScene("level2");      // empty scene: clears the HUD
+    ObjRef player = assets().findByScript("sharedassets0.assets", "World.Characters.PlayerCharacter");
+    GameObject* pgo = world().instantiate(player);
+    if (pgo) pgo->transform()->setPosition(Vec3(0, 0, 0));
+    GameObject* camGo = world().createGameObject("TestCamera");
+    camGo->setTag("MainCamera");
+    Camera* cam = camGo->addComponent<Camera>();
+    cam->orthographicSize = 3.0f;
+    for (int f = 0; f < 3; ++f) frame();
+    shot(out + "/ui_worldcanvas.png");
     platform_shutdown();
     return 0;
 }
