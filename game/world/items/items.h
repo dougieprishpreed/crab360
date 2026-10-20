@@ -183,6 +183,7 @@ public:
     int FoodRemainingToSpawn;
     int NumFoodItemsAssociated() const { return (int)m_spawnedFood.size(); }
     bool _providesUnlimitedFood, _canSpawnFood;
+    const FoodDropChancesData* dropTypesData() const { return _dropTypesData; }
 private:
     Animator* _animator;
     FoodDropChancesData* _dropTypesData;

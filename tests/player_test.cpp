@@ -72,20 +72,13 @@ int main(int argc, char** argv) {
     char path[512];
     crab_snprintf(path, sizeof(path), "%s/player_spawn.png", outDir);
     shot(path, start, 6);
-    {
-        std::vector<Collider2D*> cols;
-        physics2d().overlapCircle(p->transform()->position2(), 1.0f, 0xFFFFFFFF, cols);
-        for (u32 i = 0; i < cols.size(); ++i) CRAB_LOG("  overlap %s layer %d trig %d rb %p\n", cols[i]->gameObject()->name().c_str(), cols[i]->gameObject()->layer(), (int)cols[i]->isTrigger, (void*)cols[i]->attachedRigidbody());
-        Rigidbody2D* rb = p->getComponent<Rigidbody2D>();
-        CRAB_LOG("  rb type %d grav %.2f\n", rb ? rb->bodyType : -1, rb ? rb->gravityScale : -1);
-    }
-    if (getenv("NOPHYS")) world().setPhysicsHook(0);
-    for (int i = 0; i < 3; ++i) { input().update(); world().tick(1.0f/60.0f); Rigidbody2D* rb = p->getComponent<Rigidbody2D>(); CRAB_LOG("f%d pos %.3f vel %.3f cm %.3f af %.3f imp %.3f\n", i, p->transform()->position().y, rb->velocity.y, p->controller()->CurrentMovement.y, p->controller()->AddedForce.y, p->controller()->AppliedImpact().y); }
-    for (int i = 0; i < 6; ++i) { frames(10); CRAB_LOG("idle t%d pos (%.2f,%.2f)\n", i, p->transform()->position().x, p->transform()->position().y); }
+    frames(60);
+    Vec2 idle = p->transform()->position2();
+    CRAB_LOG("idle drift %.3f (expected 0)\n", (idle - start).length());
     start = p->transform()->position2();
     // move right for 1 second
     g_pad.lx = 1;
-    for (int i = 0; i < 6; ++i) { frames(10); CRAB_LOG("move t%d pos (%.2f,%.2f) cur (%.2f,%.2f)\n", i, p->transform()->position().x, p->transform()->position().y, p->controller()->CurrentMovement.x, p->controller()->CurrentMovement.y); }
+    frames(60);
     g_pad.lx = 0;
     frames(10);
     Vec2 moved = p->transform()->position2();

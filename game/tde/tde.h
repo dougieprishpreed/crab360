@@ -521,7 +521,8 @@ public:
     enum KnockbackStyles { NoKnockback = 0, AddForce = 1 };
     enum KnockbackDirections { BasedOnOwnerPosition = 0, BasedOnSpeed = 1, BasedOnDirection = 2, BasedOnScriptDirection = 3 };
     enum DamageDirections { DD_BasedOnOwnerPosition = 0, DD_BasedOnVelocity = 1, DD_BasedOnScriptDirection = 2 };
-    enum TriggerAndCollisionMask { IgnoreAll = 0, OnTriggerEnter = 1, OnTriggerStay = 2, OnTriggerEnter2D = 4, OnTriggerStay2D = 8 };
+    enum TriggerAndCollisionMask { IgnoreAll = 0, OnTriggerEnter = 1, OnTriggerStay = 2, OnTriggerExit = 4, OnCollisionEnter = 8,
+        OnCollisionStay = 16, OnCollisionExit = 32, OnTriggerEnter2D = 64, OnTriggerStay2D = 128 };
     DamageOnTouch();
     void load(LoadContext& ctx, const Node& d);
     void awake();

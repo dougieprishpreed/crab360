@@ -231,11 +231,13 @@ void StatCharacter::Initialization() {
 void StatCharacter::onStatusAdded(int s) {
     if (s == Status_Stunned && _movementController) _movementController->AddMovementDisabler(&m_status);
     if (m_animator && s == Status_Stunned) m_animator->setBool("IsStunned", true);
+    if (s == Status_ShellFullProtection && CharacterHealth) CharacterHealth->DamageDisabled();
 }
 
 void StatCharacter::onStatusRemoved(int s) {
     if (s == Status_Stunned && _movementController) _movementController->RemoveMovementDisabler(&m_status);
     if (m_animator && s == Status_Stunned) m_animator->setBool("IsStunned", false);
+    if (s == Status_ShellFullProtection && CharacterHealth) CharacterHealth->DamageEnabled();
 }
 
 void StatCharacter::onEnable() {
