@@ -168,6 +168,7 @@ public:
     void forceTo(AEntityStats& o);
     void enableEnforceRangeLimits();
     void collect(std::vector<AStatValue*>& out);
+    AStatValue* findByName(const char* csharpFieldName);
 
     HybridStatValue MovementSpeed;
     SummedPercentageStatValue TerrainAdaptation, SandTerrainAdaptation, SnowTerrainAdaptation, WaterTerrainAdaptation;

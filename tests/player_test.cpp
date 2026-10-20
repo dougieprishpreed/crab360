@@ -50,9 +50,9 @@ int main(int argc, char** argv) {
     const char* outDir = argc > 2 ? argv[2] : ".";
     if (!platform_init(cfg)) return 1;
     register_render_components();
-    register_physics_components();
-    register_anim_components();
     if (!assets().init()) return 1;
+    register_physics_components();   // needs assets (layer collision matrix)
+    register_anim_components();
     input().init();
     memset(&g_pad, 0, sizeof(g_pad));
     g_pad.connected = true;

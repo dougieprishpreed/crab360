@@ -1,0 +1,270 @@
+// World.Evolutions: evolution data, constraints, the ability base class, EvolutionHandler
+// (points / levels / applying evolutions) and EvolutionManager (choice flow + picker API).
+//
+// Picker API (used by the UI track; a debug auto-pick drives it in tests):
+//   EvolutionManager* m = EvolutionManager::instance();
+//   m->OnEvolutionChoicesReady.add<MyUI, &MyUI::show>(this);   // fired with the manager
+//   const std::vector<EvolutionUpgradeData>& c = m->CurrentChoices();
+//   m->ApplyChoice(i);   /  m->SkipChoice();  /  m->RerollChoices();
+//   EvolutionManager::s_debugAutoPick = true;   // pick automatically when nobody listens
+#ifndef CRAB_EVOLUTION_H
+#define CRAB_EVOLUTION_H
+
+#include "../../tde/tde.h"
+#include "../stats/world_stats.h"
+#include <map>
+
+namespace crab {
+
+class PlayerCharacter;
+class StatCharacter;
+class EvolutionHandler;
+
+enum EAbilityCategory { AbilityCategory_Attack = 0, AbilityCategory_Dash = 1, AbilityCategory_Passive = 2 };
+enum EEvolutionApplyMode { ApplyMode_AllowNormalEvolutions = 1, ApplyMode_AllowBranchingEvolutions = 2, ApplyMode_AllowAll = 3 };
+enum EEvolutionUnlockMode { UnlockMode_None = 0, UnlockMode_RegularLevelUp = 1, UnlockMode_BossEvolution = 2 };
+enum EOperatorComparison { Op_Equals = 0, Op_NotEquals = 1, Op_GreaterThan = 2, Op_GreaterThanOrEquals = 3, Op_LessThan = 4,
+    Op_LessThanOrEqualTo = 5 };
+bool compare_op(int op, float a, float b);
+
+// ------------------------------------------------------------------ constraints
+class AConstraint {
+public:
+    virtual ~AConstraint() {}
+    virtual bool PassesConstraint(StatCharacter* character) const = 0;
+    virtual bool IsGatedByAbility(int abilityId, int& gatedLevel) const { (void)abilityId; (void)gatedLevel; return false; }
+    // [SerializeReference] factory: class name + data node (+ the owning object root for nested rids)
+    static AConstraint* Create(const char* cls, const Node& data, const Node& root);
+};
+
+class ConstraintData : public ScriptableObject {
+    CRAB_DECLARE_SO(ConstraintData)
+public:
+    ~ConstraintData();
+    void load(const Node& d);
+    bool HasConstraints() const { return !m_constraints.empty(); }
+    bool PassesConstraints(StatCharacter* character) const;
+    bool IsGatedByAbility(int abilityId, int& gatedLevel) const;
+    std::vector<AConstraint*> m_constraints;
+};
+
+// ------------------------------------------------------------------ data
+struct EvolutionAbilityIdInformationEntry {
+    int id;
+    ConstraintData* constraintData;
+    bool isCarcinisationAbility;
+    int evolutionUnlockMode;
+    int evolutionFlag;
+    bool hideInCodex;
+    int minRarity;
+    bool isInfinitelyUpgradeable;
+    int maxNumUpgrades;
+    std::vector<int> banList;
+    std::string titleLocKey, descriptionLocKey;
+    ObjRef icon;
+    Node raw;
+};
+
+class EvolutionAbilitiesData : public ScriptableObject {
+    CRAB_DECLARE_SO(EvolutionAbilitiesData)
+public:
+    static EvolutionAbilitiesData* Instance();
+    void load(const Node& d);
+    const EvolutionAbilityIdInformationEntry* TryGetEvolutionDataEntry(int abilityId) const;
+    int GetPointsNeededToLevelUp(int evolutionLevel, bool applyDiscounts) const;
+    std::map<int, EvolutionAbilityIdInformationEntry> m_entries;
+    bool _determineEvolutionPointsViaCurve;
+    AnimationCurve _evoPointsCurve;
+    std::vector<int> _evolutionLevels;
+    int _additionalXpNeededPerFutureLevel;
+    bool _hasMaximumXpPerLevelLimit;
+    int _maximumXpPerLevelLimit;
+};
+
+// ------------------------------------------------------------------ abilities
+// IEvolutionAbility / AEvolutionAbility<TData>
+class AEvolutionAbility : public Component {
+    CRAB_DECLARE_COMPONENT(AEvolutionAbility)
+public:
+    AEvolutionAbility();
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    virtual int EvolutionAbilityId() const = 0;
+    virtual int AbilityCategory() const = 0;
+    virtual void Initialize() {}
+    void AddLevel(int levelUpRarity);
+    void ResetToInitialLevel();
+    int CurrentLevel() const { return m_currentLevel; }
+    int CurrentRarity() const { return m_currentRarity; }
+    const EvolutionAbilityIdInformationEntry* AbilityInformation() const { return m_info; }
+    const Node& EvolutionAbilityData() const { return m_data; }
+    EvolutionHandler* evolutionHandler() const { return _evolutionHandler; }
+    StatCharacter* statCharacter() const;
+protected:
+    virtual void OnAddedLevel(int levelUpRarity) { (void)levelUpRarity; }
+    virtual void DoResetToInitialLevel() {}
+    // AbilityDataHelper.GetDeltaValueForCurrentLevel over a level array of rarity mappings
+    float GetDeltaValueForCurrentLevel(const Node& levels, float& lastSetValue, bool isIncrease) const;
+    float GetValueForCurrentLevel(const Node& levels) const;
+    EvolutionHandler* _evolutionHandler;
+    Node m_data;                  // the TAbilityData ScriptableObject
+    const EvolutionAbilityIdInformationEntry* m_info;
+    int m_currentLevel, m_currentRarity;
+};
+
+// Passive abilities whose effect is a set of stat deltas per level (generated table in
+// passives_gen.cpp).  Special behaviours of some passives are listed there as not ported.
+struct PassiveStatEntry { const char* dataField; const char* stat; char op; bool increase; };
+struct PassiveDef { const char* unityClass; int abilityId; const PassiveStatEntry* entries; int numEntries; bool partial; };
+const PassiveDef* passive_defs(int& count);
+
+class StatPassiveEvoAbility : public AEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(StatPassiveEvoAbility)
+public:
+    explicit StatPassiveEvoAbility(int defIndex = 0);
+    int EvolutionAbilityId() const;
+    int AbilityCategory() const { return AbilityCategory_Passive; }
+    const PassiveDef* def() const;
+protected:
+    void OnAddedLevel(int rarity);
+    void DoResetToInitialLevel();
+private:
+    AStatValue* resolveStat(const char* name) const;
+    void applyDelta(const PassiveStatEntry& e, float delta);
+    int m_def;
+    float m_changed[8];
+};
+
+// ------------------------------------------------------------------ choices
+struct EvolutionUpgradeData {
+    int EvolutionAbilityId;
+    int Rarity;
+    int NumLevels;
+    bool IsUpgrade;        // already owned -> levels up
+    EvolutionUpgradeData() : EvolutionAbilityId(0), Rarity(0), NumLevels(1), IsUpgrade(false) {}
+};
+
+class EvolutionHandler : public CharacterAbility {
+    CRAB_DECLARE_COMPONENT(EvolutionHandler)
+public:
+    EvolutionHandler();
+    void load(LoadContext& ctx, const Node& d);
+    void PreInitialization();
+    void Initialization();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+
+    void AddEvolutionPoints(float points, bool applyGlobalTimeMultiplier);
+    bool DoAddEvolutionPoints(float points);
+    bool TryStartEvolution(int applyMode);
+    void FinishEvolution();
+    void IncreasePlayerEvolutionLevel();
+    void ApplyEvolution(const EvolutionUpgradeData& up, bool shouldIncreaseLevel);
+    void AddInvulnerabilityStatus();
+    void RemoveInvulnerabilityStatus();
+    void ResetToDefaultState();
+
+    AEvolutionAbility* TryGetEvolutionAbility(int id) const;
+    int GetCurrentEvolutionAbilityLevel(int id) const;
+    bool HasEvolution(int id) const { return GetCurrentEvolutionAbilityLevel(id) > 0; }
+    const std::vector<AEvolutionAbility*>& Abilities() const { return m_abilities; }
+    const std::vector<AEvolutionAbility*>& UnlockedAbilities() const { return m_unlocked; }
+    int NumPointsTillNextLevel() const;
+    float NormalizedProgress() const;
+    bool IsPlayerCharacter() const;
+    PlayerCharacter* playerCharacter() const { return m_player; }
+    StatCharacter* statCharacter() const { return m_statCharacter; }
+
+    int NumEvolutionPointsInLevel;
+    int EvolutionLevel;
+    bool CanAddEvoPoints;
+    int MinRarityAllowed, MaxRarityAllowed;
+    // (handler, abilityId, newLevel)
+    Event3<EvolutionHandler*, int, int> OnEvolutionAbilityGained;
+    Event2<int, int> OnProgressChanged;        // (points, needed)
+private:
+    void collectAbilities();
+    MMFeedbacks* _levelUpFeedback;
+    StatCharacter* m_statCharacter;
+    PlayerCharacter* m_player;
+    float _excessPointsToAddAfterLevelUp, _excessPointsToAddAfterGameUnpauses;
+    float _roundingPointsRollover;
+    bool _isInvulnerable;
+    float _invulnerabilityTimeRemaining;
+    int m_pendingApplyMode;
+    std::vector<AEvolutionAbility*> m_abilities;
+    std::vector<AEvolutionAbility*> m_unlocked;
+    bool m_collected;
+};
+
+class EvolutionManager : public Singleton<EvolutionManager> {
+    CRAB_DECLARE_COMPONENT(EvolutionManager)
+public:
+    EvolutionManager();
+    void load(LoadContext& ctx, const Node& d);
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    bool IsLevellingUp() const { return m_handler.valid(); }
+    bool TryStartEvolution(EvolutionHandler* h, int applyMode);
+    void KillOngoingEvolution();
+
+    // --- picker API
+    const std::vector<EvolutionUpgradeData>& CurrentChoices() const { return m_choices; }
+    EvolutionHandler* CurrentHandler() const { return m_handler.get(); }
+    bool ApplyChoice(int index);
+    void SkipChoice();
+    void RerollChoices();
+    Event1<EvolutionManager*> OnEvolutionChoicesReady;
+    Event1<const EvolutionUpgradeData*> OnEvolutionChosen;      // 0 when skipped
+    static bool s_debugAutoPick;
+    static int s_debugAutoPickIndex;                             // -1 = random
+
+    // EvolutionChoiceHelper (simplified): candidates + rarity rolls
+    static void GenerateEvolutionUpgrades(EvolutionHandler* h, int applyMode, int numChoices, std::vector<EvolutionUpgradeData>& out);
+    static bool IsAllowedEvolution(EvolutionHandler* h, int abilityId, int applyMode);
+private:
+    void finish();
+    Ref<EvolutionHandler> m_handler;
+    int m_applyMode;
+    std::vector<EvolutionUpgradeData> m_choices;
+    float m_prevTimeScale;
+    int m_autoPickFrames;
+};
+
+// Body part visuals shown/hidden by evolution constraints
+class ActivateOnPlayerConstraint : public Component {
+    CRAB_DECLARE_COMPONENT(ActivateOnPlayerConstraint)
+public:
+    ActivateOnPlayerConstraint() : _constraintData(0), _shouldDisableVisualsOnShieldedStatusAdded(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void CheckActivationState(StatCharacter* owner);
+    void CheckActivationStateOnShielded(StatCharacter* owner) { if (_shouldDisableVisualsOnShieldedStatusAdded) CheckActivationState(owner); }
+    ConstraintData* _constraintData;
+    bool _shouldDisableVisualsOnShieldedStatusAdded;
+};
+
+class VisualController : public Component {
+    CRAB_DECLARE_COMPONENT(VisualController)
+public:
+    VisualController() : _isRealGameplayVisuals(true), _animator(0), m_owner(0), m_bound(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void start();
+    void onEnable();
+    void onDestroy();
+    void RefreshVisuals();
+    void onPlayerEvolutionFinished(PlayerCharacter* p);
+    void onAbilityGained(EvolutionHandler* h, int id, int level);
+    void onStatusChanged(int s);
+    Animator* animator() const { return _animator; }
+    bool _isRealGameplayVisuals;
+private:
+    Animator* _animator;
+    std::vector<ActivateOnPlayerConstraint*> m_constraints;
+    StatCharacter* m_owner;
+    bool m_bound;
+};
+
+} // namespace crab
+
+#endif

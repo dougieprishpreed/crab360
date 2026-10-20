@@ -143,6 +143,13 @@ void StatIncreaseInfo::applyTo(AEntityStats* stats, float mul) const {
 AEntityStats::AEntityStats() {}
 AEntityStats::~AEntityStats() {}
 
+AStatValue* AEntityStats::findByName(const char* n) {
+    std::vector<Entry> e;
+    entries(e);
+    for (u32 i = 0; i < e.size(); ++i) if (strcmp(e[i].name, n) == 0) return e[i].v;
+    return 0;
+}
+
 void AEntityStats::entries(std::vector<Entry>& o) {
 #define E(n) { Entry e = { #n, &n }; o.push_back(e); }
     E(MovementSpeed) E(TerrainAdaptation) E(SandTerrainAdaptation) E(SnowTerrainAdaptation) E(WaterTerrainAdaptation)
