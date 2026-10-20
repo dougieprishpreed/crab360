@@ -1,0 +1,185 @@
+MonoBehaviour World.MapGeneration.MapGenerator Level
+{
+  m_Name: ''
+  _enemyDirector: <MonoBehaviour World.Characters.Enemies.EnemyDirector "EnemyDirector" @level7:15507>
+  _mushroomManager: <MonoBehaviour World.Mushrooms.MushroomManager "MushroomManager" @level7:12606>
+  _grassTileMap: <Tilemap  "Grass" @level7:11020>
+  _sandTileMap: <Tilemap  "Sand" @level7:11013>
+  _snowTileMap: <Tilemap  "Snow" @level7:11002>
+  _waterTileMap: <Tilemap  "Water" @level7:11005>
+  _waterPatchesTileMap: <Tilemap  "Water" @level7:11009>
+  _grassPatchesTileMap: <Tilemap  "Grass" @level7:11004>
+  _sandPatchesTileMap: <Tilemap  "Sand" @level7:11000>
+  _snowPatchesTileMap: <Tilemap  "Snow" @level7:11016>
+  _patchesDensity: 0.6000000238418579
+  _configData: <MonoBehaviour World.MapGeneration.MapGenerationConfigData "Map Generation Config Data" @sharedassets7.assets:8998>
+  _numCellsAboveBelowPlayerToCreate: 10
+  _numCellsToSidesOfPlayerToCreate: 16
+  _groundTileNoiseData: <MonoBehaviour World.MapGeneration.FastNoiseData "GroundTiles_FastNoiseData" @sharedassets7.assets:8997>
+  _terrainDataMappings: {
+    m_keys: [1, 2, 3, 4]
+    m_values: [
+      - {
+        _terrainTypeData: <MonoBehaviour World.MapGeneration.TerrainTypeData "Grass_TerrainTypeData" @sharedassets7.assets:9042>
+        _defaultOverlayTileset: <MonoBehaviour World.MapGeneration.CustomTiles.TerrainOverlayTileset "TLODS_Grass_Overlaying_Default" @sharedassets7.assets:9070>
+        _terrainOverrideOverlayTilesetMappings: {
+          m_keys: []
+          m_values: []
+        }
+        _decorationsTilemap: <Tilemap  "GrassDecorations" @level7:11012>
+        _decorationsTileMapData: <MonoBehaviour World.MapGeneration.CustomTiles.DecorationsTileMapData "Grass_DecorationsTileMapData" @sharedassets7.assets:9041>
+        _foodSpawners: [
+          - <MonoBehaviour World.Items.FoodSpawner "GrassFoodProvider_Green" @resources.assets:64772>
+          - <MonoBehaviour World.Items.FoodSpawner "GrassFoodProvider_Pink" @resources.assets:66931>
+          - <MonoBehaviour World.Items.FoodSpawner "GrassFoodProvider_0" @resources.assets:66932>
+          - <MonoBehaviour World.Items.FoodSpawner "GrassFoodProvider_1" @resources.assets:66929>
+          - <MonoBehaviour World.Items.FoodSpawner "GrassFoodProvider_2" @resources.assets:66928>
+          - <MonoBehaviour World.Items.FoodSpawner "GrassFoodProvider_3" @resources.assets:66930>
+        ]
+      }
+      - {
+        _terrainTypeData: <MonoBehaviour World.MapGeneration.TerrainTypeData "Sand_TerrainTypeData" @sharedassets7.assets:9193>
+        _defaultOverlayTileset: <MonoBehaviour World.MapGeneration.CustomTiles.TerrainOverlayTileset "TLODS_Sand_Overlaying_Default" @sharedassets7.assets:9187>
+        _terrainOverrideOverlayTilesetMappings: {
+          m_keys: [1]
+          m_values: [
+            - <MonoBehaviour World.MapGeneration.CustomTiles.TerrainOverlayTileset "TLODS_Sand_Overlaying_Grass" @sharedassets7.assets:9188>
+          ]
+        }
+        _decorationsTilemap: <Tilemap  "SandDecorations" @level7:11014>
+        _decorationsTileMapData: <MonoBehaviour World.MapGeneration.CustomTiles.DecorationsTileMapData "Sand_DecorationsTileMapData" @sharedassets7.assets:9105>
+        _foodSpawners: [
+          - <MonoBehaviour World.Items.FoodSpawner "SandFoodProvider_Green" @resources.assets:64774>
+          - <MonoBehaviour World.Items.FoodSpawner "SandFoodProvider_0" @resources.assets:55906>
+        ]
+      }
+      - {
+        _terrainTypeData: <MonoBehaviour World.MapGeneration.TerrainTypeData "Water_TerrainTypeData" @sharedassets7.assets:9558>
+        _defaultOverlayTileset: <MonoBehaviour World.MapGeneration.CustomTiles.TerrainOverlayTileset "TLODS_Water_Overlaying_Default" @sharedassets7.assets:9554>
+        _terrainOverrideOverlayTilesetMappings: {
+          m_keys: [2, 1, 4]
+          m_values: [
+            - <MonoBehaviour World.MapGeneration.CustomTiles.TerrainOverlayTileset "TLODS_Water_Overlaying_Sand" @sharedassets7.assets:9556>
+            - <MonoBehaviour World.MapGeneration.CustomTiles.TerrainOverlayTileset "TLODS_Water_Overlaying_Grass" @sharedassets7.assets:9555>
+            - <MonoBehaviour World.MapGeneration.CustomTiles.TerrainOverlayTileset "TLODS_Water_Overlaying_Snow" @sharedassets7.assets:9557>
+          ]
+        }
+        _decorationsTilemap: <Tilemap  "WaterDecorations" @level7:11001>
+        _decorationsTileMapData: <MonoBehaviour World.MapGeneration.CustomTiles.DecorationsTileMapData "Water_DecorationsTileMapData" @sharedassets7.assets:9402>
+        _foodSpawners: [
+          - <MonoBehaviour World.Items.FoodSpawner "WaterFoodProvider" @resources.assets:64773>
+        ]
+      }
+      - {
+        _terrainTypeData: <MonoBehaviour World.MapGeneration.TerrainTypeData "Snow_TerrainTypeData" @sharedassets7.assets:9362>
+        _defaultOverlayTileset: <MonoBehaviour World.MapGeneration.CustomTiles.TerrainOverlayTileset "TLODS_Snow_Overlaying_Default" @sharedassets7.assets:9355>
+        _terrainOverrideOverlayTilesetMappings: {
+          m_keys: [1, 2]
+          m_values: [
+            - <MonoBehaviour World.MapGeneration.CustomTiles.TerrainOverlayTileset "TLODS_Snow_Overlaying_Grass" @sharedassets7.assets:9356>
+            - <MonoBehaviour World.MapGeneration.CustomTiles.TerrainOverlayTileset "TLODS_Snow_Overlaying_Sand" @sharedassets7.assets:9357>
+          ]
+        }
+        _decorationsTilemap: <Tilemap  "SnowDecorations" @level7:11006>
+        _decorationsTileMapData: <MonoBehaviour World.MapGeneration.CustomTiles.DecorationsTileMapData "Snow_DecorationsTileMapData" @sharedassets7.assets:9227>
+        _foodSpawners: [
+          - <MonoBehaviour World.Items.FoodSpawner "SnowFoodProvider_Green" @resources.assets:64775>
+          - <MonoBehaviour World.Items.FoodSpawner "SnowFoodProvider_LightGreen" @resources.assets:58922>
+        ]
+      }
+    ]
+  }
+  _topOverlayTilemap: <Tilemap  "Top" @level7:11011>
+  _bottomOverlayTilemap: <Tilemap  "Bottom" @level7:11007>
+  _leftOverlayTilemap: <Tilemap  "Left" @level7:11010>
+  _rightOverlayTilemap: <Tilemap  "Right" @level7:11017>
+  _topLeftOverlayTilemap: <Tilemap  "TopLeft" @level7:11008>
+  _topRightOverlayTilemap: <Tilemap  "TopRight" @level7:11019>
+  _bottomLeftOverlayTilemap: <Tilemap  "BottomLeft" @level7:11018>
+  _bottomRightOverlayTilemap: <Tilemap  "BottomRight" @level7:11003>
+  _regionWidth: 15
+  _regionHeight: 10
+  _forceSpawnFoodSpawnerWithinDistanceRangeOfPlayerOnStartingX: {
+    x: 3
+    y: 5
+  }
+  _forceSpawnFoodSpawnerWithinDistanceRangeOfPlayerOnStartingY: {
+    x: 3
+    y: 4
+  }
+  _foodSpawnerTransform: <Transform  "FoodSpawners" @level7:3858>
+  _poiParentTransform: <Transform  "PointsOfInterest" @level7:3852>
+  _groundTerrainTileNoiseData: <MonoBehaviour World.MapGeneration.FastNoiseData "GeneralNoisy_FastNoiseData" @sharedassets7.assets:8996>
+  _poiTypeNoiseData: <MonoBehaviour World.MapGeneration.FastNoiseData "GeneralNoisy_FastNoiseData" @sharedassets7.assets:8996>
+  _mapElementsNoiseData: <MonoBehaviour World.MapGeneration.FastNoiseData "GeneralNoisy_FastNoiseData" @sharedassets7.assets:8996>
+  _decorationsNoiseData: <MonoBehaviour World.MapGeneration.FastNoiseData "Decorations_FastNoiseData" @sharedassets7.assets:8995>
+  _decorationsDensity: 0.07500000298023224
+  _blockingBrambleTilemap: <Tilemap  "BlockingBramble" @level7:11015>
+  _blockingBrambleBossVariants: <MonoBehaviour World.MapGeneration.BlockingBramble_BossVariants "BlockingBramble_BossVariants" @sharedassets7.assets:9006>
+  _brambleAppearSfx: {
+    idInternal: 0
+    valueGuidInternal: []
+    WwiseObjectReference: <MonoBehaviour WwiseEventReference "67195174-80D6-4C06-BFD8-92DD26876D2E" @sharedassets7.assets:9587>
+  }
+  _brambleDisappearSfx: {
+    idInternal: 0
+    valueGuidInternal: []
+    WwiseObjectReference: <MonoBehaviour WwiseEventReference "F01CB2F7-0392-401B-85E9-B2B2A2D83362" @sharedassets7.assets:9606>
+  }
+  _terrainTerrformingVfxPrefab: <MonoBehaviour Helpers.Animation.AutoReturnToPoolAtEndOfAnimation "TerraformGridCell" @sharedassets7.assets:9633>
+  _terraformingStartedSfx: {
+    idInternal: 0
+    valueGuidInternal: []
+    WwiseObjectReference: <MonoBehaviour WwiseEventReference "927E154C-5DFE-4C80-9A51-2E90B61382E6" @sharedassets7.assets:9595>
+  }
+  _numTilesToShoreToWaterDepth: {
+    m_Curve: [
+      - {
+        time: 0.0
+        value: 0.0
+        inSlope: 0.0
+        outSlope: 0.20000000298023224
+        weightedMode: 0
+        inWeight: 0.0
+        outWeight: 0.0
+      }
+      - {
+        time: 5.0
+        value: 1.0
+        inSlope: 0.20000000298023224
+        outSlope: 0.20000000298023224
+        weightedMode: 0
+        inWeight: 0.0
+        outWeight: 0.0
+      }
+    ]
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  }
+  _waterDepthInfluenceToWaterSpeedImpact: {
+    m_Curve: [
+      - {
+        time: 0.0
+        value: 0.0
+        inSlope: 2.0
+        outSlope: 2.0
+        weightedMode: 0
+        inWeight: 0.0
+        outWeight: 0.0
+      }
+      - {
+        time: 1.0
+        value: 1.0
+        inSlope: 0.0
+        outSlope: 0.0
+        weightedMode: 0
+        inWeight: 0.0
+        outWeight: 0.0
+      }
+    ]
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  }
+}

@@ -1,0 +1,75 @@
+// RVA 0x20cdd20
+
+
+void MoreMountains_TopDownEngine_Health_OnSuccessfulDodgeDelegate___ctor(void)
+
+{
+  char cVar1;
+  code *pcVar2;
+  char cVar3;
+  undefined *puVar4;
+  undefined8 uVar5;
+  longlong in_RCX;
+  longlong in_RDX;
+  longlong in_R8;
+  
+  *(undefined8 *)(in_RCX + 0x10) = *(undefined8 *)(in_R8 + 8);
+  *(longlong *)(in_RCX + 0x28) = in_R8;
+  *(longlong *)(in_RCX + 0x20) = in_RDX;
+  func_0x00018044ee10(in_RCX + 0x20);
+  cVar1 = *(char *)(in_R8 + 0x52);
+  *(longlong *)(in_RCX + 0x40) = in_RCX;
+  cVar3 = FUN_18044ee40();
+  if (cVar3 == '\0') {
+    if (in_RDX == 0) {
+      uVar5 = func_0x00018044f6d0(0,&UNK_18395eba0);
+      FUN_18044fd80(uVar5,0);
+      pcVar2 = (code *)swi(3);
+      (*pcVar2)();
+      return;
+    }
+  }
+  else if (cVar1 == '\x03') {
+    puVar4 = &UNK_18033f480;
+    goto code_r0x0001820cdd7f;
+  }
+  *(undefined8 *)(in_RCX + 0x40) = *(undefined8 *)(in_RCX + 0x20);
+  puVar4 = *(undefined **)(in_RCX + 0x10);
+code_r0x0001820cdd7f:
+  *(undefined **)(in_RCX + 0x18) = puVar4;
+  *(code **)(in_RCX + 0x38) = FUN_18033f410;
+  return;
+}
+
+
+// RVA 0x20cdca0
+
+
+System_IAsyncResult_o *
+MoreMountains_TopDownEngine_Health_OnSuccessfulDodgeDelegate__BeginInvoke
+          (MoreMountains_TopDownEngine_Health_OnSuccessfulDodgeDelegate_o *__this,float damage,
+          UnityEngine_GameObject_o *instigator,
+          System_Collections_Generic_List_TypedDamage__o *typedDamages,
+          System_AsyncCallback_o *callback,Il2CppObject *object,MethodInfo *method)
+
+{
+  System_IAsyncResult_o *pSVar1;
+  float afStackX_10 [2];
+  undefined8 uStack_28;
+  UnityEngine_GameObject_o *pUStack_20;
+  System_Collections_Generic_List_TypedDamage__o *pSStack_18;
+  undefined8 uStack_10;
+  
+  uStack_28 = 0;
+  pUStack_20 = (UnityEngine_GameObject_o *)0x0;
+  pSStack_18 = (System_Collections_Generic_List_TypedDamage__o *)0x0;
+  uStack_10 = 0;
+  afStackX_10[0] = damage;
+  uStack_28 = func_0x00018044ede0(_DAT_184bf8b68,afStackX_10);
+  pUStack_20 = instigator;
+  pSStack_18 = typedDamages;
+  pSVar1 = (System_IAsyncResult_o *)func_0x00018044f6b0(__this,&uStack_28,callback,object);
+  return pSVar1;
+}
+
+

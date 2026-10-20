@@ -1,0 +1,2143 @@
+public enum FastNoiseLite.NoiseType
+public enum FastNoiseLite.RotationType3D
+public enum FastNoiseLite.FractalType
+public enum FastNoiseLite.CellularDistanceFunction
+public enum FastNoiseLite.CellularReturnType
+public enum FastNoiseLite.DomainWarpType
+private enum FastNoiseLite.TransformType3D
+public class FastNoiseLite
+private enum BehaviorSelection.BehaviorSelectionType
+public class BehaviorSelection : MonoBehaviour
+public class ExampleSceneManagerController : MonoBehaviour
+public class AttackAudioDriver : MonoBehaviour
+public static class AudioExtensions
+private struct TriggerAudioFromAnimationEvent.ResponseEventTriggerInfo
+public class TriggerAudioFromAnimationEvent : MonoBehaviour
+public static class DebugGameOptions
+public static class Config
+public enum ERemoteConfigState
+private struct RemoteConfigManager.appAttributes
+private struct RemoteConfigManager.userAttributes
+public class OverridableRangeAttribute : Attribute
+public static class LayerMaskHelper
+public static class PlatformRoadmapAndDiscordHelpers
+public abstract class ATriggerWhenReadyEvent
+public class TriggerWhenReadyEvent : ATriggerWhenReadyEvent
+public interface ILogger
+public sealed class UnityLogger : ILogger
+public abstract class AMonoBehaviourSingleton : MonoBehaviour
+public class ApplicationQuitHelper : MonoBehaviour
+public static class BetterPrefs
+public static class CharacterHelpers
+public class TriggerParentCollidersAndTriggers3D : MonoBehaviour
+public class TriggerParentCollisionEnter2D : MonoBehaviour
+public class TriggerParentCollisionExit2D : MonoBehaviour
+public class TriggerParentTriggerEnter2D : MonoBehaviour
+public class TriggerParentTriggerExit2D : MonoBehaviour
+public class TriggerParentTriggerStay2D : MonoBehaviour
+public static class ColourExt
+public static class ContainerExtensions
+public static class EnumExtensions
+public static class EventExtensions
+public static class FloatExtensions
+public static class GameObjectExtensions
+public static class GizmosExtensions
+public static class IntExtensions
+public static class ListExtensions
+public static class NonAllocExtensions
+public static class StringExtensions
+public static class UnityRandomExtensions
+public static class Vector2Extensions
+public static class Vector3Extensions
+public static class GameHelper
+public interface IMonoBehaviour
+public static class IOHelpers
+public static class MediaHelper
+public static class JsonUtils
+public class NeedsComponentAttribute : Attribute
+public static class PlatformUtils
+public static class HashSetBasedSpawningPool
+public interface ISpawningPoolBehaviour : IMonoBehaviour
+public static class ISpawningPoolBehaviourExt
+public static class ListBasedSpawningPool
+public static class UnityEditorHelpers
+public static class LocalizedStringExt
+internal class SteamManager : IPlatformSupportSink
+public class SafeInt2
+public class SafeVector2
+public class SafeVector3
+public class SetUnscaledTimeForShader : MonoBehaviour
+public class EvolutionHandler : CharacterAbility, IEvolutionHandler, IStatusChanger
+public class DropItemsOnDeath : CharacterAbility
+public class GlobalGameDataHolder : ScriptableObject
+public class WorldProgress
+public enum EButtonStateODD
+public class Button_ODD : Button
+public static class LayoutHelpers
+public class SerializableDictionaryExample : MonoBehaviour
+public class MyClass
+public static class SerializableDictionary
+public class SpriteFillShaderHelper : MonoBehaviour
+public class StovePCSDKManager : MonoBehaviour
+private struct UnitySourceGeneratedAssemblyMonoScriptTypes_v1.MonoScriptData
+internal class UnitySourceGeneratedAssemblyMonoScriptTypes_v1
+public enum EControlMode
+public enum ETwitchConnectionState
+public class EnemyNameAssigner : MonoBehaviour
+public class NamedEnemiesBaseList : ScriptableObject
+public static class TwitchManager
+public struct UUID7
+public class WebRequest
+public abstract class AUIDropdown : MonoBehaviour, IPointerDownHandler, IEventSystemHandler
+public class ForceSortingOrderOnEnable : MonoBehaviour
+public class PollChosenPercentageFeedbackUI : MonoBehaviour
+public class TwitchConnectionPanel : AUIScreen, IPauseOnShowingUIScreen, UIDefaultInputActions.IPanelShortcutsActions
+public enum TwitchNamedEnemiesDropdown.EState
+public class TwitchPollCountdownUI : MonoBehaviour
+public class TwitchPollDurationSlider : MonoBehaviour
+public enum EVariableType
+public class LocalisedVariableData
+public class LocalizedDataBlob
+public abstract class AFunFactGenerator
+public enum EFunFactType
+public static class FunFactManager
+public class Fallback_Generator : AFunFactGenerator
+public abstract class ARunsFunFactGenerator : AFunFactGenerator
+public class Runs_NumInCurrentSession_FunFactGenerator : ARunsFunFactGenerator
+public class Runs_NumLifetimeRuns_FunFactGenerator : ARunsFunFactGenerator
+public abstract class AGeneticFunFactGenerator : AFunFactGenerator
+public abstract class ANumTimesUsedGenetic_FunFactGenerator : AGeneticFunFactGenerator
+public class Genetics_ChosenSpecificNumTimes_FunFactGenerator : ANumTimesUsedGenetic_FunFactGenerator
+public class Genetics_NeverTriedSpecific_FunFactGenerator : ANumTimesUsedGenetic_FunFactGenerator
+public abstract class AEvolutionsFunFactGenerator : AFunFactGenerator
+public class Evolutions_NumTimesChosenSpecific_FunFactGenerator : AEvolutionsFunFactGenerator
+public abstract class AEnemiesFunFactGenerator : AFunFactGenerator
+public class Enemies_SpecificNumKilled_FunFactGenerator : AEnemiesFunFactGenerator
+public class Enemies_TotalNumKilled_FunFactGenerator : AEnemiesFunFactGenerator
+public abstract class AWebRequest
+public abstract class AWebResponse
+public enum EViewerNamePool_Fetch_MockStatus
+public static class EMockStatus_ViewerNamePool_FetchExtensions
+public class ViewerNamePool_Fetch_Request : AWebRequest
+public class ViewerNamePool_Fetch_Response : AWebResponse
+public class RichPresence_Localised_Set_Request : RichPresence_Set_Request
+public class RichPresence_Set_Request : AWebRequest
+public class RichPresence_Set_Response : AWebResponse
+public class RichPresence_Clear_Request : AWebRequest
+public class RichPresence_Clear_Response : AWebResponse
+public enum ERichPresence_SetOrDelete_MockStatus
+public static class ERichPresence_Set_MockStatusExtensions
+public enum EGamePolls_Status_MockResponse
+public static class EGamePolls_Status_MockResponseExtensions
+public abstract class AGamePolls_Create_Request : AWebRequest
+public abstract class AChoiceMetadata
+public enum EGamePolls_Create_MockResponse
+public static class EEGamePolls_Create_MockResponseExtensions
+public class GamePolls_Create_Response_StaleData
+public class GamePolls_Response : AWebResponse
+public class GamePoll_Response_ResultsData
+public class GamePoll_Response_ResultsDataEntry
+public enum EPollStatus
+public enum EPollType
+public class Specialisation_GamePoll_ChoiceMetadata : AChoiceMetadata
+public class Specialisation_GamePoll_EventMetadata
+public class Specialisation_GamePoll_EventMetadataInternal
+public class SpecialisationSkip_GamePollEventMetadataInternalInfo
+public class Specialisation_Localised_GamePoll_ChoiceData : Specialisation_GamePoll_ChoiceData
+public class POI_GamePoll_ChoiceMetadata : AChoiceMetadata
+public class POI_Localised_GamePoll_ChoiceData : POI_GamePoll_ChoiceData
+public class Evolution_GamePoll_ChoiceMetadata : AChoiceMetadata
+public class Evolution_GamePoll_ChoiceMetadataInternal
+public class Evolution_GamePoll_EventMetadata
+public class Evolution_GamePoll_EventMetadataInternal
+public class Evolution_GamePoll_EventMetadataInternalInfo
+public class EvolutionSkip_GamePollEventMetadataInternalInfo
+public class Evolution_Localised_GamePoll_ChoiceData : Evolution_GamePoll_ChoiceData
+public enum EGamePolls_Cancel_MockResponse
+public static class EGamePolls_Cancel_MockResponseExtensions
+public enum EGameLink_FetchToken_MockResponse
+public static class EGameLink_FetchToken_MockResponseExtensions
+internal class GameLink_FetchToken_Request
+internal class GameLink_FetchToken_Response : AWebResponse
+public enum EGameLink_RefreshStatus_MockResponse
+public static class EGameLink_RefreshStatus_MockResponseExtensions
+public class GameLink_RefreshStatus_Request : AWebRequest
+public class GameLink_RefreshStatus_Response : AWebResponse
+internal class GameLink_Start_Request : AWebRequest
+internal class GameLink_Start_Response : AWebResponse
+public class CollectSources2d_EIC : NavMeshExtension
+public class MapGeneratorNavMeshSourceProvider : MonoBehaviour
+internal class NavMeshBuilder2dState_EIC : IDisposable
+internal class NavMeshBuilder2d_EIC
+public class NavMeshBuilderState_EIC : NavMeshBuilderState
+public abstract class AUnlockableInfoEntry
+public abstract class AEntityDataModifier
+public class EntityStatChanger_EntityDataModifier : AEntityDataModifier
+public enum EUnlockMode
+public class UnlockableHelper : MonoBehaviour
+public abstract class AUnlockableRequirement
+public class AvailableAtStart_UnlockableRequirement : AUnlockableRequirement
+public class BeatHighestDifficulty_UnlockableRequirement : AUnlockableRequirement
+public class DealDamageInSingleHit_UnlockableRequirement : AUnlockableRequirement
+public class DefeatAllUniqueBossesWithinTime_UnlockableRequirement : AUnlockableRequirement
+public class DiscoveredNumberOfEvolutions_UnlockableRequirement : AUnlockableRequirement
+public class DiscoveredNumberOfPois_UnlockableRequirement : AUnlockableRequirement
+public class EventUnlock_UnlockableRequirement : AUnlockableRequirement
+public class HasAchievement_UnlockableRequirement : AUnlockableRequirement
+public class NotUnlockable_UnlockableRequirement : AUnlockableRequirement
+public class NumericalProgress_UnlockableRequirement : AUnlockableRequirement
+public struct StatValueReachedData
+public class StatValueReached_UnlockableRequirement : AUnlockableRequirement
+public class UniqueSpecializationsPicked_UnlockableRequirement : AUnlockableRequirement
+public class UnlockedChallenge_UnlockableRequirement : AUnlockableRequirement
+public class UnlockedDifficulty_UnlockableRequirement : AUnlockableRequirement
+public class WitnessAllEnemies_UnlockableRequirement : AUnlockableRequirement
+public abstract class AUnlockableReward
+public class BigFeatureModeReward : AUnlockableReward
+public class CosmeticReward : AUnlockableReward
+public class EvolutionReward : AUnlockableReward
+public class GeneticReward : AUnlockableReward
+public class SpecialisationReward : AUnlockableReward
+public class UnlockableRewardsHolder : ScriptableObject
+internal class AGeneticData.AffinityModifier
+public abstract class AGeneticData : ScriptableObject
+public abstract class AGeneticRuntimeLogic : MonoBehaviour
+public class Bullseye_GeneticData : AGeneticData
+public class Challenger_GeneticData : AGeneticData
+public enum EGenetic
+public static class EGeneticExt
+public class GeneticsOrderInGeneticsPickerData : ScriptableObject
+public class GeneticUnlockableInfoEntry : AUnlockableInfoEntry
+public class Lycanthrope_GeneticData : AGeneticData
+public class Minimalist_GeneticData : AGeneticData
+public class Patient_GeneticData : AGeneticData
+public class Simple_GeneticData : AGeneticData
+internal class WeightedAffectableChaosStat : IWeightedChanceFloatProvider
+public class SpawnOfChaos_GeneticData : AGeneticData
+public class Standard_GeneticData : AGeneticData
+public class Vegan_GeneticData : AGeneticData
+public class Underdog_GeneticData : AGeneticData
+public class WeightedMpChances : IWeightedChanceFloatProvider
+public class Stubborn_GeneticData : AGeneticData
+public class Precocious_GeneticData : AGeneticData
+public class Pioneer_GeneticData : AGeneticData
+public class Picky_GeneticData : AGeneticData
+public class Pacifist_GeneticData : AGeneticData
+public class Opportunistic_GeneticData : AGeneticData
+public class Independent_GeneticData : AGeneticData
+public class Highborn_GeneticData : AGeneticData
+public class Grandiose_GeneticData : AGeneticData
+public class Expert_GeneticData : AGeneticData
+public class EnvoyOfChaos_GeneticData : AGeneticData
+public class Chosen_GeneticData : AGeneticData
+public struct EvolutionInfo
+public class DifficultyData : ScriptableObject
+public abstract class ADifficultyRuntimeLogic : MonoBehaviour
+public class DifficultyRuntimeLogic : ADifficultyRuntimeLogic
+public class DifficultyUnlockableInfoEntry : AUnlockableInfoEntry
+public enum EDifficulty
+public static class EDifficultyExt
+public class EnemyStatsProgressionThroughRunData.EnemyProgressionStatChange
+public class EnemyStatsProgressionThroughRunData : ScriptableObject
+public class EntityDataModifierData : ScriptableObject
+public class EventMomentsData : ScriptableObject
+public struct OverrideableFloat
+public struct OverrideableInt
+public class PlayerDamageReductionStatToDamageReductionData : ScriptableObject
+public class PlayerSpeedStatToSpeedData : ScriptableObject
+public abstract class AChallengeData : ScriptableObject
+public abstract class AChallengeRuntimeLogic : MonoBehaviour
+public class ChallengeTreeStructure.TierStructure
+public class ChallengeTreeStructure : ScriptableObject
+public class ChallengeUnlockableInfoEntry : AUnlockableInfoEntry
+public enum EChallenge
+public static class EChallengeExt
+public enum EChallengePerceivedDifficulty
+public class Wounded_ChallengeData : AChallengeData
+public class WildWildWorld_ChallengeData : AChallengeData
+public class Oversized_ChallengeData : AChallengeData
+public class OddMutations_ChallengeData : AChallengeData
+public class IceAge_ChallengeData : AChallengeData
+public class Harmless_ChallengeData : AChallengeData
+public class Frenzy_ChallengeData : AChallengeData
+public class EvenOdds_ChallengeData : AChallengeData
+public class DryAge_ChallengeData : AChallengeData
+public class ChaosTheory_ChallengeData : AChallengeData
+public enum EChaosTheoryMaxStat
+public class BossRush_ChallengeData : AChallengeData
+public class Amnesia_ChallengeData : AChallengeData
+public class AchievementsOrderInCodexData.SortableAchievements
+public class AchievementsOrderInCodexData : ScriptableObject
+private enum AchievementsRuntimeManager.EWaitingOnStateBeforeRefreshingPlatformAchievements
+public class AchievementUnlockableInfoEntry : AUnlockableInfoEntry
+public enum EAchievement
+public static class EAchievementExt
+public enum EAchievementCategory
+public enum EAchievementServiceInitializationStatus
+public enum EPlatformAchievementType
+public class DefaultAllLocked_AchievementSink : IAchievementSink
+internal interface IAchievementSink
+internal class Steam_AchievementSink : IAchievementSink
+public class AutoAssignMainCameraToCanvas : MonoBehaviour
+public enum ETutorialSaveState
+protected sealed class ATutorialStep.OnFinishedCountdownDelegate : MulticastDelegate
+public abstract class ATutorialStep
+public abstract class ADynamicTutorialMoment : ATutorialStep
+public class AimWithGamepadRightStick_DynamicTutorial : ADynamicTutorialMoment
+public class EscapeAfterSurvivingABoss_DynamicTutorial : ADynamicTutorialMoment
+public class HowToBeatABoss_DynamicTutorial : ADynamicTutorialMoment
+public class Burrows_DynamicTutorial : ADynamicTutorialMoment
+public class HpFood_DynamicTutorial : ADynamicTutorialMoment
+public abstract class ATerrain_DynamicTutorial : ADynamicTutorialMoment
+public class SandTerrain_DynamicTutorial : ATerrain_DynamicTutorial
+public class SnowTerrain_DynamicTutorial : ATerrain_DynamicTutorial
+public class Soak_Weather_DynamicTutorial : ADynamicTutorialMoment
+public class WaterTerrain_DynamicTutorial : ATerrain_DynamicTutorial
+public enum ETutorialStep
+public class TutorialStepInfoEntry
+public class TutorialStepsInfoHolder : ScriptableObject
+public sealed class TutorialManager.OnTutorialCompleteDelegate : MulticastDelegate
+public class TutorialSaveData
+public abstract class AGameplayTutorialStep : ATutorialStep
+public class AttackTutorialStep : AGameplayTutorialStep
+public class DashTutorialStep : AGameplayTutorialStep
+public class EatTutorialStep : AGameplayTutorialStep
+public class MoveTutorialStep : AGameplayTutorialStep
+public class SurviveTutorialStep : AGameplayTutorialStep
+private enum TutorialTextOnMapTerrain.EState
+public class TutorialTextOnMapTerrain : MonoBehaviour
+public static class AntiTamperFolder
+internal enum ETamperType
+internal static class ETamperTypeExt
+internal static class TamperChecker
+public class HolographicData : ScriptableObject
+public class HolographicManipulator : MonoBehaviour
+public enum EPopupTextLevel
+public enum EShimmerAndHallucinogenicIntensity
+public class ResolutionMonitor : MonoBehaviour
+public static class Settings
+public abstract class ASeedDrivenValue
+public static class ShuffleHelper
+public interface IRandomFloatProvider
+public interface IRandomIntProvider
+public class PureRandom_NonSeeded : IRandomIntProvider, IRandomFloatProvider
+public abstract class AFullyDeterministicSeedValue : ASeedDrivenValue
+private struct FastPerlinNoise_FullyDeterministicSeedValue.InternalPerlinNoise_IntAndFloatRandGenerator : IRandomIntProvider, IRandomFloatProvider
+public class FastPerlinNoise_FullyDeterministicSeedValue : AFullyDeterministicSeedValue
+public sealed class Seed
+public abstract class ASeedDrivenRandomValue : ASeedDrivenValue
+public class HeatAndHumidity_SeedDrivenRandomValue : ASeedDrivenRandomValue
+public sealed class SeedIndexBased_SeedDrivenRandomValue : ASeedDrivenRandomValue, IRandomIntProvider, IRandomFloatProvider
+public class ASaveDataSnapshot : ISerializationCallbackReceiver
+public struct CodexSaveDataSnapshot.AffinityPointsData
+public class CodexSaveDataSnapshot : ASaveDataSnapshot
+public class Challenge_CodexSaveDataEntry
+public class Difficulty_CodexSaveDataEntry
+public class Enemy_CodexSaveDataEntry
+public class Evolution_CodexSaveDataEntry
+public struct GeneticSplicingDataEntry
+public class Genetic_CodexSaveDataEntry
+public class POI_CodexSaveDataEntry
+public class Specialization_CodexSaveDataEntry
+public class ContextualDeathTipsSaveDataSnapshot : ASaveDataSnapshot
+public class BossesDefeatedSaveData.BossesDefeatedSaveDataEntry
+public class BossesDefeatedSaveData
+public class CoreSaveDataSnapshot : ASaveDataSnapshot
+public enum ERequestReviewState
+public struct NewContentNotifications
+public class PersonalRunRecords
+public class PoisEncounteredSaveData.PoisEncounteredSaveDataEntry
+public class PoisEncounteredSaveData
+public class SpecializationsPickedSaveData.SpecializationsPickedSaveDataEntry
+public class SpecializationsPickedSaveData
+public abstract class ACreatureCreationsSaveDataSnapshot : ASaveDataSnapshot
+public class Favourites_CreatureCreationsSaveDataSnapshot : ACreatureCreationsSaveDataSnapshot
+public class LastRuns_CreatureCreationsSaveDataSnapshot : ACreatureCreationsSaveDataSnapshot
+public enum ELoadFileStatus
+internal static class ELoadFileStatusExtensions
+internal enum ESaveFileType
+public interface ISaveDataUser
+public enum SaveManager.ESaveSlotId
+internal enum SaveManager.ESaveType
+private sealed class SaveManager.GetFilePathDelegate : MulticastDelegate
+public class SaveManager
+public enum EPurchasableItem
+public static class EPurchasableItemExt
+internal enum PurchasablesSyncerRuntimeManager.EPurchaseSyncerState
+internal class PurchaseableData
+internal class PurchaseableDataMappings : ScriptableObject
+internal sealed class AItemPurchaseSink.OnEnumerationCompleteDelegate : MulticastDelegate
+internal abstract class AItemPurchaseSink
+internal sealed class DefaultAllLocked_ItemPurchaseSink : AItemPurchaseSink
+internal sealed class Steam_ItemPurchaseSink : AItemPurchaseSink
+public class DrmFreeSink : IPlatformSupportSink
+public enum EInitializationStatus
+public static class EpicConsts
+public enum EPlatformType
+public static class PlatformTypeExt
+public interface IPlatformSupportSink
+public static class SteamConsts
+public class UnityEditorSink : IPlatformSupportSink
+public static class StoveConsts
+public static class MarketingContent
+public enum ESupportedLocales
+public static class ESupportedLocalesExt
+public enum ESupportedPseudoLocales
+public enum ETableName
+public static class ETableNameExt
+public static class Localization
+public class TmpFontLocaleApplier : MonoBehaviour
+public class TmpFontLocaleMappings : ScriptableObject
+public static class TmpMaterialUtility
+public class EmptyString_Pseudo : IPseudoLocalizationMethod
+public class SupportedLocale_Metadata : IMetadata
+public class SupportedPseudoLocale_Metadata : IMetadata
+public class UVMapScriptableObject : ScriptableObject
+public class WaterLevelController : MonoBehaviour
+public class WaterLevelVisualApplicator : MonoBehaviour
+public sealed class Int2MinMaxSliderAttribute : Attribute
+public class AutoDestroyInBuild : MonoBehaviour
+public class BlackBars : MonoBehaviour
+public static class ChanceHelpers
+public interface IWeightedChanceFloatProvider
+public interface IWeightedChanceIntProvider
+public class CoroutineRunner : MonoBehaviour
+public abstract class ADataTrackerCapture
+public abstract class AEnemyData_DataTrackerCapture : ADataTrackerCapture
+public class EnemiesExisting_DataTrackerCapture : AEnemyData_DataTrackerCapture
+public class EnemiesOnScreen_DataTrackerCapture : AEnemyData_DataTrackerCapture
+public class FoodExisting_DataTrackerCapture : ADataTrackerCapture
+public class DataTrackedSnapshot
+public enum EDataTrackingType
+public struct FpsCaptureData
+public enum EOperatorComparison
+public static class EOperatorComparisonExt
+public static class KeywordInflator
+public class MakeAllSceneObjectsDontDestroyOnLoad : MonoBehaviour
+public static class VisualElementsExtensions
+public abstract class ASpawningPool
+public abstract class BaseEvent
+public class Event : BaseEvent
+private class EventBinder.BaseEventBinderPair
+private sealed class EventBinder.EventBinderPair : EventBinder.BaseEventBinderPair
+public class EventBinder
+public struct CommandLineArgumentData
+public static class CommandLineArgumentsHelper
+internal static class KnownCommandLineArgs
+public static class PhysicsHelpers
+public sealed class AnimationStateChangedEvent.StateChangedDelegate : MulticastDelegate
+public class AnimationStateChangedEvent : StateMachineBehaviour
+public struct AnimatorStateEventInfo
+public class AnimationStateChangedEventReceiver : MonoBehaviour
+public class AutoReturnToPoolAtEndOfAnimation : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour
+public abstract class AScreenShakeProfile : ScriptableObject
+public class BossScreenShakeProfile : AScreenShakeProfile
+public class CameraShaker : MonoBehaviour
+public class GenericScreenShakeProfile : AScreenShakeProfile
+public class AnimationOffsetRandomiser : MonoBehaviour
+public class CameraScaler : MonoBehaviour
+public class DynamicBezierCurve : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour
+public enum ERarity
+public static class ERarityExt
+public enum EFps
+public static class FpsManager
+private class KeywordMappingData.KeywordMappingDataEntry
+public class KeywordMappingData : ScriptableObject
+public enum MemoryProfiler.EMemoryProfilerType
+public static class MemoryProfiler
+public static class RunIDTracker
+public class SetTelemetryUserId : MonoBehaviour
+public class SetVersionId : MonoBehaviour
+private class StatNameMappings.StatMappingDataEntry
+public class StatNameMappings : ScriptableObject
+public class GreyscaleMaterialController : MonoBehaviour
+public enum EOperation
+public class FactDB
+public struct ForcedEvolutionPickerData
+public class ForcedEvolutionsToPickFromEntry
+public static class GameplayOverrideSettings
+public class EICLevelSelector : MonoBehaviour
+public static class GameFlowController
+private enum PlayIntroSplashScreen.ELoadingState
+public class PlayIntroSplashScreen : MonoBehaviour
+public struct RunData
+public enum EUpdatePriority
+public enum EUpdateStatus
+public interface IPriorityUpdatable
+public class AutoFindSpriteRenderersToFlicker : MonoBehaviour
+private struct MMF_FlickerOnDamage.ColourFlickerData
+public class MMF_FlickerOnDamage : MMF_Feedback
+internal class CosmeticData
+internal class CosmeticDataLinkedEvolution
+internal class CosmeticDataMappings : ScriptableObject
+internal enum CosmeticsRuntimeManager.ECosmeticsState
+public enum ECosmetic
+public static class ECosmeticExt
+public class ContextualDeathTipsBatch : ScriptableObject
+public class ContextualDeathTipEntry
+public class ContextualDeathTipsMappings : ScriptableObject
+public enum EContextualDeathRelevance
+public enum EContextualDeathTip
+public static class EContextualDeathTipExt
+public class ContextualDeathTipSaveDataEntry
+public class Bans_JsonData
+public class Crediting_JsonData
+public struct Contibutor_JsonData
+public class Twitch_JsonData
+public class VersionedData_JsonData
+public class VersionedDataEntry_JsonData
+public class XpCurveOverride_JsonData
+public static class CheatHelpers
+public class ListenForCheats : MonoBehaviour
+public class LockCameraCheat : MonoBehaviour
+internal static class AbilityInformationOverrider
+public static class BugReportHelpers
+public static class BugReportSnapshot
+public class ConsiderationRatingData
+public class EnemyNavmeshData
+public class EnemyAIData
+public class EnemyDetailedData
+public class GameplaySnapshot : MonoBehaviour
+public class GeneralSnapshot : MonoBehaviour
+public class EnumAsStringsResolver : DefaultContractResolver
+public class TriggerBugReport : MonoBehaviour
+public class AudioListenerTarget : MonoBehaviour
+public class AudioListenerTracker : MonoBehaviour
+public class PlayerEvolutionAudioEvent : MonoBehaviour
+public class PlayWwiseAudioEvent_MMFeedback : MMF_Feedback
+public abstract class ARunEvent
+public class BossKilled_RunEvent : ARunEvent
+public class BossSpawned_RunEvent : ARunEvent
+public class BossSurvived_RunEvent : ARunEvent
+public enum ERunEventHistoryItemType
+public class Evolved_RunEvent : ARunEvent
+public class GainedSpecialization_RunEvent : ARunEvent
+public class SkippedEvolution_RunEvent : ARunEvent
+public class SkippedSpecialization_RunEvent : ARunEvent
+public struct UnlockedEvolutionDataRaw
+public class UpgradedEvolution_RunEvent : ARunEvent
+public class BugReportCreated_RunEvent : ARunEvent
+public class CheatExecuted_RunEvent : ARunEvent
+public class RunStarted_RunEvent : ARunEvent
+public class TimeOfDayChanged_RunEvent : ARunEvent
+public class POIChosen_RunEvent : ARunEvent
+public class GeneticChosen_RunEvent : ARunEvent
+public class SkippedSplicing_RunEvent : ARunEvent
+public class UnlockedChallenge_RunEvent : ARunEvent
+public class UnlockedDifficulty_RunEvent : ARunEvent
+public class UnlockedGenetic_RunEvent : ARunEvent
+public class AchievementUnlockedEvent : AEICEvent
+public abstract class AEICEvent : Event
+public abstract class AEICGameplayEvent : AEICEvent
+public class AllContentFinalisedEvent : AEICGameplayEvent
+public class BossFightEndedEvent : AEICGameplayEvent
+public class BossKilledEvent : AEICGameplayEvent
+public class ChallengeFinalisedEvent : AEICGameplayEvent
+internal class CheatingDetectedEvent : AEICEvent
+public class EndlessRunStartedEvent : AEICGameplayEvent
+public class EvolutionCardsRerollEvent : AEICGameplayEvent
+public class EvolutionCardsUpgradeEvent : AEICGameplayEvent
+public class EvolutionChosenEvent : AEICGameplayEvent
+public class GameCrashedEvent : AEICEvent
+public class PoiExploredEvent : AEICGameplayEvent
+public class RunStartedEvent : AEICGameplayEvent
+public class SpecializationChosenEvent : AEICGameplayEvent
+public class SpecializationSkippedEvent : AEICGameplayEvent
+public class TotalPlaytimeTrackedEvent : AEICGameplayEvent
+public class DamageFromPlayerData
+public class DamageToPlayerData
+public class EnemiesData
+public enum ERunEndReason
+public static class ERunEndReasonExtensions
+public class RunEndedEvent : AEICGameplayEvent
+public class SelfDamageData
+public class TutorialCompletedEvent : AEICGameplayEvent
+public enum UgsAnalytics.ETelemetryState
+public class UgsAnalytics : MonoBehaviour
+public class ArchetypeToAiBtMappings : ScriptableObject
+internal class BehaviourTreePool
+public class BehaviourTreeWrapper
+public enum EObjectiveCursorTrackingMode
+public class TargetCursor : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour
+public abstract class ASpawner : MonoBehaviour
+public class DisableGameObjectsOnInactive : MonoBehaviour
+public interface IAdditionalMapElementsSpawner
+public enum InteractableElementPopup.EPopupAppearDirection
+public class InteractableElementPopup : MonoBehaviour
+public interface IPlayerInteractable : IMonoBehaviour
+public interface ISpawningClearRadius : IMonoBehaviour
+public class RegionStateModifiers
+public class ProgressBarWithText : MMProgressBar
+public static class WorldConsts
+public static class WorldEvents
+public class WorldStats : ScriptableObject
+public class AutoLayoutForceRebuildOnEnable : MonoBehaviour
+public class AbilityMiniCardUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler, IPointerClickHandler, ISpawningPoolBehaviour, IMonoBehaviour
+public class ButtonReactor_ODD : MonoBehaviour
+public class ButtonStateVisualModifier : MonoBehaviour
+public class DayNightUISwapper : MonoBehaviour
+public class CheatSheetElementUI : MonoBehaviour
+public abstract class AHudAbilityUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler, IDropHandler
+public class HudAbilityManager : MonoBehaviour
+public class HudAttackAbilityUI : AHudAbilityUI
+public class HudDashAbilityUI : AHudAbilityUI
+private class ActivateGameObjectWithInput.InputToGameObjectMapping
+public class ActivateGameObjectWithInput : MonoBehaviour
+public class ActivateImageWithGamepad : MonoBehaviour
+public abstract class ADeviceCursor : MonoBehaviour
+public abstract class AInputData
+public static class CompleteTextWithButtonPromptSprite
+public enum EBindingDisplayType
+public enum EGamepadInputType
+public enum EKbmInputType
+public enum EGameDevice
+public enum EGamepadType
+public class GameInputSpriteMappingHolder.InputDataWrapper
+public class GameInputSpriteMappingHolder : ScriptableObject
+public class GamepadAimDirection : ADeviceCursor
+public class GamepadInputData : AInputData
+public class InputImageUISwapper : MonoBehaviour
+public class InputSpriteSwapper : MonoBehaviour
+public class KbmInputData : AInputData
+public class KeyboardMouseCursor : ADeviceCursor
+public class PlayerAttackAimInjector : MonoBehaviour
+public enum EVirtualMousePriority
+public class VirtualMousePriorityTarget : MonoBehaviour
+public class VirtualMouseUI : MonoBehaviour
+public class LoginScreenUI : MonoBehaviour, UIDefaultInputActions.ILoginScreenShortcutsActions
+public class PauseScreenUI : AUIScreen, IPauseOnShowingUIScreen, UIDefaultInputActions.IPanelShortcutsActions
+public enum PoiChoiceCardUI.EHideMode
+public class PoiChoiceCardUI : TopDownMonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler, IPointerClickHandler
+public class PoiChoicePickerUI : AUIScreen, UIDefaultInputActions.IChoiceSelectionPanelActions, IPauseOnShowingUIScreen
+public class RarityUISwapper : MonoBehaviour
+public class ReactToClickUI : MonoBehaviour, IPointerClickHandler, IEventSystemHandler
+public class ReactToHoverUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public class CustomScrollRect : ScrollRect
+public class ScrollArrowUI : MonoBehaviour, IPointerDownHandler, IEventSystemHandler, IPointerUpHandler
+public class ScrollSupportUI : MonoBehaviour
+public abstract class ASettingsDropdown : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler, IPointerDownHandler
+public class FpsDropdown : ASettingsDropdown
+public class FpsDropdownTemplate : MonoBehaviour
+public class FullScreenModeDropdown : ASettingsDropdown
+public class HallucinogenicDropdown : ASettingsDropdown
+public class LanguageDropdown : ASettingsDropdown
+public class PopupTextLevelDropdown : ASettingsDropdown
+public class SettingsPanel : AUIScreen, UIDefaultInputActions.IPanelShortcutsActions, IPauseOnShowingUIScreen
+public class TwitchSettingsHandler : MonoBehaviour
+public class ShortcutHint : MonoBehaviour
+public class StubbornMpIcon : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public abstract class ATooltip : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour
+public class CharmChanceTooltip : ATooltip
+public class DisplayTooltipOnHover : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public enum ETooltipPosition
+public class GenericTooltip : ATooltip
+private enum InfoIconUI.EHoverStatus
+public class InfoIconUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public static class TooltipHelpers
+public static class TooltipManagerExtensions
+public class UISfx : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler, IPointerUpHandler, IBeginDragHandler, IEndDragHandler, IDropHandler
+public class WinScreenUI : MonoBehaviour
+public abstract class AUIScreen : MonoBehaviour
+public interface IPauseOnShowingUIScreen
+public static class ScreenManagement
+public class AchievementToast : MonoBehaviour
+public class ChallengesGiftIconUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public enum ERewardType
+public class RewardIconUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public enum EScreenState
+public static class EScreenStateExt
+public class ProgressScreenUI : AUIScreen, UIDefaultInputActions.IEndScreenShortcutsActions
+public struct AchievementProgressComparison
+public struct ChallengeProgressComparison
+public struct GeneticProgressComparison
+public class ProgressBarUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public class ProgressUnlockedSnapshotComparison
+public abstract class APlayerAbilityUsageFeedback : MonoBehaviour
+public class PlayerAttackAbilityUsageFeedback : APlayerAbilityUsageFeedback
+public class PlayerDashAbilityUsageFeedback : APlayerAbilityUsageFeedback
+public class ExcludedBindingsHolder : ScriptableObject
+public class RebindActionUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public class RebindingRowUI : MonoBehaviour
+public class RebindPanelUI : MonoBehaviour
+public class InitialLanguageSelectionScreenManager : MonoBehaviour, UIDefaultInputActions.ILanguageSelectionActions
+public class LanguageChoiceDataEntry
+public class LanguageChoiceDataMappings : ScriptableObject
+public class LanguageSelectionRow : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler, IPointerClickHandler
+public class BossBar : MonoBehaviour
+public class CharmedAlliesCountUI : MonoBehaviour
+public class HudUIManager : MonoBehaviour
+public class TemperatureDamageUI : MonoBehaviour
+public enum EDamageResistanceLevel
+public class TemporaryDamageResistanceVisual : MonoBehaviour
+public class TemporaryModifierVisual : MonoBehaviour
+public class TemporaryModifierVisualsManager : MonoBehaviour
+public class DoubleGeneticSelectionScreenUI : AUIScreen
+public class GeneticDescription : MonoBehaviour
+public class GeneticsManagerUI : MonoBehaviour, UIDefaultInputActions.IPanelShortcutsActions
+public enum Microbe.EState
+public class Microbe : MonoBehaviour
+public class RandomGeneticBoxUI : MonoBehaviour, IPointerClickHandler, IEventSystemHandler, IPointerEnterHandler, IPointerExitHandler
+public class SelectableGeneticBoxUI : MonoBehaviour, IPointerClickHandler, IEventSystemHandler, IPointerEnterHandler, IPointerExitHandler
+public class SingleGeneticSelectionScreenUI : AUIScreen
+public class AbilityTooltipController : MonoBehaviour
+public class AffinityStatUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public class AffinityTitleUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+private enum AUnlockedSlot.EPointerState
+public class AUnlockedSlot : MonoBehaviour, IBeginDragHandler, IEventSystemHandler, IDragHandler, IEndDragHandler, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
+public class DraggableGhostSlot : MonoBehaviour
+public class HoverFadeInOutUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public class SpecializationInfoRowForEvolutionCardUI : MonoBehaviour
+public class UnlockedAttackSlot : AUnlockedSlot
+public class UnlockedDashSlot : AUnlockedSlot
+public class DamageElementPortraitUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+private enum EndResultsScreenUI.EHighestDamageInstigator
+public class EndResultsScreenUI : AUIScreen, UIDefaultInputActions.IEndScreenShortcutsActions
+public class EndScreenStatInfo : MonoBehaviour
+public class FinalBossTeaserPanel : MonoBehaviour
+public class ImportantDeathTipIcon : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public class RegularChallangeUISwapper : MonoBehaviour
+public enum EPressureBarState
+public class PressureBar : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler, IPointerClickHandler
+protected class ACheatInput.CheatInputOption
+public abstract class ACheatInput : MonoBehaviour
+public sealed class BarrelRollCode : ACheatInput
+public sealed class KonamiCode : ACheatInput
+public class DoomsdayClock : MonoBehaviour
+public enum EMainMenuState
+public class MainMenuScreenUI : AUIScreen, UIDefaultInputActions.IMainMenuShortcutsActions, UIDefaultInputActions.IPanelShortcutsActions
+public class QuitPopupUI : MonoBehaviour
+public class CosmeticsPanelUI : AUIScreen
+public class CosmeticsRowUI : MonoBehaviour
+public class CustomisationEntryUI : MonoBehaviour, IPointerClickHandler, IEventSystemHandler, IPointerEnterHandler, IPointerExitHandler
+private struct DifficultySelectorScreenUI.UnlockableVisualAnimal
+public class DifficultySelectorScreenUI : AUIScreen, UIDefaultInputActions.IDifficultySelectorActions, UIDefaultInputActions.IPanelShortcutsActions
+public class InteractableAnimal : MonoBehaviour, IPointerClickHandler, IEventSystemHandler
+public class CreditsScreenUI : MonoBehaviour, UIDefaultInputActions.ICreditsActions, UIDefaultInputActions.IPanelShortcutsActions
+public class AchievementsSectionsInfoHolder : ScriptableObject
+public abstract class ACodexPageUI : MonoBehaviour
+public abstract class ACodexSectionUI : MonoBehaviour
+public class CodexManager : AUIScreen, UIDefaultInputActions.IPanelShortcutsActions, IPauseOnShowingUIScreen
+public class CodexSectionInfoEntry
+public class CodexSectionsInfoHolder : ScriptableObject
+public class CodexTabUI : MonoBehaviour
+public enum ECodexSection
+public class SectionBoxUI : MonoBehaviour, IPointerClickHandler, IEventSystemHandler, IPointerEnterHandler, IPointerExitHandler
+public class StartPageUI : ACodexPageUI
+public class StartSectionUI : ACodexSectionUI
+public class MyStatsBoxUI : MonoBehaviour, IPointerClickHandler, IEventSystemHandler, IPointerEnterHandler
+public class MyStatsEvolutionEntryUI : MonoBehaviour
+public class MyStatsPageUI : ACodexPageUI
+public class MyStatsSectionUI : ACodexSectionUI
+public abstract class AMyStatsSubsectionUI : MonoBehaviour
+public class CreationEntryUI : MonoBehaviour, IVisualStatCharacter, IMonoBehaviour
+public enum EMyStatsSubsection
+public class MyStatsSubsectionUI_Creations : AMyStatsSubsectionUI
+public class MyStatsSubsectionUI_Evolutions : AMyStatsSubsectionUI
+public class MyStatsSubsectionUI_General : AMyStatsSubsectionUI, UIDefaultInputActions.IExtendedMenuShortcutsActions
+public class GeneticSectionEntryUI : SelectableGeneticBoxUI
+public class GeneticsPageUI : ACodexPageUI
+public class GeneticsSectionUI : ACodexSectionUI
+public class EvolutionEntryUI : MonoBehaviour, IPointerClickHandler, IEventSystemHandler, IPointerEnterHandler, IPointerExitHandler
+public class EvolutionsPageUI : ACodexPageUI, UIDefaultInputActions.IExtendedMenuShortcutsActions
+public class EvolutionsSectionUI : ACodexSectionUI
+public class BestiaryPageUI : ACodexPageUI, UIDefaultInputActions.IExtendedMenuShortcutsActions
+public class BestiarySectionUI : ACodexSectionUI
+public class EnemyAnimationToPlayAttackData.AnimationStatePlayInfo
+public class EnemyAnimationToPlayAttackData : ScriptableObject
+public class EnemyEntryUI : MonoBehaviour, IPointerClickHandler, IEventSystemHandler, IPointerEnterHandler
+private enum EnemyVisualRendererForUICanvas.EState
+public class EnemyVisualRendererForUICanvas : MonoBehaviour
+public class AchievementEntryUI : MonoBehaviour, IPointerClickHandler, IEventSystemHandler, IPointerEnterHandler
+public class AchievementsBoxUI : MonoBehaviour, IPointerClickHandler, IEventSystemHandler, IPointerEnterHandler
+public class AchievementsPageUI : ACodexPageUI
+public class AchievementsSectionInfoEntry
+public class AchievementsSectionUI : ACodexSectionUI
+public class AffinityInfoUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public class AffinityStarDrawer : MonoBehaviour
+public class CarcinisationLevelUI : MonoBehaviour
+public class CarcinisationMeterUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public class CharacterScreenUI : AUIScreen, IPauseOnShowingUIScreen
+public class EvolutionsPanelUI : MonoBehaviour, UIDefaultInputActions.IPanelShortcutsActions
+public class GeneticIconUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public class PlayerStatInfoUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public class StatSectionDrawerUI : MonoBehaviour
+public class UnlockedEvolutionsHolderUI : MonoBehaviour
+public class ChallengeLockTooltip : GenericTooltip
+public class ChallengeLockUI : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler
+public class ChallengesInfoBoxUI : MonoBehaviour
+public class ChallengesSelectionScreenUI : MonoBehaviour, UIDefaultInputActions.IPanelShortcutsActions
+public class ChallengesTierUI : MonoBehaviour
+public class ChallengeTierConnector : MonoBehaviour
+public enum EChallengeTierLockedBy
+public static class EChallengeTierLockedByExt
+public class PerceivedDifficultyUI : MonoBehaviour
+public class SelectableChallengesBoxUI : MonoBehaviour, IPointerClickHandler, IEventSystemHandler, IPointerEnterHandler, IPointerExitHandler
+public class VisualConnector : MonoBehaviour
+public class AddStatusDuringMovementState : TopDownMonoBehaviour, IStatusChanger
+public class CourtedTargetController : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour
+public enum EAppliedStatus
+public enum ETemporaryModifierType
+public class FlickerFullShieldOnHit : MonoBehaviour
+public interface IStatusChanger
+private class StatusController.StatusDataMappingEntry
+public class StatusController : TopDownMonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour, IMovementDisabler, IAiDisabler
+public abstract class AEnemyStats : AEntityStats
+public abstract class AEntityStats
+public class BasicEnemyStatsData : ScriptableObject
+public class EnemyStats : AEnemyStats
+public enum EStat
+public enum EStatCategory
+public enum EStatValueType
+public static class EStatExt
+public enum EStatIncreaseType
+public class PlayerStats : AEntityStats
+public struct StatChangedResult
+public struct StatIncreaseInfo
+public abstract class AAiStatsData : ScriptableObject
+public abstract class ADayNightValue
+public class AiCharmEnhancementStats : AAiStatsData
+public class BasicAiEatingStatsData : AAiStatsData
+public class BasicAiFleeingStatsData : AAiStatsData
+public class BasicAiIdlingStatsData : AAiStatsData
+public class BasicAiWanderStatsData : AAiStatsData
+public class BasicAiAttackStatsData : AAiStatsData
+public class GeneralAiEntityStatsData : AAiStatsData
+public class HitWhileFleeingStatsData : AAiStatsData
+public class EnemyAttackResponseData
+public enum EReactionToEnemy
+public abstract class AInteractablePoiData : ScriptableObject
+public class AlgaeReef_PoiData : AInteractablePoiData
+public class CalendarStone_PoiData : AInteractablePoiData
+public class CarvedTree_PoiData : AInteractablePoiData
+public class ChaosTree_PoiData : AInteractablePoiData
+public abstract class APointOfInterestChoiceData
+public enum GainExp_PoiChoiceData.EExpMode
+public class GainExp_PoiChoiceData : APointOfInterestChoiceData
+public class GainMutagen_PoiChoiceData : APointOfInterestChoiceData
+public class HealHp_PoiChoiceData : APointOfInterestChoiceData
+public class IncreaseDayOrNighttime_PoiChoiceData : APointOfInterestChoiceData
+public enum IncreaseStat_PoiChoiceData.EApplyMode
+public class IncreaseStat_PoiChoiceData : APointOfInterestChoiceData
+public class TemporaryResistance_PoiChoiceData.DamageReductionInfo
+public class TemporaryResistance_PoiChoiceData : APointOfInterestChoiceData
+public enum EInteractionType
+public class DefendPoi_PoiChoiceData : APointOfInterestChoiceData
+public class DummyTarget_EmptyNest : MonoBehaviour, IStatCharacter, IVisualStatCharacter, IMonoBehaviour, IAttackableEntity
+private enum EmptyNest_Poi.EAnimatorState
+private enum EmptyNest_Poi.ECrackLevel
+private enum EmptyNest_Poi.EChoice
+public class EmptyNest_PoiData : AInteractablePoiData
+public class SpawnFoodAndBoss_PoiChoiceData : APointOfInterestChoiceData
+public enum EPointOfInterest
+public static class EPointOfInterestExt
+public class FrozenSpecimen_PoiData : AInteractablePoiData
+public class PurchaseNewEvolution_PoiChoiceData : APointOfInterestChoiceData
+public class SpawnCharmedAlly_PoiChoiceData : APointOfInterestChoiceData
+public class GiantMushroom_PoiData : AInteractablePoiData
+public class MushroomChanceIncrease_PoiChoiceData : APointOfInterestChoiceData
+public class GrowingTree_PoiData : AInteractablePoiData
+public class HealingPond_PoiData : AInteractablePoiData
+public class LotusPlant_PoiData : AInteractablePoiData
+public class MudPond_PoiData : AInteractablePoiData
+public class Oasis_PoiData : HealingPond_PoiData
+public class PoiMappingData
+public class PoiMappings : ScriptableObject
+public enum EMushroomVariant
+public static class EMushroomVariantExt
+public struct MushroomConsumptionData
+private struct MushroomManager.MushroomImpactStateInfo
+public class MushroomManagerData : ScriptableObject
+public abstract class AMushroomEffect_Data : ScriptableObject
+public abstract class AMushroomEffect_Logic
+public enum EMushroomEffect
+public static class EMushroomEffectExt
+public enum EMushroomEffectAlignment
+public enum EMushroomEffectRarity
+public interface IMushroomEffect_RuntimeImpactData
+public class Yummy_Data : AProgressRelatedEffect_Data
+public class Stinging_Data : APoisonRelatedEffect_Data
+public class Spicy_Data : AMushroomEffect_Data
+public struct Spicy_RuntimeImpactData : IMushroomEffect_RuntimeImpactData
+public class Refreshing_Data : AMushroomEffect_Data
+public struct Refreshing_RuntimeImpactData : IMushroomEffect_RuntimeImpactData
+public class Prolific_Data : AMushroomEffect_Data
+public struct Prolific_RuntimeImpactData : IMushroomEffect_RuntimeImpactData
+public class Poisonous_Data : APoisonRelatedEffect_Data
+public class Nutritious_Data : AMushroomEffect_Data
+public struct Nutritious_RuntimeImpactData : IMushroomEffect_RuntimeImpactData
+public class Mystical_Data : AMushroomEffect_Data
+public struct Mystical_RuntimeImpactData : IMushroomEffect_RuntimeImpactData
+public class Medicinal_Data : AMushroomEffect_Data
+public struct Medicinal_RuntimeImpactData : IMushroomEffect_RuntimeImpactData
+public class Lethal_Data : APoisonRelatedEffect_Data
+public class Hallucinogen_Data : AMushroomEffect_Data
+public struct Hallucinogen_RuntimeImpactData : IMushroomEffect_RuntimeImpactData
+public class Delicious_Data : AProgressRelatedEffect_Data
+public class Deafening_Data : AMushroomEffect_Data
+public struct Deafening_RuntimeImpactData : IMushroomEffect_RuntimeImpactData
+public abstract class AProgressRelatedEffect_Data : AMushroomEffect_Data
+public struct GenericProgressRelatedEffect_RuntimeImpactData : IMushroomEffect_RuntimeImpactData
+public abstract class APoisonRelatedEffect_Data : AMushroomEffect_Data
+public struct GenericPoisonRelatedEffect_RuntimeImpactData : IMushroomEffect_RuntimeImpactData
+public class Amusing_Data : AMushroomEffect_Data
+public struct Amusing_RuntimeImpactData : IMushroomEffect_RuntimeImpactData
+public static class MemoryHelpers
+public abstract class AItem : TopDownMonoBehaviour
+public class FoodRarityDropData : IWeightedChanceFloatProvider
+public class FoodDropChancesData : ScriptableObject
+public class BasicFood : EdibleItem
+public class BossFruit : EdibleItem
+public interface ISeeminglyEdibleItem : IMonoBehaviour
+public enum EEdibleState
+public abstract class EdibleItem : AItem, ISpawningPoolBehaviour, IMonoBehaviour, ISeeminglyEdibleItem
+public enum EEdibleType
+public enum EFoodType
+public struct FoodData
+public static class FoodSpawningHelpers
+public class HpFood : BasicFood
+public class MutagenPickup : EdibleItem
+public class TutorialFoodItem : AItem
+public enum EItem
+public struct ItemMappings.ItemDefinitionMappingData
+public class ItemMappings : ScriptableObject
+public class ItemSpawner : ASpawner
+private enum VisionBlockerFadeInOut.EBehindObject
+public class VisionBlockerFadeInOut : MonoBehaviour
+public abstract class AEvent
+private enum ASpawnBoss_Event.ETriggerState
+public abstract class ASpawnBoss_Event : AEvent
+public enum EEventType
+public class MarkSplicingOpportunityUnlocked_Event : AEvent
+public class SpawnRandomBoss_Event : ASpawnBoss_Event
+public class SpawnSpecificBoss_Event : ASpawnBoss_Event
+public class TriggerMusicIntensityLevel_Event : AEvent
+public class ChangeSpriteToneBasedOnDayNight : MonoBehaviour
+private struct DayAndNightCycleManager.DayNightChangeableElement
+public enum ETimeOfDay
+public class EventMomentData
+public class TimeBracketData
+public class TimeDataSnapshot
+public class TimeManagementData : ScriptableObject
+public abstract class ATimeDataOverride
+public class DamageTextIntensityModifier_TimeDataOverride : ATimeDataOverride
+public class EnemyRankSpawnRates_TimeDataOverride : ATimeDataOverride
+public class EnemyTypeSpawnRates_TimeDataOverride : ATimeDataOverride
+public class FoodProviderSpawnTimes_TimeDataOverride : ATimeDataOverride
+public class FoodRarityDropMultiplier_TimeDataOverride : ATimeDataOverride
+public class HpFoodPityTimerCap_TimeDataOverride : ATimeDataOverride
+public class HpFoodPityTimerIncrementalIncrease_TimeDataOverride : ATimeDataOverride
+public struct MapElementSpawnableWrapper
+public class MapElementsTypeSpawnRates_TimeDataOverride : ATimeDataOverride
+public class MaxFoodAtOneTimePerSpawner_TimeDataOverride : ATimeDataOverride
+public class MaxLifetimeFoodPerSpawner_TimeDataOverride : ATimeDataOverride
+public class NormalizedMaxEnemiesAllowed_TimeDataOverride : ATimeDataOverride
+public class NumEnemiesSpawned_TimeDataOverride : ATimeDataOverride
+public class NumFoodProvidersPerRegion_TimeDataOverride : ATimeDataOverride
+public class NumMapElementsPerRegion_TimeDataOverride : ATimeDataOverride
+public class NumMushroomsPerRegion_TimeDataOverride : ATimeDataOverride
+public class PointOfInterestSpawnChancePerRegion_TimeDataOverride : ATimeDataOverride
+public class PointOfInterestTypeSpawnRates_TimeDataOverride : ATimeDataOverride
+public class DamageStatusController : MonoBehaviour, IDamageStatusController, IStatusChanger
+public class DamageTypes : ScriptableObject
+public enum EDamageType
+public sealed class AutoRetaliate : CharacterAbility, IAreaOfEffectUser
+public sealed class PlayerInteraction : CharacterAbility
+public class ToggleStatsScreen : CharacterAbility
+public class AddRandom_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class AddStandardValue_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class AttackUtilityEvaluator : TopDownMonoBehaviour
+public enum EUtilityEvaluatorUseType
+public abstract class AUtilityEvaluatorCondition
+public class CheckEnemyIsInActiveRegion_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public sealed class CheckPreviousAttackAbility_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class CompareHealthDifferenceToTarget_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class ModifyBasedOnProximityToLastSprinting_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class OwnRemainingHealth_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class PreventAttackingBasedOnHiding_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public sealed class PreventConsecutiveUsages_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class PreventForWildBoss_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class PreventRepeatedUseWithinTime_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class PreventUsageOutsideOfDistance_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class PreventWhenCharmed_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class PreventWithinTimeOfSpawning : AUtilityEvaluatorCondition
+public class ProximityToObstacle_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class RequireCertainTerrain_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+private class ScoreBasedOnDistanceTiers_UtilityEvaluatorCondition.ScorableDistanceRange
+public class ScoreBasedOnDistanceTiers_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+private class ScoreBasedOnNumCharmedEnemies.ScorableNumEnemies
+public class ScoreBasedOnNumCharmedEnemies : AUtilityEvaluatorCondition
+public class Pilferret_PreventThrowingIfHoldingFruit : AUtilityEvaluatorCondition
+public class PreventTooManySpiderNests_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class PreventTooManyTraps_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+public class SpitfishHasSpear_UtilityEvaluatorCondition : AUtilityEvaluatorCondition
+internal class CarcinisationEffectsMappingData.CarcinisationEffectMapping
+public class CarcinisationEffectsMappingData : ScriptableObject
+public enum ECarcinisationEffect
+public static class ECarcinisationEffectExt
+public abstract class ACarcinisationEffect_Data : ScriptableObject
+public class CrabbyBramble_CarcinisationEffectData : ACarcinisationEffect_Data
+public class EggsHaveAlphas_CarcinisationEffectData : ACarcinisationEffect_Data
+public class EggsHaveBoss_CarcinisationEffectData : ACarcinisationEffect_Data
+public class MoreTentacles_CarcinisationEffectData : ACarcinisationEffect_Data
+public class PoisonousTentacles_CarcinisationEffectData : ACarcinisationEffect_Data
+public class ProtectedTentacles_CarcinisationEffectData : ACarcinisationEffect_Data
+public class BurrowHunter : MonoBehaviour, IAdditionalMapElementsSpawner, IMovementDisabler
+public enum ETemperatureChangeType
+public class TemperatureChangerData : ScriptableObject
+public abstract class ACharacterThermometer : MonoBehaviour
+public class CharacterTemperatureRegulatorData : ScriptableObject
+public sealed class EnemyThermometer : ACharacterThermometer
+public sealed class PlayerThermometer : ACharacterThermometer
+public class NearbyNavMeshGenerator : MonoBehaviour, IPriorityUpdatable
+public enum ETerrainType
+public static class ETerrainTypeExt
+private enum FastNoiseData.EDomainWarpFractalType
+public class FastNoiseData : ScriptableObject
+public struct GridCellBounds
+public static class GridCellBoundsExt
+public static class GridCellIdExt
+public abstract class AMapElement : TopDownMonoBehaviour, IMapElement, ISpawningClearRadius, IMonoBehaviour, ISpawningPoolBehaviour
+public abstract class APersistentMapElementData
+public enum EMapElement
+public static class EMapElementExt
+public interface IMapElement : ISpawningClearRadius, IMonoBehaviour, ISpawningPoolBehaviour
+public class BlockingBramble_BossVariants : ScriptableObject
+public class MapGenerationConfigData : ScriptableObject
+private class MapGenerator.CreatePatchesPriorityBasedHack : IPriorityUpdatable
+public struct MapGenerator.BrambleAffectedCells
+public sealed class MapGenerator.IsFarEnoughAwayFromOtherSpawnedElementsInRegionDelegate : MulticastDelegate
+private struct MapGenerator.TerrainBiomeDepthNode
+private class MapGenerator.GridCellDepthPriorityBasedHack : IPriorityUpdatable
+public class TerrainTypeData : ScriptableObject
+public class TerrainTypeRuleTile : EICTrueRandomRuleTile
+public class WorldMapGridCellTrackable : MonoBehaviour
+public abstract class ALandMassSegment
+public class DefinedLandMassSegment : ALandMassSegment
+private struct LandMassAreaSegment.Bounds2Int
+public class LandMassAreaSegment : ALandMassSegment
+public struct LandMassTerrainBlob
+public class TerraformPatternData : ScriptableObject
+protected class TerraformPatternsDataContainer.TerraformDataEntry : IWeightedChanceFloatProvider
+public class TerraformPatternsDataContainer : ScriptableObject
+public enum ERegionState
+public static class ERegionStateExtensions
+public class Region
+public class AnimateWhenCharacterMovedThrough : MonoBehaviour
+public class DecorativeMapElementColourPalette.ColourSpawnData : IWeightedChanceFloatProvider
+public class DecorativeMapElementColourPalette : ScriptableObject
+public class MapElementsMappingData
+public class MapElementsMappings : ScriptableObject
+public class MapElementSpawner : ASpawner
+public static class ThrowableStoneGenerator
+public enum ESurroundingTilesDirection
+public static class ESurroundingTilesDirectionExt
+public class DecorationTile : EICTrueRandomRuleTile
+public class EICTrueRandomRuleTile : RuleTile
+public class TerrainOverlayTile : EICTrueRandomRuleTile
+public class DecorationsTileMapData.WeightedRuleTileMapDataSet
+public class DecorationsTileMapData : ScriptableObject
+public struct GridSize
+public class TerrainOverlayTileset.TerrainOverlayAppearData : IWeightedChanceFloatProvider
+public class TerrainOverlayTileset : ScriptableObject
+public class TerrainSelectionRule
+public class TerrainTileMapData
+public class WeightedRuleTileMapData : IWeightedChanceFloatProvider
+public class EnemyLoadout
+public class EnemyMappings : ScriptableObject
+public enum EBiomeWeatherState
+public class ABiomeEffectSettings : ScriptableObject
+public class GrassBiomeEffectSettings : ABiomeEffectSettings
+public class SandBiomeEffectSettings.MirageMapping : IWeightedChanceFloatProvider
+public class SandBiomeEffectSettings : ABiomeEffectSettings
+public class SnowBiomeEffectSettings : ABiomeEffectSettings
+public class DynamicWeatherCover : MonoBehaviour
+public class WeatherCover : MonoBehaviour, ITemperatureDamageCloaker
+public enum EWeatherEffect
+public class ReactToWindAnimation : MonoBehaviour
+public class TerrainAmbienceEmitter : MonoBehaviour
+internal class TerrainAmbienceManager.TerrainTypeSamplerResultEntry
+internal class TerrainAmbienceManager.TerrainSamplerResults
+public class TerrainAmbienceManager : MonoBehaviour
+public class TerrainSampler : MonoBehaviour
+public class SaveableCreature
+public abstract class AAbilityIdInformationEntry
+public class DeincentivisedEvolutionsData : ScriptableObject
+public class EvolutionDeincentivisationRunData
+public enum EAbilityCategory
+public enum EEvolutionAbilityId
+public static class EEvolutionAbilityIdExt
+public enum EEvolutionApplyMode
+public enum EEvolutionMode
+public enum ESpecialEvolutionRollChanceType
+public class EvolutionAbilitiesData.EvolutionLevelData
+public class EvolutionAbilitiesData : ScriptableObject
+public enum EEvolutionUnlockMode
+public enum EEvolutionFlag
+public class EvolutionContextualDeathTipUnlock
+public class EvolutionAbilityIdInformationEntry : AAbilityIdInformationEntry
+public sealed class EvolutionChoiceHelper.IsAllowedEvolutionChoiceDelegate : MulticastDelegate
+public static class EvolutionChoiceHelper
+public sealed class EvolutionManager.OnFinishedEvolvingDelegate : MulticastDelegate
+public class EvolutionRarityData
+public enum EPreAppliedEvolutionMode
+public struct EvolutionUpgradeData
+public struct PreAppliedEvolutionData
+public class EvolutionVisualImpactData : ScriptableObject
+public interface IEvolutionAbility
+public interface IEvolutionHandler
+public class SimulatedEvolutionHandler : IEvolutionHandler
+public class SpecializationAbilitiesData : ScriptableObject
+public abstract class ASpecialTooltipProvider
+public class CharmChance_SpecialTooltipProvider : ASpecialTooltipProvider
+public sealed class Empty_SpecialTooltipProvider : ASpecialTooltipProvider
+public enum ESpecialTooltip
+public enum AAbilityChoiceCardUI.EHideMode
+public abstract class AAbilityChoiceCardUI : TopDownMonoBehaviour, IPointerEnterHandler, IEventSystemHandler, IPointerExitHandler, IPointerClickHandler
+public class EvolutionChoiceCardUI : AAbilityChoiceCardUI
+private enum EvolutionPickerUI.EAttackOrDashPanelState
+public class EvolutionPickerUI : AUIScreen, UIDefaultInputActions.IChoiceSelectionPanelActions, IPauseOnShowingUIScreen
+public class LevelDotUI : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour
+public class SpecializationChoiceCardUI : AAbilityChoiceCardUI
+public abstract class AStatRarityOverride
+public sealed class FlatIntStatRarityOverride : AStatRarityOverride
+public sealed class FlatStatRarityOverride : AStatRarityOverride
+public sealed class PercentageStatRarityOverride : AStatRarityOverride
+public enum ESpecializationAbilityId
+public static class ESpecializationAbilityIdExt
+public class SpecializationAbilityIdInformationEntry : AAbilityIdInformationEntry
+public class SpecializationPickerUI : AUIScreen, IPauseOnShowingUIScreen
+public abstract class AConstraint
+public class ActivateOnPlayerConstraint : MonoBehaviour
+public class ConstraintData : ScriptableObject
+public enum EConstraintType
+public sealed class AbilityEvolutionLevel_Constraint : AConstraint
+public class AbilityEvolutionRarity_Constraint : AConstraint
+public sealed class And_Constraint : AConstraint
+public sealed class CheckConstraint_Constraint : AConstraint
+public sealed class FactDB_Constraint : AConstraint
+public class HasAchievement_Constraint : AConstraint
+public sealed class HasEquippedCosmeticForEvolution_Constraint : AConstraint
+public sealed class HasPurchasedItem_Constraint : AConstraint
+public class HasSpecialization_Constraint : AConstraint
+public sealed class IsConferenceMode_Constraint : AConstraint
+public sealed class IsDifficultyLevelUnlocked_Constraint : AConstraint
+public sealed class IsGeneticEquipped_Constraint : AConstraint
+public sealed class IsGeneticUnlocked_Constraint : AConstraint
+public class IsInEndlessMode_Constraint : AConstraint
+public class IsInFinalBossFight_Constraint : AConstraint
+public class IsMoulting_Constraint : AConstraint
+public sealed class IsPlayingDifficultyLevel_Constraint : AConstraint
+public sealed class IsPlayingTutorialRun_Constraint : AConstraint
+public sealed class Not_Constraint : AConstraint
+public sealed class NumUnlockedAttacksThisRun_Constraint : AConstraint
+public sealed class Or_Constraint : AConstraint
+public sealed class OutlierEvolution_Constraint : AConstraint
+public sealed class PlayerEvolutionLevel_Constraint : AConstraint
+private enum StatValue_Constraint.EStatConstraintType
+public sealed class StatValue_Constraint : AConstraint
+private enum Time_Constraint.ETimeConstraintType
+public sealed class Time_Constraint : AConstraint
+public class AffinityDataEntry
+public struct AffinityGrowth
+public class AffinityMappings : ScriptableObject
+public struct AffinityPointsSnapshot.SerializableAffinityData
+public class AffinityPointsSnapshot
+public enum EAffinity
+public static class EAffinityExt
+public static class AbilityDataHelper
+public abstract class AEvolutionAbilityData : ScriptableObject
+public interface IContextualAbilityInfo
+public sealed class Aggressive_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Agile_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Alpha_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Ambush_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Antennae_EvoAbilityData : APassiveEvolutionAbilityData
+public abstract class APassiveEvolutionAbilityData : AEvolutionAbilityData
+public sealed class Arms_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Carapace_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Carnivore_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Carrion_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class CheekPouch_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Chonky_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Commanding_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class ConvergentEvolution_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Cortex_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Cunning_EvoAbilityData : APassiveEvolutionAbilityData
+public class DeployedDetachableTail : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour, IAttackableEntity
+public sealed class DetachableTail_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Dexterous_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Diurnal_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Elusive_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Exoskeleton_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Extremophile_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Fat_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Fin_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Forager_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Fungoid_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Fur_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Herbivore_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Hibernation_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class HollowBones_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Hump_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Hyperkeratosis_EvoAbilityData : APassiveEvolutionAbilityData
+private struct Impervious_EvoAbility.DelayedDamage
+public sealed class Impervious_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Legs_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class MoreEyes_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class MoreLegs_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class MoreMass_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class MuscularTissue_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Nocturnal_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Nomadic_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Omnivore_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Outlier_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Overwhelm_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Pack_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Piscivore_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Plated_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class PoisonousSaliva_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class PoisonousSpores_EvoAbilityData : APassiveEvolutionAbilityData
+internal class BonusStatBoost
+public sealed class Pollinator_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class PrehensileTail_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Reach_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class RegenerativeTissue_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Resistant_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Resourceful_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Revenge_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Robust_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Ruminant_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Saliva_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Scales_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Shell_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Shifty_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Slithery_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class SlowMetabolism_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Smol_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Snout_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Spines_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Stomach_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class StrengthInNumbers_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Sturdy_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Synapse_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Tail_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class TailWag_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Tentacles_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Tracker_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Vegan_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Virulent_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Whining_EvoAbilityData : APassiveEvolutionAbilityData
+public sealed class Wings_EvoAbilityData : APassiveEvolutionAbilityData
+public abstract class ADashCharacterAbility : CharacterAbility
+public abstract class ADashEvolutionAbilityData : AEvolutionAbilityData
+public class TriggerDashOnAbilityUsed_Receiver : MonoBehaviour
+public class TriggerDashOnAbilityUsed_Sender : MonoBehaviour
+public class BasicStartingEvoAbilityDashData : ADashEvolutionAbilityData
+public class CharacterDashManager : CharacterAbility
+public enum EDashAbilityId
+public static class EDashAbilityIdExt
+public class EnemyDashManager : CharacterDashManager, IMovementDisabler
+public enum GenericDashCharacterAbility.DashModes
+public enum GenericDashCharacterAbility.DashSpaces
+public class GenericDashCharacterAbility : ADashCharacterAbility
+public class HideDashCharacterAbility : ADashCharacterAbility, IStatusChanger
+public sealed class HideEvoAbilityDashData : ADashEvolutionAbilityData
+public interface IEvolutionDashAbility : IEvolutionAbility
+public class PlayerDashManager : CharacterDashManager
+public class SlideDashAbility : GenericDashCharacterAbility
+public sealed class SlideEvoAbilityDashData : ADashEvolutionAbilityData
+public class SprintDashCharacterAbility : ADashCharacterAbility
+public sealed class SprintEvoAbilityDashData : ADashEvolutionAbilityData
+public class ScuttleDashAbility : GenericDashCharacterAbility
+public class ScuttleEvoAbilityDashData : ADashEvolutionAbilityData
+public class LeapDashCharacterAbility : ADashCharacterAbility, IAreaOfEffectUser
+public class LeapEvoAbilityDashData : ADashEvolutionAbilityData
+public class CrabbyBrambleAttack_CharacterAbility : CharacterAbility
+public class CrabbyBrambleAttack_WallSpawner : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour
+private enum CrabbyBrambleAttack_Deployable.EAttackState
+public class CrabbyBrambleAttack_Deployable : ADeployableAttackController
+public enum AttackArea.EAttackAreaState
+public class AttackArea : MonoBehaviour
+public class CharacterAttackPatternAttack : EICCharacterAttack, IRegularAttackPatternUser, IBaseAttackPatternUser, IMonoBehaviour, IMovementSpeedModifier
+public class CharacterMeleeAttack : EICCharacterAttack
+private enum CharacterChargeAttack.EHitObstacleStateDuringCharge
+public class CharacterChargeAttack : EICCharacterAttack, IStatusChanger
+public class ChargeAttackAttachableVisual : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour
+public abstract class ADeployableAttackController : TopDownMonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour, IOwnedByAttackableEntity
+public class CharacterDeployableAttack : EICCharacterAttack
+private enum ExpandingOverTimeDamageableAttackController.EAttackState
+public class ExpandingOverTimeDamageableAttackController : ADeployableAttackController
+public sealed class EICCharacterAttack.OnTriedUsingUnauthorizedAbilityDelegate : MulticastDelegate
+public abstract class EICCharacterAttack : Weapon, IOwnedByAttackableEntity, IMonoBehaviour, IMovementDisabler, IStatusChanger
+public enum EStopNavMeshMovementForAttackMode
+public enum CharacterChargedRangedAttack.EChargeState
+public class CharacterChargedRangedAttack : CharacterRangedAttack
+public class CharacterRangedAttack : EICCharacterAttack
+public abstract class AEICProjectile : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour, IOwnedByAttackableEntity
+public class SpitProjectile : AEICProjectile
+public class SplineBasedProjectile : AEICProjectile
+public class StonerProjectile : AEICProjectile
+public abstract class AAttackReactor : MonoBehaviour
+public class AddStatusWhileCharging_AttackReactor : AAttackReactor, IStatusChanger
+public class AddStatusWhileExecutingAttack_AttackReactor : AAttackReactor, IStatusChanger
+public class SetFacingDirectionAnimationParam : CharacterAbility
+internal class BodyChainPart_DiveAttack_Aquaconda
+public class DiveAttack_Aquaconda : ADiveAttack
+public struct DropletAttackMoment_Aquaconda
+public class DropletData_DiveAttack_Aquaconda : ScriptableObject
+public class DropletProjectile_Aquaconda : SpitProjectile
+public class WaveFollowupAttackReactor_TailAttack_Aquaconda : MonoBehaviour
+public class AttachableVisual_DiveAttack : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour, IOwnedByAttackableEntity
+public class Cataclysm_MeteorProjectile : SpitProjectile
+public class EggSpitProjectile_Krabken : SplineBasedProjectile
+public class EggSpit_EnemySpawnChances : ScriptableObject
+public class FungalBreath_Krabken : EICCharacterAttack
+private enum KrabkenStomp_DamageableAttackController.EAttackState
+public class KrabkenStomp_DamageableAttackController : ADeployableAttackController
+public class SpiderfrogTongueLash : EICCharacterAttack, IStatusChanger
+public struct AttackDamageDataWrapper
+public struct FloatDataWrapper
+public struct ForceImpactDataWrapper
+public struct PercentageDataWrapper
+public struct IntDataWrapper
+public abstract class AAttackEvolutionAbilityData : AEvolutionAbilityData
+public sealed class Antlers_EvoAbilityData : AAttackEvolutionAbilityData
+public abstract class ARangedAttackEvolutionAbilityData : AAttackEvolutionAbilityData
+public sealed class BasicStarting_EvoAbilityAttackData : AAttackEvolutionAbilityData
+public class BeakLongBurrowHighlight : MonoBehaviour
+public class BeakLongBurrowScooper : MonoBehaviour
+public sealed class Beak_EvoAbilityAttackData : AAttackEvolutionAbilityData
+public sealed class BodySlam_EvoAbilityData : AAttackEvolutionAbilityData
+public enum EAttackSlot
+public struct AttackTriggeredEvent
+public struct CharacterAttackManager.AttackCooldownData
+public abstract class CharacterAttackManager : CharacterAbility
+public sealed class Claws_EvoAbilityAttackData : AAttackEvolutionAbilityData
+public enum EAttackAbilityId
+public static class EAttackAbilityIdExt
+public enum EAttackAnimationType
+public static class EAttackAnimationTypeExt
+public enum EAttackDamageType
+public abstract class AAttackHandler : CharacterHandleWeapon
+public class PrimaryAttack_Handler : AAttackHandler
+public class QuaternaryAttack_Handler : AAttackHandler
+public class QuinaryAttack_Handler : AAttackHandler
+public class SecondaryAttack_Handler : AAttackHandler
+public class TertiaryAttack_Handler : AAttackHandler
+public sealed class Horns_EvoAbilityData : AAttackEvolutionAbilityData
+public interface IEvolutionAttackAbility : IEvolutionAbility
+public sealed class Jaws_EvoAbilityAttackData : AAttackEvolutionAbilityData
+public sealed class Leech_EvoAbilityData : AAttackEvolutionAbilityData
+public sealed class Pincer_EvoAbilityAttackData : AAttackEvolutionAbilityData
+public class PlayerAttackManager : CharacterAttackManager
+public sealed class Spit_EvoAbilityData : ARangedAttackEvolutionAbilityData
+public sealed class Spur_EvoAbilityData : AAttackEvolutionAbilityData
+public sealed class Stinger_EvoAbilityAttackData : AAttackEvolutionAbilityData
+public sealed class Stoner_EvoAbilityData : AAttackEvolutionAbilityData
+public sealed class ToeBeans_EvoAbilityData : AAttackEvolutionAbilityData
+public sealed class Trunk_EvoAbilityData : AAttackEvolutionAbilityData
+public sealed class Sharpen_EvoAbilityData : AUltimateAttackEvolutionAbilityData
+public abstract class AUltimateAttackEvolutionAbilityData : AAttackEvolutionAbilityData
+public sealed class Burrower_EvoAbilityData : AUltimateAttackEvolutionAbilityData
+public sealed class ConstrictionTemplate.OnPlayerNoLongerInPositionDelegate : MulticastDelegate
+public class ConstrictionTemplate : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour
+private struct Constriction_EvoAbility.DoTTracker
+public sealed class Constriction_EvoAbilityData : AUltimateAttackEvolutionAbilityData
+public sealed class Courting_EvoAbilityData : AUltimateAttackEvolutionAbilityData
+public sealed class LickWounds_EvoAbilityData : AUltimateAttackEvolutionAbilityData
+public sealed class Moulting_EvoAbilityData : AUltimateAttackEvolutionAbilityData
+public sealed class PistolPincer_EvoAbilityData : AUltimateAttackEvolutionAbilityData
+public class ThrowSpear_Attack_Spitfish : CharacterRangedAttack
+public class SpineappleDamageProjectileDummy : AEICProjectile
+public class ThrowSpineapple_Attack_Thief : CharacterChargedRangedAttack, IAIMovementRequester
+public class EggSpitAttack_Krabken : CharacterRangedAttack
+public class SpiderCrabette_CreateNestEggDeployableAttack : CharacterDeployableAttack, IAIMovementRequester
+public class SpiderNestData : ScriptableObject
+public class SpiderNestDeployable : ADeployableAttackController, IAttackableEntity, IMonoBehaviour
+public class SpitfishTrap_Deployable : ADeployableAttackController, IStatusChanger
+public class Spike_SpinAttack_Shellephant : MonoBehaviour
+public class SpinAttack_Shellephant : EICCharacterAttack
+public class TrunkSwingAttack_Shellephant : CharacterMeleeAttack
+public class RollAttack_Shellephant : EICCharacterAttack
+public class PincerChaseAttack_Projectile_Sandshark : AEICProjectile
+public class PincerChaseAttack_Sandshark : RollAttack_Shellephant
+public class Burrower_UltimateAttack : EICCharacterAttack
+public class TrunkSwingAttack_Player : CharacterMeleeAttack
+public enum EKrabarooMultiAttack
+public static class EKrabarooMultiAttackExt
+public class JumpAttack_Krabaroo : ADiveAttack
+public class MultiAttackData : ScriptableObject
+public class MultiAttack_Krabaroo.DataUsage
+public class MultiAttack_Krabaroo : EICCharacterAttack
+public class CheerleadingAttack_Shared : EICCharacterAttack, IAIMovementRequester, IMovementDisabler
+public abstract class ADiveAttack : EICCharacterAttack
+public abstract class ADetermineSpawnPosition : MonoBehaviour
+public class AIAimAtTarget_DetermineSpawnPosition : ADetermineSpawnPosition
+public class ExplicitPosition_DetermineSpawnPosition : ADetermineSpawnPosition
+public class SpawnInRadiusAroundTarget_DetermineSpawnPosition : ADetermineSpawnPosition
+public abstract class ABaseAttackPattern : ScriptableObject
+public interface IBaseAttackPatternUser : IMonoBehaviour
+public interface IRegularAttackPatternUser : IBaseAttackPatternUser, IMonoBehaviour
+public abstract class ARegularAlterAttackArea_AttackPatternModifier : ARegularAttackPatternModifier
+public class CommentRegular_AttackPatternModifier : ARegularAttackPatternModifier
+public class DisableAttackArea_AttackPatternModifier : ARegularAlterAttackArea_AttackPatternModifier
+public class EnableDamageArea_AttackPatternModifier : ARegularAlterAttackArea_AttackPatternModifier
+public class ShowWarningArea_AttackPatternModifier : ARegularAlterAttackArea_AttackPatternModifier
+public class WaitForFixedTime_AttackPatternModifier : ARegularAttackPatternModifier
+public interface ITemperatureDamageCloaker
+public class AmmoHandler : MonoBehaviour
+public abstract class AMovementController : MonoBehaviour
+public sealed class DamageValueAdjustment : MulticastDelegate
+public abstract class ACharmController : MonoBehaviour
+public class EnemyPassiveCharmController : MonoBehaviour, IPlayerInteractable, IMonoBehaviour
+public interface IPreventPassiveCharming
+public class PassiveCharmData : ScriptableObject
+private struct PassiveCharmingManager.PassiveCharmEntryData
+public enum ECharacterType
+public enum ESprintMode
+public enum EHitDirection
+public class HitReactionController : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour
+public interface IAreaOfEffectUser
+public interface IAttackableEntity : IMonoBehaviour
+public interface IKilledByTextProvider
+public interface IStatCharacter : IVisualStatCharacter, IMonoBehaviour
+public interface IVisualStatCharacter : IMonoBehaviour
+public interface IOwnedByAttackableEntity : IMonoBehaviour
+public interface IVisibilityCloaker
+public class CourtedGoToLocationMarker : MonoBehaviour
+public enum EDeathVisual
+public class EffectArea : MonoBehaviour
+public sealed class PlayerMovementController : AMovementController
+public class PlayerVisualRendererForUICanvas : MonoBehaviour
+public class ShowHealthBarOnlyWhenLow : MonoBehaviour
+public class TriggerPlayerReady : MonoBehaviour
+public class VisualController : MonoBehaviour
+public class ResizeToCharacterSize : MonoBehaviour
+public class TerrainAudioPlayer : TopDownMonoBehaviour
+public class WaterSplishSplash : MonoBehaviour
+public enum EMovementModifierElement
+public class MovementSpeedAffectorsData.ModificationData
+public class MovementSpeedAffectorsData : ScriptableObject
+public class MovementSpeedModificationController : MonoBehaviour
+public class MovementSpeedModifier : MonoBehaviour
+public class BossData : ScriptableObject
+public class BossEntity : CharacterAbility, IStatusChanger
+private class BossMusicChanger.FinalBossMusicData
+public class BossMusicChanger : MonoBehaviour
+public class BossMusicData
+public class BossTierData.BossGroup
+public class BossTierData : ScriptableObject
+public enum EBoss
+public enum EBossGroup
+public static class EBossExt
+public enum EBossFightEndedState
+public enum EBossTimeOutOrDeathResult
+public abstract class AEnragementEffect
+public class EnragementData
+public class TrackBossKilledEvent : MonoBehaviour
+public sealed class Cobweb.OnCobwebReturnedDelegate : MulticastDelegate
+public class Cobweb : MonoBehaviour, ISpawningPoolBehaviour, IMonoBehaviour
+public class CobwebSpawner : MonoBehaviour
+public class CobwebSpawnerData : ScriptableObject
+public class ForceCrawleesToForgetAboutPlayerWhenBossFightEnds : MonoBehaviour, IStatusChanger
+public class FinalBossCataclysm : CharacterAbility
+public class FinalBossCataclysmData : ScriptableObject
+public class KrabkenTentacleSpawner : CharacterAbility
+public class KrabkenTentacleSpawnerData : ScriptableObject
+public class Tentacle : CharacterAbility, IMovementDisabler, IStatusChanger
+public class TentacleData : ScriptableObject
+public class CooldownAttacks_EnragementEffect : AEnragementEffect
+public class EquipAttack_EnragementEffect : AEnragementEffect
+public class IncreaseStat_EnragementEffect : AEnragementEffect
+public class StartCataclysmEvent_EnragementEffect : AEnragementEffect
+public interface IEnemyCharacter : IStatCharacter, IVisualStatCharacter, IMonoBehaviour
+public class AutoActivateSprinting : MonoBehaviour
+public class DamageOnTouchDamageModifier : MonoBehaviour, IDamageMitigatorProvider
+public enum EEnemyArchetype
+public static class EEnemyArchetypeExt
+public enum EEnemyAudioPriority
+public enum EEnemyRank
+public static class EEnemyRankExtensions
+public enum EEnemyShinyState
+public class EnemyAttackManager : CharacterAttackManager
+public sealed class EnemyCharmController : ACharmController, IStatusChanger
+private enum EnemySpawner.EForcedBehaviour
+public class EnemySpawner : ASpawner
+public class ForceFaceTarget : MonoBehaviour
+public class NightEyes : MonoBehaviour
+public class PreventDamageFromSpiders : MonoBehaviour
+public struct BossSpawnInfo
+public sealed class EnemyDirector.OnEnemySpawnedDelegate : MulticastDelegate
+private struct EnemyDirector.EnemySpawnInfoWithCallback
+private enum EnemyDirector.ETriggerBossState
+private class EnemyDirector.EnemyAI_PUMA : IPriorityUpdatable
+private enum EnemyDirector.EBTUpdateType
+public class EnemyDirector__Codex
+public struct EnemySpawnInfo
+public class ThiefBraveryData : ScriptableObject
+public class ThiefEnemyAI : MonoBehaviour
+public abstract class ASwapAnimator : MonoBehaviour
+public class SwapAnimatorOnSpearStateLost : ASwapAnimator
+public class SwapAnimatorOnTerrainChange : ASwapAnimator
+public class CamouflageData_Spiderfrog : ScriptableObject
+public class Camouflage_Spiderfrog : MonoBehaviour, IVisibilityCloaker, IPreventPassiveCharming
+public class FreezeWhenNearSandsharks : MonoBehaviour, IMovementDisabler
+public class RespondToBeingNearASandshark : MonoBehaviour
+private enum SandSharkSoundWaveDetector.EInvestigationState
+public class SandSharkSoundWaveDetector : MonoBehaviour
+public class SoundWaveEmissionWave : AutoReturnToPoolAtEndOfAnimation
+public class SoundWaveEmitter : MonoBehaviour
+private class SoundWaveManager.SoundWaveEmitterTrackingData
+public class SwapColliderWhileWalking : MonoBehaviour
+public class MimicAsFruit : CharacterAbility, IVisibilityCloaker, ISeeminglyEdibleItem, IMonoBehaviour, ITemperatureDamageCloaker, IMovementDisabler, IPreventPassiveCharming
+public class MimicAsFruitData : ScriptableObject
+public class PreventFleeingIfAttackIsAvailable : CharacterAbility
+public class CrabbybaraMoodData : ScriptableObject
+public enum ECrabbybaraMood
+public interface IAiDisabler
+public enum EMovementState
+public enum ENavigationType
+public interface IAIMovementRequester
+public interface IMovementDisabler
+public interface IMovementSpeedModifier
+public interface IMovementSpeedMultiplier
+public class NavMeshController : AMovementController
+public sealed class AIDetectionController.OverrideCalculateAttackTargetScoreDelegate : MulticastDelegate
+public sealed class AIDetectionController.GetCurrentFoodItemOverrideCallbackDelegate : MulticastDelegate
+public class AIDetectionController : TopDownMonoBehaviour, IAttackableEntity, IMonoBehaviour, ITdeToEicEnemyEntityBridge, IStatusChanger
+public class AutoGuideToPlayer : MonoBehaviour, IVisibilityCloaker, IAiDisabler, IAIMovementRequester, IMovementSpeedModifier
+public static class NavMeshHelper
+private struct OverrideNavMeshAreaCost.NavMeshAreaOverride
+public class OverrideNavMeshAreaCost : MonoBehaviour
+public abstract class APreventBeingAttackedOnSight : MonoBehaviour
+public class PoisonousSkin_PreventBeingAttackedOnSight : APreventBeingAttackedOnSight
+public class EntityPackGroup
+public static class EntityPackManager
+public class PackEntity : CharacterAbility
+public class PackEntityData : ScriptableObject
+public class CanUseAttack_Conditional : ParentTask
+public class MakeAttack : Action
+public class CreateBurrow : Action
+public class EnterBurrow : Action
+public class ExitBurrow : Action
+public class Eat_BTAction : Action
+public class EIC_WithinDistanceToObject : Conditional
+public class GameObjectExists : Conditional
+public class HasAtLeastXHp : Conditional
+public class IsAlpha_Conditional : Conditional
+public class CanUseDashAbility : Conditional
+public class IsUsingDashAbility : Conditional
+public class StartDashAbility : Action
+public class ConsumeFoodInstantly_ThiefBTAction : Action
+public class PickUpOrDropFood_ThiefBTAction : Action
+public class StonerAmmo_AIHandler : MonoBehaviour
+public abstract class AThrowableObjectAIHandlerData : ScriptableObject
+public class StonerAmmo_AIHandlerData : AThrowableObjectAIHandlerData
+public class ThrowSpineapple_AIHandlerData : AThrowableObjectAIHandlerData
+private enum UILineRenderer.SegmentType
+public enum UILineRenderer.JoinType
+public class UILineRenderer : MaskableGraphic
+public struct UIDefaultInputActions.UIActions
+public struct UIDefaultInputActions.DifficultySelectorActions
+public struct UIDefaultInputActions.PanelShortcutsActions
+public struct UIDefaultInputActions.ChoiceSelectionPanelActions
+public struct UIDefaultInputActions.CheatHotkeysActions
+public struct UIDefaultInputActions.MainMenuShortcutsActions
+public struct UIDefaultInputActions.EndScreenShortcutsActions
+public struct UIDefaultInputActions.LoginScreenShortcutsActions
+public struct UIDefaultInputActions.ExtendedMenuShortcutsActions
+public struct UIDefaultInputActions.LanguageSelectionActions
+public struct UIDefaultInputActions.CreditsActions
+public interface UIDefaultInputActions.IUIActions
+public interface UIDefaultInputActions.IDifficultySelectorActions
+public interface UIDefaultInputActions.IPanelShortcutsActions
+public interface UIDefaultInputActions.IChoiceSelectionPanelActions
+public interface UIDefaultInputActions.ICheatHotkeysActions
+public interface UIDefaultInputActions.IMainMenuShortcutsActions
+public interface UIDefaultInputActions.IEndScreenShortcutsActions
+public interface UIDefaultInputActions.ILoginScreenShortcutsActions
+public interface UIDefaultInputActions.IExtendedMenuShortcutsActions
+public interface UIDefaultInputActions.ILanguageSelectionActions
+public interface UIDefaultInputActions.ICreditsActions
+public enum VirtualMouseInput.CursorMode
+public class VirtualMouseInput : MonoBehaviour
+public enum ContentReadAction
+public enum HttpAction
+public enum HttpCompletionOption
+public class HttpClient
+public class ByteArrayContent : IHttpContent
+public class FormUrlEncodedContent : IHttpContent
+public interface IHttpContent
+public class MultipartFormDataContent : MultipartContent
+public class StreamContent : IHttpContent
+public class StringContent : IHttpContent
+public class HttpRequestMessage
+public class HttpResponseMessage
+public class UploadStatusMessage
+public static class AuthHelper
+public class Dispatcher : MonoBehaviour, IDispatcher
+public interface IDispatcher
+public abstract class HttpBase
+public class HttpRequest : HttpBase
+public class BehaviorTree : Behavior
+public class ExternalBehaviorTree : ExternalBehavior
+public class FloatSliderAttribute : ObjectDrawerAttribute
+public class IntSliderAttribute : ObjectDrawerAttribute
+public class BehaviorTreeReference : BehaviorReference
+public class Idle : Action
+public class Log : Action
+public class PerformInterruption : Action
+public class GetFieldValue : Action
+public class GetPropertyValue : Action
+public class InvokeMethod : Action
+public class SetFieldValue : Action
+public class SetPropertyValue : Action
+public class RestartBehaviorTree : Action
+public class SendEvent : Action
+public enum StackedAction.ComparisonType
+public class StackedAction : Action
+public class StartBehaviorTree : Action
+public class StopBehaviorTree : Action
+public class Wait : Action
+public class Parallel : Composite
+public class ParallelComplete : Composite
+public class ParallelSelector : Composite
+public class PrioritySelector : Composite
+[TaskDescription("Similar to the selector task, the random selector task will return success as soon as a child task returns success.  The difference is that the random selector class will run its children in a random order. The selector task is deterministic in that it will always run the tasks from left to right within the tree. The random selector task shuffles the child tasks up and then begins execution in a random order. Other than that the random selector class is the same as the selector class. It will continue running tasks until a task completes successfully. If no child tasks return success then it will return failure.")]
+public class RandomSelector : Composite
+[TaskDescription("Similar to the sequence task, the random sequence task will return success as soon as every child task returns success.  The difference is that the random sequence class will run its children in a random order. The sequence task is deterministic in that it will always run the tasks from left to right within the tree. The random sequence task shuffles the child tasks up and then begins execution in a random order. Other than that the random sequence class is the same as the sequence class. It will stop running tasks as soon as a single task ends in failure. On a task failure it will stop executing all of the child tasks and return failure. If no child returns failure then it will return success.")]
+public class RandomSequence : Composite
+public class Selector : Composite
+public class SelectorEvaluator : Composite
+public class Sequence : Composite
+public class UtilitySelector : Composite
+public class HasReceivedEvent : Conditional
+public class HasEnteredCollision : Conditional
+public class HasEnteredCollision2D : Conditional
+public class HasEnteredTrigger : Conditional
+public class HasEnteredTrigger2D : Conditional
+public class HasExitedCollision : Conditional
+public class HasExitedCollision2D : Conditional
+public class HasExitedTrigger : Conditional
+public class HasExitedTrigger2D : Conditional
+public class RandomProbability : Conditional
+public class CompareFieldValue : Conditional
+public class ComparePropertyValue : Conditional
+public enum StackedConditional.ComparisonType
+public class StackedConditional : Conditional
+public class ConditionalEvaluator : Decorator
+public class Cooldown : Decorator
+public class Interrupt : Decorator
+public class Inverter : Decorator
+public class Repeater : Decorator
+public class ReturnFailure : Decorator
+public class ReturnSuccess : Decorator
+public class TaskGuard : Decorator
+public class UntilFailure : Decorator
+public class UntilSuccess : Decorator
+public class EntryTask : ParentTask
+public class Angle : Action
+public class ClampMagnitude : Action
+public class Distance : Action
+public class Dot : Action
+public class GetForwardVector : Action
+public class GetMagnitude : Action
+public class GetRightVector : Action
+public class GetSqrMagnitude : Action
+public class GetUpVector : Action
+public class GetVector2 : Action
+public class GetXYZ : Action
+public class Lerp : Action
+public class MoveTowards : Action
+public class Multiply : Action
+public class Normalize : Action
+public enum Operator.Operation
+public class Operator : Action
+public class RotateTowards : Action
+public class SetValue : Action
+public class SetXYZ : Action
+public class ClampMagnitude : Action
+public class Distance : Action
+public class Dot : Action
+public class GetMagnitude : Action
+public class GetRightVector : Action
+public class GetSqrMagnitude : Action
+public class GetUpVector : Action
+public class GetVector3 : Action
+public class GetXY : Action
+public class Lerp : Action
+public class MoveTowards : Action
+public class Multiply : Action
+public class Normalize : Action
+public enum Operator.Operation
+public class Operator : Action
+public class SetValue : Action
+public class SetXY : Action
+public class Find : Action
+public class GetAngleToTarget : Action
+public class GetChild : Action
+public class GetChildCount : Action
+public class GetEulerAngles : Action
+public class GetForwardVector : Action
+public class GetLocalEulerAngles : Action
+public class GetLocalPosition : Action
+public class GetLocalRotation : Action
+public class GetLocalScale : Action
+public class GetParent : Action
+public class GetPosition : Action
+public class GetRightVector : Action
+public class GetRotation : Action
+public class GetUpVector : Action
+public class IsChildOf : Conditional
+public class LookAt : Action
+public class Rotate : Action
+public class RotateAround : Action
+public class SetEulerAngles : Action
+public class SetForwardVector : Action
+public class SetLocalEulerAngles : Action
+public class SetLocalPosition : Action
+public class SetLocalRotation : Action
+public class SetLocalScale : Action
+public class SetParent : Action
+public class SetPosition : Action
+public class SetRightVector : Action
+public class SetRotation : Action
+public class SetUpVector : Action
+public class Translate : Action
+public class IsPaused : Conditional
+public class IsPlaying : Conditional
+public class Pause : Action
+public class Play : Action
+public class Resume : Action
+public class Stop : Action
+public class GetDeltaTime : Action
+public class GetRealtimeSinceStartup : Action
+public class GetTime : Action
+public class GetTimeScale : Action
+public class SetTimeScale : Action
+public class BuildString : Action
+public class CompareTo : Action
+public class Format : Action
+public class GetLength : Action
+public class GetRandomString : Action
+public class GetSubstring : Action
+public class IsNullOrEmpty : Conditional
+public class Replace : Action
+public class SetString : Action
+public class GetCenter : Action
+public class GetRadius : Action
+public class SetCenter : Action
+public class SetRadius : Action
+public class CompareSharedBool : Conditional
+public class CompareSharedColor : Conditional
+public class CompareSharedFloat : Conditional
+public class CompareSharedGameObject : Conditional
+public class CompareSharedGameObjectList : Conditional
+public class CompareSharedInt : Conditional
+public class CompareSharedObject : Conditional
+public class CompareSharedObjectList : Conditional
+public class CompareSharedQuaternion : Conditional
+public class CompareSharedRect : Conditional
+public class CompareSharedString : Conditional
+public class CompareSharedTransform : Conditional
+public class CompareSharedTransformList : Conditional
+public class CompareSharedVector2 : Conditional
+public class CompareSharedVector3 : Conditional
+public class CompareSharedVector4 : Conditional
+public class SetSharedBool : Action
+public class SetSharedColor : Action
+public class SetSharedFloat : Action
+public class SetSharedGameObject : Action
+public class SetSharedGameObjectList : Action
+public class SetSharedInt : Action
+public class SetSharedObject : Action
+public class SetSharedObjectList : Action
+public class SetSharedQuaternion : Action
+public class SetSharedRect : Action
+public class SetSharedString : Action
+public class SetSharedTransform : Action
+public class SetSharedTransformList : Action
+public class SetSharedVector2 : Action
+public class SetSharedVector3 : Action
+public class SetSharedVector4 : Action
+public class SharedGameObjectsToGameObjectList : Action
+public class SharedGameObjectToTransform : Action
+public class SharedTransformsToTransformList : Action
+public class SharedTransformToGameObject : Action
+public class AddForce : Action
+public class AddForceAtPosition : Action
+public class AddTorque : Action
+public class GetAngularDrag : Action
+public class GetAngularVelocity : Action
+public class GetDrag : Action
+public class GetGravityScale : Action
+public class GetIsKinematic : Action
+public class GetMass : Action
+public class GetPosition : Action
+public class GetRotation : Action
+public class GetVelocity : Action
+public class IsKinematic : Conditional
+public class IsSleeping : Conditional
+public class MovePosition : Action
+public class MoveRotation : Action
+public class SetAngularDrag : Action
+public class SetAngularVelocity : Action
+public class SetDrag : Action
+public class SetGravityScale : Action
+public class SetIsKinematic : Action
+public class SetMass : Action
+public class SetVelocity : Action
+public class Sleep : Conditional
+public class WakeUp : Conditional
+public class AddExplosionForce : Action
+public class AddForce : Action
+public class AddForceAtPosition : Action
+public class AddRelativeForce : Action
+public class AddRelativeTorque : Action
+public class AddTorque : Action
+public class GetAngularDrag : Action
+public class GetAngularVelocity : Action
+public class GetCenterOfMass : Action
+public class GetDrag : Action
+public class GetFreezeRotation : Action
+public class GetIsKinematic : Action
+public class GetMass : Action
+public class GetPosition : Action
+public class GetRotation : Action
+public class GetUseGravity : Action
+public class GetVelocity : Action
+public class IsKinematic : Conditional
+public class IsSleeping : Conditional
+public class MovePosition : Action
+public class MoveRotation : Action
+public class SetAngularDrag : Action
+public class SetAngularVelocity : Action
+public class SetCenterOfMass : Action
+public class SetConstraints : Action
+public class SetDrag : Action
+public class SetFreezeRotation : Action
+public class SetIsKinematic : Action
+public class SetMass : Action
+public class SetPosition : Action
+public class SetRotation : Action
+public class SetUseGravity : Action
+public class SetVelocity : Action
+public class Sleep : Conditional
+public class UseGravity : Conditional
+public class WakeUp : Conditional
+public class IsVisible : Conditional
+public class SetMaterial : Action
+public class Angle : Action
+public class AngleAxis : Action
+public class Dot : Action
+public class Euler : Action
+public class FromToRotation : Action
+public class Identity : Action
+public class Inverse : Action
+public class Lerp : Action
+public class LookRotation : Action
+public class RotateTowards : Action
+public class Slerp : Action
+public class DeleteAll : Action
+public class DeleteKey : Action
+public class GetFloat : Action
+public class GetInt : Action
+public class GetString : Action
+public class HasKey : Conditional
+public class Save : Action
+public class SetFloat : Action
+public class SetInt : Action
+public class SetString : Action
+public class Circlecast : Action
+public class Linecast : Action
+public class Raycast : Action
+public class Linecast : Action
+public class Raycast : Action
+public class SphereCast : Action
+public class Clear : Action
+public class GetDuration : Action
+public class GetEnableEmission : Action
+public class GetLoop : Action
+public class GetMaxParticles : Action
+public class GetParticleCount : Action
+public class GetPlaybackSpeed : Action
+public class GetTime : Action
+public class IsAlive : Conditional
+public class IsPaused : Conditional
+public class IsPlaying : Conditional
+public class IsStopped : Conditional
+public class Pause : Action
+public class Play : Action
+public class SetEnableEmission : Action
+public class SetLoop : Action
+public class SetMaxParticles : Action
+public class SetPlaybackSpeed : Action
+public class SetStartColor : Action
+public class SetStartDelay : Action
+public class SetStartLifetime : Action
+public class SetStartRotation : Action
+public class SetStartSize : Action
+public class SetStartSpeed : Action
+public class SetTime : Action
+public class Simulate : Action
+public class Stop : Action
+public class GetAcceleration : Action
+public class GetAngularSpeed : Action
+public class GetDestination : Action
+public class GetIsStopped : Action
+public class GetRemainingDistance : Action
+public class GetSpeed : Action
+public class IsStopped : Conditional
+public class Move : Action
+public class ResetPath : Action
+public class Resume : Action
+public class SetAcceleration : Action
+public class SetAngularSpeed : Action
+public class SetDestination : Action
+public class SetIsStopped : Action
+public class SetSpeed : Action
+public class Stop : Action
+public class Warp : Action
+public class BoolComparison : Conditional
+public class BoolFlip : Action
+public enum BoolOperator.Operation
+public class BoolOperator : Action
+public class FloatAbs : Action
+public class FloatClamp : Action
+public enum FloatComparison.Operation
+public class FloatComparison : Conditional
+public enum FloatOperator.Operation
+public class FloatOperator : Action
+public class IntAbs : Action
+public class IntClamp : Action
+public enum IntComparison.Operation
+public class IntComparison : Conditional
+public enum IntOperator.Operation
+public class IntOperator : Action
+public class IsFloatPositive : Conditional
+public class IsIntPositive : Conditional
+public class Lerp : Action
+public class LerpAngle : Action
+public class RandomBool : Action
+public class RandomFloat : Action
+public class RandomInt : Action
+public class SetBool : Action
+public class SetFloat : Action
+public class SetInt : Action
+public class GetColor : Action
+public class GetCookieSize : Action
+public class GetIntensity : Action
+public class GetRange : Action
+public class GetShadowBias : Action
+public class GetShadowStrength : Action
+public class GetSpotAngle : Action
+public class SetColor : Action
+public class SetCookie : Action
+public class SetCookieSize : Action
+public class SetCullingMask : Action
+public class SetIntensity : Action
+public class SetRange : Action
+public class SetShadowBias : Action
+public class SetShadows : Action
+public class SetShadowSoftnessStrength : Action
+public class SetSpotAngle : Action
+public class SetType : Action
+public class GetLayer : Action
+public class SetLayer : Action
+public class GetAcceleration : Action
+public class GetAxis : Action
+public class GetAxisRaw : Action
+public class GetButton : Action
+public class GetKey : Action
+public class GetMouseButton : Action
+public class GetMousePosition : Action
+public class IsButtonDown : Conditional
+public class IsButtonUp : Conditional
+public class IsKeyDown : Conditional
+public class IsKeyUp : Conditional
+public class IsMouseDown : Conditional
+public class IsMouseUp : Conditional
+public class ActiveInHierarchy : Conditional
+public class ActiveSelf : Conditional
+public class CompareLayerMask : Conditional
+public class CompareTag : Conditional
+public class Destroy : Action
+public class DestroyImmediate : Action
+public class Find : Action
+public class FindGameObjectsWithTag : Action
+public class FindWithTag : Action
+public class GetComponent : Action
+public class GetTag : Action
+public class Instantiate : Action
+public class SendMessage : Action
+public class SetActive : Action
+public class SetTag : Action
+public class DrawLine : Action
+public class DrawRay : Action
+public class LogFormat : Action
+public class LogValue : Action
+public class GetEnabled : Action
+public class SetEnabled : Action
+public class GetOffset : Action
+public class GetRadius : Action
+public class SetOffset : Action
+public class SetRadius : Action
+public class GetCenter : Action
+public class GetHeight : Action
+public class GetRadius : Action
+public class GetSlopeLimit : Action
+public class GetStepOffset : Action
+public class GetVelocity : Action
+public class HasColliderHit : Conditional
+public class IsGrounded : Conditional
+public class Move : Action
+public class SetCenter : Action
+public class SetHeight : Action
+public class SetRadius : Action
+public class SetSlopeLimit : Action
+public class SetStepOffset : Action
+public class SimpleMove : Action
+public class GetCenter : Action
+public class GetDirection : Action
+public class GetHeight : Action
+public class GetRadius : Action
+public class SetCenter : Action
+public class SetDirection : Action
+public class SetHeight : Action
+public class SetRadius : Action
+public class GetSize : Action
+public class SetSize : Action
+public class GetCenter : Action
+public class GetSize : Action
+public class SetCenter : Action
+public class SetSize : Action
+public class GetEnabled : Action
+public class IsEnabled : Conditional
+public class SetEnabled : Action
+public class GetIgnoreListenerPause : Action
+public class GetIgnoreListenerVolume : Action
+public class GetLoop : Action
+public class GetMaxDistance : Action
+public class GetMinDistance : Action
+public class GetMute : Action
+public class GetPitch : Action
+public class GetPriority : Action
+public class GetSpread : Action
+public class GetTime : Action
+public class GetTimeSamples : Action
+public class GetVolume : Action
+public class IsPlaying : Conditional
+public class Pause : Action
+public class Play : Action
+public class PlayDelayed : Action
+public class PlayOneShot : Action
+public class PlayScheduled : Action
+public class SetAudioClip : Action
+public class SetIgnoreListenerVolume : Action
+public class SetIgnoreListenerPause : Action
+public class SetLoop : Action
+public class SetMaxDistance : Action
+public class SetMinDistance : Action
+public class SetMute : Action
+public class SetPitch : Action
+public class SetPriority : Action
+public class SetRolloffMode : Action
+public class SetScheduledEndTime : Action
+public class SetScheduledStartTime : Action
+public class SetSpread : Action
+public class SetTime : Action
+public class SetVelocityUpdateMode : Action
+public class SetVolume : Action
+public class Stop : Action
+public class CrossFade : Action
+public class GetApplyRootMotion : Action
+public class GetBoolParameter : Action
+public class GetDeltaPosition : Action
+public class GetDeltaRotation : Action
+public class GetFloatParameter : Action
+public class GetGravityWeight : Action
+public class GetIntegerParameter : Action
+public class GetLayerWeight : Action
+public class GetSpeed : Action
+public class GetStringToHash : Action
+public class InterruptMatchTarget : Action
+public class IsInTransition : Conditional
+public class IsName : Conditional
+public class IsParameterControlledByCurve : Conditional
+public class MatchTarget : Action
+public class Play : Action
+public class SetApplyRootMotion : Action
+public class SetBoolParameter : Action
+public class SetFloatParameter : Action
+public class SetIntegerParameter : Action
+public class SetLayerWeight : Action
+public class SetLookAtPosition : Action
+public class SetLookAtWeight : Action
+public class SetSpeed : Action
+public class SetTrigger : Action
+public class StartPlayback : Action
+public class StartRecording : Action
+public class StopPlayback : Action
+public class StopRecording : Action
+public class WaitForState : Action
+public class Blend : Action
+public class CrossFade : Action
+public class CrossFadeQueued : Action
+public class GetAnimatePhysics : Action
+public class IsPlaying : Conditional
+public class Play : Action
+public class PlayQueued : Action
+public class Rewind : Action
+public class Sample : Action
+public class SetAnimatePhysics : Action
+public class SetWrapMode : Action
+public class Stop : Action
+public abstract class GroupMovement : Action
+public abstract class Movement : Action
+public static class MovementUtility
+public enum DetectionMode
+public class CanHearObject : Conditional
+public class CanSeeObject : Conditional
+public class Cover : NavMeshMovement
+public class Evade : NavMeshMovement
+public class Flee : NavMeshMovement
+public class Flock : NavMeshGroupMovement
+public class Follow : NavMeshMovement
+public class LeaderFollow : NavMeshGroupMovement
+public class MoveTowards : Action
+public abstract class NavMeshGroupMovement : GroupMovement
+public abstract class NavMeshMovement : Movement
+public class Patrol : NavMeshMovement
+public class Pursue : NavMeshMovement
+public class Queue : NavMeshGroupMovement
+public class RotateTowards : Action
+public class Search : NavMeshMovement
+public class Seek : NavMeshMovement
+public class Wander : NavMeshMovement
+public class WithinDistance : Conditional
+public class FancyFootwork_Krabaroo : AEICNavmeshMovement
+public abstract class AEICNavmeshGroupMovement : GroupMovement, IAIMovementRequester
+public abstract class AEICNavmeshMovement : Movement, IAIMovementRequester
+public class EIC_CircleTarget : AEICNavmeshMovement
+public class EIC_Flee : AEICNavmeshMovement
+public class EIC_Flocking : AEICNavmeshGroupMovement
+public class EIC_Seek : AEICNavmeshMovement
+public class EIC_Wander : AEICNavmeshMovement
+public abstract class AKeepDynamicTargetInRange : AEICNavmeshMovement
+public class EIC_KeepTargetInAttackRange : AKeepDynamicTargetInRange
+public class EIC_PursueDynamicTarget : AEICNavmeshMovement
+public class AnimatedGif
+public static class Extensions
+public enum GifClass.GifBlockType
+public enum GifClass.GifVersion
+public class GifClass
+public class GifCreator : IDisposable
+public enum GIFQuality
+public class GrayscaleQuantizer : PaletteQuantizer
+public class Helper
+protected class OctreeQuantizer.Octree.OctreeNode
+private class OctreeQuantizer.Octree
+public class OctreeQuantizer : Quantizer
+public class PaletteQuantizer : Quantizer
+public struct Quantizer.Color32
+public abstract class Quantizer
