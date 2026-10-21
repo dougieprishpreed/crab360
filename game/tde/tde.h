@@ -410,9 +410,11 @@ public:
     virtual float ModifyPreHit(float damage, GameObject* instigator) = 0;
 };
 
-class Health : public Component {
+class Health : public Component, public CoroutineHost {
     CRAB_DECLARE_COMPONENT(Health)
 public:
+    // a running DamageOverTime coroutine (Health.InterruptiblesDamageOverTimeCoroutine)
+    struct InterruptiblesDamageOverTimeCoroutine { u32 id; DamageType* DamageOverTimeType; bool IsRunning; bool interruptible; };
     Health();
     void load(LoadContext& ctx, const Node& d);
     void awake();
@@ -429,6 +431,17 @@ public:
                                        const Vec3& damageDirection, const std::vector<TypedDamage>* typedDamages,
                                        bool canBeAvoided, DamageType* damageType, int contextualTip,
                                        bool avoidPlayingZeroDamageFeedback, int damageMode);
+    // repeated hits (poison...): amountOfRepeats hits durationBetweenRepeats apart, as damage mode 1 (damage over time)
+    virtual void DamageOverTime(float damage, GameObject* instigator, float flickerDuration, float invincibilityDuration,
+                                const Vec3& damageDirection, const std::vector<TypedDamage>* typedDamages, int amountOfRepeats = 0,
+                                float durationBetweenRepeats = 1, bool interruptible = true, DamageType* damageType = 0,
+                                int contextualTip = 0);
+    virtual void InterruptAllDamageOverTime();
+    virtual void StopAllDamageOverTime();
+    virtual void InterruptAllDamageOverTimeOfType(DamageType* damageType);
+    bool HasDamageOverTimeOfType(DamageType* damageType) const;
+    bool IsDamageOverTimeRunning(u32 id) const;
+    void DamageOverTimeFinished(u32 id);
     virtual bool CanTakeDamageThisFrame() const;
     virtual float ComputeDamageOutput(float damage, const std::vector<TypedDamage>* typed, bool damageApplied);
     virtual void Kill();
@@ -514,6 +527,8 @@ protected:
     Vec3 _initialPosition;
     float _invulnerableUntil;
     float _lastDamageTime;
+    std::vector<InterruptiblesDamageOverTimeCoroutine> _damageOverTimeCoroutines;
+    u32 m_damageOverTimeSeq;
 };
 
 // ------------------------------------------------------------------ DamageOnTouch

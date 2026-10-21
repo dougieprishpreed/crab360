@@ -81,6 +81,9 @@ public:
     int maskInteraction() const { return m_maskInteraction; }
     // renderer.material.SetFloat("_waterLevel") on the water level shader (the material instance's value)
     void setWaterLevel(float v) { m_waterLevel = v; m_hasWaterLevel = true; }
+    // renderer.material.SetFloat("_FillAmount") / GetFloat on the sprite fill shader
+    void setFillAmount(float v) { m_fillAmount = v; m_hasFillAmount = true; }
+    float fillAmount() const { return m_hasFillAmount ? m_fillAmount : (m_material ? m_material->fillAmount : 1.0f); }
 private:
     void drawSliced(SpriteBatch& b, const Mat4& m, u32 col, TexHandle tex, ShaderId sh, BlendMode bm);
     Sprite* m_sprite;
@@ -92,6 +95,8 @@ private:
     int m_maskInteraction;
     float m_waterLevel;
     bool m_hasWaterLevel;
+    float m_fillAmount;
+    bool m_hasFillAmount;
 };
 
 class SortingGroup : public Component {

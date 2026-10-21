@@ -100,6 +100,9 @@
     <Filter Include="game\world\combat">
       <UniqueIdentifier>{35857DB7-56ED-5CA9-950A-19E617F07F83}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\world\damage">
+      <UniqueIdentifier>{7DFB009B-D6E5-5F15-879A-9F148623FA3C}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\world\evolutions">
       <UniqueIdentifier>{52C8642B-4050-5109-944A-35E75502FA36}</UniqueIdentifier>
     </Filter>
@@ -237,6 +240,9 @@
     <ClCompile Include="..\..\game\helpers\animation_events.cpp">
       <Filter>game\helpers</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\helpers\material_helpers.cpp">
+      <Filter>game\helpers</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\helpers\trigger_parent.cpp">
       <Filter>game\helpers</Filter>
     </ClCompile>
@@ -276,6 +282,9 @@
     <ClCompile Include="..\..\game\world\world_events.cpp">
       <Filter>game\world</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\world_helpers.cpp">
+      <Filter>game\world</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp">
       <Filter>game\world\biomes</Filter>
     </ClCompile>
@@ -296,6 +305,9 @@
     </ClCompile>
     <ClCompile Include="..\..\game\world\combat\combat.cpp">
       <Filter>game\world\combat</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\damage\damage_status.cpp">
+      <Filter>game\world\damage</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\evolutions\evolution.cpp">
       <Filter>game\world\evolutions</Filter>
@@ -443,6 +455,9 @@
     <ClInclude Include="..\..\game\helpers\animation_events.h">
       <Filter>game\helpers</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\helpers\material_helpers.h">
+      <Filter>game\helpers</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\input\game_input.h">
       <Filter>game\input</Filter>
     </ClInclude>
@@ -473,6 +488,9 @@
     <ClInclude Include="..\..\game\world\world_events.h">
       <Filter>game\world</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\world\world_helpers.h">
+      <Filter>game\world</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h">
       <Filter>game\world\biomes</Filter>
     </ClInclude>
@@ -490,6 +508,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\combat.h">
       <Filter>game\world\combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\damage\damage_status.h">
+      <Filter>game\world\damage</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\evolutions\evolution.h">
       <Filter>game\world\evolutions</Filter>

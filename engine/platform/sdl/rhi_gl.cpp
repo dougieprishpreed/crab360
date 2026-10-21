@@ -29,9 +29,9 @@ static const char* FS_HEADER =
 static const char* FS_SRC[SH_COUNT] = {
     // SH_SPRITE
     "void main() { gl_FragColor = tinted(texture2D(u_tex, v_uv) * v_col); }\n",
-    // SH_SPRITE_FILL: aux.x = fill amount, aux.y = mode (0 = vertical, 1 = horizontal), aux.z/w = local v/u
-    "void main() { float t = v_aux.y > 0.5 ? v_aux.w : v_aux.z; if (t > v_aux.x) discard;"
-    " gl_FragColor = tinted(texture2D(u_tex, v_uv) * v_col); }\n",
+    // SH_SPRITE_FILL: aux.x = _FillAmount (texture v that still shows); colour applied twice like the shader graph
+    "void main() { vec4 t = texture2D(u_tex, v_uv); float a = v_aux.x >= v_uv.y ? t.a : 0.0; if (a <= 0.0) discard;"
+    " gl_FragColor = vec4(t.rgb * v_col.rgb * v_col.rgb, a * v_col.a); }\n",
     // SH_WATER_LEVEL: aux.x = _waterLevel (texture v), aux.y = _spriteFactor, aux.z = time; tint = _ColourTint (linear light)
     "void main() { vec4 t = texture2D(u_tex, v_uv);"
     " float wave = (cos((v_aux.z * 0.005 + v_uv.x) * 1622.0) + 6.32) * 0.087108;"

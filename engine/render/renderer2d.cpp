@@ -97,7 +97,7 @@ SortingGroup* Renderer::sortingGroup() const {
 // ---------------------------------------------------------------- SpriteRenderer
 SpriteRenderer::SpriteRenderer()
     : m_sprite(0), m_flipX(false), m_flipY(false), m_drawMode(DM_SIMPLE), m_sortPoint(0), m_maskInteraction(0),
-      m_waterLevel(0), m_hasWaterLevel(false) {}
+      m_waterLevel(0), m_hasWaterLevel(false), m_fillAmount(1), m_hasFillAmount(false) {}
 
 void SpriteRenderer::load(LoadContext& ctx, const Node& d) {
     Renderer::load(ctx, d);
@@ -164,6 +164,7 @@ void SpriteRenderer::draw(SpriteBatch& b) {
         vaux[3] = 0;
         if (tint.a <= 0 && m_material->colourTint.a > 0) tnt = m_material->colourTint.toRGBA8();
     }
+    if (sh == SH_SPRITE_FILL) vaux[0] = fillAmount();
     if (m_drawMode != DM_SIMPLE && (m_sprite->border.x > 0 || m_sprite->border.y > 0 || m_sprite->border.z > 0 || m_sprite->border.w > 0)) {
         drawSliced(b, m, col, tex, sh, bm);
         return;
@@ -179,7 +180,6 @@ void SpriteRenderer::draw(SpriteBatch& b) {
     }
     u32 base = b.reserve(nv, ni, tex, sh, bm);
     float z = m.m[14];
-    float lh = s.boundsMax.y - s.boundsMin.y;
     for (int i = 0; i < nv; ++i) {
         Vertex* v = b.vtx(base + i);
         float lx = s.verts[i * 4] * sx, ly = s.verts[i * 4 + 1] * sy;
@@ -190,12 +190,6 @@ void SpriteRenderer::draw(SpriteBatch& b) {
         v->color = col;
         v->tint = tnt;
         v->aux[0] = vaux[0]; v->aux[1] = vaux[1]; v->aux[2] = vaux[2]; v->aux[3] = vaux[3];
-        // local normalized height / width for the fill shader
-        if (sh == SH_SPRITE_FILL) {
-            v->aux[2] = lh > 0 ? (s.verts[i * 4 + 1] - s.boundsMin.y) / lh : 0;
-            float lw = s.boundsMax.x - s.boundsMin.x;
-            v->aux[3] = lw > 0 ? (s.verts[i * 4] - s.boundsMin.x) / lw : 0;
-        }
     }
     for (int i = 0; i < ni; ++i) b.index((u16)(base + s.indices[i]));
 }

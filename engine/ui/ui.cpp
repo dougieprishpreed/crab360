@@ -236,6 +236,7 @@ void Graphic::fillAux(Vertex* v) const {
     } else {
         v->aux[0] = v->aux[1] = v->aux[2] = v->aux[3] = 0;
         if (m_material && m_material->shader == SH_GREYSCALE) v->aux[0] = m_material->effectAmount;
+        if (m_material && m_material->shader == SH_SPRITE_FILL) v->aux[0] = m_material->fillAmount;
     }
 }
 

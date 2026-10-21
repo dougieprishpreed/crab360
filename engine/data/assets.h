@@ -76,7 +76,7 @@ class Material : public Asset {
 public:
     enum { TYPE = AT_MATERIAL };
     Material() : Asset(TYPE), shader(SH_SPRITE), blend(BM_ALPHA), mainTex(0), effectAmount(1), waterLevel(0), spriteFactor(0.015625f),
-                 colourTint(1, 1, 1, 0) {}
+                 colourTint(1, 1, 1, 0), fillAmount(1) {}
     bool init();
     ShaderId shader;
     BlendMode blend;
@@ -85,6 +85,7 @@ public:
     float waterLevel;            // water level shader: _waterLevel (texture v of the water line)
     float spriteFactor;          //   _spriteFactor (sprite height in texture v; width of the wavy edge)
     Color colourTint;            //   _ColourTint (linear-light tint, a = amount)
+    float fillAmount;            // sprite fill shader: _FillAmount (texture v below which the sprite shows)
     std::string shaderName;
     float getFloat(const char* prop, float def) const;
     Color getColor(const char* prop, const Color& def) const;

@@ -628,7 +628,101 @@ Health::Health()
       DeathMMFeedbacks(0), LastHealed(0), LastDamage(0), LastDamageActuallyTaken(0), LastDamageContextualTip(0),
       OnTryAvoidHit(0), CanIgnoreDamageFromTargetCallback(0), CanIgnoreDamageFromTargetContext(0), _character(0),
       _characterMovement(0), _controller(0), _collider2D(0), _initialized(false), _initialLayer(0), _invulnerableUntil(0),
-      _lastDamageTime(-1) {}
+      _lastDamageTime(-1), m_damageOverTimeSeq(0) {}
+
+// ---------------------------------------------------------------- damage over time
+namespace {
+class DamageOverTimeCo : public Coroutine<Health> {
+public:
+    DamageOverTimeCo(Health* h, u32 id, float damage, GameObject* instigator, float invincibility, const Vec3& dir,
+                     const std::vector<TypedDamage>* typed, int repeats, float between, DamageType* type, int tip)
+        : Coroutine<Health>(h), m_id(id), m_damage(damage), m_instigator(instigator), m_invincibility(invincibility), m_dir(dir),
+          m_repeats(repeats), m_between(between), m_type(type), m_tip(tip), m_i(0), m_hasTyped(typed != 0) {
+        if (typed) m_typed = *typed;
+        // a zero direction gets a random one per hit
+        m_randomDir = dir.dot(dir) < 1e-10f;
+    }
+    bool resume(Health* h) {
+        if (!h->IsDamageOverTimeRunning(m_id)) return false;      // StopCoroutine
+        if (state == 1) ++m_i;
+        state = 1;
+        if (m_i >= m_repeats) {
+            h->DamageOverTimeFinished(m_id);
+            return false;
+        }
+        Vec3 dir = m_dir;
+        if (m_randomDir) {
+            Vec2 r = Random::insideUnitCircle();
+            float l = r.length();
+            dir = l > 1e-5f ? Vec3(r.x / l, r.y / l, 0) : Vec3(0, 0, 0);
+        }
+        h->DamageFull(m_damage, m_instigator.get(), m_invincibility, dir, m_hasTyped ? &m_typed : 0, false, m_type, m_tip, false, 1);
+        waitForSeconds(m_between);
+        return true;
+    }
+private:
+    u32 m_id;
+    float m_damage;
+    Ref<GameObject> m_instigator;
+    float m_invincibility;
+    Vec3 m_dir;
+    std::vector<TypedDamage> m_typed;
+    int m_repeats;
+    float m_between;
+    DamageType* m_type;
+    int m_tip, m_i;
+    bool m_hasTyped, m_randomDir;
+};
+} // namespace
+
+void Health::DamageOverTime(float damage, GameObject* instigator, float, float invincibilityDuration, const Vec3& dir,
+                            const std::vector<TypedDamage>* typed, int repeats, float between, bool interruptible, DamageType* type,
+                            int contextualTip) {
+    if (CurrentHealth <= 0) return;
+    if (ComputeDamageOutput(damage, typed, false) == 0) return;
+    // finished entries only matter to nobody (HasDamageOverTimeOfType looks at running ones)
+    for (u32 i = 0; i < _damageOverTimeCoroutines.size();)
+        if (!_damageOverTimeCoroutines[i].IsRunning) _damageOverTimeCoroutines.erase(_damageOverTimeCoroutines.begin() + i);
+        else ++i;
+    InterruptiblesDamageOverTimeCoroutine e;
+    e.id = ++m_damageOverTimeSeq;
+    e.DamageOverTimeType = type;
+    e.IsRunning = true;
+    e.interruptible = interruptible;
+    _damageOverTimeCoroutines.push_back(e);
+    start_coroutine(new DamageOverTimeCo(this, e.id, damage, instigator, invincibilityDuration, dir, typed, repeats, between, type,
+                                         contextualTip));
+}
+
+bool Health::IsDamageOverTimeRunning(u32 id) const {
+    for (u32 i = 0; i < _damageOverTimeCoroutines.size(); ++i)
+        if (_damageOverTimeCoroutines[i].id == id) return _damageOverTimeCoroutines[i].IsRunning;
+    return false;
+}
+
+void Health::DamageOverTimeFinished(u32 id) {
+    for (u32 i = 0; i < _damageOverTimeCoroutines.size(); ++i)
+        if (_damageOverTimeCoroutines[i].id == id) _damageOverTimeCoroutines[i].IsRunning = false;
+}
+
+void Health::InterruptAllDamageOverTime() {
+    for (u32 i = 0; i < _damageOverTimeCoroutines.size(); ++i)
+        if (_damageOverTimeCoroutines[i].interruptible) _damageOverTimeCoroutines[i].IsRunning = false;
+}
+
+void Health::StopAllDamageOverTime() { _damageOverTimeCoroutines.clear(); }
+
+void Health::InterruptAllDamageOverTimeOfType(DamageType* type) {
+    for (u32 i = 0; i < _damageOverTimeCoroutines.size(); ++i)
+        if (_damageOverTimeCoroutines[i].interruptible && _damageOverTimeCoroutines[i].DamageOverTimeType == type)
+            _damageOverTimeCoroutines[i].IsRunning = false;
+}
+
+bool Health::HasDamageOverTimeOfType(DamageType* type) const {
+    for (u32 i = 0; i < _damageOverTimeCoroutines.size(); ++i)
+        if (_damageOverTimeCoroutines[i].DamageOverTimeType == type && _damageOverTimeCoroutines[i].IsRunning) return true;
+    return false;
+}
 
 void Health::load(LoadContext& ctx, const Node& d) {
     static const Key kModel("Model"), kCH("CurrentHealth"), kInv("Invulnerable"), kIH("InitialHealth"), kMH("MaximumHealth"),
@@ -837,6 +931,7 @@ void Health::Kill() {
         _character->OnDeath();
     }
     SetHealth(0);
+    StopAllDamageOverTime();
     DamageDisabled();
     playFeedback(DeathMMFeedbacks);
     OnDeath.invoke(this);

@@ -12,7 +12,7 @@ enum TexFormat { TF_RGBA8 = 0, TF_DXT1 = 1, TF_DXT5 = 2, TF_A8 = 3 };
 
 enum ShaderId {
     SH_SPRITE = 0,      // texture * vertex color
-    SH_SPRITE_FILL,     // aux: x = fill amount, y = fill direction/axis
+    SH_SPRITE_FILL,     // aux: x = _FillAmount (shows texture v <= fill)
     SH_WATER_LEVEL,     // aux: x = _waterLevel (uv.y), y = _spriteFactor, z = time; tint = _ColourTint (linear light)
     SH_GREYSCALE,       // aux: x = grey amount
     SH_SDF_TEXT,        // aux: x = scale/sharpness, y = outline width, z = face dilate; color = face

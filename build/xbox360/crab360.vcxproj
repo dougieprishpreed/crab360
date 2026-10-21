@@ -194,6 +194,7 @@
     <ClCompile Include="..\..\game\feedbacks\mmf.cpp" />
     <ClCompile Include="..\..\game\flow\game_flow.cpp" />
     <ClCompile Include="..\..\game\helpers\animation_events.cpp" />
+    <ClCompile Include="..\..\game\helpers\material_helpers.cpp" />
     <ClCompile Include="..\..\game\helpers\trigger_parent.cpp" />
     <ClCompile Include="..\..\game\input\game_input.cpp" />
     <ClCompile Include="..\..\game\input\input_actions.cpp" />
@@ -207,6 +208,7 @@
     <ClCompile Include="..\..\game\ui\world_gui.cpp" />
     <ClCompile Include="..\..\game\world\player_test_hooks.cpp" />
     <ClCompile Include="..\..\game\world\world_events.cpp" />
+    <ClCompile Include="..\..\game\world\world_helpers.cpp" />
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp" />
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp" />
     <ClCompile Include="..\..\game\world\characters\stat_character.cpp" />
@@ -214,6 +216,7 @@
     <ClCompile Include="..\..\game\world\characters\water_splash.cpp" />
     <ClCompile Include="..\..\game\world\characters\enemies\enemies.cpp" />
     <ClCompile Include="..\..\game\world\combat\combat.cpp" />
+    <ClCompile Include="..\..\game\world\damage\damage_status.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\evolution.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\passives_gen.cpp" />
     <ClCompile Include="..\..\game\world\items\items.cpp" />
@@ -264,6 +267,7 @@
     <ClInclude Include="..\..\game\feedbacks\mmf.h" />
     <ClInclude Include="..\..\game\flow\game_flow.h" />
     <ClInclude Include="..\..\game\helpers\animation_events.h" />
+    <ClInclude Include="..\..\game\helpers\material_helpers.h" />
     <ClInclude Include="..\..\game\input\game_input.h" />
     <ClInclude Include="..\..\game\input\input_actions.h" />
     <ClInclude Include="..\..\game\save\save_manager.h" />
@@ -274,12 +278,14 @@
     <ClInclude Include="..\..\game\ui\world_gui.h" />
     <ClInclude Include="..\..\game\world\player_test_hooks.h" />
     <ClInclude Include="..\..\game\world\world_events.h" />
+    <ClInclude Include="..\..\game\world\world_helpers.h" />
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h" />
     <ClInclude Include="..\..\game\world\camera\cinemachine.h" />
     <ClInclude Include="..\..\game\world\characters\stat_character.h" />
     <ClInclude Include="..\..\game\world\characters\water_level.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h" />
     <ClInclude Include="..\..\game\world\combat\combat.h" />
+    <ClInclude Include="..\..\game\world\damage\damage_status.h" />
     <ClInclude Include="..\..\game\world\evolutions\evolution.h" />
     <ClInclude Include="..\..\game\world\items\items.h" />
     <ClInclude Include="..\..\game\world\mapgen\map_generator.h" />

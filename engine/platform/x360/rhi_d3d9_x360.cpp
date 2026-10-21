@@ -65,10 +65,12 @@ static const char* HLSL_SRC =
     // --- keep in sync with FS_HEADER/FS_SRC in engine/platform/sdl/rhi_gl.cpp ---
     "float4 tinted(float4 c, float4 t) { return float4(lerp(c.rgb, t.rgb, t.a), c.a); }\n"
     "float4 ps_sprite(PSIn i) : COLOR0 { return tinted(tex2D(s_tex, i.uv) * i.col, i.tint); }\n"
+    // sprite fill: only texture v <= aux.x (_FillAmount) shows; the shader graph applies the colour twice
     "float4 ps_fill(PSIn i) : COLOR0 {\n"
-    "  float t = i.aux.y > 0.5 ? i.aux.w : i.aux.z;\n"
-    "  clip(i.aux.x - t);\n"
-    "  return tinted(tex2D(s_tex, i.uv) * i.col, i.tint);\n"
+    "  float4 t = tex2D(s_tex, i.uv);\n"
+    "  float a = i.aux.x >= i.uv.y ? t.a : 0;\n"
+    "  clip(a > 0 ? 1 : -1);\n"
+    "  return float4(t.rgb * i.col.rgb * i.col.rgb, a * i.col.a);\n"
     "}\n"
     // water level: hide the sprite below a wavy line around texture v = aux.x (edge width aux.y = _spriteFactor,
     // aux.z = time); the tint is _ColourTint, applied as linear light
