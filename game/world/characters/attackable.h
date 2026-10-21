@@ -45,6 +45,7 @@ class IOwnedByAttackableEntity {
 public:
     virtual ~IOwnedByAttackableEntity() {}
     virtual IAttackableEntity* OwnerAttackableEntity() const = 0;
+    virtual bool IsConsideredAPhysicalContactAttack() const = 0;
 };
 
 // GameObjectExtensions.TryGetIAttackableEntity: the entity on this object or a parent, else an owned object's owner

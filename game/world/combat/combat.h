@@ -12,6 +12,7 @@
 #include "../evolutions/evolution.h"
 #include "../../tde/weapon.h"
 #include "../characters/stat_character.h"
+#include "../characters/attackable.h"
 
 namespace crab {
 
@@ -47,7 +48,7 @@ struct AttackCooldownData {
 };
 
 // ------------------------------------------------------------------ EICCharacterAttack
-class EICCharacterAttack : public Weapon {
+class EICCharacterAttack : public Weapon, public IOwnedByAttackableEntity {
     CRAB_DECLARE_COMPONENT(EICCharacterAttack)
 public:
     EICCharacterAttack();
@@ -58,6 +59,8 @@ public:
 
     float TimeLastUsed() const { return m_timeLastUsed; }
     StatCharacter* StatCharacterOwner() const { return m_statCharacterOwner.get(); }
+    IAttackableEntity* AttackableEntityOwner() const;
+    IAttackableEntity* OwnerAttackableEntity() const { return AttackableEntityOwner(); }
     AAttackHandler* AttackHandler() const { return m_attackHandler; }
     float NormalizedCooldownTime() const;
     AttackCooldownData GetAttackCooldownData() const;
@@ -160,6 +163,7 @@ public:
     void onDisable();
     void onDestroy();
     void TurnWeaponOff();
+    bool IsConsideredAPhysicalContactAttack() const { return true; }
     void SetDamage(const Vec2& damageRange);
     void ListenForHitHealthDamageable(CharacterHandleWeapon* listener);
     void UnlistenForHitHealthDamageable(CharacterHandleWeapon* listener);

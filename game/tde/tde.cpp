@@ -919,7 +919,7 @@ HitResponseInfo Health::DamageFull(float requested, GameObject* instigator, floa
     if (PreventTakeSelfDamage && instigator == gameObject()) return info;
     if (canBeAvoided && OnTryAvoidHit && !OnTryAvoidHit->OnTryAvoidHitCheck(requested, instigator, typed, damageMode)) {
         playFeedback(DodgeMMFeedbacks);
-        OnSuccessfulDodge.invoke(this);
+        OnSuccessfulDodge.invoke(requested, instigator, typed);
         return info;
     }
     float preHit = requested;
@@ -944,6 +944,7 @@ HitResponseInfo Health::DamageFull(float requested, GameObject* instigator, floa
         playFeedback(fb, 1.0f);
     }
     if (_avoidUpdatingHpWhen0Damage && damage <= 0) {
+        info.DidAvoidDamage = true;
         OnTookHitInfo.invoke(info);
         return info;
     }
@@ -1292,6 +1293,7 @@ void DamageOnTouch::OnCollideWithDamageable(Health* health) {
             info.Instigator = gameObject();
             info.RequestedDamage = info.DamageAfterPreHit = info.FinalDamage = damage;
             info.HitLanded = false;
+            info.DidAvoidDamage = true;
             health->OnTookHitInfo.invoke(info);
         }
     } else {

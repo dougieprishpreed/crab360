@@ -1,0 +1,61 @@
+// World.CustomTDEAbilities: game-specific CharacterAbilities.
+//
+//   AutoRetaliate -> spines: whoever hits the owner with a physical contact attack takes a share of the damage back
+//                    (optionally poison); with an EffectArea a dodged hit retaliates on the nearest valid enemy
+#ifndef CRAB_CUSTOM_ABILITIES_H
+#define CRAB_CUSTOM_ABILITIES_H
+
+#include "../tde/tde.h"
+#include "../world/stats/stats.h"
+#include "characters/effect_area.h"
+
+namespace crab {
+
+class CharacterAttackManager;
+class CharacterDashManager;
+class StatCharacter;
+
+class AutoRetaliate : public CharacterAbility, public IAreaOfEffectUser {
+    CRAB_DECLARE_COMPONENT(AutoRetaliate)
+public:
+    AutoRetaliate()
+        : DamageReturnedPercentage(0, 0, 1), IsPoisonous(false), PoisonDamageMultiplier(0), DurationOfPoisonDamage(0),
+          TimeBetweenPoisonDamageApplications(0), HideSpikedEffectsMultiplier(1), _optionalEnemyAnimator(0), _triggerWhenAvoidingDamage(false),
+          _owner(0), _characterAttackManager(0), _characterDashManager(0), _timeLastRetaliated(0), m_boundHealth(false) {
+        AbilityPermitted = true;
+    }
+    void load(LoadContext& ctx, const Node& d);
+    void start();
+    void onDestroy();
+    void InitializeAbility();
+    // abilities that retaliate around the player also through dodges (EffectArea users)
+    void InitializeDetachableAbility();
+    void UninitializeDetachableAbility();
+
+    SummedPercentageStatValue DamageReturnedPercentage;
+    bool IsPoisonous;
+    float PoisonDamageMultiplier;
+    float DurationOfPoisonDamage;
+    float TimeBetweenPoisonDamageApplications;
+    float HideSpikedEffectsMultiplier;
+private:
+    void OnTookHit(const HitResponseInfo& hitResponseInfo);
+    void OnSuccessfulDodge(float damage, GameObject* instigator, const std::vector<TypedDamage>* typedDamages);
+    bool IsValidDamageableTarget(IAttackableEntity* attackableEntity) const;
+    void ApplyAutoRetaliateDamage(float originalDamage, Health* enemyHealth);
+    void PlayAnimation();
+    bool OwnerHidesInBurrow() const;
+    Animator* _optionalEnemyAnimator;
+    bool _triggerWhenAvoidingDamage;
+    StatCharacter* _owner;
+    CharacterAttackManager* _characterAttackManager;
+    CharacterDashManager* _characterDashManager;
+    float _timeLastRetaliated;
+    Ref<EffectArea> _effectArea;
+    Ref<Health> m_dodgeHealth;
+    bool m_boundHealth;
+};
+
+} // namespace crab
+
+#endif

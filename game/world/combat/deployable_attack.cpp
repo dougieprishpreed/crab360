@@ -187,8 +187,6 @@ void CharacterDeployableAttack::load(LoadContext& ctx, const Node& d) {
     _attackAudioDriver = ctx.get<AttackAudioDriver>(d[kAudio]);
 }
 
-IAttackableEntity* CharacterDeployableAttack::AttackableEntityOwner() const { return dynamic_cast<IAttackableEntity*>(StatCharacterOwner()); }
-
 void CharacterDeployableAttack::onDisable() {
     EICCharacterAttack::onDisable();
     if (!_attackInProgress) return;

@@ -306,6 +306,9 @@
     <ClCompile Include="..\..\game\ui\world_gui.cpp">
       <Filter>game\ui</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\custom_abilities.cpp">
+      <Filter>game\world</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\player_test_hooks.cpp">
       <Filter>game\world</Filter>
     </ClCompile>
@@ -351,6 +354,9 @@
     <ClCompile Include="..\..\game\world\characters\charm.cpp">
       <Filter>game\world\characters</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\characters\effect_area.cpp">
+      <Filter>game\world\characters</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\characters\stat_character.cpp">
       <Filter>game\world\characters</Filter>
     </ClCompile>
@@ -376,6 +382,9 @@
       <Filter>game\world\combat</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\combat\ranged_attack.cpp">
+      <Filter>game\world\combat</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\combat\shellephant_attacks.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\damage\damage_status.cpp">
@@ -578,6 +587,9 @@
     <ClInclude Include="..\..\game\ui\world_gui.h">
       <Filter>game\ui</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\world\custom_abilities.h">
+      <Filter>game\world</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\world\player_test_hooks.h">
       <Filter>game\world</Filter>
     </ClInclude>
@@ -623,6 +635,9 @@
     <ClInclude Include="..\..\game\world\characters\charm.h">
       <Filter>game\world\characters</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\world\characters\effect_area.h">
+      <Filter>game\world\characters</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\world\characters\stat_character.h">
       <Filter>game\world\characters</Filter>
     </ClInclude>
@@ -645,6 +660,9 @@
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\ranged_attack.h">
+      <Filter>game\world\combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\combat\shellephant_attacks.h">
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\damage\damage_status.h">

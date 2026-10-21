@@ -211,6 +211,7 @@
     <ClCompile Include="..\..\game\ui\ui_common.cpp" />
     <ClCompile Include="..\..\game\ui\ui_script.cpp" />
     <ClCompile Include="..\..\game\ui\world_gui.cpp" />
+    <ClCompile Include="..\..\game\world\custom_abilities.cpp" />
     <ClCompile Include="..\..\game\world\player_test_hooks.cpp" />
     <ClCompile Include="..\..\game\world\target_cursor.cpp" />
     <ClCompile Include="..\..\game\world\world_events.cpp" />
@@ -226,6 +227,7 @@
     <ClCompile Include="..\..\game\world\camera\combat_camera.cpp" />
     <ClCompile Include="..\..\game\world\characters\attackable.cpp" />
     <ClCompile Include="..\..\game\world\characters\charm.cpp" />
+    <ClCompile Include="..\..\game\world\characters\effect_area.cpp" />
     <ClCompile Include="..\..\game\world\characters\stat_character.cpp" />
     <ClCompile Include="..\..\game\world\characters\water_level.cpp" />
     <ClCompile Include="..\..\game\world\characters\water_splash.cpp" />
@@ -235,6 +237,7 @@
     <ClCompile Include="..\..\game\world\combat\combat.cpp" />
     <ClCompile Include="..\..\game\world\combat\deployable_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\ranged_attack.cpp" />
+    <ClCompile Include="..\..\game\world\combat\shellephant_attacks.cpp" />
     <ClCompile Include="..\..\game\world\damage\damage_status.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\evolution.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\passives_gen.cpp" />
@@ -303,6 +306,7 @@
     <ClInclude Include="..\..\game\ui\ui_common.h" />
     <ClInclude Include="..\..\game\ui\ui_script.h" />
     <ClInclude Include="..\..\game\ui\world_gui.h" />
+    <ClInclude Include="..\..\game\world\custom_abilities.h" />
     <ClInclude Include="..\..\game\world\player_test_hooks.h" />
     <ClInclude Include="..\..\game\world\target_cursor.h" />
     <ClInclude Include="..\..\game\world\world_events.h" />
@@ -318,6 +322,7 @@
     <ClInclude Include="..\..\game\world\camera\combat_camera.h" />
     <ClInclude Include="..\..\game\world\characters\attackable.h" />
     <ClInclude Include="..\..\game\world\characters\charm.h" />
+    <ClInclude Include="..\..\game\world\characters\effect_area.h" />
     <ClInclude Include="..\..\game\world\characters\stat_character.h" />
     <ClInclude Include="..\..\game\world\characters\water_level.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h" />
@@ -326,6 +331,7 @@
     <ClInclude Include="..\..\game\world\combat\combat.h" />
     <ClInclude Include="..\..\game\world\combat\deployable_attack.h" />
     <ClInclude Include="..\..\game\world\combat\ranged_attack.h" />
+    <ClInclude Include="..\..\game\world\combat\shellephant_attacks.h" />
     <ClInclude Include="..\..\game\world\damage\damage_status.h" />
     <ClInclude Include="..\..\game\world\evolutions\evolution.h" />
     <ClInclude Include="..\..\game\world\heat_and_cold\thermometer.h" />

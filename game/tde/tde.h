@@ -402,9 +402,10 @@ struct HitResponseInfo {
     float RequestedDamage, DamageAfterPreHit, FinalDamage, DamageActuallyTaken;
     int DamageMode;          // 0 = regular, 1 = damage over time (poison)
     bool HitLanded;
+    bool DidAvoidDamage;     // nothing taken: the target could not be hit this frame, or a 0 damage hit kept its HP
     bool PiercedPlating;
     HitResponseInfo() : Instigator(0), RequestedDamage(0), DamageAfterPreHit(0), FinalDamage(0), DamageActuallyTaken(0),
-                        DamageMode(0), HitLanded(false), PiercedPlating(false) {}
+                        DamageMode(0), HitLanded(false), DidAvoidDamage(false), PiercedPlating(false) {}
 };
 
 // Health.OnTryAvoidHit: return true if the hit lands, false if it was dodged
@@ -530,7 +531,7 @@ public:
     Event3<float, GameObject*, Health*> OnHit;          // damage, instigator, this
     Event2<float, GameObject*> OnTookHit;               // damage actually taken, instigator
     Event1<const HitResponseInfo&> OnTookHitInfo;
-    Event1<Health*> OnSuccessfulDodge;
+    Event3<float, GameObject*, const std::vector<TypedDamage>*> OnSuccessfulDodge;   // requested damage, instigator, typed
     Event1<Health*> OnRevive;
     Event1<Health*> OnDeath;
     Event1<Health*> OnHealthChanged;

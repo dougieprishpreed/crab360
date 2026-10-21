@@ -97,7 +97,6 @@ public:
     void ListenForHitHealthDamageable(CharacterHandleWeapon* listener);
     void UnlistenForHitHealthDamageable(CharacterHandleWeapon* listener);
     const Vec2& LastDeployedPosition() const { return m_lastDeployedPosition; }
-    IAttackableEntity* AttackableEntityOwner() const;
 protected:
     friend class DeployableLaunchAttackCo;
     friend class DeployableCreateCo;
