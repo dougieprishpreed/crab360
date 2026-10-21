@@ -1,15 +1,16 @@
 # Project status / handoff
 
 _Alpha release candidate 1 (alpha-rc1). Verified in the cloud PC/Linux build. The Xbox 360 build compiles
-with VS2010 + XDK 2.0.21256 and boots on a retail console into gameplay at a reasonable speed; open issues
-on 360: no sound, graphical glitches. Testing now iterates in Xenia (see the end of this file)._
+with VS2010 + XDK 2.0.21256 and boots on a retail console into gameplay at a reasonable speed. In Xenia the
+360 build now has music and SFX and matches the PC game's colours and HUD/menu layout; the scripted
+walkthrough completes reliably (15/15). Console test of these fixes pending (see the end of this file)._
 
 ## What works
 | Area | State |
 |---|---|
 | Converter (`tools/crabconv`) | objects (COB), textures (DXT1/5, A8, RGBA, mips), sprites (UVs rebuilt), animation clips/controllers, localization (14 locales), Wwise audio → Ogg + event table, BehaviorDesigner trees. Verified on Linux and Windows (identical output). |
 | Engine | COB data, asset DB, scene graph/prefabs/lifecycle, Ref<T>, 2D renderer + Unity sort order, physics2d, particles, Animator, tilemaps + RuleTiles, uGUI + TextMeshPro + localization, audio mixer + interactive music, nav grid + NavMeshAgent |
-| Platforms | SDL2/OpenGL (PC, tests); Xbox 360 (D3D9, XInput, XAudio2, XContent saves, VS2010 project): builds, boots on hardware; no sound yet, graphical glitches |
+| Platforms | SDL2/OpenGL (PC, tests); Xbox 360 (D3D9, XInput, XAudio2, XContent saves, VS2010 project): builds, boots on hardware; sound (AudioManager music/states, MMF/attack/UI SFX) and linear-colour-space rendering verified in Xenia, console test pending |
 | Game flow | boot → title → main menu (settings: volumes, language) → run → evolution picker → pause → death/results → main menu / retry |
 | Player | stats, health/plating, eating + XP, evolution flow and passive stats, basic attack and dash, hit flash feedbacks |
 | Enemies | BehaviorDesigner runtime + AI tasks, EnemyDirector spawning, enemy characters/attacks (melee), health/plating bars shown after hits, water splash ring on water |
@@ -32,6 +33,9 @@ on 360: no sound, graphical glitches. Testing now iterates in Xenia (see the end
 * Credits and language-select scenes not wired; quitting a run from pause isn't recorded as a run
 * Water depth shader coverage (WaterShader.WaterLevelController)
 * 360: storage-device removal handling, TCR saving indicator, atomic save writes
+* PC/Linux GL backend still blends in gamma space (the 360 backend does the game's linear colour space)
+* Audio not ported yet: PlayerEvolutionAudioEvent, ReactToHoverUI, ShortcutHint, terrain/weather ambience,
+  POI sounds, boss/miniboss music, music cue callbacks (evolution reveal uses the game's fallback timing)
 
 ## Xbox 360 testing loop
 Each build packages `release\crab360\` (`default.xex` + `GameData`, `tools/make_release.bat`). The local
