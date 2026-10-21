@@ -1,4 +1,5 @@
 #include "renderer2d.h"
+#include "line_renderer.h"
 #include "../scene/world.h"
 #include <algorithm>
 
@@ -408,6 +409,7 @@ void register_render_components() {
     ComponentRegistry::addBuiltin(CID_SpriteRenderer, &component_factory<SpriteRenderer>);
     ComponentRegistry::addBuiltin(CID_SortingGroup, &component_factory<SortingGroup>);
     ComponentRegistry::addBuiltin(CID_Camera, &component_factory<Camera>);
+    register_line_renderer_component();
 }
 
 } // namespace crab
