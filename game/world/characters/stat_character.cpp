@@ -1,4 +1,5 @@
 #include "stat_character.h"
+#include "../world_events.h"
 #include <algorithm>
 
 namespace crab {
@@ -397,12 +398,13 @@ void PlayerCharacter::load(LoadContext& ctx, const Node& d) {
     StatCharacter::load(ctx, d);
     static const Key kEH("_evolutionHandler"), kEIC("_edibleItemConsumer"), kDA("_deathAnimator"), kDVR("_deathVisualsRoot"),
         kRDV("_regularDeathVisuals"), kSTM("_sizeToMassCurve"), kPSA("_playerSizeToAreaModifier"), kMMV("_minMaxVisualSizeRange"),
-        kInv("_timeToMakeInvisibleToEnemiesAtStartOfRun"), kMC("_movementController");
+        kInv("_timeToMakeInvisibleToEnemiesAtStartOfRun"), kMC("_movementController"), kEyes("_eyesInBurrowRoot");
     _evolutionHandler = (EvolutionHandler*)ctx.component(d[kEH]);
     _edibleItemConsumer = ctx.component(d[kEIC]);
     _deathAnimator = ctx.get<Animator>(d[kDA]);
     _deathVisualsRoot = ctx.gameObject(d[kDVR]);
     _regularDeathVisuals = ctx.gameObject(d[kRDV]);
+    _eyesInBurrowRoot = ctx.gameObject(d[kEyes]);
     _sizeToMassCurve.load(d[kSTM]);
     _playerSizeToAreaModifier.load(d[kPSA]);
     _minMaxVisualSizeRange = d[kMMV].asVec2(Vec2(0.4f, 3.0f));
@@ -423,6 +425,9 @@ void PlayerCharacter::Initialization() {
         CharacterHealth->OnTookHit.add<PlayerCharacter, &PlayerCharacter::onTookHit>(this);
         CharacterHealth->OnDeath.add<PlayerCharacter, &PlayerCharacter::onHealthDeath>(this);
     }
+    // (in Awake, so the death visuals' AkEvent never starts with the living player)
+    if (_deathVisualsRoot.valid()) _deathVisualsRoot->setActive(false);
+    if (_eyesInBurrowRoot.valid()) _eyesInBurrowRoot->setActive(false);
 }
 
 void PlayerCharacter::start() {
@@ -525,6 +530,7 @@ void PlayerCharacter::OnDeath() {
         _deathAnimator->setTrigger("Death");
     }
     world().invoke(this, &PlayerCharacter::OnDeathAnimFinished, 1.5f);
+    WorldEvents::PlayerLost.invoke(RunEndReason_Died);
 }
 
 void PlayerCharacter::OnDeathAnimFinished() {

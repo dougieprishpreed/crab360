@@ -7,6 +7,9 @@
 #include "../world/time/time_manager.h"
 #include "../world/characters/enemies/enemies.h"
 #include "../save/save_manager.h"
+#include "../audio/audio_manager.h"
+#include "../tde/tde.h"
+#include "../world/world_events.h"
 #include "../../engine/scene/world.h"
 #include "../../engine/data/assets.h"
 #include "../../engine/anim/animator.h"
@@ -263,6 +266,9 @@ void PauseScreenUI::Open() {
             if (m_buttons[i]->gameObject()->activeSelf()) m_buttons[i]->setAnchoredPosition(m_slots[k++]);
     }
     EventSystem::get().setSelectedGameObject(ui_find(go, "ResumeButton"));
+    // WorldGuiManager.SetPauseScreen(true): the screen pauses (TopDownEngine Pause), then the opened events
+    ScreenManagement::SetPausableScreenShown(this, true);
+    WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened.invoke();
 }
 
 void PauseScreenUI::Close() {
@@ -270,14 +276,26 @@ void PauseScreenUI::Close() {
     m_open = false;
     Time::timeScale = m_prevTimeScale > 0 ? m_prevTimeScale : 1.0f;
     ui_show(gameObject(), false);
+    ScreenManagement::SetPausableScreenShown(this, false);
+    WorldEvents::PauseAndCharacterAndCodexScreensClosed.invoke();
 }
 
 void PauseScreenUI::update() {
     if (m_open && Time::frameCount != m_openFrame && ui_pad_pressed(PAD_B)) Close();
 }
 
-void PauseScreenUI::onRestart() { Close(); GameFlowController::TriggerPlayAgainFlow(); }
-void PauseScreenUI::onMainMenu() { Close(); GameFlowController::GotoMainMenuScene(); }
+// WorldGuiManager.RestartWorld / EICLevelSelector.LoadMainMenu
+void PauseScreenUI::onRestart() {
+    Close();
+    TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
+    WorldEvents::GameplayEnded.invoke();
+    GameFlowController::TriggerPlayAgainFlow();
+}
+void PauseScreenUI::onMainMenu() {
+    Close();
+    WorldEvents::GameplayEnded.invoke();
+    GameFlowController::GotoMainMenuScene();
+}
 
 // ------------------------------------------------------------------ EvolutionPickerUI
 void EvolutionPickerUI::load(LoadContext& ctx, const Node& d) {
@@ -305,7 +323,10 @@ void EvolutionPickerUI::Show(EvolutionManager* m) {
     m_shown = true;
     m_openFrame = Time::frameCount;
     ui_show(go, true);
-    if (!wasShown) m_rerollsLeft = 1;
+    if (!wasShown) {
+        m_rerollsLeft = 1;
+        ScreenManagement::SetPausableScreenShown(this, true);
+    }
     // regular evolutions only: specializations, twitch polls, loadout slots and side panels are not ported
     static const char* hidden[] = { "AffinityStats", "CentralInfo_Specializations", "TwitchPoll", "AttackAndDashSelection",
                                     "DraggableGhostSlot", "PopUpPanels", "Tooltips", "SkipButton_Specializations", "ContinueButton",
@@ -324,6 +345,14 @@ void EvolutionPickerUI::Show(EvolutionManager* m) {
         if (on) fillCard(card, (int)i);
     }
     if (!m_cards.empty()) EventSystem::get().setSelectedGameObject(m_cards[0].get());
+    // CreateEvolutionChoiceCards: picker music for the best rarity offered.  The cards are shown at once, but the
+    // music moves to its loop when the game's reveal would have finished (CoForceRevealCards: commons after
+    // 0.452 s, then rares +0.89 s, epics +1.78 s, legendaries +2.67 s)
+    int best = 0;
+    for (u32 i = 0; i < choices.size() && i < 3; ++i) best = crab_max(best, choices[i].Rarity);
+    if (AudioManager* am = AudioManager::instance()) am->StartEvolutionPickerMusic(best);
+    static const float revealTime[4] = { 0.452f, 0.452f + 0.89f, 0.452f + 0.89f + 1.78f, 0.452f + 0.89f + 1.78f + 2.67f };
+    m_revealTimer = revealTime[crab_clamp(best, 0, 3)];
 }
 
 void EvolutionPickerUI::fillCard(GameObject* card, int index) {
@@ -365,6 +394,11 @@ void EvolutionPickerUI::fillCard(GameObject* card, int index) {
 
 void EvolutionPickerUI::update() {
     if (!m_shown) return;
+    if (m_revealTimer > 0) {
+        m_revealTimer -= Time::unscaledDeltaTime;
+        if (m_revealTimer <= 0)
+            if (AudioManager* am = AudioManager::instance()) am->MarkEvolutionPickerFirstCardRevealed(false);
+    }
     // hovered outline follows the gamepad selection
     GameObject* sel = EventSystem::get().selectedObject();
     for (u32 i = 0; i < m_cards.size(); ++i)
@@ -376,8 +410,16 @@ void EvolutionPickerUI::update() {
 }
 
 void EvolutionPickerUI::Hide() {
+    bool wasShown = m_shown;
     m_shown = false;
+    m_revealTimer = 0;
     ui_show(gameObject(), false);
+    if (wasShown) ScreenManagement::SetPausableScreenShown(this, false);
+}
+
+// ConfirmClosePicker: back from the picker music
+static void stop_picker_music() {
+    if (AudioManager* am = AudioManager::instance()) am->StopPoiPickerMusic();
 }
 
 void EvolutionPickerUI::choose(int i) {
@@ -385,6 +427,7 @@ void EvolutionPickerUI::choose(int i) {
     if (!m_shown || !m || Time::frameCount == m_openFrame) return;
     // hide first: applying can immediately start the next level-up (excess points) and re-show us
     Hide();
+    stop_picker_music();
     if (!m->ApplyChoice(i)) m->SkipChoice();
 }
 
@@ -399,6 +442,7 @@ void EvolutionPickerUI::onSkip() {
     EvolutionManager* m = EvolutionManager::instance();
     if (!m_shown || !m) return;
     Hide();
+    stop_picker_music();
     m->SkipChoice();
 }
 
@@ -436,6 +480,7 @@ void EndResultsScreenUI::start() {
     ui_on_click(ui_button(ui_find(go, "RetryBtn")), this, &EndResultsScreenUI::onRetry);
     ui_on_click(ui_button(ui_find(go, "MainMenuBtn")), this, &EndResultsScreenUI::onMainMenu);
     EventSystem::get().setSelectedGameObject(ui_find(go, "RetryBtn"));
+    if (AudioManager* am = AudioManager::instance()) am->MarkEnteredEndScreen();     // FinaliseScreenReady
 }
 
 void EndResultsScreenUI::update() {
@@ -445,8 +490,16 @@ void EndResultsScreenUI::update() {
     else if (ui_pad_pressed(PAD_X)) onRetry();
 }
 
-void EndResultsScreenUI::onRetry() { GameFlowController::TriggerPlayAgainFlow(); }
-void EndResultsScreenUI::onMainMenu() { GameFlowController::GotoMainMenuScene(); }
+void EndResultsScreenUI::onRetry() {
+    // BTN_ReplayButtonClicked
+    TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
+    WorldEvents::GameplayEnded.invoke();
+    GameFlowController::TriggerPlayAgainFlow();
+}
+void EndResultsScreenUI::onMainMenu() {
+    WorldEvents::GameplayEnded.invoke();
+    GameFlowController::GotoMainMenuScene();
+}
 
 // ------------------------------------------------------------------ HUD abilities
 void HudAbilityUI::load(LoadContext& ctx, const Node& d) {

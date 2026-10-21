@@ -83,6 +83,10 @@ void mix(s16* out, int frames);
 struct Stats { int voices; int instances; u32 mediaBytes; u32 pcmBytes; u64 framesMixed; };
 Stats stats();
 void debugDump();      // log playing instances
+// Watchdog probe, read without the lock: where audio::update and the mixer thread are, frames mixed
+struct DebugProbe { const char* updateStage; const char* mixerStage; u64 framesMixed; };
+DebugProbe debugProbe();
+void setDebug(bool on); // log events, sounds, states and music transitions (PC: also CRAB_AUDIO_DEBUG=1)
 
 } // namespace audio
 

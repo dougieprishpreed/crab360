@@ -34,6 +34,12 @@ bool ui_pad_pressed(u32 mask);
 // Installs the floating text / MMF graphic / flash hooks (idempotent)
 void ui_install_feedback_hooks();
 
+// World.UI.UIScreens.ScreenManagement (pausable screen tracking): the first IPauseOnShowingUIScreen shown
+// triggers TopDownEngineEvent Pause, the last one hidden UnPause.  The screens manage Time.timeScale themselves.
+struct ScreenManagement {
+    static void SetPausableScreenShown(const void* screen, bool shown);
+};
+
 // MoreMountains.Tools.MMProgressBar (subset): fills ForegroundBar by FillAmount/LocalScale/Width/Height
 class MMProgressBar : public Component {
     CRAB_DECLARE_COMPONENT(MMProgressBar)

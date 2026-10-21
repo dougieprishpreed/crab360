@@ -191,4 +191,38 @@ bool platform_key_down(int sdlScancode) {
 
 bool platform_system_ui_active() { return g_systemUiActive; }
 
+static const volatile int* g_wdFrame = 0;
+static const char* const volatile* g_wdStage = 0;
+static DWORD g_wdTimeoutMs = 5000;
+static void (*g_wdReport)() = 0;
+
+static DWORD WINAPI watchdog_thread(LPVOID) {
+    int last = *g_wdFrame;
+    DWORD still = 0;
+    for (;;) {
+        Sleep(500);
+        int f = *g_wdFrame;
+        if (f != last) { last = f; still = 0; continue; }
+        still += 500;
+        if (still % g_wdTimeoutMs == 0) {
+            const char* s = *g_wdStage;
+            CRAB_LOG("watchdog: no frame for %u ms at frame %d, stage '%s'\n", (unsigned)still, f, s ? s : "");
+            if (g_wdReport) g_wdReport();
+        }
+    }
+}
+
+void platform_start_watchdog(const volatile int* frame, const char* const volatile* stage, float seconds, void (*report)()) {
+    if (g_wdFrame) return;
+    g_wdReport = report;
+    g_wdFrame = frame;
+    g_wdStage = stage;
+    g_wdTimeoutMs = (DWORD)(seconds * 1000.0f);
+    HANDLE t = CreateThread(NULL, 0, watchdog_thread, NULL, CREATE_SUSPENDED, NULL);
+    if (!t) return;
+    XSetThreadProcessor(t, 5);
+    ResumeThread(t);
+    CloseHandle(t);
+}
+
 } // namespace crab

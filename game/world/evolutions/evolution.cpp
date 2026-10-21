@@ -5,10 +5,6 @@
 
 namespace crab {
 
-Event3<int, PlayerCharacter*, int> WorldEvents::PlayerEvolutionStarted;
-Event1<PlayerCharacter*> WorldEvents::PlayerEvolutionFinished;
-Event3<int, int, int> WorldEvents::PlayerGainedEvolution;
-
 bool compare_op(int op, float a, float b) {
     switch (op) {
     case Op_Equals: return a == b;

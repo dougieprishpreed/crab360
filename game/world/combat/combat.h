@@ -16,6 +16,7 @@ namespace crab {
 class StatCharacter;
 class AAttackHandler;
 class SpriteRenderer;
+class AttackAudioDriver;
 
 enum EAttackSlot { AttackSlot_Primary = 0, AttackSlot_Secondary = 1, AttackSlot_Tertiary = 2, AttackSlot_Quaternary = 3, AttackSlot_Quinary = 4 };
 
@@ -46,6 +47,7 @@ protected:
     virtual void BeginAttack() {}
     virtual void ActivateDamage() {}
     virtual void DeactivateDamage() {}
+    virtual void EndAttack() {}          // after the recovery time
     virtual float TelegraphDuration() const { return 0; }
     virtual float ActiveDurationTime() const { return 0.1f; }
     virtual float RecoveryDuration() const { return 0; }
@@ -74,11 +76,13 @@ protected:
     void BeginAttack();
     void ActivateDamage();
     void DeactivateDamage();
+    void EndAttack();
     float TelegraphDuration() const { return _attackIntroAnimationTelegraphingDuration + _additionalAttackTelegraphingDuration; }
     float ActiveDurationTime() const { return ActiveDuration; }
     float RecoveryDuration() const { return DelayAfterAttackDuration; }
     void onHit(Health* h);
     SpriteRenderer* _damageAreaVisualTemplate;
+    AttackAudioDriver* _attackAudioDriver;
     float _attackIntroAnimationTelegraphingDuration, _additionalAttackTelegraphingDuration;
     int m_hits;
 };

@@ -43,6 +43,10 @@ private:
 };
 
 Mutex& audio_mutex();
+// watchdog breadcrumbs (audio::debugProbe)
+extern const char* volatile g_updateStage;
+extern const char* volatile g_mixerStage;
+u64 mixer_now_unlocked();
 
 // Compressed media file (Ogg Vorbis) in memory + optional decoded PCM
 struct Media {

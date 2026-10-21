@@ -178,10 +178,12 @@ void SettingsPanel::Open(MainMenuScreenUI* owner) {
     for (int i = 0; i < 3; ++i) if (s[i]) s[i]->setValue(s[i]->minValue + *VolumeRef(i) * (s[i]->maxValue - s[i]->minValue), false);
     m_openedWith = SaveManager::Instance().Settings;
     if (_globalVolumeSlider) EventSystem::get().setSelectedGameObject(_globalVolumeSlider->gameObject());
+    ScreenManagement::SetPausableScreenShown(this, true);    // IPauseOnShowingUIScreen
 }
 
 void SettingsPanel::Close() {
     ui_show(gameObject(), false);
+    ScreenManagement::SetPausableScreenShown(this, false);
     // persist the settings when they changed (GameSettings.Settings.Save)
     SaveManager& save = SaveManager::Instance();
     save.Settings.Language = loc().locale();

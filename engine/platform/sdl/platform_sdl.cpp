@@ -134,5 +134,6 @@ bool platform_key_down(int sc) {
 }
 
 bool platform_system_ui_active() { return false; }
+void platform_start_watchdog(const volatile int*, const char* const volatile*, float, void (*)()) {}
 
 } // namespace crab

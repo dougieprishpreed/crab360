@@ -221,7 +221,7 @@ private:
     EvolutionHandler* _evolutionHandler;
     Component* _edibleItemConsumer;
     Animator* _deathAnimator;
-    Ref<GameObject> _deathVisualsRoot, _regularDeathVisuals;
+    Ref<GameObject> _deathVisualsRoot, _regularDeathVisuals, _eyesInBurrowRoot;
     AnimationCurve _sizeToMassCurve, _playerSizeToAreaModifier;
     Vec2 _minMaxVisualSizeRange;
     int _numUnsuccessfulConsecutiveDodges;

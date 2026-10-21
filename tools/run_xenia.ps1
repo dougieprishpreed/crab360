@@ -6,8 +6,11 @@
 #                     contain --save-dir, saves go to a fresh release\crab360\test_save (deleted
 #                     before and after), so scripted runs start from defaults and leave no save.
 #   $env:XENIA        path of xenia_canary.exe (default: the one noted in CLAUDE.md)
-# Output (out\xenia\): xenia.png (the Xenia window after N seconds), shots\*.png (the game's
-# script screenshots, moved out of the release folder), crab360.log (copy of the game log).
+#   $env:XENIA_VISIBLE=1  show the Xenia window (default: start it minimized and never take the
+#                     focus, so the PC stays usable; the game's own script screenshots don't need
+#                     the window) and screenshot it after N seconds
+# Output (out\xenia\): shots\*.png (the game's script screenshots, moved out of the release
+# folder), crab360.log (copy of the game log), xenia.png (the Xenia window, XENIA_VISIBLE=1 only).
 param([int]$Seconds = 30)
 $ErrorActionPreference = 'Stop'
 
@@ -64,11 +67,17 @@ public static class CrabWin {
 
 $start = Get-Date
 Write-Host "run_xenia: starting Xenia for $Seconds s"
-$p = Start-Process -FilePath $xenia -ArgumentList $xeniaArgs -WorkingDirectory (Split-Path -Parent $xenia) -PassThru
+$visible = $env:XENIA_VISIBLE -eq '1'
+$style = if ($visible) { 'Normal' } else { 'Minimized' }
+$p = Start-Process -FilePath $xenia -ArgumentList $xeniaArgs -WorkingDirectory (Split-Path -Parent $xenia) -WindowStyle $style -PassThru
 for ($i = 0; $i -lt $Seconds -and -not $p.HasExited; ++$i) { Start-Sleep -Seconds 1 }
 
 $shot = Join-Path $out 'xenia.png'
-if (-not $p.HasExited) {
+if (-not $p.HasExited -and -not $visible) {
+    Stop-Process -Id $p.Id -Force
+    $p.WaitForExit()
+    Write-Host 'run_xenia: Xenia closed (ran minimized; set XENIA_VISIBLE=1 for a window screenshot)'
+} elseif (-not $p.HasExited) {
     $p.Refresh()
     $h = $p.MainWindowHandle
     if ($h -ne [IntPtr]::Zero) {

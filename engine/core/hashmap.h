@@ -25,7 +25,7 @@ template <> struct Hasher<std::string> {
 template <class K, class V, class H = Hasher<K> >
 class HashMap {
 public:
-    HashMap() : m_count(0) {}
+    HashMap() : m_count(0), m_tombs(0) {}
 
     V* find(const K& k) {
         if (m_keys.empty()) return 0;
@@ -47,7 +47,8 @@ public:
     }
 
     V& insert(const K& k, const V& v) {
-        if ((m_count + 1) * 4 >= m_keys.size() * 3) grow();
+        // tombstones count towards the load: lookups of missing keys stop only at an empty slot
+        if ((m_count + m_tombs + 1) * 4 >= m_keys.size() * 3) rehash();
         u32 mask = (u32)m_keys.size() - 1;
         u32 i = H::hash(k) & mask;
         int tomb = -1;
@@ -57,7 +58,7 @@ public:
             else if (m_keys[i] == k) { m_vals[i] = v; return m_vals[i]; }
             i = (i + 1) & mask;
         }
-        if (tomb >= 0) i = (u32)tomb;
+        if (tomb >= 0) { i = (u32)tomb; --m_tombs; }
         m_used[i] = 1;
         m_keys[i] = k;
         m_vals[i] = v;
@@ -75,13 +76,14 @@ public:
                 m_used[i] = 2;
                 m_vals[i] = V();
                 --m_count;
+                ++m_tombs;
                 return true;
             }
             i = (i + 1) & mask;
         }
     }
 
-    void clear() { m_keys.clear(); m_vals.clear(); m_used.clear(); m_count = 0; }
+    void clear() { m_keys.clear(); m_vals.clear(); m_used.clear(); m_count = 0; m_tombs = 0; }
     u32 size() const { return m_count; }
 
     // iteration: for (u32 i = 0; i < m.capacity(); ++i) if (m.usedAt(i)) ...
@@ -91,18 +93,20 @@ public:
     V& valueAt(u32 i) { return m_vals[i]; }
 
 private:
-    void grow() {
+    // rebuild without tombstones; double the size only when the live entries need it
+    void rehash() {
         std::vector<K> ok;
         std::vector<V> ov;
         std::vector<u8> ou;
         ok.swap(m_keys);
         ov.swap(m_vals);
         ou.swap(m_used);
-        size_t n = ok.empty() ? 16 : ok.size() * 2;
+        size_t n = ok.empty() ? 16 : ((size_t)m_count + 1) * 2 >= ok.size() ? ok.size() * 2 : ok.size();
         m_keys.resize(n);
         m_vals.resize(n);
         m_used.assign(n, 0);
         m_count = 0;
+        m_tombs = 0;
         for (size_t i = 0; i < ok.size(); ++i)
             if (ou[i] == 1) insert(ok[i], ov[i]);
     }
@@ -110,6 +114,7 @@ private:
     std::vector<V> m_vals;
     std::vector<u8> m_used;   // 0 empty, 1 used, 2 tombstone
     u32 m_count;
+    u32 m_tombs;    // erased slots (m_used == 2)
 };
 
 } // namespace crab

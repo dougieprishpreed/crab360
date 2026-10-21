@@ -49,7 +49,10 @@ Test loop:
    Xenia). Game args reach the 360 build through `game:\crab360_args.txt` (`main_x360.cpp`; paths are
    relative to the release folder, `tests\scripts` is packaged as `scripts\`); the script's `shot` PNGs
    (`RHI_D3D9::readPixels`, needs Xenia `--readback_resolve=full`, passed by the script) end up in
-   `out\xenia\shots\`; saves go to a throwaway `test_save\`.
+   `out\xenia\shots\`; saves go to a throwaway `test_save\`. Xenia runs minimized (`XENIA_VISIBLE=1` to
+   show it). Script log lines carry wall-clock time (`t 12.3s`); a watchdog logs the main-loop stage and the
+   audio engine/mixer stage when no frame completes for 5 s. `--audio-debug` logs events, states, music and
+   the per-node gain breakdown of sounds that start silent.
 2. Look at the screenshots and compare with the PC reference screenshots
    (`tests/scripts/alpha_run_loop.txt` produces them on the PC/Linux build).
 3. Fix, rebuild, repeat. Hardware test on a real console (ABadAvatar) only once Xenia looks right.

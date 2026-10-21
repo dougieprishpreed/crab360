@@ -2,6 +2,7 @@
 #include "../characters/stat_character.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/physics2d/physics2d.h"
+#include "../../audio/audio_manager.h"
 
 namespace crab {
 
@@ -98,6 +99,7 @@ void EICCharacterAttack::update() {
         m_phaseEnd = Time::time + RecoveryDuration();
     } else {
         m_phase = 0;
+        EndAttack();
         OnAttackFinished.invoke(this);
         if (m_owner && m_owner->AttackManager()) m_owner->AttackManager()->OnAfterAttack.invoke(this);
     }
@@ -108,14 +110,16 @@ CRAB_DEFINE_COMPONENT(CharacterMeleeAttack, EICCharacterAttack)
 CRAB_REGISTER_SCRIPT(CharacterMeleeAttack, "World.Evolutions.Abilities.Attacks.CharacterMeleeAttack")
 
 CharacterMeleeAttack::CharacterMeleeAttack()
-    : ExistingDamageArea(0), ActiveDuration(0.2f), DelayAfterAttackDuration(0), _damageAreaVisualTemplate(0),
+    : ExistingDamageArea(0), ActiveDuration(0.2f), DelayAfterAttackDuration(0), _damageAreaVisualTemplate(0), _attackAudioDriver(0),
       _attackIntroAnimationTelegraphingDuration(0.1f), _additionalAttackTelegraphingDuration(0), m_hits(0) {}
 
 void CharacterMeleeAttack::load(LoadContext& ctx, const Node& d) {
     EICCharacterAttack::load(ctx, d);
     static const Key kDA("ExistingDamageArea"), kVis("_damageAreaVisualTemplate"), kT1("_attackIntroAnimationTelegraphingDuration"),
-        kT2("_additionalAttackTelegraphingDuration"), kAD("ActiveDuration"), kDel("DelayAfterAttackDuration");
+        kT2("_additionalAttackTelegraphingDuration"), kAD("ActiveDuration"), kDel("DelayAfterAttackDuration"),
+        kAudio("_attackAudioDriver");
     ExistingDamageArea = ctx.get<DamageOnTouch>(d[kDA]);
+    _attackAudioDriver = ctx.get<AttackAudioDriver>(d[kAudio]);
     _damageAreaVisualTemplate = ctx.get<SpriteRenderer>(d[kVis]);
     _attackIntroAnimationTelegraphingDuration = d[kT1].asFloat(0.1f);
     _additionalAttackTelegraphingDuration = d[kT2].asFloat();
@@ -147,6 +151,7 @@ void CharacterMeleeAttack::SetDamage(const Vec2& range) {
 void CharacterMeleeAttack::BeginAttack() {
     m_hits = 0;
     if (_damageAreaVisualTemplate) _damageAreaVisualTemplate->gameObject()->setActive(true);
+    if (_attackAudioDriver) _attackAudioDriver->StartAttackAnimationSfx();
 }
 
 void CharacterMeleeAttack::ActivateDamage() {
@@ -154,6 +159,7 @@ void CharacterMeleeAttack::ActivateDamage() {
     ExistingDamageArea->SetDamageScriptDirection(Vec3(m_dir.x, m_dir.y, 0));
     ExistingDamageArea->SetKnockbackScriptDirection(Vec3(m_dir.x, m_dir.y, 0));
     ExistingDamageArea->gameObject()->setActive(true);
+    if (_attackAudioDriver) _attackAudioDriver->StartAttackDamageAreaEnabledSfx();
 }
 
 void CharacterMeleeAttack::DeactivateDamage() {
@@ -161,8 +167,14 @@ void CharacterMeleeAttack::DeactivateDamage() {
     if (_damageAreaVisualTemplate) _damageAreaVisualTemplate->gameObject()->setActive(false);
 }
 
+void CharacterMeleeAttack::EndAttack() {
+    if (_attackAudioDriver) _attackAudioDriver->FinishAttackSfx();
+}
+
 void CharacterMeleeAttack::onHit(Health* h) {
     ++m_hits;
+    // the damage area's HitDamageableEvent also calls AttackAudioDriver.OnAttackConnected (UnityEvent in the prefab)
+    if (_attackAudioDriver) _attackAudioDriver->OnAttackConnected();
     if (m_handler) m_handler->OnDealtDamage.invoke(m_handler, h);
     if (m_owner && m_owner->AttackManager()) m_owner->AttackManager()->OnDealtDamage.invoke(m_handler, h);
 }

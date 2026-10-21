@@ -1090,6 +1090,8 @@ void GameManager::UnPause(bool pauseMenu) {
     Paused = false;
 }
 
+Event2<int, Character*> TopDownEngineEvent::Listeners;
+
 void register_tde_components() {}
 
 } // namespace crab

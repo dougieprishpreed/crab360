@@ -1,5 +1,6 @@
 #include "map_generator.h"
 #include "../time/time_manager.h"
+#include "../world_events.h"
 #include "../../../engine/core/noise.h"
 #include <algorithm>
 
@@ -881,7 +882,10 @@ void MapGenerator::RecreateMap(bool newSeed) {
 
 void MapGenerator::update() {
     if (!m_isMapInitialized) {
-        if (TrackedTarget()) RecreateMap(true);
+        if (TrackedTarget()) {
+            WorldEvents::BeforeMapSetupStarted.invoke();
+            RecreateMap(true);
+        }
         return;
     }
     if (!TrackedTarget()) return;

@@ -71,9 +71,10 @@ static void log_state(int frame) {
     GameObject* sel = EventSystem::get().selectedObject();
     PlayerCharacter* p = PlayerCharacter::Instance();
     EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
-    CRAB_LOG("script[%d]: scene %d timeScale %.2f selected '%s' player %s lvl %d\n", frame, GameFlowController::CurrentScene(),
-             Time::timeScale, sel ? sel->name().c_str() : "", p ? (PlayerCharacter::IsPlayerAlive() ? "alive" : "dead") : "none",
-             eh ? eh->EvolutionLevel : -1);
+    // (t = wall-clock seconds since start: the script runs fixed 1/60 s steps, so this shows the real speed)
+    CRAB_LOG("script[%d]: t %.1fs scene %d timeScale %.2f selected '%s' player %s lvl %d\n", frame, platform_time(),
+             GameFlowController::CurrentScene(), Time::timeScale, sel ? sel->name().c_str() : "",
+             p ? (PlayerCharacter::IsPlayerAlive() ? "alive" : "dead") : "none", eh ? eh->EvolutionLevel : -1);
 }
 
 bool ui_script_pre_frame(int frame) {

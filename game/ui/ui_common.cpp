@@ -1,6 +1,7 @@
 #include "ui_common.h"
 #include "../feedbacks/mmf.h"
 #include "../input/input_actions.h"
+#include "../tde/tde.h"
 #include "../../engine/scene/world.h"
 
 namespace crab {
@@ -300,6 +301,20 @@ static void hook_graphic_color(Component* c, const Color& col) {
 }
 
 static void hook_flash(const Color& c, float duration, float alpha, int id) { MMFlash::FlashAll(c, duration, alpha, id); }
+
+void ScreenManagement::SetPausableScreenShown(const void* screen, bool shown) {
+    static std::vector<const void*> s_active;   // _activePausableScreenElements
+    for (u32 i = 0; i < s_active.size(); ++i)
+        if (s_active[i] == screen) {
+            if (shown) return;
+            s_active.erase(s_active.begin() + i);
+            if (s_active.empty()) TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
+            return;
+        }
+    if (!shown) return;
+    s_active.push_back(screen);
+    if (s_active.size() == 1) TopDownEngineEvent::Trigger(TopDownEngineEvent::Pause, 0);
+}
 
 void ui_install_feedback_hooks() {
     FeedbackHooks& h = feedback_hooks();

@@ -208,7 +208,9 @@ struct Accum {
     Accum() : volDb(0), pitch(0), lpf(0), hpf(0) {}
 };
 
+static bool g_trace = false;   // --audio-debug: per-node gain breakdown of sounds that start (nearly) silent
 static void apply_param(Accum& a, const char* param, float v) {
+    if (g_trace) CRAB_LOG("    param %s %.2f\n", param, v);
     if (!strcmp(param, "vol") || !strcmp(param, "busVol") || !strcmp(param, "makeUp")) a.volDb += v;
     else if (!strcmp(param, "pitch")) a.pitch += v;
     else if (!strcmp(param, "lpf")) a.lpf += v;
@@ -226,6 +228,7 @@ static void add_dynamic(const NodeData* d, Emitter* em, Accum& a) {
                 if (U(s.value().at(0).asInt()) != cur) continue;
                 NodeData* so = node(U(s.value().at(1).asInt()));
                 if (!so) continue;
+                if (g_trace) CRAB_LOG("    state %s = %s\n", name_of(grp), name_of(cur));
                 Node props = so->n[kProps];
                 for (Node::Iter p = props.iter(); p.valid(); p.next()) apply_param(a, p.key(), p.value().asFloat());
             }
@@ -236,6 +239,7 @@ static void add_dynamic(const NodeData* d, Emitter* em, Accum& a) {
         for (Node::Iter it = rl.iter(); it.valid(); it.next()) {
             Node r = it.value();
             float x = rtpc_value(U(r[kId].asInt()), em);
+            if (g_trace) CRAB_LOG("    rtpc %u (%s) x %.3f -> %.2f\n", U(r[kId].asInt()), name_of(U(r[kId].asInt())), x, eval_curve(r[kPts], x, r[kScale].asInt()));
             apply_param(a, r[kParam].asString(), eval_curve(r[kPts], x, r[kScale].asInt()));
         }
     }
@@ -267,6 +271,7 @@ static void accumulate(u32 nodeId, Emitter* em, Accum& a, bool* pos3d) {
             }
         }
         prev = nodeId;
+        if (g_trace) CRAB_LOG("  node %u (%s) type %d vol %.2f makeUp %.2f states %d rtpc %d\n", nodeId, name_of(nodeId), d->type, d->vol, d->makeUp, (int)d->hasStates, (int)d->hasRtpc);
         a.volDb += d->vol + d->makeUp;
         a.pitch += d->pitch;
         a.lpf += d->lpf;
@@ -279,6 +284,7 @@ static void accumulate(u32 nodeId, Emitter* em, Accum& a, bool* pos3d) {
     for (int depth = 0; bus && depth < 16; ++depth) {
         NodeData* d = node(bus);
         if (!d) break;
+        if (g_trace) CRAB_LOG("  bus %u (%s) vol %.2f states %d rtpc %d\n", bus, name_of(bus), d->vol, (int)d->hasStates, (int)d->hasRtpc);
         a.volDb += d->vol;
         a.pitch += d->pitch;
         a.lpf += d->lpf;
@@ -397,6 +403,7 @@ static u32 start_sound(Instance& inst, u32 soundId, double delaySec, u32 fadeMs)
     vd.loops = loop.valid() ? loop.asInt() : 1;
     Vec2 pan;
     voice_params(pv, em, vd.gain, pan, vd.pitch, vd.lpf, vd.hpf);
+    if (g_debug && vd.gain < 0.01f) { g_trace = true; voice_params(pv, em, vd.gain, pan, vd.pitch, vd.lpf, vd.hpf); g_trace = false; }
     vd.panL = pan.x;
     vd.panR = pan.y;
     vd.fadeInFrames = ms2frames(fadeMs);
@@ -1255,6 +1262,8 @@ u32 postEvent(u32 eventId, GameObject* go) {
 
 u32 postEvent(const char* name, GameObject* go) { return postEvent(id(name), go); }
 
+void setDebug(bool on) { g_debug = on; }
+
 void stopPlayingId(u32 pid, float fade) {
     Instance* in = find_instance(pid);
     if (!in) return;
@@ -1353,6 +1362,7 @@ void setMasterVolume(float g) {
 
 void update(float dt) {
     if (!g_inited) return;
+    g_updateStage = "emitters";
     g_time += dt;
     GameObject* lis = g_listener.get();
     if (lis && lis->transform()) g_listenerPos = lis->transform()->position2();
@@ -1364,6 +1374,7 @@ void update(float dt) {
         if (go && go->transform()) e->pos = go->transform()->position2();
     }
     // delayed actions
+    g_updateStage = "delayed actions";
     for (u32 i = 0; i < g_pending.size(); ++i) {
         if (g_pending[i].time > g_time) continue;
         PendingAction p = g_pending[i];
@@ -1375,12 +1386,15 @@ void update(float dt) {
         run_action(p.action, *in);
     }
     // containers / music
+    g_updateStage = "containers";
     for (u32 i = 0; i < g_instances.size(); ++i) update_conts(*g_instances[i]);
+    g_updateStage = "music";
     for (u32 i = 0; i < g_music.size(); ++i) {
         Instance* in = find_instance(g_music[i]->playingId);
         if (in) update_music(*g_music[i], *in);
     }
     // refresh voice parameters (states, RTPCs, positions) and drop finished voices
+    g_updateStage = "voice parameters";
     u32 ramp = g_stateRamp > g_rampFrames ? g_stateRamp : g_rampFrames;
     g_stateRamp = 0;
     for (u32 i = 0; i < g_instances.size(); ++i) {
@@ -1401,6 +1415,7 @@ void update(float dt) {
         }
     }
     // drop finished instances / music players
+    g_updateStage = "drop finished";
     for (u32 i = 0; i < g_music.size(); ++i) {
         MusicPlayer* mp = g_music[i];
         if (mp->segs.empty() && (mp->stopping || !mp->active)) {
@@ -1446,6 +1461,14 @@ void mix(s16* out, int frames) {
         return;
     }
     mixer_render(out, frames);
+}
+
+DebugProbe debugProbe() {
+    DebugProbe p;
+    p.updateStage = g_updateStage;
+    p.mixerStage = g_mixerStage;
+    p.framesMixed = mixer_now_unlocked();
+    return p;
 }
 
 void debugDump() {

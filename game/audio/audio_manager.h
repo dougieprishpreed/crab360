@@ -1,0 +1,102 @@
+// Game-side audio components: AudioManager (music + game/music states), AttackAudioDriver (attack SFX),
+// World.UI.UISfx (UI element sounds).
+#ifndef CRAB_GAME_AUDIO_MANAGER_H
+#define CRAB_GAME_AUDIO_MANAGER_H
+
+#include "../core/csharp.h"
+#include "../../engine/audio/ak_components.h"
+#include "../../engine/ui/ui_select.h"
+
+namespace crab {
+
+class Character;
+class StatCharacter;
+
+// AudioManager (MMPersistentSingleton, Preload scene).  Starts the music, sets the user volume RTPCs
+// and switches the STGR_GameState / STGR_Music states for pause, evolution picker, death and end screens.
+// Not ported: bosses / minibosses, POIs, genetics, endless, deafening, enemy priority, music cue callbacks.
+class AudioManager : public Singleton<AudioManager> {
+    CRAB_DECLARE_COMPONENT(AudioManager)
+public:
+    AudioManager();
+    void load(LoadContext& ctx, const Node& d);
+    void start();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void continueOnDestroy();
+    void StartEvolutionPickerMusic(int highestRarity);
+    void MarkEvolutionPickerFirstCardRevealed(bool isInBossFight);
+    void StopPoiPickerMusic();                // also how EvolutionPickerUI.ConfirmClosePicker leaves the picker music
+    void MarkEnteredEndScreen();
+    void MarkEnteredProgressScreen();
+    void OnApplicationFocus(bool hasFocus);
+    void SetIsEnemyAlphaRtpcOnGameObject(GameObject* go, bool isAlpha) { _enemyAlphaRtpc.set(isAlpha ? 1.0f : 0.0f, go); }
+private:
+    typedef const AkStateRef* State;          // AK.Wwise.State field (0 = null)
+    static void SetValueWithLogging(State s); // AudioExtensions.SetValueWithLogging
+    void StartCombatMusic();
+    void ResetGameplayMusic();
+    void OnGameplayEnded();
+    void OnPlayerDied(int runEndReason);
+    void OnPauseScreenEntered();
+    void OnPauseScreenExited();
+    void OnMMEvent(int eventType, Character* originCharacter);
+    void post(const AkEventRef& e);
+    AkRtpcRef _userMixGlobal, _userMixSFX, _userMixMusic, _userMixEvolutionPickerReveal;
+    AkRtpcRef _enemyAlphaRtpc;
+    AkEventRef _startMusicEvent, _stopMusicEvent, _stopAllSfxEvent;
+    AkStateRef _gameplayPausedGameState, _gameplayPlayingGameState, _endScreenGameState;
+    AkStateRef _mainMenuMusicState, _playerDiedMusicState, _endScreenMusicState, _progressScreenMusicState;
+    AkStateRef _evolutionPickerLoop, _bossFightActiveEvolutionPickerLoop, _pauseScreenState;
+    AkStateRef _applicationFocusedState, _applicationUnfocusedState;
+    AkEventRef _applicationFocusedEvent, _applicationUnfocusedEvent;
+    AkStateRef _evolutionPickerRarityMusicStates[5];   // RarityMapping<State>: common, rare, epic, legendary, boss
+    State _lastTriggeredNonBossIntensity;
+    State _lastPlayedNonPauseScreenMusicState;
+    bool _isInEvolutionPickerOrPoiPickerScreenState;
+    bool m_combatMusicPending;                // Start() coroutine: StartCombatMusic one frame later
+};
+
+// AttackAudioDriver: start / damage-area / connected / finish SFX of an attack, posted on the owning character
+class AttackAudioDriver : public Component {
+    CRAB_DECLARE_COMPONENT(AttackAudioDriver)
+public:
+    AttackAudioDriver() : _attackAudioStarted(false), _hasTriggeredAttackConnectedSfx(false), _hasDeterminedAudioState(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onDisable();
+    void StartAttackAnimationSfx();
+    void StartAttackDamageAreaEnabledSfx();
+    void FinishAttackSfx();
+    void OnAttackConnected();
+    void SetOwner(StatCharacter* characterOwner, GameObject* ownerToPlayAudioOn);
+private:
+    void InitAudioState();
+    GameObject* owner();
+    AkEventRef _startAttackAnimationEvent, _startAttackDamageAreaEnabledEvent, _attackConnectedEvent, _finishAttackEvent;
+    bool _attackAudioStarted, _hasTriggeredAttackConnectedSfx, _hasDeterminedAudioState;
+    Ref<GameObject> _owningGameObject;
+};
+
+// World.UI.UISfx.  The game moves a virtual pointer with the gamepad; the port navigates by selection,
+// which the EventSystem reports as pointer enter/exit, and submit as a click (the left click).
+class UISfx : public Component, public IUIEventHandler {
+    CRAB_DECLARE_COMPONENT(UISfx)
+public:
+    UISfx() : _requiresButtonToBeInteractable(false), _associatedButton(0), _isPointerInsideElement(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onEnable();
+    void onDisable();
+    void uiPointerEnter();
+    void uiPointerExit();
+    void uiPointerClick();
+private:
+    bool IsValidToPlay() const;
+    AkEventRef _onEnabledEvent, _onDisabledEvent, _onHoverStartEvent, _onHoverStopEvent, _onLmbClickEvent, _onLmbClickDisabledEvent;
+    bool _requiresButtonToBeInteractable;
+    Selectable* _associatedButton;
+    bool _isPointerInsideElement;
+};
+
+} // namespace crab
+
+#endif

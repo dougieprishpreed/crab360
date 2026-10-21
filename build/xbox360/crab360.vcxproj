@@ -189,6 +189,7 @@
     <ClCompile Include="..\..\game\game.cpp" />
     <ClCompile Include="..\..\game\ai\bd\bd.cpp" />
     <ClCompile Include="..\..\game\ai\tasks\bd_tasks.cpp" />
+    <ClCompile Include="..\..\game\audio\audio_manager.cpp" />
     <ClCompile Include="..\..\game\core\csharp.cpp" />
     <ClCompile Include="..\..\game\feedbacks\mmf.cpp" />
     <ClCompile Include="..\..\game\flow\game_flow.cpp" />
@@ -201,6 +202,7 @@
     <ClCompile Include="..\..\game\ui\ui_script.cpp" />
     <ClCompile Include="..\..\game\ui\world_gui.cpp" />
     <ClCompile Include="..\..\game\world\player_test_hooks.cpp" />
+    <ClCompile Include="..\..\game\world\world_events.cpp" />
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp" />
     <ClCompile Include="..\..\game\world\characters\stat_character.cpp" />
     <ClCompile Include="..\..\game\world\characters\water_splash.cpp" />
@@ -251,6 +253,7 @@
     <ClInclude Include="..\..\engine\ui\ui_text.h" />
     <ClInclude Include="..\..\game\game.h" />
     <ClInclude Include="..\..\game\ai\bd\bd.h" />
+    <ClInclude Include="..\..\game\audio\audio_manager.h" />
     <ClInclude Include="..\..\game\core\csharp.h" />
     <ClInclude Include="..\..\game\feedbacks\mmf.h" />
     <ClInclude Include="..\..\game\flow\game_flow.h" />

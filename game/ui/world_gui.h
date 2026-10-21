@@ -85,7 +85,8 @@ private:
 class EvolutionPickerUI : public Component {
     CRAB_DECLARE_COMPONENT(EvolutionPickerUI)
 public:
-    EvolutionPickerUI() : _evolutionCardParent(0), _rerollButton(0), _skipButton(0), m_shown(false), m_rerollsLeft(0), m_openFrame(0) {}
+    EvolutionPickerUI() : _evolutionCardParent(0), _rerollButton(0), _skipButton(0), m_shown(false), m_rerollsLeft(0), m_openFrame(0),
+                          m_revealTimer(0) {}
     void load(LoadContext& ctx, const Node& d);
     void Show(EvolutionManager* m);
     void Hide();
@@ -108,6 +109,7 @@ private:
     bool m_shown;
     int m_rerollsLeft;
     u32 m_openFrame;
+    float m_revealTimer;     // unscaled seconds until the picker music goes to its loop
 };
 
 // World.UI.EndResultsScreen.EndResultsScreenUI (death / win prefab)

@@ -1,5 +1,6 @@
 #include "mmf.h"
 #include "../../engine/render/renderer2d.h"
+#include "../../engine/audio/ak_components.h"
 #include <map>
 
 namespace crab {
@@ -545,23 +546,19 @@ public:
 };
 CRAB_REGISTER_MMF(MMF_TopDownEngineFloatingText, "MMF_TopDownEngineFloatingText")
 
+// Audio.PlayWwiseAudioEvent_MMFeedback: posts its events on the MMF_Player's GameObject
 class PlayWwiseAudioEvent_MMFeedback : public MMF_Feedback {
 public:
-    ObjRef startEvent, stopEvent;
+    AkEventRef startEvent, stopEvent;
     void load(LoadContext& ctx, const Node& d) {
         MMF_Feedback::load(ctx, d);
-        static const Key kS("_startEvent"), kSt("_stopEvent"), kW("WwiseObjectReference");
-        startEvent = d[kS][kW].asRef();
-        stopEvent = d[kSt][kW].asRef();
+        static const Key kS("_startEvent"), kSt("_stopEvent");
+        startEvent.load(d[kS]);
+        stopEvent.load(d[kSt]);
     }
-    void customPlay(const Vec3&, float) {
-        if (feedback_hooks().wwiseEvent && !startEvent.isNull())
-            feedback_hooks().wwiseEvent(startEvent, ownerObject.valid() ? ownerObject.get() : 0);
-    }
-    void customStop() {
-        if (feedback_hooks().wwiseEvent && !stopEvent.isNull())
-            feedback_hooks().wwiseEvent(stopEvent, ownerObject.valid() ? ownerObject.get() : 0);
-    }
+    GameObject* emitter() const { return m_owner ? m_owner->gameObject() : ownerObject.get(); }
+    void customPlay(const Vec3&, float) { startEvent.post(emitter()); }
+    void customStop() { stopEvent.post(emitter()); }
 };
 CRAB_REGISTER_MMF(PlayWwiseAudioEvent_MMFeedback, "PlayWwiseAudioEvent_MMFeedback")
 

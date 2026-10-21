@@ -133,8 +133,6 @@ private:
 struct FeedbackHooks {
     // MMF_TopDownEngineFloatingText: spawn a floating text (value, position, color, channel, intensity)
     void (*floatingText)(const char* value, const Vec3& pos, const Color& color, int channel, float intensity, const Node& data);
-    // PlayWwiseAudioEvent_MMFeedback: post a Wwise event (WwiseObjectReference asset) on a GameObject
-    void (*wwiseEvent)(const ObjRef& eventRef, GameObject* emitter);
     // MMF_Animation: set animator parameters from the feedback data
     void (*animation)(Component* animator, const Node& data, float intensity);
     // MMF_ImageAlpha / MMF_TMPAlpha: set alpha on a UI graphic
@@ -145,7 +143,7 @@ struct FeedbackHooks {
     void (*flash)(const Color& c, float duration, float alpha, int id);
     // Camera shake (legacy MMFeedbackCameraShake / Cinemachine impulse)
     void (*cameraShake)(float duration, float amplitude, float frequency);
-    FeedbackHooks() : floatingText(0), wwiseEvent(0), animation(0), setGraphicAlpha(0), setGraphicColor(0), flash(0), cameraShake(0) {}
+    FeedbackHooks() : floatingText(0), animation(0), setGraphicAlpha(0), setGraphicColor(0), flash(0), cameraShake(0) {}
 };
 FeedbackHooks& feedback_hooks();
 

@@ -19,6 +19,15 @@
 namespace crab {
 
 static const char* s_shotDir = "";   // --shot-dir: where relative screenshot paths go (default: working directory)
+// main loop progress for the test watchdog (platform_start_watchdog)
+static volatile int s_frameCount = 0;
+static const char* volatile s_stage = "";
+
+static void watchdog_report() {
+    audio::DebugProbe a = audio::debugProbe();
+    CRAB_LOG("watchdog: audio::update at '%s', mixer at '%s', %llu frames mixed\n", a.updateStage, a.mixerStage,
+             (unsigned long long)a.framesMixed);
+}
 
 static void save_shot(const char* path) {
     std::vector<u8> px(rhi()->width() * rhi()->height() * 4);
@@ -40,7 +49,7 @@ static void register_all() {
 int game_main(const PlatformConfig& cfg, int argc, char** argv) {
     // dev/test options: --scene levelN, --frames N --shot out.png (fixed 1/60 s steps), --press frame:buttons,
     // --script file, --save-dir dir (saves are only written after a normal boot, not with --scene),
-    // --shot-dir dir (relative --shot / script screenshot paths)
+    // --shot-dir dir (relative --shot / script screenshot paths), --audio-debug (audio event log)
     const char* startScene = 0;
     const char* shot = 0;
     const char* script = 0;
@@ -53,6 +62,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         else if (strcmp(argv[i], "--script") == 0 && i + 1 < argc) script = argv[++i];   // ui/ui_script.cpp
         else if (strcmp(argv[i], "--save-dir") == 0 && i + 1 < argc) saveDir = argv[++i]; // default: ./save
         else if (strcmp(argv[i], "--shot-dir") == 0 && i + 1 < argc) s_shotDir = argv[++i];
+        else if (strcmp(argv[i], "--audio-debug") == 0) audio::setDebug(true);
     }
     if (!platform_init(cfg)) return 1;
     if (saveDir) file_set_save_root(saveDir);
@@ -68,26 +78,36 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
     if (startScene) world().loadScene(startScene);
     else GameFlowController::Boot();
 
+    if (script) platform_start_watchdog(&s_frameCount, &s_stage, 5.0f, &watchdog_report);
     double last = platform_time();
     int frame = 0;
     while (platform_pump() && !GameFlowController::QuitRequested) {
+        ++s_frameCount;
         double now = platform_time();
         float dt = frames >= 0 ? 1.0f / 60.0f : (float)(now - last);
         last = now;
+        s_stage = "GameFlowController::Update";
         GameFlowController::Update();
+        s_stage = "script";
         if (script && !ui_script_pre_frame(frame)) break;
+        s_stage = "input";
         input().update();
         if (platform_system_ui_active()) dt = 0;   // Xbox guide open: freeze the game
+        s_stage = "world tick";
         world().tick(dt);
+        s_stage = "audio::update";
         audio::update(dt);
+        s_stage = "render";
         rhi()->beginFrame(Color(0, 0, 0, 1));
         RenderSystem::get().render(rhi()->width(), rhi()->height());
         rhi()->endFrame();
+        s_stage = "script shots";
         if (script && !ui_script_post_frame(frame, &save_shot)) break;
         if (frames >= 0 && ++frame >= frames) {
             if (shot) save_shot(shot);
             break;
         }
+        s_stage = "present";
         platform_present();
     }
     audio_backend_shutdown();

@@ -55,6 +55,9 @@
     <Filter Include="game\ai\tasks">
       <UniqueIdentifier>{9E11BBFF-51F6-53BC-AFF9-D5754C5CC258}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\audio">
+      <UniqueIdentifier>{1CB5C95A-CA01-5973-86FC-F4410307816D}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\core">
       <UniqueIdentifier>{DF789AE2-472E-5791-94C1-E1FDA164DCD5}</UniqueIdentifier>
     </Filter>
@@ -213,6 +216,9 @@
     <ClCompile Include="..\..\game\ai\tasks\bd_tasks.cpp">
       <Filter>game\ai\tasks</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\audio\audio_manager.cpp">
+      <Filter>game\audio</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\core\csharp.cpp">
       <Filter>game\core</Filter>
     </ClCompile>
@@ -247,6 +253,9 @@
       <Filter>game\ui</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\player_test_hooks.cpp">
+      <Filter>game\world</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\world_events.cpp">
       <Filter>game\world</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp">
@@ -394,6 +403,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\ai\bd\bd.h">
       <Filter>game\ai\bd</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\audio\audio_manager.h">
+      <Filter>game\audio</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\core\csharp.h">
       <Filter>game\core</Filter>

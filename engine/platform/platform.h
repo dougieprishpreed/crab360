@@ -40,6 +40,10 @@ void platform_set_vibration(int index, float low, float high);
 bool platform_key_down(int sdlScancode);
 // True while a system UI (Xbox guide, dashboard blade...) covers the game: pause gameplay.
 bool platform_system_ui_active();
+// Unattended test runs: a watchdog thread logs *stage when *frame stops changing for 'seconds'
+// (Xbox 360, where a hung run in Xenia has no debugger attached; no-op elsewhere)
+// (and calls report() from the watchdog thread each time, for more details)
+void platform_start_watchdog(const volatile int* frame, const char* const volatile* stage, float seconds, void (*report)());
 
 } // namespace crab
 

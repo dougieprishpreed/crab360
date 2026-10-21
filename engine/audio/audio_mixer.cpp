@@ -14,6 +14,9 @@ Mutex& audio_mutex() {
     return m;
 }
 
+const char* volatile g_updateStage = "";
+const char* volatile g_mixerStage = "";
+
 // ============================================================================
 // media cache
 // ============================================================================
@@ -138,6 +141,7 @@ enum { WIN = 2048 };
 
 struct Voice {
     bool used;
+    bool busy;             // being decoded outside the lock by mixer_render: the game thread must not free it
     u16 gen;
     Media* media;
     stb_vorbis* vb;
@@ -186,6 +190,7 @@ static u64 g_now = 0;
 static float g_master = 1.0f;
 static bool g_paused = false;
 static std::vector<float> g_accum;
+static std::vector<u32> g_decodeWork;
 static float* g_tmp = 0;
 
 static float lpf_coef(float lpf) {
@@ -256,7 +261,7 @@ u32 mixer_start(const VoiceDesc& d) {
         float best = 1e9f;
         for (u32 i = 0; i < g_voices.size(); ++i) {
             Voice& v = g_voices[i];
-            if (v.syncLate) continue;
+            if (v.syncLate || v.busy) continue;
             if (v.target < best) { best = v.target; slot = (int)i; }
         }
         if (slot < 0) return 0;
@@ -312,6 +317,12 @@ void mixer_stop(u32 h, u32 fade) {
     Voice* v = get(h);
     if (!v) return;
     if (fade == 0 || !v->started || v->gain <= 0.0001f) {
+        if (v->busy) {
+            // mixer_render is decoding it: silence it now, the mixer frees it
+            v->stopping = true;
+            v->gain = v->target = 0;
+            return;
+        }
         free_voice(*v);
         return;
     }
@@ -365,20 +376,28 @@ u32 mixer_remaining(u32 h) {
 }
 
 // ---------------------------------------------------------------- decoding
+static bool has_pcm(const Voice& v) { return v.media->pcm && v.srcOffset + v.segLen <= v.media->pcmFrames; }
+
+static stb_vorbis* open_decoder(const Voice& v) {
+    int err = 0;
+    stb_vorbis* vb = stb_vorbis_open_memory(v.media->data, (int)v.media->size, &err, 0);
+    if (!vb) {
+        CRAB_LOG("audio: stb_vorbis_open_memory(%u) failed (%d)\n", v.media->id, err);
+        return 0;
+    }
+    if (v.srcOffset) stb_vorbis_seek(vb, v.srcOffset);
+    return vb;
+}
+
 static bool open_source(Voice& v) {
     Media* m = v.media;
-    if (m->pcm && v.srcOffset + v.segLen <= m->pcmFrames) {
+    if (has_pcm(v)) {
         v.usePcm = true;
         ++m->pcmUsers;
         return true;
     }
-    int err = 0;
-    v.vb = stb_vorbis_open_memory(m->data, (int)m->size, &err, 0);
-    if (!v.vb) {
-        CRAB_LOG("audio: stb_vorbis_open_memory(%u) failed (%d)\n", m->id, err);
-        return false;
-    }
-    if (v.srcOffset) stb_vorbis_seek(v.vb, v.srcOffset);
+    if (!v.vb) v.vb = open_decoder(v);     // usually opened ahead by decode_ahead
+    if (!v.vb) return false;
     v.decPos = v.srcOffset;
     // build a PCM copy while streaming a short, whole-file sound
     if (!m->pcm && !m->pcmBuilding && v.srcOffset == 0 && v.segLen == m->frames &&
@@ -419,13 +438,23 @@ static bool fill(Voice& v, u64 need) {
         v.winStart += drop;
         v.winCount = keep;
     }
+    u64 decodedAtWrap = v.decoded;
+    bool wrapped = false;
     while (need >= v.winStart + v.winCount && !v.decEnded) {
         u32 room = WIN - v.winCount;
         if (room == 0) return false;
         u32 segEnd = v.srcOffset + v.segLen;
         if (v.decPos >= segEnd) {
             ++v.loopsDone;
-            if (v.loops != 0 && v.loopsDone >= v.loops) {
+            // a looping voice whose segment yields no samples (empty, or the decoder returns nothing after
+            // the seek) would wrap forever with the audio lock held: end it instead
+            bool emptyPass = v.segLen == 0 || (wrapped && v.decoded == decodedAtWrap);
+            wrapped = true;
+            decodedAtWrap = v.decoded;
+            if (emptyPass)
+                CRAB_LOG("audio: media %u yields no samples in [%u, +%u) of %u frames: voice ended\n", v.media->id, v.srcOffset,
+                         v.segLen, v.media->frames);
+            if ((v.loops != 0 && v.loopsDone >= v.loops) || emptyPass) {
                 v.decEnded = true;
                 if (v.build) finish_build(v);
                 break;
@@ -563,8 +592,42 @@ static void render_voice(Voice& v, float* acc, int frames, int& opens) {
     }
 }
 
+// Decoder setup and decoding run without the audio lock (Vorbis decoding is the expensive part and the
+// game thread takes the lock for every audio call).  Only the mixer thread touches a voice's decode state;
+// the voices being decoded are marked busy so the game thread doesn't free them meanwhile.
+static void decode_ahead(int frames) {
+    {
+        g_mixerStage = "decode_ahead: lock";
+        ScopedLock lock(audio_mutex());
+        g_mixerStage = "decode_ahead: pick voices";
+        g_decodeWork.clear();
+        if (g_paused) return;
+        for (u32 i = 0; i < g_voices.size(); ++i) {
+            Voice& v = g_voices[i];
+            if (!v.used || v.usePcm || v.stopping) continue;
+            if (!v.started && (v.startFrame > g_now + (u64)frames || v.vb || has_pcm(v))) continue;
+            v.busy = true;
+            g_decodeWork.push_back(i);
+        }
+    }
+    int opens = 8;                                  // same decoder setup rate limit as render_voice
+    g_mixerStage = "decode_ahead: decode (unlocked)";
+    for (u32 k = 0; k < g_decodeWork.size(); ++k) {
+        Voice& v = g_voices[g_decodeWork[k]];
+        if (!v.started) {
+            if (opens-- > 0) v.vb = open_decoder(v);
+        } else {
+            fill(v, (u64)v.pos + (u64)((float)frames * v.rateBase * v.pitch) + 2);
+        }
+    }
+}
+
 void mixer_render(s16* out, int frames) {
+    decode_ahead(frames);
+    g_mixerStage = "render: lock";
     ScopedLock lock(audio_mutex());
+    g_mixerStage = "render";
+    for (u32 k = 0; k < g_decodeWork.size(); ++k) g_voices[g_decodeWork[k]].busy = false;
     if ((int)g_accum.size() < frames * 2) g_accum.resize(frames * 2);
     float* acc = &g_accum[0];
     memset(acc, 0, frames * 2 * sizeof(float));
@@ -583,7 +646,10 @@ void mixer_render(s16* out, int frames) {
         out[i] = (s16)(v > 32767 ? 32767 : (v < -32768 ? -32768 : v));
     }
     g_now += (u64)frames;
+    g_mixerStage = "idle";
 }
+
+u64 mixer_now_unlocked() { return g_now; }
 
 } // namespace audio
 } // namespace crab

@@ -608,6 +608,18 @@ private:
     float m_savedTimeScale;
 };
 
+// MoreMountains.TopDownEngine.TopDownEngineEvent: broadcast through MMEventManager
+// (TopDownEngineEvent.Trigger(type, character) -> every MMEventListener<TopDownEngineEvent>)
+struct TopDownEngineEvent {
+    enum TopDownEngineEventTypes {
+        SpawnCharacterStarts = 0, LevelStart = 1, LevelComplete = 2, LevelEnd = 3, Pause = 4, UnPause = 5, PlayerDeath = 6,
+        SpawnComplete = 7, RespawnStarted = 8, RespawnComplete = 9, StarPicked = 10, GameOver = 11, CharacterSwap = 12,
+        CharacterSwitch = 13, Repaint = 14, TogglePause = 15, LoadNextScene = 16, PauseNoMenu = 17
+    };
+    static void Trigger(int eventType, Character* originCharacter) { Listeners.invoke(eventType, originCharacter); }
+    static Event2<int, Character*> Listeners;    // (EventType, OriginCharacter)
+};
+
 void register_tde_components();
 
 } // namespace crab

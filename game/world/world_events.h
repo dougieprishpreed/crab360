@@ -8,12 +8,27 @@ namespace crab {
 
 class PlayerCharacter;
 
+// ERunEndReason (WorldEvents.PlayerLost argument)
+enum ERunEndReason {
+    RunEndReason_Unknown = 0, RunEndReason_Died = 1, RunEndReason_WonByKillingBoss = 2, RunEndReason_WonBySurviving = 3,
+    RunEndReason_Restarted = 4, RunEndReason_Quit = 5, RunEndReason_ManuallyEndedEndless = 6
+};
+
 struct WorldEvents {
     // (evolutionLevel, player, EEvolutionApplyMode)
     static Event3<int, PlayerCharacter*, int> PlayerEvolutionStarted;
     static Event1<PlayerCharacter*> PlayerEvolutionFinished;
     // (abilityId, rarity, newLevel)
     static Event3<int, int, int> PlayerGainedEvolution;
+    // MapGenerator, right before the map of a new run is created
+    static Event0 BeforeMapSetupStarted;
+    // the player's death was registered (ERunEndReason)
+    static Event1<int> PlayerLost;
+    // leaving a run (restart, end screen continue / main menu)
+    static Event0 GameplayEnded;
+    // WorldGuiManager: pause (or character / codex) screen opened; all of them closed
+    static Event0 EitherPauseOrCharacterOrCodexScreenOpened;
+    static Event0 PauseAndCharacterAndCodexScreensClosed;
 };
 
 } // namespace crab
