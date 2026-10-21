@@ -235,6 +235,7 @@
     <ClCompile Include="..\..\game\world\characters\water_level.cpp" />
     <ClCompile Include="..\..\game\world\characters\water_splash.cpp" />
     <ClCompile Include="..\..\game\world\characters\enemies\enemies.cpp" />
+    <ClCompile Include="..\..\game\world\characters\enemies\sandshark.cpp" />
     <ClCompile Include="..\..\game\world\characters\enemies\spitfish.cpp" />
     <ClCompile Include="..\..\game\world\combat\attack_helpers.cpp" />
     <ClCompile Include="..\..\game\world\combat\charge_attack.cpp" />
@@ -341,6 +342,7 @@
     <ClInclude Include="..\..\game\world\characters\stat_character.h" />
     <ClInclude Include="..\..\game\world\characters\water_level.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h" />
+    <ClInclude Include="..\..\game\world\characters\enemies\sandshark.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\spitfish.h" />
     <ClInclude Include="..\..\game\world\combat\attack_helpers.h" />
     <ClInclude Include="..\..\game\world\combat\charge_attack.h" />
