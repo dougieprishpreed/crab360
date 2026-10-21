@@ -27,7 +27,7 @@ class PlayerStats;
 class PlayerThermometer;
 class NavMeshController;
 
-enum { DashAbility_None = 0, DashAbility_BasicStarting = 400 };
+enum { DashAbility_None = 0, DashAbility_BasicStarting = 400, DashAbility_Slide = 401, DashAbility_Sprint = 402 };
 
 // Action<ADashCharacterAbility> markDashEnded: told when a dash ends (the dash manager, or an attack's dash receiver)
 class IDashEndedCallback {
@@ -138,6 +138,17 @@ protected:
     bool _dashing;
     float _dashTimer;
     Vec3 _dashOrigin, _dashDestination, _newPosition, _oldPosition, _dashAnimParameterDirection;
+};
+
+// ------------------------------------------------------------------ SlideDashAbility
+// Slides further on snow
+class SlideDashAbility : public GenericDashCharacterAbility {
+    CRAB_DECLARE_COMPONENT(SlideDashAbility)
+public:
+    SlideDashAbility() : DashOnSnowDistance(6) {}
+    void load(LoadContext& ctx, const Node& d);
+    float GetDashDistance() const;
+    float DashOnSnowDistance;
 };
 
 // ------------------------------------------------------------------ SprintDashCharacterAbility
@@ -265,6 +276,30 @@ public:
     int DashAbilityId() const { return DashAbility_BasicStarting; }
 protected:
     void Initialize();
+};
+
+// slide distance, time and the snow bonus per level
+class SlideEvoAbilityDash : public ADashEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(SlideEvoAbilityDash)
+public:
+    int DashAbilityId() const { return DashAbility_Slide; }
+protected:
+    void OnAddedLevel(int levelUpRarity);
+};
+
+// sprint and recovery timings per level, plus the sprint / recovery speed stats it adds to the player
+class SprintEvoAbilityDash : public ADashEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(SprintEvoAbilityDash)
+public:
+    SprintEvoAbilityDash() : _sprintAbility(0), _lastSprintIncreaseValue(0), _lastRecoveryImpactValue(0) {}
+    int DashAbilityId() const { return DashAbility_Sprint; }
+protected:
+    void Initialize();
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    SprintDashCharacterAbility* _sprintAbility;
+    float _lastSprintIncreaseValue, _lastRecoveryImpactValue;
 };
 
 // ------------------------------------------------------------------ attack-triggered dashes

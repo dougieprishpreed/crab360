@@ -2,6 +2,7 @@
 #include "../characters/stat_character.h"
 #include "../characters/enemies/enemies.h"
 #include "../ai/ai_detection.h"
+#include "../mapgen/map_generator.h"
 #include "../stats/stats.h"
 #include "../world_events.h"
 #include "../time/time_manager.h"
@@ -638,6 +639,80 @@ void BasicStartingEvoAbilityDash::Initialize() {
     g->DashDistance = m_data[kD].asFloat(g->DashDistance);
     g->DashDuration = m_data[kT].asFloat(g->DashDuration);
     if (m_currentLevel == 0) AddLevel(0);
+}
+
+// ======================================================================= SlideDashAbility
+CRAB_DEFINE_COMPONENT(SlideDashAbility, GenericDashCharacterAbility)
+CRAB_REGISTER_SCRIPT(SlideDashAbility, "World.Evolutions.Abilities.Dashes.SlideDashAbility")
+
+void SlideDashAbility::load(LoadContext& ctx, const Node& d) {
+    GenericDashCharacterAbility::load(ctx, d);
+    static const Key kSnow("DashOnSnowDistance");
+    DashOnSnowDistance = d[kSnow].asFloat(6);
+}
+
+float SlideDashAbility::GetDashDistance() const {
+    StatCharacter* sc = m_statCharacter.get();
+    WorldMapGridCellTrackable* t = sc ? sc->GridCellTrackable() : 0;
+    if (!t) return DashDistance;
+    return t->CurrentTerrainType() == TT_Snow ? DashOnSnowDistance : DashDistance;
+}
+
+// ======================================================================= SlideEvoAbilityDash
+CRAB_DEFINE_COMPONENT(SlideEvoAbilityDash, ADashEvolutionAbility)
+CRAB_REGISTER_SCRIPT(SlideEvoAbilityDash, "World.Evolutions.Abilities.Dashes.SlideEvoAbilityDash")
+
+void SlideEvoAbilityDash::OnAddedLevel(int levelUpRarity) {
+    ADashEvolutionAbility::OnAddedLevel(levelUpRarity);
+    if (!m_data.valid()) return;
+    static const Key kDist("_distancesPerLevel"), kTime("_timeSlideTakesPerLevel"), kSnow("_increasedSlideOnSnowPerLevel");
+    float distance = GetValueForCurrentLevel(m_data[kDist]);
+    if (!_characterAbility || !_characterAbility->typeInfo()->isA(&SlideDashAbility::s_type)) return;
+    SlideDashAbility* slide = static_cast<SlideDashAbility*>(_characterAbility);
+    slide->DashDistance = distance;
+    slide->DashOnSnowDistance = GetValueForCurrentLevel(m_data[kSnow]) * distance;
+    slide->DashDuration = GetValueForCurrentLevel(m_data[kTime]);
+}
+
+// ======================================================================= SprintEvoAbilityDash
+CRAB_DEFINE_COMPONENT(SprintEvoAbilityDash, ADashEvolutionAbility)
+CRAB_REGISTER_SCRIPT(SprintEvoAbilityDash, "World.Evolutions.Abilities.Dashes.SprintEvoAbilityDash")
+
+void SprintEvoAbilityDash::Initialize() {
+    ADashEvolutionAbility::Initialize();
+    _sprintAbility = _characterAbility && _characterAbility->typeInfo()->isA(&SprintDashCharacterAbility::s_type)
+                     ? static_cast<SprintDashCharacterAbility*>(_characterAbility) : 0;
+}
+
+// the sprint / recovery speed stats change by this level's delta; then the sprint timings
+void SprintEvoAbilityDash::OnAddedLevel(int levelUpRarity) {
+    ADashEvolutionAbility::OnAddedLevel(levelUpRarity);
+    StatCharacter* sc = _sprintAbility ? _sprintAbility->GetStatCharacter() : 0;
+    if (!sc || !m_data.valid()) return;
+    static const Key kSpeed("_sprintSpeedIncreasePerLevel"), kImpact("_recoverySpeedImpactPerLevel"), kSprint("_sprintDurationsPerLevel"),
+        kRecovery("_recoveryDurationsPerLevel"), kCd("_cooldownPerLevel");
+    AEntityStats* stats = sc->EntityStats();
+    float speed = GetValueForCurrentLevel(m_data[kSpeed]);
+    if (stats) {
+        stats->SprintSpeedMultiplier.setPercentageValue(speed - _lastSprintIncreaseValue + stats->SprintSpeedMultiplier.percentageValue());
+        _lastSprintIncreaseValue = speed;
+        float impact = GetValueForCurrentLevel(m_data[kImpact]);
+        stats->SprintRecoveryImpactSpeedMultiplier.setPercentageValue(impact - _lastRecoveryImpactValue +
+                                                                     stats->SprintRecoveryImpactSpeedMultiplier.percentageValue());
+        _lastRecoveryImpactValue = impact;
+    }
+    _sprintAbility->SetData(GetValueForCurrentLevel(m_data[kSprint]), GetValueForCurrentLevel(m_data[kRecovery]), GetValueForCurrentLevel(m_data[kCd]));
+}
+
+void SprintEvoAbilityDash::DoResetToInitialLevel() {
+    ADashEvolutionAbility::DoResetToInitialLevel();
+    StatCharacter* sc = _sprintAbility ? _sprintAbility->GetStatCharacter() : 0;
+    AEntityStats* stats = sc ? sc->EntityStats() : 0;
+    if (!stats) return;
+    stats->SprintSpeedMultiplier.setPercentageValue(stats->SprintSpeedMultiplier.percentageValue() - _lastSprintIncreaseValue);
+    _lastSprintIncreaseValue = 0;
+    stats->SprintRecoveryImpactSpeedMultiplier.setPercentageValue(stats->SprintRecoveryImpactSpeedMultiplier.percentageValue() - _lastRecoveryImpactValue);
+    _lastRecoveryImpactValue = 0;
 }
 
 // ======================================================================= TriggerDashOnAbilityUsed_Receiver
