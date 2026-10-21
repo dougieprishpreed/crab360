@@ -363,6 +363,9 @@
     <ClCompile Include="..\..\game\world\combat\combat.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\combat\ranged_attack.cpp">
+      <Filter>game\world\combat</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\damage\damage_status.cpp">
       <Filter>game\world\damage</Filter>
     </ClCompile>
@@ -615,6 +618,9 @@
       <Filter>game\world\characters\enemies</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\combat.h">
+      <Filter>game\world\combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\combat\ranged_attack.h">
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\damage\damage_status.h">

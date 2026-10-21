@@ -230,6 +230,7 @@
     <ClCompile Include="..\..\game\world\characters\water_splash.cpp" />
     <ClCompile Include="..\..\game\world\characters\enemies\enemies.cpp" />
     <ClCompile Include="..\..\game\world\combat\combat.cpp" />
+    <ClCompile Include="..\..\game\world\combat\ranged_attack.cpp" />
     <ClCompile Include="..\..\game\world\damage\damage_status.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\evolution.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\passives_gen.cpp" />
@@ -316,6 +317,7 @@
     <ClInclude Include="..\..\game\world\characters\water_level.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h" />
     <ClInclude Include="..\..\game\world\combat\combat.h" />
+    <ClInclude Include="..\..\game\world\combat\ranged_attack.h" />
     <ClInclude Include="..\..\game\world\damage\damage_status.h" />
     <ClInclude Include="..\..\game\world\evolutions\evolution.h" />
     <ClInclude Include="..\..\game\world\heat_and_cold\thermometer.h" />
