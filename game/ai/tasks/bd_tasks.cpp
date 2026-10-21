@@ -749,9 +749,6 @@ BD_FAILING_TASK(EnterBurrow, Action, "World.AI.Custom_BT_Support.EnterBurrow")
 BD_FAILING_TASK(ExitBurrow, Action, "World.AI.Custom_BT_Support.ExitBurrow")
 BD_FAILING_TASK(ConsumeFoodInstantly_ThiefBTAction, Action, "World.AI.Custom_BT_Support.Thief.ConsumeFoodInstantly_ThiefBTAction")
 BD_FAILING_TASK(PickUpOrDropFood_ThiefBTAction, Action, "World.AI.Custom_BT_Support.Thief.PickUpOrDropFood_ThiefBTAction")
-BD_FAILING_TASK(CanUseDashAbility, Conditional, "World.AI.Custom_BT_Support.UseCharacterAbility.CanUseDashAbility")
-BD_FAILING_TASK(IsUsingDashAbility, Conditional, "World.AI.Custom_BT_Support.UseCharacterAbility.IsUsingDashAbility")
-BD_FAILING_TASK(StartDashAbility, Action, "World.AI.Custom_BT_Support.UseCharacterAbility.StartDashAbility")
 
 } // namespace bd
 } // namespace crab

@@ -243,6 +243,9 @@
     <ClCompile Include="..\..\game\ai\bd\bd.cpp">
       <Filter>game\ai\bd</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\ai\tasks\bd_dash_tasks.cpp">
+      <Filter>game\ai\tasks</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\ai\tasks\bd_tasks.cpp">
       <Filter>game\ai\tasks</Filter>
     </ClCompile>
@@ -343,6 +346,9 @@
       <Filter>game\world\ai</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\ai\pack.cpp">
+      <Filter>game\world\ai</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\ai\sprint_ai.cpp">
       <Filter>game\world\ai</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\biomes\weather.cpp">
@@ -672,6 +678,9 @@
       <Filter>game\world\ai</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\ai\pack.h">
+      <Filter>game\world\ai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\ai\sprint_ai.h">
       <Filter>game\world\ai</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\biomes\weather.h">

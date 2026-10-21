@@ -12,6 +12,7 @@
 
 #include "../evolutions/evolution.h"
 #include "../../tde/tde.h"
+#include "../characters/stat_character.h"
 #include "../../../engine/audio/ak_components.h"
 
 namespace crab {
@@ -137,6 +138,30 @@ protected:
     bool _dashing;
     float _dashTimer;
     Vec3 _dashOrigin, _dashDestination, _newPosition, _oldPosition, _dashAnimParameterDirection;
+};
+
+// ------------------------------------------------------------------ SprintDashCharacterAbility
+// Sprint mode for _sprintDuration, then recovering for _recoveryDuration; the cooldown refills after that
+class SprintDashCharacterAbility : public ADashCharacterAbility {
+    CRAB_DECLARE_COMPONENT(SprintDashCharacterAbility)
+public:
+    SprintDashCharacterAbility() : _sprintDuration(0), _recoveryDuration(0), _cooldownAfterRecoveryDuration(0), _timeLeft(0), m_linkedPlayerStats(0),
+                                   m_soakBound(false) {}
+    void onDestroy();
+    int updateFlags() const { return ADashCharacterAbility::updateFlags() | WANT_UPDATE; }
+    void update();
+    void SetData(float sprintDuration, float recoveryTime, float cooldown);
+protected:
+    void DoStartDash();
+    void DoStopDash();
+private:
+    void RefreshCooldown();
+    void OnSoakStateChanged(PlayerThermometer*) { RefreshCooldown(); }
+    void unbind();
+    float _sprintDuration, _recoveryDuration, _cooldownAfterRecoveryDuration;
+    float _timeLeft;
+    PlayerStats* m_linkedPlayerStats;
+    bool m_soakBound;
 };
 
 // ------------------------------------------------------------------ dash managers

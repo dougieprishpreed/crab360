@@ -257,6 +257,91 @@ void GenericDashCharacterAbility::UpdateAnimator() {
     if (_animator->hasParameter(dashing_dir_y_anim_hash())) _animator->setFloat(dashing_dir_y_anim_hash(), _dashAnimParameterDirection.y);
 }
 
+// ======================================================================= SprintDashCharacterAbility
+CRAB_DEFINE_COMPONENT(SprintDashCharacterAbility, ADashCharacterAbility)
+CRAB_REGISTER_SCRIPT(SprintDashCharacterAbility, "World.Evolutions.Abilities.Dashes.SprintDashCharacterAbility")
+
+void SprintDashCharacterAbility::onDestroy() {
+    ADashCharacterAbility::onDestroy();
+    m_statCharacter.reset();
+    unbind();
+}
+
+void SprintDashCharacterAbility::unbind() {
+    if (m_linkedPlayerStats) {
+        m_linkedPlayerStats->DashCooldownModifier.OnChanged.remove<SprintDashCharacterAbility, &SprintDashCharacterAbility::RefreshCooldown>(this);
+        m_linkedPlayerStats->CooldownModifier.OnChanged.remove<SprintDashCharacterAbility, &SprintDashCharacterAbility::RefreshCooldown>(this);
+        m_linkedPlayerStats = 0;
+    }
+    if (m_soakBound) {
+        WorldEvents::PlayerSoakStateChanged.remove<SprintDashCharacterAbility, &SprintDashCharacterAbility::OnSoakStateChanged>(this);
+        m_soakBound = false;
+    }
+}
+
+// consumption = sprint, pause on empty = recovery, refill = the cooldown after it (the player's scaled by its stats)
+void SprintDashCharacterAbility::SetData(float sprintDuration, float recoveryTime, float cooldown) {
+    unbind();
+    _sprintDuration = sprintDuration;
+    _recoveryDuration = recoveryTime;
+    _cooldownAfterRecoveryDuration = cooldown;
+    _cooldown.PauseOnEmptyDuration = recoveryTime;
+    _cooldown.RefillDuration = _cooldownAfterRecoveryDuration;
+    _cooldown.ConsumptionDuration = _sprintDuration;
+    StatCharacter* sc = m_statCharacter.get();
+    AEntityStats* stats = sc ? sc->EntityStats() : 0;
+    if (!stats || !sc->IsPlayerCharacter()) return;
+    PlayerStats* ps = static_cast<PlayerStats*>(stats);
+    m_linkedPlayerStats = ps;
+    ps->DashCooldownModifier.OnChanged.add<SprintDashCharacterAbility, &SprintDashCharacterAbility::RefreshCooldown>(this);
+    ps->CooldownModifier.OnChanged.add<SprintDashCharacterAbility, &SprintDashCharacterAbility::RefreshCooldown>(this);
+    WorldEvents::PlayerSoakStateChanged.add<SprintDashCharacterAbility, &SprintDashCharacterAbility::OnSoakStateChanged>(this);
+    m_soakBound = true;
+    RefreshCooldown();
+}
+
+void SprintDashCharacterAbility::RefreshCooldown() {
+    StatCharacter* sc = m_statCharacter.get();
+    AEntityStats* stats = sc ? sc->EntityStats() : 0;
+    if (!stats || !sc->IsPlayerCharacter()) return;
+    PlayerStats* ps = static_cast<PlayerStats*>(stats);
+    float cd = crab_max(0.1f, _cooldownAfterRecoveryDuration * ps->CooldownModifier.value() * ps->DashCooldownModifier.value());
+    CharacterDashManager* dm = sc->DashManager();
+    _cooldown.RefillDuration = cd * (dm ? dm->GetGlobalCooldownMultiplier() : 1.0f);
+}
+
+void SprintDashCharacterAbility::DoStartDash() {
+    StatCharacter* sc = m_statCharacter.get();
+    if (!sc) return;
+    sc->SetSprintMode(Sprint_Sprinting);
+    _timeLeft = _sprintDuration;
+}
+
+void SprintDashCharacterAbility::DoStopDash() {
+    StatCharacter* sc = m_statCharacter.get();
+    if (!sc) return;
+    sc->SetSprintMode(Sprint_Recovering);
+    _timeLeft = _recoveryDuration;
+}
+
+// sprinting -> recovering -> back to normal on their own timers
+void SprintDashCharacterAbility::update() {
+    StatCharacter* sc = m_statCharacter.get();
+    if (!sc) return;
+    if (sc->SprintMode() == Sprint_Recovering) {
+        _timeLeft -= Time::deltaTime;
+        if (_timeLeft <= 0) sc->SetSprintMode(Sprint_None);
+    } else if (sc->SprintMode() == Sprint_Sprinting) {
+        _timeLeft -= Time::deltaTime;
+        if (_timeLeft < 0) {
+            sc->SetSprintMode(Sprint_Recovering);
+            StopAbilityUsedSfx();
+            _timeLeft = _recoveryDuration;
+            PlayAbilityStopFeedbacks();
+        }
+    }
+}
+
 // ======================================================================= CharacterDashManager
 CRAB_DEFINE_COMPONENT(CharacterDashManager, CharacterAbility)
 

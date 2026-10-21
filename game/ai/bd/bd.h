@@ -45,6 +45,7 @@ public:
     Ref<GameObject> go;
     ObjRef asset;                      // SharedObject / unity asset refs
     std::vector<Ref<GameObject> > list;
+    Ref<Component> component;          // SharedVariable<T> of a component type (SharedDashAbility...)
     void setFromNode(const Node& n, LoadContext* ctx);
     // generic accessors (type conversions are lenient like C# casts)
     GameObject* gameObject() const { return go.get(); }
