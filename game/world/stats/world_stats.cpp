@@ -102,6 +102,10 @@ void WorldStats::load(const Node& d) {
     MinDelayBeforeInitialWeatherEvents = 60;
     CritterToBossDamageMultiplier = 1;      // DifficultyData._critterToBossDamageMultiplier once the difficulty is applied
     HealthMultiplierOfMainBossOnLastRegularBossFight = 1;
+    // PENDING DifficultyRuntimeLogic: these come from the run's DifficultyData
+    SpawnMultipleBossesOnLastRegularBossFight = false;
+    SpawnOffSpringWithBosses = false;
+    ChanceToSpawn2OffSpringInRun = 0;
     HealthMultiplierOfExtraBossesOnLastRegularBossFight = 1;
     BossMinimumAllowedAggroToPlayerDuringFight = 10;
     WildBossLootDropMultiplier = 1;

@@ -115,6 +115,9 @@
     <Filter Include="game\world\damage">
       <UniqueIdentifier>{7DFB009B-D6E5-5F15-879A-9F148623FA3C}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\world\events">
+      <UniqueIdentifier>{92A69301-8ECB-5E86-B49B-78A5BFD58151}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\world\evolutions">
       <UniqueIdentifier>{52C8642B-4050-5109-944A-35E75502FA36}</UniqueIdentifier>
     </Filter>
@@ -465,6 +468,9 @@
     <ClCompile Include="..\..\game\world\damage\damage_status.cpp">
       <Filter>game\world\damage</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\events\run_events.cpp">
+      <Filter>game\world\events</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\evolutions\evolution.cpp">
       <Filter>game\world\evolutions</Filter>
     </ClCompile>
@@ -814,6 +820,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\world\damage\damage_status.h">
       <Filter>game\world\damage</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\events\run_events.h">
+      <Filter>game\world\events</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\evolutions\evolution.h">
       <Filter>game\world\evolutions</Filter>

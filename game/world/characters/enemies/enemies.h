@@ -10,6 +10,8 @@
 #include "../../mapgen/map_generator.h"
 #include "../../ai/ai_detection.h"
 #include "../../bosses/boss_entity.h"
+#include "../../mapgen/seeds.h"
+#include <set>
 
 namespace crab {
 
@@ -25,6 +27,8 @@ class AIDetectionController;
 class NavMeshController;
 class EnemyAttackManager;
 class BasicEnemyCharacter;
+struct EventMomentData;
+class SpawnRandomBoss_Event;
 
 enum EEnemyRank { EnemyRank_Basic = 0, EnemyRank_Alpha = 2 };
 enum EEnemyShinyState { Shiny_Regular = 0, Shiny_Shiny = 1 };
@@ -333,6 +337,12 @@ public:
     static bool IsAllowedToSpawnBoss(int boss);
     // a fight: wait for the boss intro music's cues (or 31 s), then spawn
     void RequestSpawnRealBosses(const std::vector<BossSpawnInfo>& bosses, int bossTimeOutOrDeathResult, float timeoutDuration);
+    // the run's boss picks (seeded by the run): a boss of the list whose group isn't banned yet
+    int DetermineWhichBossWillSpawn(const std::vector<int>& possibleList);
+    void BanBossByItsGroup(int boss);
+    // which random-boss moments of the run also spawn the boss's baby (one, or two by chance)
+    void DetermineWhichBossWillSpawnOffspring(const std::vector<EventMomentData>& moments);
+    bool IsBossMomentToSpawnOffspringIn(const SpawnRandomBoss_Event* moment) const;
     // AudioManager music cues (BossCountdown / BossStart user cues)
     void BossCountdownStarted();
     void BossStartTriggered();
@@ -395,6 +405,11 @@ private:
     float _autoTimeoutDuration, _autoTimeoutTime;
     int _bossFightIndex;
     std::vector<BossSpawnInfo> _currentFightBosses;
+    SeedIndexRandom m_bossGeneratorRandomValue;
+    bool m_bossGeneratorSeeded;
+    std::set<int> _bannedBossGroups;       // EBossGroup
+    std::vector<const SpawnRandomBoss_Event*> _bossMomentsToSpawnOffspringIn;
+    SeedIndexRandom& bossGeneratorRandom();
     std::vector<Ref<StatCharacter> > m_bossDeathBindings;
     bool m_bossEventsBound;
     Transform* _enemyParentTransform;

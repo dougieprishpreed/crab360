@@ -1,5 +1,8 @@
 #include "time_manager.h"
 #include "../../tde/tde.h"
+#include "../events/run_events.h"
+#include "../world_events.h"
+#include "../characters/enemies/enemies.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/tilemap/tilemap.h"
 
@@ -92,16 +95,64 @@ MinMaxFloat TimeDataSnapshot::numMushroomsPerRegion() const {
 TimeManager::TimeManager()
     : ProgressTime_TimePassedSoFar(0), TotalRunTime_TimePassedSoFar(0), SegmentRunTime_TimePassedSoFar(0), GameIsRunning(false),
       ExtinctionLevel(0), ProgressTimeMultiplier(1.0f), ManuallyExitedEndless(false), m_timeCanFlowWhenBossFightIsActive(false),
-      m_lastBracket(-1), m_lastSecond(-1), m_lastMinute(-1), m_reachedMax(false) {}
+      m_defaultEventMoments(0), m_lastBracket(-1), m_lastSecond(-1), m_lastMinute(-1), m_reachedMax(false) {}
 
 void TimeManager::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
     static const Key kData("_timeManagementData"), kFlow("_timeCanFlowWhenBossFightIsActive");
     m_timeData = assets().node(d[kData].asRef());
     m_timeCanFlowWhenBossFightIsActive = d[kFlow].asBool();
+    static const Key kDefault("_defaultEventMomentsData"), kEndless("_endlessEventMomentsData");
+    m_defaultEventMoments = m_timeData.valid() ? load_so<EventMomentsData>(m_timeData[kDefault]) : 0;
+    m_endlessEventMoments.clear();
+    Node endless = m_timeData.valid() ? m_timeData[kEndless] : Node();
+    for (u32 i = 0; i < endless.size(); ++i) m_endlessEventMoments.push_back(load_so<EventMomentsData>(endless.at(i)));
 }
 
-void TimeManager::continueAwake() { recalcSnapshot(true); }
+void TimeManager::continueAwake() {
+    recalcSnapshot(true);
+    WorldEvents::TriggerWhenGameReady.TriggerWhenReady<TimeManager, &TimeManager::InitializeEvents>(this);
+}
+
+void TimeManager::continueOnDestroy() { WorldEvents::TriggerWhenGameReady.Unsubscribe<TimeManager, &TimeManager::InitializeEvents>(this); }
+
+// (the conference-mode moments and the debug overrides don't apply on the console)
+const std::vector<EventMomentData>* TimeManager::EventMomentDatas() const {
+    if (ExtinctionLevel < 1) return m_defaultEventMoments ? &m_defaultEventMoments->EventMoments() : 0;
+    if (m_endlessEventMoments.empty()) return 0;
+    int i = crab_min(ExtinctionLevel, (int)m_endlessEventMoments.size() - 1);
+    EventMomentsData* e = m_endlessEventMoments[i];
+    return e ? &e->EventMoments() : 0;
+}
+
+// once the game is ready: the offspring picks, then every event of the run gets ready
+void TimeManager::InitializeEvents() {
+    const std::vector<EventMomentData>* moments = EventMomentDatas();
+    if (EnemyDirector* dir = EnemyDirector::instance())
+        if (moments) dir->DetermineWhichBossWillSpawnOffspring(*moments);
+    if (!moments) return;
+    for (u32 i = 0; i < moments->size(); ++i)
+        if (AEvent* e = (*moments)[i].Event) e->Initialize();
+}
+
+// the events whose second it is
+bool TimeManager::TryTriggerCurrentEvent() {
+    const std::vector<EventMomentData>* moments = EventMomentDatas();
+    if (!moments) return false;
+    int now = (int)ProgressTime_TimePassedSoFar;
+    bool triggered = false;
+    for (u32 i = 0; i < moments->size(); ++i) {
+        const EventMomentData& m = (*moments)[i];
+        if (m.TimeToTrigger != now) continue;
+        if (!m.Event) {
+            CRAB_LOG("TimeManager: the event moment at %d is empty\n", now);
+            continue;
+        }
+        triggered = true;
+        m.Event->RunEvent();
+    }
+    return triggered;
+}
 
 void TimeManager::StartRun() {
     GameIsRunning = true;
@@ -166,8 +217,10 @@ void TimeManager::update() {
     int minute = sec / 60;
     if (sec != m_lastSecond) {
         m_lastSecond = sec;
-        SecondTicked.invoke(sec, sec % 60);
         recalcSnapshot(false);
+        // WorldConsts.MAX_MINS_FOR_CURRENT_DEVELOPMENT: the whole 16 minutes
+        if ((int)floorf(ProgressTime_TimePassedSoFar / 60.0f) <= 16) TryTriggerCurrentEvent();
+        SecondTicked.invoke(sec, sec % 60);
     }
     if (minute != m_lastMinute) {
         m_lastMinute = minute;

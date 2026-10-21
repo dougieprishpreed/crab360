@@ -37,6 +37,8 @@ struct BossSpawnInfo {
 
 // EBossExt
 inline bool boss_is_baby_boss(int boss) { return boss > 4999; }
+// EBossExt.GetAssociatedBabyBoss: the baby of a boss's group (a baby boss is its own baby; 0 when unknown)
+int boss_associated_baby_boss(int boss);
 
 // ------------------------------------------------------------------ enragement
 class AEnragementEffect {

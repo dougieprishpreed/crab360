@@ -74,6 +74,8 @@ public:
     // boss fights (set by difficulties and challenges)
     float HealthMultiplierOfMainBossOnLastRegularBossFight, HealthMultiplierOfExtraBossesOnLastRegularBossFight;
     float BossMinimumAllowedAggroToPlayerDuringFight;
+    bool SpawnMultipleBossesOnLastRegularBossFight, SpawnOffSpringWithBosses;
+    float ChanceToSpawn2OffSpringInRun;
     float WildBossLootDropMultiplier;
     float EntityStatProgressionTimeMultiplier, EntityStatProgressionValueMultiplier;
     Event1<int> OnCarcinisationLevelChanged;

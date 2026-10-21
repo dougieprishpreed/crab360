@@ -14,6 +14,19 @@
 
 namespace crab {
 
+int boss_associated_baby_boss(int boss) {
+    if (boss == 0 || boss >= 5000) return boss;
+    switch (BossTierData::GetBossGroupForBoss(boss)) {
+    case 10: return 5000;
+    case 11: return 5020;
+    case 12: return 5010;
+    case 13: return 5030;
+    case 14: return 5040;
+    }
+    CRAB_LOG("[EBossExt] unknown boss group for %d, so no baby\n", boss);
+    return 0;
+}
+
 // Math.Round (to even)
 static int round_to_even(float v) {
     double f = floor((double)v);

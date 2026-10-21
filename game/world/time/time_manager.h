@@ -7,6 +7,9 @@
 
 namespace crab {
 
+struct EventMomentData;
+class EventMomentsData;
+
 // TimeDataSnapshot: holds the current value Node of every *_TimeDataOverride slot
 // (FoodRarityDropMultiplier, NumEnemiesSpawned, EnemyTypeSpawnRates, NumFoodProvidersPerRegion, ...).
 class TimeDataSnapshot {
@@ -33,6 +36,7 @@ public:
     TimeManager();
     void load(LoadContext& ctx, const Node& d);
     void continueAwake();
+    void continueOnDestroy();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
 
@@ -53,6 +57,8 @@ public:
     float NormalizedProgress() const { return clamp01(ProgressTime_TimePassedSoFar / MAX_TIME_ALLOWED_IN_SECONDS); }
     int CurrentMinute() const { return (int)floorf(ProgressTimeWithExtinction() / 60.0f); }
     const TimeDataSnapshot& CurrentSnapshot() const { return m_snapshot; }
+    // the run's event moments: the regular run's, or the current endless level's
+    const std::vector<EventMomentData>* EventMomentDatas() const;
     TimeDataSnapshot& CurrentSnapshotMut() { return m_snapshot; }
 
     // Hooks other systems can set: is the player alive / is a boss fight blocking time
@@ -65,6 +71,10 @@ public:
     Event0 ReachedMaxTime;
 private:
     void recalcSnapshot(bool force);
+    void InitializeEvents();
+    bool TryTriggerCurrentEvent();
+    EventMomentsData* m_defaultEventMoments;
+    std::vector<EventMomentsData*> m_endlessEventMoments;
     Node m_timeData;            // TimeManagementData
     bool m_timeCanFlowWhenBossFightIsActive;
     TimeDataSnapshot m_snapshot;

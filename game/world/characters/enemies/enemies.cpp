@@ -18,6 +18,8 @@
 #include "../../../../engine/scene/world.h"
 #include "../../../../engine/physics2d/physics2d.h"
 #include "../../../../engine/anim/animator.h"
+#include "../../events/run_events.h"
+#include "../../bosses/boss_tier_data.h"
 
 namespace crab {
 
@@ -675,7 +677,7 @@ EnemyDirector::EnemyDirector()
     : TotalEnemiesSpawned(0), TotalEnemiesKilled(0), AdditionalApexRankFromEndless(0), ForceAttackPlayerOnSightDueToExtinctionLevel(false),
       HasSpawnedInitialWaveOfEnemies(false), BossSpawnedTime(0), ForcePreventDroppingBossFruit(false), ProtectBossDurationTimeAfterSpawn(0),
       ProtectBossDurationTimeAfterEnragement(0), WasFinalBossDeathCausedByMeteor(false), IsInFinalBossFight(false), _enemyParentTransform(0),
-      _timeBetweenAiUpdates(0.075f), _extinctionLevelToForceAttackPlayerOnSight(1), m_bound(false), m_nextRepopulate(0),
+      _timeBetweenAiUpdates(0.075f), _extinctionLevelToForceAttackPlayerOnSight(1), m_bound(false), m_nextRepopulate(0), m_bossGeneratorSeeded(false),
       _fightingAreaGridCellsWidth(9), _fightingAreaGridCellsHeight(9), _bossFruitDropRadius(1), _pursueDynamicLookAheadLimitedRangeDuringBossCombat(0.5f),
       _initialPursueDynamicLookAheadValue(0), _triggerRealBossState(TriggerBoss_NotStarted), _remainingTimeBeforeForceSpawningBoss(0),
       _bossTimeOutOrDeathResult(BossResult_Nothing), _bossTimeoutDuration(0), _bossRequestStartTime(0), _isBossCountdownTicking(false),
@@ -1108,6 +1110,63 @@ bool EnemyDirector::ShouldTriggerWinOnTimeout() const { return _autoTimeoutOrDea
 
 // PENDING run win flow (EnemyDirector.TryTriggerWin: the end screen after the final boss / a winning timeout)
 void EnemyDirector::TryTriggerWin(int winReason) { (void)winReason; }
+
+// SeedIndexBased_SeedDrivenRandomValue over the run seed (seed digits like the map generator's)
+SeedIndexRandom& EnemyDirector::bossGeneratorRandom() {
+    if (!m_bossGeneratorSeeded) {
+        static const int IDX_BOSSES[] = { 8, 1, 10, 5 };
+        if (MapGenerator* map = MapGenerator::instance()) m_bossGeneratorRandomValue.init(map->Seed(), IDX_BOSSES, 4, 71);
+        m_bossGeneratorSeeded = true;
+    }
+    return m_bossGeneratorRandomValue;
+}
+
+int EnemyDirector::DetermineWhichBossWillSpawn(const std::vector<int>& possibleList) {
+    if (possibleList.empty()) {
+        CRAB_LOG("EnemyDirector: DetermineWhichBossWillSpawn needs at least 1 possible boss\n");
+        return 0;
+    }
+    // PENDING remote config: the banned-bosses lists are always empty on the console
+    std::vector<int> allowed;
+    for (u32 i = 0; i < possibleList.size(); ++i)
+        if (!_bannedBossGroups.count(BossTierData::GetBossGroupForBoss(possibleList[i]))) allowed.push_back(possibleList[i]);
+    SeedIndexRandom& rnd = bossGeneratorRandom();
+    if (allowed.empty()) {
+        int boss = possibleList[rnd.nextInt((int)possibleList.size())];
+        CRAB_LOG("EnemyDirector: no boss outside the banned groups, spawning %d anyway\n", boss);
+        return boss;
+    }
+    return allowed[rnd.nextInt((int)allowed.size())];
+}
+
+void EnemyDirector::BanBossByItsGroup(int boss) { _bannedBossGroups.insert(BossTierData::GetBossGroupForBoss(boss)); }
+
+void EnemyDirector::DetermineWhichBossWillSpawnOffspring(const std::vector<EventMomentData>& moments) {
+    _bossMomentsToSpawnOffspringIn.clear();
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws || !ws->SpawnOffSpringWithBosses) return;
+    SeedIndexRandom& rnd = bossGeneratorRandom();
+    float roll = rnd.nextFloat(0.0f, 1.0f);
+    bool multiple = ws->SpawnMultipleBossesOnLastRegularBossFight;
+    std::vector<const SpawnRandomBoss_Event*> candidates;
+    for (u32 i = 0; i < moments.size(); ++i) {
+        const AEvent* e = moments[i].Event;
+        if (!e || e->EventType() != EventType_SpawnRandomBoss) continue;
+        const SpawnRandomBoss_Event* r = static_cast<const SpawnRandomBoss_Event*>(e);
+        if (!(r->SupportsSpawningDualBosses() && multiple)) candidates.push_back(r);
+    }
+    if (candidates.empty()) return;
+    shuffle_deterministic(candidates, rnd);
+    u32 wanted = roll <= ws->ChanceToSpawn2OffSpringInRun ? 2u : 1u;
+    for (u32 i = 0; i < candidates.size() && _bossMomentsToSpawnOffspringIn.size() < wanted; ++i)
+        _bossMomentsToSpawnOffspringIn.push_back(candidates[i]);
+}
+
+bool EnemyDirector::IsBossMomentToSpawnOffspringIn(const SpawnRandomBoss_Event* moment) const {
+    for (u32 i = 0; i < _bossMomentsToSpawnOffspringIn.size(); ++i)
+        if (_bossMomentsToSpawnOffspringIn[i] == moment) return true;
+    return false;
+}
 
 void EnemyDirector::RequestSpawnRealBosses(const std::vector<BossSpawnInfo>& bosses, int bossTimeOutOrDeathResult, float timeoutDuration) {
     if (_triggerRealBossState == TriggerBoss_WaitingToReceiveWwiseEvent)
