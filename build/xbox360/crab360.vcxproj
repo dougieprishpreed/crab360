@@ -236,6 +236,7 @@
     <ClCompile Include="..\..\game\world\characters\water_level.cpp" />
     <ClCompile Include="..\..\game\world\characters\water_splash.cpp" />
     <ClCompile Include="..\..\game\world\characters\enemies\enemies.cpp" />
+    <ClCompile Include="..\..\game\world\characters\enemies\mimic.cpp" />
     <ClCompile Include="..\..\game\world\characters\enemies\spitfish.cpp" />
     <ClCompile Include="..\..\game\world\characters\enemies\thief.cpp" />
     <ClCompile Include="..\..\game\world\combat\aquaconda_attacks.cpp" />
@@ -347,6 +348,7 @@
     <ClInclude Include="..\..\game\world\characters\stat_character.h" />
     <ClInclude Include="..\..\game\world\characters\water_level.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h" />
+    <ClInclude Include="..\..\game\world\characters\enemies\mimic.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\spitfish.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\thief.h" />
     <ClInclude Include="..\..\game\world\combat\aquaconda_attacks.h" />
