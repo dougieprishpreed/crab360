@@ -1,4 +1,5 @@
 #include "nav_grid.h"
+#include "../world_events.h"
 #include "../mapgen/map_generator.h"
 #include "../../../engine/render/renderer2d.h"
 #include <algorithm>
@@ -571,6 +572,7 @@ public:
         if (mg) {
             mg->ForceRebuildNavMesh.add<NearbyNavMeshGenerator, &NearbyNavMeshGenerator::onRebuild>(this);
         }
+        WorldEvents::RequestRebuildNavMesh.add<NearbyNavMeshGenerator, &NearbyNavMeshGenerator::onRebuild>(this);
     }
     void onRebuild() { NavGrid::get().markDirty(); }
     NavMeshSurface* _defaultNavMeshSurface;

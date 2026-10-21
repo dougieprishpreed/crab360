@@ -237,6 +237,7 @@
     <ClCompile Include="..\..\game\world\combat\charge_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\combat.cpp" />
     <ClCompile Include="..\..\game\world\combat\deployable_attack.cpp" />
+    <ClCompile Include="..\..\game\world\combat\deployable_controllers.cpp" />
     <ClCompile Include="..\..\game\world\combat\ranged_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\shellephant_attacks.cpp" />
     <ClCompile Include="..\..\game\world\damage\damage_status.cpp" />
@@ -332,6 +333,7 @@
     <ClInclude Include="..\..\game\world\combat\charge_attack.h" />
     <ClInclude Include="..\..\game\world\combat\combat.h" />
     <ClInclude Include="..\..\game\world\combat\deployable_attack.h" />
+    <ClInclude Include="..\..\game\world\combat\deployable_controllers.h" />
     <ClInclude Include="..\..\game\world\combat\ranged_attack.h" />
     <ClInclude Include="..\..\game\world\combat\shellephant_attacks.h" />
     <ClInclude Include="..\..\game\world\damage\damage_status.h" />

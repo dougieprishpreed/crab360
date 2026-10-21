@@ -50,6 +50,8 @@ struct WorldEvents {
     static Event1<int> OnGameDeviceChanged;
     // an enemy picked the player as its attack target
     static Event1<AIDetectionController*> EnemyStartedTargettingPlayer;
+    // something changed the walkable area (traps, nests, webs): rebuild the navmesh
+    static Event0 RequestRebuildNavMesh;
 };
 
 } // namespace crab
