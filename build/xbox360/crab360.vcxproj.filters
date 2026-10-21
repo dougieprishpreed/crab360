@@ -82,6 +82,9 @@
     <Filter Include="game\world">
       <UniqueIdentifier>{06E8ECEA-4B4F-5F64-9574-86D865986C44}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\world\biomes">
+      <UniqueIdentifier>{E6CD0FD7-EAE0-50E8-9453-66A6CB8CA664}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\world\camera">
       <UniqueIdentifier>{3391C450-7894-5BB6-AA0A-AAEB1D7990CE}</UniqueIdentifier>
     </Filter>
@@ -257,6 +260,9 @@
     </ClCompile>
     <ClCompile Include="..\..\game\world\world_events.cpp">
       <Filter>game\world</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp">
+      <Filter>game\world\biomes</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp">
       <Filter>game\world\camera</Filter>
@@ -439,6 +445,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\world\world_events.h">
       <Filter>game\world</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\biomes\weather_cover.h">
+      <Filter>game\world\biomes</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\camera\cinemachine.h">
       <Filter>game\world\camera</Filter>

@@ -119,7 +119,7 @@ class Exporter(object):
         tex = obj.read()
         rel = 'tex/%d_%d.ctx' % (fidx, obj.path_id)
         fn = os.path.join(self.out, rel)
-        if not os.path.exists(fn):
+        if self.rebuild_textures or not os.path.exists(fn):
             data = textures.convert(tex, compress=self.compress, mips=self.mips)
             with open(fn, 'wb') as fp:
                 fp.write(data)
@@ -260,6 +260,13 @@ class Exporter(object):
         t0 = time.time()
         os.makedirs(os.path.join(self.out, 'objects'), exist_ok=True)
         os.makedirs(os.path.join(self.out, 'tex'), exist_ok=True)
+        # existing .ctx files are reused unless they were written by another texture encoder version
+        vfile = os.path.join(self.out, 'tex', 'version.txt')
+        tag = '%d %d %d' % (textures.ENCODER_VERSION, self.compress, self.mips)
+        old = open(vfile).read().strip() if os.path.exists(vfile) else ''
+        self.rebuild_textures = old != tag
+        if self.rebuild_textures:
+            self.log('textures: re-encoding all (encoder version changed)')
         self.collect_files()
         self.scan_scripts()
         with open(os.path.join(self.out, 'files.txt'), 'w') as fp:
@@ -309,4 +316,6 @@ class Exporter(object):
             self.log('%-45s %6d objects %4d errors' % (name, len(w.objects), errors))
         for step in POST_STEPS:
             step(self)
+        with open(vfile, 'w') as fp:
+            fp.write(tag + '\n')
         self.log('done in %.0fs' % (time.time() - t0))

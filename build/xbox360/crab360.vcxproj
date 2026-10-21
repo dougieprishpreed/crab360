@@ -203,6 +203,7 @@
     <ClCompile Include="..\..\game\ui\world_gui.cpp" />
     <ClCompile Include="..\..\game\world\player_test_hooks.cpp" />
     <ClCompile Include="..\..\game\world\world_events.cpp" />
+    <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp" />
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp" />
     <ClCompile Include="..\..\game\world\characters\stat_character.cpp" />
     <ClCompile Include="..\..\game\world\characters\water_splash.cpp" />
@@ -265,6 +266,7 @@
     <ClInclude Include="..\..\game\ui\world_gui.h" />
     <ClInclude Include="..\..\game\world\player_test_hooks.h" />
     <ClInclude Include="..\..\game\world\world_events.h" />
+    <ClInclude Include="..\..\game\world\biomes\weather_cover.h" />
     <ClInclude Include="..\..\game\world\camera\cinemachine.h" />
     <ClInclude Include="..\..\game\world\characters\stat_character.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h" />

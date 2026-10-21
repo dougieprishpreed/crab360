@@ -60,6 +60,17 @@ Test loop:
 Xenia is not exact: if something only breaks in Xenia, check Xenia's known issues before
 changing the engine; the console is the reference.
 
+PC reference: the PC game runs without Steam (`"Everything is Crab.exe" -screen-fullscreen 0 -screen-width 1280
+-screen-height 720`); capture its window with `PrintWindow(PW_RENDERFULLCONTENT)` (works when covered), drive it
+with mouse clicks and scan-code key events (Unity's input system ignores virtual-key-only events). It takes the
+desktop focus: ask the user first.
+
+## Port coverage
+Goal: port everything that applies to the Xbox 360 (skip online services, Steam/Twitch/analytics, PC tooling).
+`py -3 tools/dev/coverage.py out/GameData` lists the MonoBehaviours, ScriptableObjects, MMF feedbacks and
+BehaviorDesigner tasks the data uses that the port doesn't register yet, most used first (`--all` also lists
+the ported ones). Its output is derived from the game: keep it in `out/`, never commit it.
+
 ## PC/Linux build (regression tests)
 The CMake build (SDL2/OpenGL, GCC/Clang) runs the automated tests; it does not build with MSVC.
 On Windows use WSL (Ubuntu: `build-essential cmake libsdl2-dev`), or skip it and rely on the
