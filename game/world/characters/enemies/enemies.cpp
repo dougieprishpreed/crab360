@@ -1,5 +1,9 @@
 #include "../../ai/nav_mesh_helper.h"
 #include "enemies.h"
+#include "../../bosses/boss_tier_data.h"
+#include "../../world_events.h"
+#include "../../../../engine/data/assets.h"
+#include <string.h>
 #include "../charm.h"
 #include "../../statuses/status_controller.h"
 #include "../../../core/spawning_pool.h"
@@ -478,6 +482,8 @@ void DropItemsOnDeath::OnDeath() {
 int DropItemsOnDeath::DropItems() {
     if (!_dropChancesData) return 0;
     int n = _dropChancesData->NumFoodItemsToDrop();
+    if (ShouldBeAffectedByWildBossLootDropMultiplier)
+        if (WorldStats* ws = WorldStats::Instance()) n = (int)ceilf((float)n * ws->WildBossLootDropMultiplier);
     Vec2 pos = transform()->position2();
     int made = 0;
     for (int i = 0; i < n; ++i) {
@@ -667,13 +673,24 @@ float EnemyDirector::s_timeBetweenAiUpdatesOverride = -1;
 
 EnemyDirector::EnemyDirector()
     : TotalEnemiesSpawned(0), TotalEnemiesKilled(0), AdditionalApexRankFromEndless(0), ForceAttackPlayerOnSightDueToExtinctionLevel(false),
-      HasSpawnedInitialWaveOfEnemies(false), _enemyParentTransform(0),
-      _timeBetweenAiUpdates(0.075f), _extinctionLevelToForceAttackPlayerOnSight(1), m_bound(false), m_nextRepopulate(0) {}
+      HasSpawnedInitialWaveOfEnemies(false), BossSpawnedTime(0), ForcePreventDroppingBossFruit(false), ProtectBossDurationTimeAfterSpawn(0),
+      ProtectBossDurationTimeAfterEnragement(0), WasFinalBossDeathCausedByMeteor(false), IsInFinalBossFight(false), _enemyParentTransform(0),
+      _timeBetweenAiUpdates(0.075f), _extinctionLevelToForceAttackPlayerOnSight(1), m_bound(false), m_nextRepopulate(0),
+      _fightingAreaGridCellsWidth(9), _fightingAreaGridCellsHeight(9), _bossFruitDropRadius(1), _pursueDynamicLookAheadLimitedRangeDuringBossCombat(0.5f),
+      _initialPursueDynamicLookAheadValue(0), _triggerRealBossState(TriggerBoss_NotStarted), _remainingTimeBeforeForceSpawningBoss(0),
+      _bossTimeOutOrDeathResult(BossResult_Nothing), _bossTimeoutDuration(0), _bossRequestStartTime(0), _isBossCountdownTicking(false),
+      _blockingBrambleId(0), _autoTimeoutOrDeathResult(BossResult_Nothing), _autoTimeoutDuration(1), _autoTimeoutTime(0), _bossFightIndex(-1),
+      m_bossEventsBound(false) {}
 
 void EnemyDirector::load(LoadContext& ctx, const Node& d) {
     static const Key kP("_enemyParentTransform"), kT("_timeBetweenAiUpdates"), kE("_extinctionLevelToForceAttackPlayerOnSight"),
         kC("_enemyMoveSpeedToDistanceStopperRangeCurve"), kSC("_enemyStatusControllerPrefab"), kHR("_hitReactionControllerPrefab"),
-        kCT("_courtedTargetControllerPrefab");
+        kCT("_courtedTargetControllerPrefab"), kFW("_fightingAreaGridCellsWidth"), kFH("_fightingAreaGridCellsHeight"),
+        kBFR("_bossFruitDropRadius"), kLA("_pursueDynamicLookAheadLimitedRangeDuringBossCombat");
+    _fightingAreaGridCellsWidth = d[kFW].asInt(9);
+    _fightingAreaGridCellsHeight = d[kFH].asInt(9);
+    _bossFruitDropRadius = d[kBFR].asFloat(1);
+    _pursueDynamicLookAheadLimitedRangeDuringBossCombat = d[kLA].asFloat(0.5f);
     _enemyParentTransform = ctx.transform(d[kP]);
     _enemyStatusControllerPrefab = d[kSC].asRef();
     _hitReactionControllerPrefab = d[kHR].asRef();
@@ -727,10 +744,24 @@ void EnemyDirector::ReturnCourtedTargetController(CourtedTargetController* court
     if (courtedTargetController) return_to_spawning_pool(courtedTargetController);
 }
 
+// TimeManager: the run's clock stops while a boss is out or about to come
+static bool boss_fight_blocks_time() {
+    EnemyDirector* dir = EnemyDirector::instance();
+    return dir && dir->HasCurrentActiveBossesOrWaitingForOneToSpawn();
+}
+
 void EnemyDirector::continueAwake() {
     register_bd_components();
     BehaviorManager::get().autoTick = false;
     m_mappings.load(GlobalGameData::field("_enemyMappings")["_enemyMappings"]);
+    TimeManager::setBossFightPredicate(&boss_fight_blocks_time);
+    // InitializeDynamicLookAheadValues: AI pursuit looks less far ahead during boss fights
+    if (bd::SharedVar* v = bd::GlobalVariables::find("PursueDynamicLookAheadValue")) _initialPursueDynamicLookAheadValue = v->f;
+    if (!m_bossEventsBound) {
+        m_bossEventsBound = true;
+        WorldEvents::BossSpawned.add<EnemyDirector, &EnemyDirector::OnBossSpawned>(this);
+        WorldEvents::BossFightEnded.add<EnemyDirector, &EnemyDirector::OnBossFightEnded>(this);
+    }
 }
 
 void EnemyDirector::start() {
@@ -754,6 +785,15 @@ void EnemyDirector::continueOnDestroy() {
         mg->OnRegionStateChanged.remove<EnemyDirector, &EnemyDirector::onRegionStateChanged>(this);
     }
     m_bound = false;
+    if (m_bossEventsBound) {
+        m_bossEventsBound = false;
+        WorldEvents::BossSpawned.remove<EnemyDirector, &EnemyDirector::OnBossSpawned>(this);
+        WorldEvents::BossFightEnded.remove<EnemyDirector, &EnemyDirector::OnBossFightEnded>(this);
+    }
+    for (u32 i = 0; i < m_bossDeathBindings.size(); ++i)
+        if (StatCharacter* sc = m_bossDeathBindings[i].get())
+            sc->OnDeathAnimComplete.remove<EnemyDirector, &EnemyDirector::BossDefeatedAnimationFinished>(this);
+    m_bossDeathBindings.clear();
 }
 
 int EnemyDirector::MaxNumEnemiesAllowed() const {
@@ -836,7 +876,7 @@ int EnemyDirector::numEnemiesInRegion(Region* r) const {
         if (m_active[i].get() && m_active[i]->region == r) ++n;
     for (u32 i = 0; i < m_queue.size(); ++i) {
         MapGenerator* mg = MapGenerator::instance();
-        if (mg && mg->GetRegionFromRegionId(mg->GetRegionIdFromGridCellId(m_queue[i].cell), false) == r) ++n;
+        if (mg && mg->GetRegionFromRegionId(mg->GetRegionIdFromGridCellId(m_queue[i].info.cell), false) == r) ++n;
     }
     return n;
 }
@@ -849,7 +889,7 @@ int EnemyDirector::InitializeEnemiesInRegion(Region* r) {
     range.max = 7;
     if (tm) range = tm->CurrentSnapshot().numEnemiesPerRegion();
     int wanted = Random::range((int)range.min, (int)range.max + 1) - numEnemiesInRegion(r);
-    int room = MaxNumEnemiesAllowed() - ActiveEnemiesCount() - (int)m_queue.size();
+    int room = MaxNumEnemiesAllowed() - ActiveEnemiesCount() - QueuedNumberOfEnemiesToSpawn();
     int n = crab_min(wanted, room);
     int queued = 0;
     for (int i = 0; i < n; ++i) {
@@ -895,9 +935,27 @@ void EnemyDirector::repopulate() {
         if (Time::time - act[i]->timeLastRepopulated > 20.0f) InitializeEnemiesInRegion(act[i]);
 }
 
-bool EnemyDirector::RequestEnqueueSpawning(const EnemySpawnInfo& info, bool ignoreCap) {
-    if (!ignoreCap && ActiveEnemiesCount() + (int)m_queue.size() >= MaxNumEnemiesAllowed()) return false;
-    m_queue.push_back(info);
+bool EnemyDirector::RequestEnqueueSpawning(const EnemySpawnInfo& info, bool ignoreCap, bool forceSpawnImmediately,
+                                           EnemySpawnedCallback onSpawned, Component* onSpawnedListener) {
+    if (info.archetype == 0) return false;
+    if (!ignoreCap && ActiveEnemiesCount() + QueuedNumberOfEnemiesToSpawn() >= MaxNumEnemiesAllowed()) return false;
+    EnemySpawnRequest request;
+    request.info = info;
+    request.onSpawned = onSpawned;
+    request.listener = onSpawnedListener;
+    (ignoreCap || forceSpawnImmediately ? m_forcedQueue : m_queue).push_back(request);
+    return true;
+}
+
+// only in a region that still allows enemies; the requester hears about the new enemy
+bool EnemyDirector::TrySpawnEnemyRequest(const EnemySpawnRequest& request) {
+    if (MapGenerator* mg = MapGenerator::instance()) {
+        Region* r = mg->GetRegionFromRegionId(mg->GetRegionIdFromGridCellId(request.info.cell), false);
+        if (!r || !r->allowsEnemies()) return false;
+    }
+    BasicEnemyCharacter* e = CreateEnemy(request.info);
+    if (!e) return false;
+    if (request.onSpawned && request.listener.valid()) request.onSpawned(request.listener.get(), e);
     return true;
 }
 
@@ -997,12 +1055,16 @@ void EnemyDirector::update() {
         if (!m_active[i].valid()) m_active.erase(m_active.begin() + i);
         else ++i;
     }
-    // spawn queued enemies (spread over frames)
+    // spawn queued enemies (spread over frames, kept queued while the enemy cap is reached): forced requests first,
+    // the regular ones wait out a boss arena
     bool spawned = false;
-    for (int k = 0; k < 2 && !m_queue.empty(); ++k) {
-        EnemySpawnInfo info = m_queue.front();
-        m_queue.erase(m_queue.begin());
-        spawned = CreateEnemy(info) != 0 || spawned;
+    for (int k = 0; k < 2 && ActiveEnemiesCount() < MaxNumEnemiesAllowed(); ++k) {
+        std::vector<EnemySpawnRequest>* queue = !m_forcedQueue.empty() ? &m_forcedQueue
+                                              : (!m_queue.empty() && !BossAndArenaAreActive() ? &m_queue : 0);
+        if (!queue) break;
+        EnemySpawnRequest request = queue->front();
+        queue->erase(queue->begin());
+        spawned = TrySpawnEnemyRequest(request) || spawned;
     }
     if (spawned) HasSpawnedInitialWaveOfEnemies = true;
     // enable one waiting behaviour tree per frame
@@ -1016,6 +1078,449 @@ void EnemyDirector::update() {
     if (Time::time >= m_nextRepopulate) {
         m_nextRepopulate = Time::time + 5.0f;
         repopulate();
+    }
+    UpdateBossTimer();
+    TickActiveBossUpdate();
+}
+
+// ======================================================================= boss fights
+bool EnemyDirector::IsCurrentActiveBoss(Component* bossEntity) const {
+    if (!bossEntity) return false;
+    for (u32 i = 0; i < _currentActiveBosses.size(); ++i)
+        if (_currentActiveBosses[i].get() == bossEntity) return true;
+    return false;
+}
+
+bool EnemyDirector::HasCurrentActiveBossesOrWaitingForOneToSpawn() const {
+    return !_currentActiveBosses.empty() || _triggerRealBossState == TriggerBoss_WaitingToReceiveWwiseEvent ||
+           _triggerRealBossState == TriggerBoss_SpawningBoss;
+}
+
+// PENDING RemoteConfigManager.BannedBosses / _bannedBosses (no remote config on the console; nothing is banned)
+bool EnemyDirector::IsAllowedToSpawnBoss(int boss) { (void)boss; return true; }
+
+bool EnemyDirector::ShouldTriggerWinOnDeath() const {
+    // (WinIfInConferenceMode: never a conference build)
+    return _autoTimeoutOrDeathResult == BossResult_Win || _autoTimeoutOrDeathResult == BossResult_FinalBossNoSurrender;
+}
+
+bool EnemyDirector::ShouldTriggerWinOnTimeout() const { return _autoTimeoutOrDeathResult == BossResult_Win; }
+
+// PENDING run win flow (EnemyDirector.TryTriggerWin: the end screen after the final boss / a winning timeout)
+void EnemyDirector::TryTriggerWin(int winReason) { (void)winReason; }
+
+void EnemyDirector::RequestSpawnRealBosses(const std::vector<BossSpawnInfo>& bosses, int bossTimeOutOrDeathResult, float timeoutDuration) {
+    if (_triggerRealBossState == TriggerBoss_WaitingToReceiveWwiseEvent)
+        CRAB_LOG("EnemyDirector: boss requested while still waiting for the previous one\n");
+    _bossesToTrigger = bosses;
+    _bossTimeoutDuration = timeoutDuration;
+    _triggerRealBossState = TriggerBoss_WaitingToReceiveWwiseEvent;
+    _remainingTimeBeforeForceSpawningBoss = 31.0f;
+    _bossTimeOutOrDeathResult = bossTimeOutOrDeathResult;
+    // PENDING boss music: AudioManager's boss intro state, whose BossCountdown / BossStart user cues call
+    // BossCountdownStarted / BossStartTriggered (no music cue callbacks yet: the 31 s fallback spawns the boss)
+}
+
+void EnemyDirector::BossCountdownStarted() {
+    if (_triggerRealBossState != TriggerBoss_WaitingToReceiveWwiseEvent) return;
+    _isBossCountdownTicking = true;
+    _bossRequestStartTime = Time::time;
+    OnBossCountdownStarted.invoke();
+}
+
+void EnemyDirector::BossStartTriggered() {
+    if (_triggerRealBossState != TriggerBoss_WaitingToReceiveWwiseEvent) return;
+    std::vector<BossSpawnInfo> bosses = _bossesToTrigger;
+    SpawnBosses(bosses, _bossTimeOutOrDeathResult, _bossTimeoutDuration);
+    OnBossStartTriggered.invoke();
+}
+
+// the boss request falls back to spawning after FORCE_SPAWNING_BOSS_TIMER; the countdown bar fills over 14 s
+void EnemyDirector::UpdateBossTimer() {
+    if (_triggerRealBossState == TriggerBoss_WaitingToReceiveWwiseEvent) {
+        _remainingTimeBeforeForceSpawningBoss -= Time::deltaTime;
+        if (_remainingTimeBeforeForceSpawningBoss <= 0) {
+            std::vector<BossSpawnInfo> bosses = _bossesToTrigger;
+            SpawnBosses(bosses, _bossTimeOutOrDeathResult, _bossTimeoutDuration);
+        }
+    }
+    if (_isBossCountdownTicking) BossRequestCountdownTicked.invoke(clamp01((Time::time - _bossRequestStartTime) / 14.0f));
+}
+
+// Spawns each boss in turn (one frame apart).  A fight boss joins the active bosses, gets the fight health scaling
+// and makes everything off screen and outside the arena go away; once all are out the bosses ignore each other,
+// the arena closes and the boss music starts.
+class DoSpawnBossesCo : public Coroutine<EnemyDirector> {
+public:
+    DoSpawnBossesCo(EnemyDirector* d, const std::vector<BossSpawnInfo>& bosses, int result, float timeout, const GridCellId& target, bool isWildBoss,
+                    EnemyDirector::BossSpawnedCallback cb, void* user)
+        : Coroutine<EnemyDirector>(d), m_bosses(bosses), m_result(result), m_timeout(timeout), m_targetSpawnCell(target), m_isWildBoss(isWildBoss),
+          m_cb(cb), m_user(user), m_ringW(0), m_ringH(0), m_i(0), m_bossGroup(0) {}
+    bool resume(EnemyDirector* d) {
+        switch (state) {
+        case 0:
+            if (!m_isWildBoss) {
+                d->_isBossCountdownTicking = false;
+                d->_triggerRealBossState = EnemyDirector::TriggerBoss_BossSpawned;
+                d->BossSpawnedTime = Time::time;
+                d->_autoTimeoutOrDeathResult = m_result;
+                d->_autoTimeoutDuration = m_timeout;
+                d->_autoTimeoutTime = Time::time + d->_autoTimeoutDuration;
+            }
+            m_centerOfArena = GridCellId(m_targetSpawnCell.X, m_targetSpawnCell.Y - EnemyDirector::NUM_GRID_CELLS_BELOW_BOSS_TO_CENTER_ARENA);
+            m_ringW = d->_fightingAreaGridCellsWidth;
+            m_ringH = d->_fightingAreaGridCellsHeight;
+            m_i = 0;
+            return spawnNext(d);
+        case 1:
+            return afterSpawn(d);
+        case 2:
+            return waitForTime(d);
+        }
+        return false;
+    }
+private:
+    bool spawnNext(EnemyDirector* d) {
+        while (m_i < (int)m_bosses.size()) {
+            const BossSpawnInfo& info = m_bosses[m_i];
+            ObjRef prefab;
+            if (!d->TryGetEnemyCharacterPrefab(info.BossArchetype, EnemyRank_Alpha, info.ShinyState, prefab)) {
+                CRAB_LOG("EnemyDirector: no boss prefab for %d\n", info.BossArchetype);
+                return false;
+            }
+            if (!m_isWildBoss) {
+                // the ring of a lone boss may be sized by the boss
+                // PENDING terraforming: TerraformPatternsDataContainer / MapGenerator.Terraform reshape the arena first
+                Node prefabBoss = boss_entity_on_prefab(prefab);
+                static const Key kOverride("_overrideRingSize"), kRing("_overwrittenRingSize"), kX("x"), kY("y");
+                if (m_bosses.size() == 1 && prefabBoss.valid() && prefabBoss[kOverride].asBool()) {
+                    m_ringW = prefabBoss[kRing][kX].asInt();
+                    m_ringH = prefabBoss[kRing][kY].asInt();
+                }
+            }
+            EnemySpawnInfo spawn;
+            spawn.cell = m_targetSpawnCell;
+            spawn.archetype = info.BossArchetype;
+            spawn.rank = EnemyRank_Alpha;
+            spawn.shiny = info.ShinyState;
+            BasicEnemyCharacter* e = d->CreateEnemy(spawn, true);
+            if (!e) {
+                CRAB_LOG("EnemyDirector: unable to spawn boss %d\n", info.BossArchetype);
+                ++m_i;
+                continue;
+            }
+            m_instance = e->getComponent<BossEntity>();
+            BossEntity* boss = m_instance.get();
+            if (!boss) { ++m_i; continue; }
+            if (!m_isWildBoss) {
+                d->_currentActiveBosses.push_back(Ref<BossEntity>(boss));
+                if (d->ProtectBossDurationTimeAfterSpawn > 0) e->Status().AddStatusForTime(Status_Shielded, d, d->ProtectBossDurationTimeAfterSpawn, e);
+            }
+            boss->InitializeBoss(m_isWildBoss);
+            state = 1;
+            waitFrame();
+            return true;
+        }
+        return finish(d);
+    }
+    // the main boss of a multi-boss fight and the extra bosses get their health scaled
+    bool afterSpawn(EnemyDirector* d) {
+        BossEntity* boss = m_instance.get();
+        if (boss) {
+            float mult = 1.0f;
+            bool scale = false;
+            WorldStats* ws = WorldStats::Instance();
+            if (!m_mainBoss.valid()) {
+                m_mainBoss = boss;
+                if (m_bosses.size() > 1 && ws) { mult = ws->HealthMultiplierOfMainBossOnLastRegularBossFight; scale = true; }
+            } else if (ws) {
+                mult = ws->HealthMultiplierOfExtraBossesOnLastRegularBossFight;
+                scale = true;
+            }
+            BasicEnemyCharacter* e = boss->StatCharacter();
+            if (scale && e && e->health()) {
+                Health* h = e->health();
+                h->MaximumHealth *= mult;
+                h->ResetHealthToMaxHealth();
+                h->MaximumPlating *= mult;
+            }
+            if (!m_isWildBoss) {
+                d->KillAllOutsideOfBossArenaAndScreen(false, false, false);
+                WorldEvents::BossSpawned.invoke(boss);
+            }
+            if (m_cb) m_cb(boss, m_user);
+        }
+        m_instance.reset();
+        ++m_i;
+        return spawnNext(d);
+    }
+    bool finish(EnemyDirector* d) {
+        // fight bosses never target each other
+        for (u32 a = 0; a < d->_currentActiveBosses.size(); ++a) {
+            BossEntity* ba = d->_currentActiveBosses[a].get();
+            if (!ba || !ba->GetAIDetectionController()) continue;
+            for (u32 b = 0; b < d->_currentActiveBosses.size(); ++b) {
+                BossEntity* bb = d->_currentActiveBosses[b].get();
+                if (a == b || !bb || !bb->GetAIDetectionController()) continue;
+                ba->GetAIDetectionController()->AddEntityToIgnore(bb->GetAIDetectionController());
+            }
+        }
+        if (m_isWildBoss || !PlayerCharacter::IsPlayerAlive()) return false;
+        BossEntity* main = m_mainBoss.get();
+        if (!main) return false;
+        m_bossGroup = BossTierData::GetBossGroupForBoss(main->BossArchetype());
+        if (d->_blockingBrambleId == 0)
+            if (MapGenerator* mg = MapGenerator::instance()) d->_blockingBrambleId = mg->CreateBlockingBramble(m_centerOfArena, m_ringW, m_ringH, m_bossGroup);
+        return waitForTime(d);
+    }
+    bool waitForTime(EnemyDirector* d) {
+        (void)d;
+        if (Time::timeScale <= 0) {
+            state = 2;
+            waitFrame();
+            return true;
+        }
+        // PENDING boss music: BossMusicChanger.PlayBossStartMusic(bossGroup) and the gameplay music intensity bump
+        return false;
+    }
+    static Node boss_entity_on_prefab(const ObjRef& prefab);
+    std::vector<BossSpawnInfo> m_bosses;
+    int m_result;
+    float m_timeout;
+    GridCellId m_targetSpawnCell, m_centerOfArena;
+    bool m_isWildBoss;
+    EnemyDirector::BossSpawnedCallback m_cb;
+    void* m_user;
+    int m_ringW, m_ringH;
+    int m_i;
+    Ref<BossEntity> m_instance, m_mainBoss;
+    int m_bossGroup;
+};
+
+// the serialized BossEntity of a boss prefab (prefab.GetComponent<BossEntity>()), read without instantiating it
+Node DoSpawnBossesCo::boss_entity_on_prefab(const ObjRef& prefab) {
+    static const Key kGo("m_GameObject"), kComps("m_Component"), kComp("component");
+    CobFile* f = assets().file(prefab.file);
+    const CobObject* o = f ? f->find(prefab.pathId) : 0;
+    if (!o) return Node();
+    const CobObject* go = o->classId == CID_GameObject ? o : f->find(o->root[kGo].asRef().pathId);
+    if (!go) return Node();
+    for (Node::Iter it = go->root[kComps].iter(); it.valid(); it.next()) {
+        const CobObject* c = f->find(it.value()[kComp].asRef().pathId);
+        if (c && c->script && !strcmp(c->script, "World.Characters.Bosses.BossEntity")) return c->root;
+    }
+    return Node();
+}
+
+void EnemyDirector::SpawnBosses(const std::vector<BossSpawnInfo>& bosses, int bossTimeOutOrDeathResult, float timeoutDuration,
+                                const GridCellId* targetCenterOfArena, bool isWildBoss, BossSpawnedCallback onSpawned, void* user) {
+    if (bosses.empty()) {
+        CRAB_LOG("EnemyDirector: no bosses to spawn\n");
+        return;
+    }
+    TimeManager* tm = TimeManager::instance();
+    if (tm && !tm->GameIsRunning) {
+        CRAB_LOG("EnemyDirector: boss trying to spawn while the game is not running\n");
+        if (!isWildBoss) _triggerRealBossState = TriggerBoss_NotStarted;
+        if (onSpawned) onSpawned(0, user);
+        return;
+    }
+    if (!isWildBoss) {
+        ++_bossFightIndex;
+        _triggerRealBossState = TriggerBoss_SpawningBoss;
+        _currentFightBosses = bosses;
+    }
+    GridCellId target;
+    if (targetCenterOfArena) {
+        target = *targetCenterOfArena;
+    } else {
+        PlayerCharacter* p = PlayerCharacter::Instance();
+        WorldMapGridCellTrackable* t = p ? p->GridCellTrackable() : 0;
+        if (!t) return;
+        target = GridCellId(t->CurrentGridCellId().X, t->CurrentGridCellId().Y + NUM_GRID_CELLS_ABOVE_PLAYER_TO_SPAWN_BOSS);
+    }
+    start_coroutine(new DoSpawnBossesCo(this, bosses, bossTimeOutOrDeathResult, timeoutDuration, target, isWildBoss, onSpawned, user));
+}
+
+// Each frame of a fight: the arena timer drives the enragement stages; when it runs out (and the bosses are free
+// to stop) the fight times out, 15 s later at the latest.  A player who got out of the arena opens it and every
+// boss comes for them.
+void EnemyDirector::TickActiveBossUpdate() {
+    TimeManager* tm = TimeManager::instance();
+    if (!tm || !tm->GameIsRunning || !PlayerCharacter::IsPlayerAlive() || _currentActiveBosses.empty()) return;
+    float normalized = clamp01((Time::time - BossSpawnedTime) / _autoTimeoutDuration);
+    BossEnclosedTimeTicked.invoke(normalized);
+    bool timedOut = _autoTimeoutTime <= Time::time;
+    bool anyAlive = false;
+    for (int i = (int)_currentActiveBosses.size() - 1; i >= 0; --i) {
+        BossEntity* b = _currentActiveBosses[i].get();
+        BasicEnemyCharacter* e = b ? b->StatCharacter() : 0;
+        if (!e || !e->health() || !e->health()->IsAlive()) continue;
+        b->TickActiveBossUpdate(normalized);
+        if (timedOut) timedOut = b->CanMoveToNextEnragementStage();
+        anyAlive = true;
+    }
+    if (Time::time >= _autoTimeoutTime && _autoTimeoutOrDeathResult != BossResult_FinalBossNoSurrender) {
+        if ((timedOut && anyAlive) || Time::time >= _autoTimeoutTime + 15.0f) {
+            if (!(timedOut && anyAlive)) CRAB_LOG("EnemyDirector: forced to end the boss fight (time grossly exceeded)\n");
+            TriggerBossTimeout();
+            return;
+        }
+    }
+    MapGenerator* mg = MapGenerator::instance();
+    PlayerCharacter* player = PlayerCharacter::Instance();
+    if (!mg || !mg->IsBlockingBrambleInPlay() || !player || !player->GridCellTrackable()) return;
+    GridCellId cell = player->GridCellTrackable()->CurrentGridCellId();
+    if (mg->IsGridCellInBlockingBrambleArea(cell) || mg->IsGridCellOnBlockingBrambleTileWallCell(cell)) return;
+    DestroyBramble();
+    for (int i = (int)_currentActiveBosses.size() - 1; i >= 0; --i) {
+        BossEntity* b = _currentActiveBosses[i].get();
+        AIDetectionController* ai = b ? b->GetAIDetectionController() : 0;
+        if (!ai) continue;
+        ai->FocusAggroOnCharacter(player);
+        ai->AddAggro(player, 1000.0f);
+    }
+}
+
+// the bosses survived: the arena opens, they give up on the player and the boss fruit drops anyway (unless the
+// timeout wins the run)
+void EnemyDirector::TriggerBossTimeout() {
+    if (_triggerRealBossState == TriggerBoss_BossKilled) {
+        CRAB_LOG("EnemyDirector: bosses already killed when the timeout happened\n");
+        return;
+    }
+    if (_autoTimeoutOrDeathResult == BossResult_FinalBossNoSurrender) return;
+    DestroyBramble();
+    for (u32 i = 0; i < _currentActiveBosses.size(); ++i) {
+        BossEntity* b = _currentActiveBosses[i].get();
+        if (!b) continue;
+        if (PlayerCharacter::Instance() && b->GetAIDetectionController()) b->GetAIDetectionController()->ForgetAboutCharacter(PlayerCharacter::Instance());
+        WorldEvents::BossSurvived.invoke(b);
+        if (!ShouldTriggerWinOnTimeout() && b->isActiveAndEnabled()) b->ReduceBossVisibility();
+        ClearBossBindings(b);
+    }
+    // PENDING boss music: AudioManager.ClearMinibossMusic
+    TimeManager* tm = TimeManager::instance();
+    if (!ShouldTriggerWinOnTimeout() && tm && tm->ExtinctionLevel <= 0 && !_currentActiveBosses.empty() && _currentActiveBosses[0].get())
+        DropBossFruit(_currentActiveBosses[0]->transform()->position2());
+    _currentActiveBosses.clear();
+    WorldEvents::BossFightEnded.invoke(&_currentFightBosses, BossFight_BossesSurvived, _bossFightIndex);
+    _currentFightBosses.clear();
+    if (ShouldTriggerWinOnTimeout()) TryTriggerWin(RunEndReason_WonBySurviving);
+}
+
+void EnemyDirector::MarkBossDead(BossEntity* boss) {
+    if (!boss || boss->IsWildBoss() || !IsCurrentActiveBoss(boss) || _triggerRealBossState != TriggerBoss_BossSpawned) return;
+    if (BasicEnemyCharacter* e = boss->StatCharacter()) {
+        e->OnDeathAnimComplete.add<EnemyDirector, &EnemyDirector::BossDefeatedAnimationFinished>(this);
+        m_bossDeathBindings.push_back(Ref<StatCharacter>(e));
+    }
+    for (u32 i = 0; i < _currentActiveBosses.size(); ++i) {
+        BossEntity* b = _currentActiveBosses[i].get();
+        BasicEnemyCharacter* e = b ? b->StatCharacter() : 0;
+        if (e && e->health() && e->health()->IsAlive()) return;
+    }
+    _triggerRealBossState = TriggerBoss_BossKilled;
+    // PENDING boss music: BossMusicChanger.PlayDeathMusicState
+    DestroyBramble();
+}
+
+// a dead boss's death animation ended: it leaves the fight; the last one drops the boss fruit and ends the fight
+void EnemyDirector::BossDefeatedAnimationFinished(StatCharacter* statCharacter) {
+    if (!statCharacter) return;
+    BossEntity* boss = statCharacter->getComponent<BossEntity>();
+    if (!boss) CRAB_LOG("EnemyDirector: stat character without BossEntity: %s\n", statCharacter->name());
+    ClearBossBindings(boss);
+    bool removed = false;
+    for (u32 i = 0; i < _currentActiveBosses.size(); ++i)
+        if (_currentActiveBosses[i].get() == boss) { _currentActiveBosses.erase(_currentActiveBosses.begin() + i); removed = true; break; }
+    if (!removed) return;
+    if (PlayerCharacter::IsPlayerAlive()) WorldEvents::BossKilled.invoke(boss);
+    if (_currentActiveBosses.empty()) {
+        // PENDING boss music: BossMusicChanger.ClearMusicState
+        TimeManager* tm = TimeManager::instance();
+        if (tm && tm->GameIsRunning && tm->ExtinctionLevel <= 0 && !ShouldTriggerWinOnDeath() && boss)
+            DropBossFruit(boss->transform()->position2() + Vec2(0, 8.0f));
+        if (PlayerCharacter::IsPlayerAlive()) {
+            WorldEvents::BossFightEnded.invoke(&_currentFightBosses, BossFight_BossesKilled, _bossFightIndex);
+            if (_autoTimeoutOrDeathResult == BossResult_FinalBossNoSurrender)
+                TryTriggerWin(WasFinalBossDeathCausedByMeteor ? RunEndReason_WonBySurviving : RunEndReason_WonByKillingBoss);
+            else if (ShouldTriggerWinOnDeath())
+                TryTriggerWin(RunEndReason_WonByKillingBoss);
+        }
+        _currentFightBosses.clear();
+    }
+    WorldEvents::BossRemoved.invoke(boss);
+}
+
+void EnemyDirector::ClearBossBindings(BossEntity* bossEntity) {
+    BasicEnemyCharacter* e = bossEntity ? bossEntity->StatCharacter() : 0;
+    if (!e) return;
+    e->OnDeathAnimComplete.remove<EnemyDirector, &EnemyDirector::BossDefeatedAnimationFinished>(this);
+    for (u32 i = 0; i < m_bossDeathBindings.size(); ++i)
+        if (m_bossDeathBindings[i].get() == e) { m_bossDeathBindings.erase(m_bossDeathBindings.begin() + i); break; }
+}
+
+void EnemyDirector::DestroyBramble() {
+    if (_blockingBrambleId == 0) return;
+    if (MapGenerator* mg = MapGenerator::instance()) mg->DestroyBlockingBramble(_blockingBrambleId);
+    _blockingBrambleId = 0;
+}
+
+void EnemyDirector::OnBossSpawned(BossEntity* boss) {
+    (void)boss;
+    if (bd::SharedVar* v = bd::GlobalVariables::find("PursueDynamicLookAheadValue")) v->f = _pursueDynamicLookAheadLimitedRangeDuringBossCombat;
+}
+
+void EnemyDirector::OnBossFightEnded(const std::vector<BossSpawnInfo>* currentFightBosses, int fightEndedState, int fightIndex) {
+    (void)currentFightBosses; (void)fightEndedState; (void)fightIndex;
+    if (bd::SharedVar* v = bd::GlobalVariables::find("PursueDynamicLookAheadValue")) v->f = _initialPursueDynamicLookAheadValue;
+}
+
+// The boss fruit drops near the position (a wider ring if there's no room, the player's spot as a last resort).
+void EnemyDirector::DropBossFruit(const Vec2& position) {
+    // (Genetic 15 never drops the fruit: genetics are not ported)
+    if (ForcePreventDroppingBossFruit) {
+        CRAB_LOG("EnemyDirector: prevented from dropping the boss fruit\n");
+        return;
+    }
+    Vec2 drop;
+    if (!FoodSpawningHelpers::TryCalculateDropPoint(position, Vec2(_bossFruitDropRadius, _bossFruitDropRadius), drop, false) &&
+        !FoodSpawningHelpers::TryCalculateDropPoint(position, Vec2(_bossFruitDropRadius * 2.0f, _bossFruitDropRadius * 5.0f), drop, false)) {
+        CRAB_LOG("EnemyDirector: no room to drop the boss fruit\n");
+        PlayerCharacter* p = PlayerCharacter::Instance();
+        drop = PlayerCharacter::IsPlayerAlive() && p ? p->transform()->position2() : position;
+    }
+    FoodSpawningHelpers::CreateBossFruit(drop);
+    WorldEvents::BossFruitDropped.invoke();
+}
+
+// everything not on screen, not alive or outside the arena goes (despawned or killed)
+void EnemyDirector::KillAllOutsideOfBossArenaAndScreen(bool kill, bool includeBosses, bool includeCharmedAllies) {
+    MapGenerator* mg = MapGenerator::instance();
+    for (int i = (int)m_active.size() - 1; i >= 0; --i) {
+        if (i >= (int)m_active.size()) continue;
+        BasicEnemyCharacter* e = m_active[i].get();
+        if (!e || !e->health() || !e->health()->IsAlive()) continue;
+        if (IsEnemyOnScreen(e)) continue;
+        if (mg && mg->IsPositionInBlockingBrambleArea(e->transform()->position2())) continue;
+        AIDetectionController* ai = e->detection();
+        if (!includeBosses && ai && ai->IsBossOrBabyBoss()) continue;
+        if (!includeCharmedAllies && ai && ai->IsCharmedByPlayer()) continue;
+        if (kill) e->health()->Kill();
+        else e->Despawn();
+    }
+}
+
+void EnemyDirector::KillAllEnemies(bool kill, bool includeBosses) {
+    for (int i = (int)m_active.size() - 1; i >= 0; --i) {
+        if (i >= (int)m_active.size()) continue;
+        BasicEnemyCharacter* e = m_active[i].get();
+        if (!e || !e->health() || !e->health()->IsAlive()) continue;
+        AIDetectionController* ai = e->detection();
+        if (!includeBosses && ai && ai->IsBoss()) continue;
+        if (kill) e->health()->Kill();
+        else e->Despawn();
     }
 }
 

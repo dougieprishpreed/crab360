@@ -115,7 +115,10 @@ StatCharacter* AIDetectionController::EntityStatCharacter() const { return Enemy
 
 bool AIDetectionController::IsPartOfAPack() const { return _packEntity && _packEntity->IsPartOfPack(); }
 
-bool AIDetectionController::bossEntityIsWild() const { return false; }
+bool AIDetectionController::bossEntityIsWild() const {
+    BossEntity* b = _bossEntity && _bossEntity->typeInfo()->isA(&BossEntity::s_type) ? static_cast<BossEntity*>(_bossEntity) : 0;
+    return b && b->IsWildBoss();
+}
 
 float AIDetectionController::SeekCoverMaxDistance() const {
     return _generalStats ? _generalStats->seekCoverMaxDistance[isDaytime() ? AI_DAY : AI_NIGHT] : 0;

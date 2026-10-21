@@ -6,6 +6,7 @@
 #include "../mapgen/seeds.h"
 #include "../mapgen/map_generator.h"
 #include "../characters/charm.h"
+#include "../../meta/challenges.h"
 #include <float.h>
 #include "../../audio/audio_manager.h"
 #include "../../../engine/render/renderer2d.h"
@@ -453,8 +454,9 @@ bool CheerleadingAttack_Shared::TryFindBestCharmTarget(BasicEnemyCharacter*& bes
         if (!e || e->IsPlayerCharacter() || !e->IsVisibleToEnemies() || e == owner) continue;
         AIDetectionController* ai = e->detection();
         if (!ai || !ai->CanAttack() || !ai->EnemyCharacter() || !ai->EnemyCharacter()->GetStatusController()) continue;
-        // PENDING BossEntity: bosses only qualify in a Wild Wild World run, as wild bosses (BossEntity.IsWildBoss)
-        if (ai->IsBossOrBabyBoss()) continue;
+        // bosses only qualify in a Wild Wild World run (that challenge alone), as wild bosses
+        if (ai->IsBossOrBabyBoss() &&
+            (ChallengeRuntimeManager::s_activeChallenges != (u32)Challenge_WildWildWorld || !ai->bossEntityIsWild())) continue;
         if (!e->GridCellTrackable() || map->IsGridCellInBlockingBrambleArea(e->GridCellTrackable()->CurrentGridCellId()) != ownerInBramble) continue;
         Vec3 ep3 = e->transform()->position();
         if ((Vec2(ep3.x, ep3.y) - ownerPos).length() > _maxDistanceToFindCharmableTargets) continue;

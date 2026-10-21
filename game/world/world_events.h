@@ -11,6 +11,8 @@ class AIDetectionController;
 class PlayerThermometer;
 class ADashCharacterAbility;
 class Health;
+class BossEntity;
+struct BossSpawnInfo;
 
 // ERunEndReason (WorldEvents.PlayerLost argument)
 enum ERunEndReason {
@@ -57,6 +59,14 @@ struct WorldEvents {
     static Event1<AIDetectionController*> EnemyStartedTargettingPlayer;
     // something changed the walkable area (traps, nests, webs): rebuild the navmesh
     static Event0 RequestRebuildNavMesh;
+    // boss fights (EnemyDirector)
+    static Event1<BossEntity*> BossSpawned;
+    static Event1<BossEntity*> BossKilled;
+    static Event1<BossEntity*> BossSurvived;       // timed out
+    static Event1<BossEntity*> BossRemoved;
+    // (fight bosses, EBossFightEndedState, fight index)
+    static Event3<const std::vector<BossSpawnInfo>*, int, int> BossFightEnded;
+    static Event0 BossFruitDropped;
 };
 
 } // namespace crab

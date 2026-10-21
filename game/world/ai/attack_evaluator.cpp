@@ -6,6 +6,8 @@
 #include "../characters/enemies/spitfish.h"
 #include "../characters/enemies/mimic.h"
 #include "../characters/enemies/thief.h"
+#include "../combat/spider_crabette_attacks.h"
+#include "../combat/deployable_controllers.h"
 #include "../mapgen/map_generator.h"
 #include "../../../engine/physics2d/physics2d.h"
 #include <float.h>
@@ -76,15 +78,17 @@ static bool distance_to_target(EnemyAttackManager* am, IAttackableEntity* target
     return true;
 }
 
-// Components of enemy-specific attacks the port doesn't have yet (BossEntity, the nest / trap deployables): the
-// conditions find none of them.
 // the mimic's MimicAsFruit ability
 static bool mimic_is_hiding(Character* c, bool& found) {
     MimicAsFruit* m = c ? c->FindAbility<MimicAsFruit>() : 0;
     found = m != 0;
     return m && m->IsHiding();
 }
-static bool boss_is_wild(Component* root, bool& found) { (void)root; found = false; return false; }
+static bool boss_is_wild(Component* root, bool& found) {
+    BossEntity* b = root ? root->getComponentInChildren<BossEntity>() : 0;
+    found = b != 0;
+    return b && b->IsWildBoss();
+}
 // the ThiefEnemyAI under the attack manager
 static bool thief_is_holding_food(Component* root, bool& found) {
     ThiefEnemyAI* t = root ? root->getComponentInChildren<ThiefEnemyAI>() : 0;
@@ -97,8 +101,8 @@ static bool has_spear(Component* root, bool& found) {
     found = s != 0;
     return s && s->HasSpear();
 }
-static int active_spider_nests() { return 0; }
-static int active_spitfish_traps() { return 0; }
+static int active_spider_nests() { return SpiderNestDeployable::ActiveSpiderNests(); }
+static int active_spitfish_traps() { return SpitfishTrap_Deployable::ActiveTraps(); }
 
 // ------------------------------------------------------------------ conditions
 class AddRandom_UtilityEvaluatorCondition : public AUtilityEvaluatorCondition {

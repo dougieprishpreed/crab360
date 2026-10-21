@@ -74,7 +74,12 @@ public:
         if (!allyHealth || !allyHealth->IsAlive()) return true;
         AIDetectionController* allyAi = ally->detection();
         if (!allyAi) return true;
-        // PENDING bosses: a hatched (baby) boss gets BossEntity.InitializeBoss(true) here
+        // a hatched (baby) boss is a wild boss
+        if (allyAi->IsBossOrBabyBoss()) {
+            BossEntity* bossEntity = ally->gameObject()->getComponentInChildren<BossEntity>();
+            if (!bossEntity) return true;
+            bossEntity->InitializeBoss(true);
+        }
         EnemyCharmController* charm = boss->enemyCharmController();
         if (!charm) return true;
         charm->TryCharmIgnoringChances(allyAi, true, true);

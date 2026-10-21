@@ -9,6 +9,7 @@
 #include "../../stats/ai/ai_stats.h"
 #include "../../mapgen/map_generator.h"
 #include "../../ai/ai_detection.h"
+#include "../../bosses/boss_entity.h"
 
 namespace crab {
 
@@ -181,13 +182,15 @@ private:
 class DropItemsOnDeath : public CharacterAbility {
     CRAB_DECLARE_COMPONENT(DropItemsOnDeath)
 public:
-    DropItemsOnDeath() : _dropChancesData(0), _dropRadius(0.1f, 3.0f), m_dropped(false) {}
+    DropItemsOnDeath() : _dropChancesData(0), _dropRadius(0.1f, 3.0f), ShouldBeAffectedByWildBossLootDropMultiplier(false), m_dropped(false) {}
     void load(LoadContext& ctx, const Node& d);
     void OnDeath();
     void OnRespawn() { m_dropped = false; }
     int DropItems();
     FoodDropChancesData* _dropChancesData;
     Vec2 _dropRadius;
+    // a wild boss: the drops scale with WorldStats.WildBossLootDropMultiplier
+    bool ShouldBeAffectedByWildBossLootDropMultiplier;
     static int s_totalDropped;
 private:
     bool m_dropped;
@@ -273,7 +276,11 @@ struct EnemySpawnInfo {
     EnemySpawnInfo() : archetype(0), rank(0), shiny(0) {}
 };
 
-class EnemyDirector : public Singleton<EnemyDirector> {
+// EnemyDirector.OnEnemySpawnedDelegate: the enemy a queued request spawned, given to the listener that asked (only
+// while that listener still exists)
+typedef void (*EnemySpawnedCallback)(Component* listener, BasicEnemyCharacter* spawned);
+
+class EnemyDirector : public Singleton<EnemyDirector>, public CoroutineHost {
     CRAB_DECLARE_COMPONENT(EnemyDirector)
 public:
     EnemyDirector();
@@ -293,7 +300,10 @@ public:
     void ReturnHitReactionController(HitReactionController* hitReactionController);
     CourtedTargetController* GetCourtedTargetController(float scaleMultiplier, Transform* parent);
     void ReturnCourtedTargetController(CourtedTargetController* courtedTargetController);
-    bool RequestEnqueueSpawning(const EnemySpawnInfo& info, bool ignoreCap = false);
+    // forceSpawnImmediately (or ignoreCap) requests go first and keep spawning during a boss arena
+    bool RequestEnqueueSpawning(const EnemySpawnInfo& info, bool ignoreCap = false, bool forceSpawnImmediately = false,
+                                EnemySpawnedCallback onSpawned = 0, Component* onSpawnedListener = 0);
+    int QueuedNumberOfEnemiesToSpawn() const { return (int)(m_queue.size() + m_forcedQueue.size()); }
     void RegisterEnemy(BasicEnemyCharacter* e);
     void UnregisterEnemy(BasicEnemyCharacter* e);
     void RegisterAIReadyToStart(AIDetectionController* c);
@@ -307,9 +317,39 @@ public:
     bool HasSpawnedInitialWaveOfEnemies;
     // inside the camera view (with its spawning radius) and in an active region
     bool IsEnemyOnScreen(BasicEnemyCharacter* e) const;
-    // bosses are not ported yet: no boss is ever the active one
-    bool IsCurrentActiveBoss(Component* bossEntity) const { (void)bossEntity; return false; }
-    bool IsActivelyInBossFight() const { return false; }
+    // --- boss fights
+    // EnemyDirector.ETriggerBossState
+    enum ETriggerBossState { TriggerBoss_NotStarted = 0, TriggerBoss_WaitingToReceiveWwiseEvent = 1, TriggerBoss_SpawningBoss = 2,
+        TriggerBoss_BossSpawned = 3, TriggerBoss_BossKilled = 4 };
+    enum { NUM_GRID_CELLS_ABOVE_PLAYER_TO_SPAWN_BOSS = 7, NUM_GRID_CELLS_BELOW_BOSS_TO_CENTER_ARENA = 3 };
+    bool IsCurrentActiveBoss(Component* bossEntity) const;
+    bool IsActivelyInBossFight() const { return _triggerRealBossState == TriggerBoss_BossSpawned; }
+    bool HasArenaActive() const { return _blockingBrambleId != 0; }
+    bool HasCurrentActiveBosses() const { return !_currentActiveBosses.empty(); }
+    bool HasCurrentActiveBossesOrWaitingForOneToSpawn() const;
+    bool BossAndArenaAreActive() const { return HasCurrentActiveBosses() && HasArenaActive(); }
+    const std::vector<Ref<BossEntity> >& CurrentActiveBosses() const { return _currentActiveBosses; }
+    int NumBossFightsEncounteredSoFarInRun() const { return _bossFightIndex + 1; }
+    static bool IsAllowedToSpawnBoss(int boss);
+    // a fight: wait for the boss intro music's cues (or 31 s), then spawn
+    void RequestSpawnRealBosses(const std::vector<BossSpawnInfo>& bosses, int bossTimeOutOrDeathResult, float timeoutDuration);
+    // AudioManager music cues (BossCountdown / BossStart user cues)
+    void BossCountdownStarted();
+    void BossStartTriggered();
+    // Spawns the bosses NUM_GRID_CELLS_ABOVE_PLAYER_TO_SPAWN_BOSS cells above the player (or at the target cell); a
+    // fight also starts the arena timer and closes the arena.  onSpawned gets each boss (0 if spawning was refused).
+    typedef void (*BossSpawnedCallback)(BossEntity* boss, void* user);
+    void SpawnBosses(const std::vector<BossSpawnInfo>& bosses, int bossTimeOutOrDeathResult, float timeoutDuration,
+                     const GridCellId* targetCenterOfArena = 0, bool isWildBoss = false, BossSpawnedCallback onSpawned = 0, void* user = 0);
+    void MarkBossDead(BossEntity* boss);
+    void DropBossFruit(const Vec2& position);
+    void MarkFinalBossDeathWasCausedByMeteor(bool wasByMeteor) { WasFinalBossDeathCausedByMeteor = wasByMeteor; }
+    float BossSpawnedTime;
+    bool ForcePreventDroppingBossFruit;
+    float ProtectBossDurationTimeAfterSpawn, ProtectBossDurationTimeAfterEnragement;
+    bool WasFinalBossDeathCausedByMeteor, IsInFinalBossFight;
+    Event0 OnBossCountdownStarted, OnBossStartTriggered;
+    Event1<float> BossRequestCountdownTicked, BossEnclosedTimeTicked;
     void RecalculateEndlessRankAddition();
     float EvaluateStoppingDistanceRangePointForEnemySpeed(float speed) const;
     bool TryGetEnemyCharacterPrefab(int archetype, int rank, int shiny, ObjRef& out) const;
@@ -326,6 +366,37 @@ private:
     bool tryFindSpawnCell(Region* r, int archetype, GridCellId& out) const;
     void repopulate();
     int numEnemiesInRegion(Region* r) const;
+    friend class DoSpawnBossesCo;
+    void KillAllOutsideOfBossArenaAndScreen(bool kill, bool includeBosses, bool includeCharmedAllies);
+    void KillAllEnemies(bool kill, bool includeBosses);
+    void UpdateBossTimer();
+    void TickActiveBossUpdate();
+    void TriggerBossTimeout();
+    void BossDefeatedAnimationFinished(StatCharacter* statCharacter);
+    void ClearBossBindings(BossEntity* bossEntity);
+    void DestroyBramble();
+    void OnBossSpawned(BossEntity* boss);
+    void OnBossFightEnded(const std::vector<BossSpawnInfo>* currentFightBosses, int fightEndedState, int fightIndex);
+    bool ShouldTriggerWinOnDeath() const;
+    bool ShouldTriggerWinOnTimeout() const;
+    void TryTriggerWin(int winReason);
+    int _fightingAreaGridCellsWidth, _fightingAreaGridCellsHeight;
+    float _bossFruitDropRadius;
+    float _pursueDynamicLookAheadLimitedRangeDuringBossCombat, _initialPursueDynamicLookAheadValue;
+    int _triggerRealBossState;
+    float _remainingTimeBeforeForceSpawningBoss;
+    std::vector<BossSpawnInfo> _bossesToTrigger;
+    int _bossTimeOutOrDeathResult;
+    float _bossTimeoutDuration, _bossRequestStartTime;
+    bool _isBossCountdownTicking;
+    u32 _blockingBrambleId;
+    std::vector<Ref<BossEntity> > _currentActiveBosses;
+    int _autoTimeoutOrDeathResult;
+    float _autoTimeoutDuration, _autoTimeoutTime;
+    int _bossFightIndex;
+    std::vector<BossSpawnInfo> _currentFightBosses;
+    std::vector<Ref<StatCharacter> > m_bossDeathBindings;
+    bool m_bossEventsBound;
     Transform* _enemyParentTransform;
     ObjRef _enemyStatusControllerPrefab, _hitReactionControllerPrefab, _courtedTargetControllerPrefab;
     float _timeBetweenAiUpdates;
@@ -333,7 +404,15 @@ private:
     AnimationCurve _enemyMoveSpeedToDistanceStopperRangeCurve;
     SerializedDict m_mappings;           // EnemyMappings._enemyMappings
     std::vector<Ref<BasicEnemyCharacter> > m_active;
-    std::vector<EnemySpawnInfo> m_queue;
+    // EnemyDirector.EnemySpawnInfoWithCallback
+    struct EnemySpawnRequest {
+        EnemySpawnInfo info;
+        EnemySpawnedCallback onSpawned;
+        Ref<Component> listener;
+        EnemySpawnRequest() : onSpawned(0) {}
+    };
+    bool TrySpawnEnemyRequest(const EnemySpawnRequest& request);
+    std::vector<EnemySpawnRequest> m_queue, m_forcedQueue;
     std::vector<Ref<AIDetectionController> > m_waitingBts;
     bool m_bound;
     float m_nextRepopulate;

@@ -43,7 +43,8 @@ MapGenerator::MapGenerator()
     : m_brambleMap(0), m_patchesDensity(0.6f), m_numCellsAboveBelow(10), m_numCellsToSides(16), m_regionWidth(15), m_regionHeight(10),
       m_halfRegionWidth(7), m_halfRegionHeight(5), m_foodSpawnerParent(0), m_poiParent(0), m_decorationsDensity(0.075f),
       m_heatScale(73), m_humidityScale(43), m_heatPower(1), m_humidityPower(1), m_safetyMin(11), m_safetyMax(20),
-      m_numSquaresOfSafety(0), m_forcedStartingArea(0), m_forcedTerrainType(0), m_isMapInitialized(false), m_haveLastRegion(false), m_numBlockingBrambles(0) {
+      m_numSquaresOfSafety(0), m_forcedStartingArea(0), m_forcedTerrainType(0), m_isMapInitialized(false), m_haveLastRegion(false), m_numBlockingBrambles(0),
+      m_lastUsedBlockingBrambleId(0), m_blockingBrambleBossVariants(0) {
     memset(m_groundMaps, 0, sizeof(m_groundMaps));
     memset(m_patchMaps, 0, sizeof(m_patchMaps));
     memset(m_overlayMaps, 0, sizeof(m_overlayMaps));
@@ -141,7 +142,12 @@ void MapGenerator::load(LoadContext& ctx, const Node& d) {
         kBL("_bottomLeftOverlayTilemap"), kBR("_bottomRightOverlayTilemap"), kRW("_regionWidth"), kRH("_regionHeight"),
         kFSP("_foodSpawnerTransform"), kPOIP("_poiParentTransform"), kGTTN("_groundTerrainTileNoiseData"), kPOIN("_poiTypeNoiseData"),
         kMEN("_mapElementsNoiseData"), kDN("_decorationsNoiseData"), kDD("_decorationsDensity"), kBram("_blockingBrambleTilemap"),
-        kShore("_numTilesToShoreToWaterDepth"), kSpeed("_waterDepthInfluenceToWaterSpeedImpact");
+        kShore("_numTilesToShoreToWaterDepth"), kSpeed("_waterDepthInfluenceToWaterSpeedImpact"), kBV("_blockingBrambleBossVariants"),
+        kBAS("_brambleAppearSfx"), kBDS("_brambleDisappearSfx"), kTVfx("_terrainTerrformingVfxPrefab");
+    m_blockingBrambleBossVariants = load_so<BlockingBramble_BossVariants>(d[kBV]);
+    m_brambleAppearSfx.load(d[kBAS]);
+    m_brambleDisappearSfx.load(d[kBDS]);
+    m_terrainTerraformingVfxPrefab = d[kTVfx].asRef();
     m_groundMaps[TT_Grass] = ctx.get<Tilemap>(d[kGrass]);
     m_groundMaps[TT_Sand] = ctx.get<Tilemap>(d[kSand]);
     m_groundMaps[TT_Snow] = ctx.get<Tilemap>(d[kSnow]);
@@ -353,6 +359,174 @@ bool MapGenerator::IsGridCellInBlockingBrambleArea(const GridCellId& c) const {
     if (m_numBlockingBrambles <= 0) return false;
     std::map<GridCellId, int>::const_iterator it = m_gridCellsInBlockingBramble.find(c);
     return it != m_gridCellsInBlockingBramble.end() && it->second > 0;
+}
+
+// ---------------------------------------------------------------- blocking bramble (boss arenas)
+CRAB_DEFINE_SO(BlockingBramble_BossVariants, ScriptableObject)
+CRAB_REGISTER_SCRIPTABLE(BlockingBramble_BossVariants, "World.MapGeneration.BlockingBramble_BossVariants")
+
+void BlockingBramble_BossVariants::load(const Node& d) {
+    static const Key kMap("_bossArchetypeToBlockingBrambleMappings");
+    SerializedDict dict;
+    dict.load(d[kMap]);
+    m_groups.clear();
+    m_tiles.clear();
+    for (u32 i = 0; i < dict.size() && i < dict.values.size(); ++i) {
+        m_groups.push_back(dict.keys.i32(i));
+        m_tiles.push_back(load_tile(dict.values.at(i)));
+    }
+}
+
+TileBase* BlockingBramble_BossVariants::GetRuleTile(int bossGroup) const {
+    for (u32 i = 0; i < m_groups.size(); ++i)
+        if (m_groups[i] == bossGroup) return m_tiles[i];
+    CRAB_LOG("BlockingBramble_BossVariants: no rule tile for boss group %d\n", bossGroup);
+    for (u32 i = 0; i < m_groups.size(); ++i)
+        if (m_groups[i] == 10) return m_tiles[i];
+    return 0;
+}
+
+// MapGenerator.CoDestroyMapElements: terraform dust over every cell the elements cover, then (once the dust hides
+// them) the elements go and the navmesh is rebuilt
+class DestroyMapElementsTask : public Task {
+public:
+    DestroyMapElementsTask(MapGenerator* mg, const std::vector<GameObject*>& elements, const ObjRef& vfx) : m_mg(mg), m_wait(0.3f), m_started(false) {
+        for (u32 i = 0; i < elements.size(); ++i) m_elements.push_back(Ref<GameObject>(elements[i]));
+        spawnDust(vfx);
+    }
+    bool step(float dt) {
+        if (!m_started) { m_started = true; return false; }
+        m_wait -= dt;
+        if (m_wait > 0) return false;
+        MapGenerator* mg = m_mg.get();
+        for (u32 i = 0; i < m_elements.size(); ++i) {
+            GameObject* go = m_elements[i].get();
+            if (!go) continue;
+            if (mg) {
+                Region* r = mg->GetRegionFromWorldPos(go->transform()->position2());
+                if (r)
+                    for (u32 k = 0; k < r->mapElements.size(); ++k)
+                        if (r->mapElements[k].get() == go) { r->mapElements.erase(r->mapElements.begin() + k); break; }
+            }
+            world().destroy(go);
+        }
+        WorldEvents::RequestRebuildNavMesh.invoke();
+        return true;
+    }
+private:
+    void spawnDust(const ObjRef& vfx) {
+        MapGenerator* mg = m_mg.get();
+        SpawningPoolManager* pool = SpawningPoolManager::instance();
+        if (!mg || !pool || vfx.isNull()) return;
+        std::set<GridCellId> done;
+        const float k = 0.70710678f;
+        for (u32 i = 0; i < m_elements.size(); ++i) {
+            GameObject* go = m_elements[i].get();
+            if (!go) continue;
+            AMapElement* me = go->getComponent<AMapElement>();
+            float r = me ? me->RadiusOfSpaceToNextObjectNeeded() : 0.0f;
+            Vec2 p = go->transform()->position2();
+            GridCellId lo = mg->GetGridCellIdFromWorldPos(p + Vec2(-k, -k) * r), hi = mg->GetGridCellIdFromWorldPos(p + Vec2(k, k) * r);
+            for (int x = lo.X; x <= hi.X; ++x)
+                for (int y = lo.Y; y <= hi.Y; ++y) {
+                    GridCellId c(x, y);
+                    if (!done.insert(c).second) continue;
+                    Vec2 w = mg->GetWorldPosFromGridCellId(c);
+                    Vec3 wp(w.x, w.y, 0);
+                    pool->GetInstance<Component>(vfx, 0, &wp);
+                }
+        }
+    }
+    Ref<MapGenerator> m_mg;
+    std::vector<Ref<GameObject> > m_elements;
+    float m_wait;
+    bool m_started;
+};
+
+void MapGenerator::CreateBlockingBrambleAtGridCellId(const GridCellId& c, TileBase* blockingBrambleRuleTileToUse) {
+    if (m_brambleMap) m_brambleMap->setTile(c.X, c.Y, blockingBrambleRuleTileToUse);
+    ++m_gridCellsInBlockingBramble[c];
+}
+
+// The ring: the top and bottom rows and the left and right columns of the box around the target cell.  Its cells
+// and the cells it encloses count as "in the bramble", so AI on either side stays on its side.
+u32 MapGenerator::CreateBlockingBramble(const GridCellId& target, int numGridCellsWidth, int numGridCellsHeight, int bossGroup) {
+    u32 id = ++m_lastUsedBlockingBrambleId;
+    TileBase* tile = m_blockingBrambleBossVariants ? m_blockingBrambleBossVariants->GetRuleTile(bossGroup) : 0;
+    int x0 = target.X - numGridCellsWidth, x1 = target.X + numGridCellsWidth;
+    int y0 = target.Y - numGridCellsHeight, y1 = target.Y + numGridCellsHeight;
+    BrambleAffectedCells& cells = m_cellsAssociatedWithBlockingBramble[id];
+    m_numBlockingBrambles = (int)m_cellsAssociatedWithBlockingBramble.size();
+    for (int x = x0; x <= x1; ++x) {
+        cells.CellsWithBrambleOn.push_back(GridCellId(x, y1));
+        CreateBlockingBrambleAtGridCellId(GridCellId(x, y1), tile);
+        cells.CellsWithBrambleOn.push_back(GridCellId(x, y0));
+        CreateBlockingBrambleAtGridCellId(GridCellId(x, y0), tile);
+    }
+    for (int y = y0 + 1; y < y1; ++y) {
+        cells.CellsWithBrambleOn.push_back(GridCellId(x0, y));
+        CreateBlockingBrambleAtGridCellId(GridCellId(x0, y), tile);
+        cells.CellsWithBrambleOn.push_back(GridCellId(x1, y));
+        CreateBlockingBrambleAtGridCellId(GridCellId(x1, y), tile);
+    }
+    for (int x = x0 + 1; x < x1; ++x)
+        for (int y = y0 + 1; y < y1; ++y) {
+            ++m_gridCellsInBlockingBramble[GridCellId(x, y)];
+            cells.CellsInsideBramble.push_back(GridCellId(x, y));
+        }
+    // map elements on the wall, or close enough to it to be in the way, are cleared
+    std::vector<GameObject*> toRemove;
+    RegionId r0 = GetRegionIdFromGridCellId(GridCellId(x0 - 1, y0 - 1)), r1 = GetRegionIdFromGridCellId(GridCellId(x1 + 1, y1 + 1));
+    for (int rx = r0.X; rx <= r1.X; ++rx)
+        for (int ry = r0.Y; ry <= r1.Y; ++ry) {
+            Region* region = GetRegionFromRegionId(RegionId(rx, ry), false);
+            if (!region) continue;
+            for (int k = (int)region->mapElements.size() - 1; k >= 0; --k) {
+                GameObject* go = region->mapElements[k].get();
+                if (!go) continue;
+                Vec2 p = go->transform()->position2();
+                GridCellId c = GetGridCellIdFromWorldPos(p);
+                bool remove = IsGridCellOnBlockingBrambleTileWallCell(c);
+                AMapElement* me = go->getComponent<AMapElement>();
+                if (!remove && me && me->CanBeRemovedByBramble()) {
+                    float radius = me->RadiusOfSpaceToNextObjectNeeded();
+                    for (u32 w = 0; w < cells.CellsWithBrambleOn.size() && !remove; ++w)
+                        remove = (GetWorldPosFromGridCellId(cells.CellsWithBrambleOn[w]) - p).length() <= radius;
+                }
+                if (remove) toRemove.push_back(go);
+            }
+        }
+    if (!toRemove.empty()) start_coroutine(new DestroyMapElementsTask(this, toRemove, m_terrainTerraformingVfxPrefab));
+    if (m_brambleAppearSfx.valid()) m_brambleAppearSfx.post(gameObject());
+    BlockingBrambleCreated.invoke(id);
+    return id;
+}
+
+void MapGenerator::DestroyBlockingBramble(u32 blockingBrambleId) {
+    std::map<u32, BrambleAffectedCells>::iterator it = m_cellsAssociatedWithBlockingBramble.find(blockingBrambleId);
+    if (it == m_cellsAssociatedWithBlockingBramble.end()) return;
+    BrambleAffectedCells cells = it->second;
+    m_cellsAssociatedWithBlockingBramble.erase(it);
+    m_numBlockingBrambles = (int)m_cellsAssociatedWithBlockingBramble.size();
+    // cells shared with another bramble keep their tile
+    for (u32 i = 0; i < cells.CellsWithBrambleOn.size(); ++i) {
+        const GridCellId& c = cells.CellsWithBrambleOn[i];
+        int& n = m_gridCellsInBlockingBramble[c];
+        if (n < 2) {
+            m_gridCellsInBlockingBramble.erase(c);
+            if (m_brambleMap) m_brambleMap->setTile(c.X, c.Y, 0);
+        } else {
+            --n;
+        }
+    }
+    for (u32 i = 0; i < cells.CellsInsideBramble.size(); ++i) {
+        const GridCellId& c = cells.CellsInsideBramble[i];
+        int& n = m_gridCellsInBlockingBramble[c];
+        if (n < 2) m_gridCellsInBlockingBramble.erase(c);
+        else --n;
+    }
+    if (m_brambleDisappearSfx.valid()) m_brambleDisappearSfx.post(gameObject());
+    BlockingBrambleDestroyed.invoke(blockingBrambleId);
 }
 
 float MapGenerator::GetWaterDepth(const GridCellId& c) const {
@@ -893,6 +1067,9 @@ void MapGenerator::NukeExistingMap() {
     for (int i = 0; i < 16; ++i)
         if (m_overlayMaps[i]) m_overlayMaps[i]->clearAllTiles();
     if (m_brambleMap) m_brambleMap->clearAllTiles();
+    m_cellsAssociatedWithBlockingBramble.clear();
+    m_gridCellsInBlockingBramble.clear();
+    m_numBlockingBrambles = 0;
     for (std::map<RegionId, Region*>::iterator it = m_regions.begin(); it != m_regions.end(); ++it) {
         for (u32 k = 0; k < it->second->mapElements.size(); ++k)
             if (it->second->mapElements[k].valid()) world().destroy(it->second->mapElements[k].get());

@@ -7,11 +7,24 @@
 
 #include "../../core/csharp.h"
 #include "../../../engine/tilemap/tilemap.h"
+#include "../../../engine/audio/ak_components.h"
 #include "seeds.h"
 #include <map>
 #include <set>
 
 namespace crab {
+
+// World.MapGeneration.BlockingBramble_BossVariants: the bramble rule tile of each boss group's arena
+class BlockingBramble_BossVariants : public ScriptableObject {
+    CRAB_DECLARE_SO(BlockingBramble_BossVariants)
+public:
+    void load(const Node& d);
+    // falls back to the default group (10) when the group has no variant of its own
+    TileBase* GetRuleTile(int bossGroup) const;
+private:
+    std::vector<int> m_groups;
+    std::vector<TileBase*> m_tiles;
+};
 
 enum ETerrainType { TT_Invalid = 0, TT_Grass = 1, TT_Sand = 2, TT_Water = 3, TT_Snow = 4 };
 enum ERegionState { RS_Inactive = 0, RS_LowlySimulated = 1, RS_HighlySimulated = 2, RS_Active = 3 };
@@ -145,6 +158,12 @@ public:
     // the cell holds one of the bramble wall tiles
     bool IsGridCellOnBlockingBrambleTileWallCell(const GridCellId& c) const;
     bool IsPositionInBlockingBrambleArea(const Vec2& p) const { return IsGridCellInBlockingBrambleArea(GetGridCellIdFromWorldPos(p)); }
+    // A bramble ring of half size (numGridCellsWidth, numGridCellsHeight) around the cell, in the boss group's
+    // variant; map elements in its way are cleared.  Returns its id for DestroyBlockingBramble.
+    u32 CreateBlockingBramble(const GridCellId& targetGridCellId, int numGridCellsWidth, int numGridCellsHeight, int bossGroup);
+    void DestroyBlockingBramble(u32 blockingBrambleId);
+    Event1<u32> BlockingBrambleCreated;
+    Event1<u32> BlockingBrambleDestroyed;
     Tilemap* GetAssociatedGroundTileMap(int terrainType) const;
     Tilemap* GetAssociatedPatchesTileMap(int terrainType) const;
     int RegionWidth() const { return m_regionWidth; }
@@ -239,6 +258,14 @@ private:
     std::set<RegionId> m_regionsExplored;
     int m_numBlockingBrambles;                       // _cellsAssociatedWithBlockingBramble.Count
     std::map<GridCellId, int> m_gridCellsInBlockingBramble;  // cell -> number of brambles covering it
+    // MapGenerator.BrambleAffectedCells
+    struct BrambleAffectedCells { std::vector<GridCellId> CellsWithBrambleOn, CellsInsideBramble; };
+    std::map<u32, BrambleAffectedCells> m_cellsAssociatedWithBlockingBramble;
+    u32 m_lastUsedBlockingBrambleId;
+    BlockingBramble_BossVariants* m_blockingBrambleBossVariants;
+    AkEventRef m_brambleAppearSfx, m_brambleDisappearSfx;
+    ObjRef m_terrainTerraformingVfxPrefab;
+    void CreateBlockingBrambleAtGridCellId(const GridCellId& c, TileBase* blockingBrambleRuleTileToUse);
     std::vector<std::pair<RegionId, int> > m_pendingStates;
     std::vector<GridCellId> m_reusableCells;
     std::vector<Vec2> m_spawnedPositions;
