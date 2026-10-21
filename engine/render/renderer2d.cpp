@@ -96,7 +96,8 @@ SortingGroup* Renderer::sortingGroup() const {
 
 // ---------------------------------------------------------------- SpriteRenderer
 SpriteRenderer::SpriteRenderer()
-    : m_sprite(0), m_flipX(false), m_flipY(false), m_drawMode(DM_SIMPLE), m_sortPoint(0), m_maskInteraction(0) {}
+    : m_sprite(0), m_flipX(false), m_flipY(false), m_drawMode(DM_SIMPLE), m_sortPoint(0), m_maskInteraction(0),
+      m_waterLevel(0), m_hasWaterLevel(false) {}
 
 void SpriteRenderer::load(LoadContext& ctx, const Node& d) {
     Renderer::load(ctx, d);
@@ -153,6 +154,16 @@ void SpriteRenderer::draw(SpriteBatch& b) {
     const Mat4& m = transform()->localToWorld();
     u32 col = m_color.toRGBA8();
     u32 tnt = tint.a > 0 ? tint.toRGBA8() : 0;
+    float vaux[4] = { 0, 0, 0, 0 };
+    if (auxOverride) { vaux[0] = aux[0]; vaux[1] = aux[1]; vaux[2] = aux[2]; vaux[3] = aux[3]; }
+    if (sh == SH_WATER_LEVEL && m_material) {
+        // water level shader: cut off below the (wavy) water line, _ColourTint blended as linear light
+        vaux[0] = m_hasWaterLevel ? m_waterLevel : m_material->waterLevel;
+        vaux[1] = m_material->spriteFactor;
+        vaux[2] = Time::time;
+        vaux[3] = 0;
+        if (tint.a <= 0 && m_material->colourTint.a > 0) tnt = m_material->colourTint.toRGBA8();
+    }
     if (m_drawMode != DM_SIMPLE && (m_sprite->border.x > 0 || m_sprite->border.y > 0 || m_sprite->border.z > 0 || m_sprite->border.w > 0)) {
         drawSliced(b, m, col, tex, sh, bm);
         return;
@@ -178,13 +189,9 @@ void SpriteRenderer::draw(SpriteBatch& b) {
         v->v = s.verts[i * 4 + 3];
         v->color = col;
         v->tint = tnt;
-        if (auxOverride) {
-            v->aux[0] = aux[0]; v->aux[1] = aux[1]; v->aux[2] = aux[2]; v->aux[3] = aux[3];
-        } else {
-            v->aux[0] = v->aux[1] = v->aux[2] = v->aux[3] = 0;
-        }
-        // local normalized height for water/fill shaders
-        if (sh == SH_WATER_LEVEL || sh == SH_SPRITE_FILL) {
+        v->aux[0] = vaux[0]; v->aux[1] = vaux[1]; v->aux[2] = vaux[2]; v->aux[3] = vaux[3];
+        // local normalized height / width for the fill shader
+        if (sh == SH_SPRITE_FILL) {
             v->aux[2] = lh > 0 ? (s.verts[i * 4 + 1] - s.boundsMin.y) / lh : 0;
             float lw = s.boundsMax.x - s.boundsMin.x;
             v->aux[3] = lw > 0 ? (s.verts[i * 4] - s.boundsMin.x) / lw : 0;

@@ -1,5 +1,6 @@
 #include "stat_character.h"
 #include "../world_events.h"
+#include "../mapgen/map_generator.h"
 #include <algorithm>
 
 namespace crab {
@@ -199,13 +200,14 @@ void HealthAutoRefill::update() {
 // ======================================================================= StatCharacter
 StatCharacter::StatCharacter()
     : _attackManager(0), _dashManager(0), _movementController(0), _movementSpeedModificationController(0), _physicalCollider(0),
-      _hpRegenerator(0), _reachParentTransform(0), _rigidbody(0), m_sprintMode(Sprint_None), m_timeLastSprinting(-1000),
+      _hpRegenerator(0), _reachParentTransform(0), _rigidbody(0), _gridCellTrackable(0), m_sprintMode(Sprint_None), m_timeLastSprinting(-1000),
       m_soakCooldown(1), m_statsBound(false), m_baseRadius(0.5f) {}
 
 void StatCharacter::load(LoadContext& ctx, const Node& d) {
     Character::load(ctx, d);
     static const Key kAM("_attackManager"), kDM("_dashManager"), kMC("_movementController"), kMSMC("_movementSpeedModificationController"),
-        kPC("_physicalCollider"), kHR("_hpRegenerator"), kRPT("_reachParentTransform"), kRB("_rigidbody");
+        kPC("_physicalCollider"), kHR("_hpRegenerator"), kRPT("_reachParentTransform"), kRB("_rigidbody"),
+        kGCT("_gridCellTrackable");
     _attackManager = (CharacterAttackManager*)ctx.component(d[kAM]);
     _dashManager = (CharacterDashManager*)ctx.component(d[kDM]);
     _movementController = ctx.get<AMovementController>(d[kMC]);
@@ -214,6 +216,7 @@ void StatCharacter::load(LoadContext& ctx, const Node& d) {
     _hpRegenerator = ctx.get<HealthAutoRefill>(d[kHR]);
     _reachParentTransform = ctx.transform(d[kRPT]);
     _rigidbody = ctx.get<Rigidbody2D>(d[kRB]);
+    _gridCellTrackable = ctx.get<WorldMapGridCellTrackable>(d[kGCT]);
 }
 
 void StatCharacter::Initialization() {
@@ -221,6 +224,7 @@ void StatCharacter::Initialization() {
     if (!_physicalCollider) _physicalCollider = getComponent<CircleCollider2D>();
     if (_physicalCollider) m_baseRadius = _physicalCollider->radius;
     if (!_rigidbody) _rigidbody = getComponent<Rigidbody2D>();
+    if (!_gridCellTrackable) _gridCellTrackable = gameObject()->getComponentInChildren<WorldMapGridCellTrackable>(true);
     if (CharacterHealth) {
         CharacterHealth->InitialHealth = CharacterHealth->MaximumHealth;
         CharacterHealth->CurrentHealth = CharacterHealth->MaximumHealth;

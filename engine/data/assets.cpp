@@ -128,6 +128,11 @@ bool Material::init() {
     Node mt = findProp(d[kProps][kTex], "_MainTex");
     if (mt.valid()) mainTex = assets().load<Texture>(mt[kTexture]);
     if (shader == SH_GREYSCALE) effectAmount = getFloat("_EffectAmount", 1.0f);
+    if (shader == SH_WATER_LEVEL) {
+        waterLevel = getFloat("_waterLevel", 0.0f);
+        spriteFactor = getFloat("_spriteFactor", 0.015625f);
+        colourTint = getColor("_ColourTint", Color(1, 1, 1, 0));
+    }
     return true;
 }
 

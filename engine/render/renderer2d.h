@@ -79,6 +79,8 @@ public:
     void setSize(const Vec2& s) { m_size = s; }
     int drawMode() const { return m_drawMode; }
     int maskInteraction() const { return m_maskInteraction; }
+    // renderer.material.SetFloat("_waterLevel") on the water level shader (the material instance's value)
+    void setWaterLevel(float v) { m_waterLevel = v; m_hasWaterLevel = true; }
 private:
     void drawSliced(SpriteBatch& b, const Mat4& m, u32 col, TexHandle tex, ShaderId sh, BlendMode bm);
     Sprite* m_sprite;
@@ -88,6 +90,8 @@ private:
     Vec2 m_size;
     int m_sortPoint;
     int m_maskInteraction;
+    float m_waterLevel;
+    bool m_hasWaterLevel;
 };
 
 class SortingGroup : public Component {

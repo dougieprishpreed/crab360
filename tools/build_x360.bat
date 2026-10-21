@@ -38,5 +38,11 @@ if not "%RC%"=="0" (
     echo build_x360: FAILED ^(msbuild exit %RC%^)
     exit /b %RC%
 )
+rem the HLSL is compiled at startup on the console: check it with the XDK compiler now
+py -3 "%~dp0dev\check_x360_shaders.py" >nul || (
+    py -3 "%~dp0dev\check_x360_shaders.py"
+    echo build_x360: FAILED ^(shader compile^)
+    exit /b 1
+)
 echo build_x360: OK
 exit /b 0

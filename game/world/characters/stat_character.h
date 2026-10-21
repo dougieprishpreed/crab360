@@ -10,6 +10,7 @@
 namespace crab {
 
 class CharacterAttackManager;
+class WorldMapGridCellTrackable;
 class CharacterDashManager;
 class EvolutionHandler;
 
@@ -157,6 +158,7 @@ public:
     MovementSpeedModificationController* SpeedModifiers() const { return _movementSpeedModificationController; }
     CircleCollider2D* PhysicalCollider() const { return _physicalCollider; }
     HealthAutoRefill* HpRegenerator() const { return _hpRegenerator; }
+    WorldMapGridCellTrackable* GridCellTrackable() const { return _gridCellTrackable; }
     float CooldownMultiplierDueToSoak() const { return m_soakCooldown; }
 
     Event2<int, int> OnTemporaryModifierChanged;
@@ -177,6 +179,7 @@ protected:
     HealthAutoRefill* _hpRegenerator;
     Transform* _reachParentTransform;
     Rigidbody2D* _rigidbody;
+    WorldMapGridCellTrackable* _gridCellTrackable;
     StatusSet m_status;
     std::vector<const void*> m_visibilityCloakers;
     int m_sprintMode;

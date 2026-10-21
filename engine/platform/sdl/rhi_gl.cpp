@@ -32,10 +32,14 @@ static const char* FS_SRC[SH_COUNT] = {
     // SH_SPRITE_FILL: aux.x = fill amount, aux.y = mode (0 = vertical, 1 = horizontal), aux.z/w = local v/u
     "void main() { float t = v_aux.y > 0.5 ? v_aux.w : v_aux.z; if (t > v_aux.x) discard;"
     " gl_FragColor = tinted(texture2D(u_tex, v_uv) * v_col); }\n",
-    // SH_WATER_LEVEL: aux.x = water level (local 0..1), aux.y = underwater alpha, aux.z = local v
-    "void main() { vec4 c = texture2D(u_tex, v_uv) * v_col;"
-    " if (v_aux.z < v_aux.x) { c.rgb = mix(c.rgb, vec3(0.35,0.62,0.78), 0.45); c.a *= v_aux.y; }"
-    " gl_FragColor = tinted(c); }\n",
+    // SH_WATER_LEVEL: aux.x = _waterLevel (texture v), aux.y = _spriteFactor, aux.z = time; tint = _ColourTint (linear light)
+    "void main() { vec4 t = texture2D(u_tex, v_uv);"
+    " float wave = (cos((v_aux.z * 0.005 + v_uv.x) * 1622.0) + 6.32) * 0.087108;"
+    " float h = smoothstep(v_aux.x - v_aux.y * 0.2, v_aux.x + v_aux.y * 0.2, v_uv.y);"
+    " float a = h >= wave ? t.a * v_col.a : 0.0; if (a <= 0.0) discard;"
+    " vec3 c = t.rgb * v_col.rgb;"
+    " vec3 ll = mix(min(2.0 * (v_tint.rgb - 0.5) + c, 1.0), max(2.0 * v_tint.rgb + c - 1.0, 0.0), vec3(lessThan(v_tint.rgb, vec3(0.5))));"
+    " gl_FragColor = vec4(mix(c, ll, v_tint.a), a); }\n",
     // SH_GREYSCALE: aux.x = amount
     "void main() { vec4 c = texture2D(u_tex, v_uv) * v_col; float g = dot(c.rgb, vec3(0.299,0.587,0.114));"
     " gl_FragColor = vec4(mix(c.rgb, vec3(g), v_aux.x), c.a); }\n",
