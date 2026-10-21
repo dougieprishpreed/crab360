@@ -98,6 +98,9 @@ void WorldStats::load(const Node& d) {
     C(_willingnessToGiveUpChasingPlayerMultiplierBasedOnSocialStatCurve);
     F(_chanceToSpawnShinyEnemy, 0.001f); F(_regularShinyDamageMultiplier, 1.25f); F(_alphaShinyDamageMultiplier, 1.15f);
     F(InitialCharmChance, 0.2f); F(TerrainEnvironmentDamageModifier, 1);
+    F(TerrainEnvironmentTimeBetweenBuildupPlayerModifier, 1); F(TerrainEnvironmentTimeBetweenBuildupEnemyModifier, 1);
+    MinDelayBeforeInitialWeatherEvents = 60;
+    TimeBetweenWeatherEventsMultiplier = 1;
     EntityStatProgressionTimeMultiplier = EntityStatProgressionValueMultiplier = 1;
 }
 

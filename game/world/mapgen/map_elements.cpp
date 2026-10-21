@@ -1,4 +1,5 @@
 #include "map_elements.h"
+#include "../biomes/weather.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/anim/animator.h"
 #include <algorithm>
@@ -101,26 +102,17 @@ void AnimateWhenCharacterMovedThrough::PlayAnimation(bool isInShrub) {
 }
 
 // ---------------------------------------------------------------- ReactToWindAnimation
-static std::vector<ReactToWindAnimation*>& wind_reactors() {
-    static std::vector<ReactToWindAnimation*> v;
-    return v;
-}
-bool ReactToWindAnimation::s_isWinding = false;
-const std::vector<ReactToWindAnimation*>& ReactToWindAnimation::Active() { return wind_reactors(); }
-
 void ReactToWindAnimation::load(LoadContext& ctx, const Node& d) {
     static const Key kA("_animator");
     _animator = ctx.get<Animator>(d[kA]);
 }
 
 void ReactToWindAnimation::onEnable() {
-    wind_reactors().push_back(this);
-    ChangeWindAnimationState(s_isWinding);
+    if (WeatherController* w = WeatherController::instance()) w->RegisterReactToWindAnimation(this);
 }
 
 void ReactToWindAnimation::onDisable() {
-    std::vector<ReactToWindAnimation*>& v = wind_reactors();
-    v.erase(std::remove(v.begin(), v.end(), this), v.end());
+    if (WeatherController* w = WeatherController::instance()) w->UnregisterReactToWindAnimation(this);
 }
 
 void ReactToWindAnimation::ChangeWindAnimationState(bool isWinding) {

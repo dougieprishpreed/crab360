@@ -79,6 +79,7 @@ struct TerrainTileMapData {
     float patchVariationDensity;
     std::vector<TileBase*> patchTiles;
     float movementPenalty;
+    ObjRef temperatureChangerData;   // TerrainTypeData.temperatureChangerData (TemperatureChangerData)
     const OverlayTileset* defaultOverlay;
     std::map<int, const OverlayTileset*> overlayOverrides;
     Tilemap* decorationsTilemap;

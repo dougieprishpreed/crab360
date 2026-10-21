@@ -85,9 +85,6 @@ public:
     void onEnable();
     void onDisable();
     void ChangeWindAnimationState(bool isWinding);
-    // WeatherController: every enabled reactor and the current wind state
-    static const std::vector<ReactToWindAnimation*>& Active();
-    static bool s_isWinding;
 private:
     Animator* _animator;
 };

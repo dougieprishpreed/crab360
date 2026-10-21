@@ -67,6 +67,9 @@ public:
     float _chanceToSpawnShinyEnemy, _regularShinyDamageMultiplier, _alphaShinyDamageMultiplier;
     float InitialCharmChance;
     float TerrainEnvironmentDamageModifier;
+    float TerrainEnvironmentTimeBetweenBuildupPlayerModifier, TerrainEnvironmentTimeBetweenBuildupEnemyModifier;
+    // set by the difficulty (DifficultyRuntimeLogic)
+    float MinDelayBeforeInitialWeatherEvents, TimeBetweenWeatherEventsMultiplier;
     float EntityStatProgressionTimeMultiplier, EntityStatProgressionValueMultiplier;
     Event1<int> OnCarcinisationLevelChanged;
     void SetCarcinisationLevel(int v) { if (v != CarcinisationLevel) { CarcinisationLevel = v; OnCarcinisationLevelChanged.invoke(v); } }

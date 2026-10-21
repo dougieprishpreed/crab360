@@ -106,6 +106,7 @@ void MapGenerator::loadTerrainData(const Node& mappings, LoadContext& ctx) {
             if (tb) t.patchTiles.push_back(tb);
         }
         t.movementPenalty = t.terrainTypeData[kPen].asFloat();
+        t.temperatureChangerData = t.terrainTypeData["temperatureChangerData"].asRef();
         t.defaultOverlay = loadOverlayTileset(v[kDefOv].asRef());
         SerializedDict ov;
         ov.load(v[kOvMap]);

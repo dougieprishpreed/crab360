@@ -115,6 +115,9 @@
     <Filter Include="game\world\evolutions">
       <UniqueIdentifier>{52C8642B-4050-5109-944A-35E75502FA36}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\world\heat_and_cold">
+      <UniqueIdentifier>{5F255577-102D-5DC0-96BF-0BC4875445D5}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\world\items">
       <UniqueIdentifier>{D2CF58BA-1D8C-59E6-BA83-0B98F4177A25}</UniqueIdentifier>
     </Filter>
@@ -321,6 +324,9 @@
     <ClCompile Include="..\..\game\world\ai\pack.cpp">
       <Filter>game\world\ai</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\biomes\weather.cpp">
+      <Filter>game\world\biomes</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp">
       <Filter>game\world\biomes</Filter>
     </ClCompile>
@@ -359,6 +365,9 @@
     </ClCompile>
     <ClCompile Include="..\..\game\world\evolutions\passives_gen.cpp">
       <Filter>game\world\evolutions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\heat_and_cold\thermometer.cpp">
+      <Filter>game\world\heat_and_cold</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\items\items.cpp">
       <Filter>game\world\items</Filter>
@@ -566,6 +575,9 @@
     <ClInclude Include="..\..\game\world\ai\pack.h">
       <Filter>game\world\ai</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\world\biomes\weather.h">
+      <Filter>game\world\biomes</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h">
       <Filter>game\world\biomes</Filter>
     </ClInclude>
@@ -598,6 +610,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\world\evolutions\evolution.h">
       <Filter>game\world\evolutions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\heat_and_cold\thermometer.h">
+      <Filter>game\world\heat_and_cold</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\items\items.h">
       <Filter>game\world\items</Filter>

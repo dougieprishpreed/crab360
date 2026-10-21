@@ -1,0 +1,220 @@
+// World.MapGeneration.Biomes.WeatherController and its World.Biomes.*BiomeEffectSettings: snowstorms (snow), heatwaves
+// (sand, daytime only) and rain (grass) that start at random with a chance that grows over the run, ramp up, hold
+// and calm down.  They drive the thermometers, the weather covers, the weather audio and the full-screen biome
+// weather shader (whose parameters are kept in BiomeWeatherMaterial for the renderer).
+// World.Biomes.WeatherCoverManager keeps the active shelters per weather.
+#ifndef CRAB_WEATHER_H
+#define CRAB_WEATHER_H
+
+#include "../../core/csharp.h"
+#include "../../../engine/audio/ak_components.h"
+#include <float.h>
+#include <string.h>
+
+namespace crab {
+
+class MapGenerator;
+class WeatherCover;
+class ReactToWindAnimation;
+class StatCharacter;
+
+enum EBiomeWeatherState { BiomeWeather_None = 0, BiomeWeather_Starting = 1, BiomeWeather_Ending = 2 };
+enum EWeatherEffect { WeatherEffect_Heatwave = 0, WeatherEffect_Blizzard = 1, WeatherEffect_Rain = 2 };
+
+class ABiomeEffectSettings : public ScriptableObject {
+    CRAB_DECLARE_SO(ABiomeEffectSettings)
+public:
+    ABiomeEffectSettings()
+        : _durationToIntensify(5), _durationToCalmDown(3), _durationRange(10, 60), _cooldownBeforeReevaluationRange(5, 30),
+          _evaluationInterval(5) {
+        _terrainDepthToOpacityCurve = AnimationCurve::linear(0, 0, 3, 1);
+    }
+    void load(const Node& d);
+    float _durationToIntensify;
+    float _durationToCalmDown;
+    AnimationCurve _appearChanceCurve;
+    Vec2 _durationRange;
+    Vec2 _cooldownBeforeReevaluationRange;
+    float _evaluationInterval;
+    AnimationCurve _terrainDepthToOpacityCurve;
+};
+
+class SnowBiomeEffectSettings : public ABiomeEffectSettings {
+    CRAB_DECLARE_SO(SnowBiomeEffectSettings)
+public:
+    SnowBiomeEffectSettings() : _strengthBeforeKnockbackOccurs(0.9f) {}
+    void load(const Node& d);
+    AnimationCurve _backgroundSnowstormStrengthCurve, _midgroundSnowstormStrengthCurve, _foregroundSnowstormStrengthCurve;
+    AnimationCurve _intensityToDensityMultiplier, _intensityToSpeedMultiplier;
+    AnimationCurve _intensityToBackgroundInclination, _intensityToMidgroundInclination, _intensityToForegroundInclination;
+    float _strengthBeforeKnockbackOccurs;
+    AnimationCurve _intensityToKnockbackStrengthMultiplier;
+};
+
+class SandBiomeEffectSettings : public ABiomeEffectSettings {
+    CRAB_DECLARE_SO(SandBiomeEffectSettings)
+public:
+    SandBiomeEffectSettings()
+        : _canSpawnMirage(false), _maxActiveMirages(0), _mirageReevaluationInterval(0), _minDepthToSpawnMirage(1), _mirageRevealBaseDistance(0),
+          _mirageFadeDuration(0.1f) {}
+    void load(const Node& d);
+    float CalculateMinTimeBetweenSizzlingVfx(float intensity) const;
+    Vec2 CalculateMinMaxSizzlingForCurrentHeatState(float strength, float intensityVariation) const;
+    bool _canSpawnMirage;
+    int _maxActiveMirages;
+    float _mirageReevaluationInterval;
+    int _minDepthToSpawnMirage;
+    AnimationCurve _chanceToSpawnMirage;
+    Vec2 _mirageSpawnCooldownDuration;
+    struct MirageMapping { ObjRef prefab; Node data; };
+    std::vector<Node> _availableMirages;
+    float _mirageRevealBaseDistance;
+    AnimationCurve _heatResistanceRevealDistanceMultiplier, _sensesRevealDistanceMultiplier;
+    float _mirageFadeDuration;
+    AnimationCurve _intensityToMinTimeBetweenVfx, _intensityToMinNumSizzlings, _intensityToMaxNumSizzlings, _strengthToSizzlingMultiplier;
+};
+
+class GrassBiomeEffectSettings : public ABiomeEffectSettings {
+    CRAB_DECLARE_SO(GrassBiomeEffectSettings)
+public:
+    void load(const Node& d);
+    float CalculateMinTimeBetweenSplishSplash(float intensity) const;
+    Vec2 CalculateMinMaxSplishSplashesForCurrentRainState(float strength, float intensityVariation) const;
+    AnimationCurve _intensityToDensityMultiplier, _intensityToSpeedMultiplier, _intensityToMinTimeBetweenSplishSplash;
+    AnimationCurve _intensityToMinNumSplishSplashes, _intensityToMaxNumSplishSplashes, _strengthToSplishSplashMultiplier;
+    AnimationCurve _soakAmountToCooldownMultiplier;
+};
+
+// the instanced biome weather material's float properties (WeatherController's shader hashes)
+struct BiomeWeatherMaterial {
+    float SnowstormWindXDirectionBackground, SnowstormWindXDirectionMidground, SnowstormWindXDirectionForeground;
+    float SnowstormGlobalDensityMultiplier, SnowstormGlobalSpeedMultiplier;
+    float SnowstormBackgroundStrength, SnowstormMidgroundStrength, SnowstormForegroundStrength;
+    float HeatwaveStrength;
+    float RainStrength, RainDensityMultiplier, RainSpeedMultiplier;
+    float GlobalHeatwaveShimmerStrengthMultiplier, GlobalHallucinogenic;
+    BiomeWeatherMaterial() { memset(this, 0, sizeof(*this)); GlobalHeatwaveShimmerStrengthMultiplier = 1; }
+};
+
+class WeatherController : public Singleton<WeatherController> {
+    CRAB_DECLARE_COMPONENT(WeatherController)
+public:
+    WeatherController();
+    void load(LoadContext& ctx, const Node& d);
+    void continueAwake();
+    void continueOnDestroy();
+    void start();
+    void lateUpdate();
+    int updateFlags() const { return WANT_LATE_UPDATE; }
+
+    bool IsSnowstormActive() const { return m_isSnowstormActive; }
+    bool IsHeatwaveActive() const { return m_isHeatwaveActive; }
+    bool IsRainActive() const { return m_isRainActive; }
+    bool IsDangerTile(int gridX, int gridY) const;
+    float CalculateSoakCooldownEffect(float normalizedSoakAmount, float soakResistance) const;
+
+    float SnowstormStrength() const { return __snowstormStrength; }
+    void SetSnowstormStrength(float value);
+    bool WillKnockback() const;
+    float SnowstormIntensityVariation() const { return __snowstormIntensityVariation; }
+    bool IsSnowstormLeftFacing() const { return m_isSnowstormLeftFacing; }
+    float BlizzardKnockbackIntensityMultiplier() const { return m_blizzardKnockbackIntensityMultiplier; }
+    Event2<bool, float> OnSnowstormStrengthChanged;
+
+    float HeatwaveStrength() const { return __heatwaveStrength; }
+    void SetHeatwaveStrength(float value);
+    float HeatwaveIntensityVariation() const { return m_heatwaveIntensityVariation; }
+    float HeatwaveMirageFadeDuration() const;
+    Event1<float> OnHeatwaveStrengthChanged;
+    // PlayerThermometer: mirages are not ported yet (Mirage), the spawn timer only runs
+    void UpdateMirageSpawnTimer(float normalizedHeatBuildup);
+
+    float RainStrength() const { return __rainStrength; }
+    void SetRainStrength(float value);
+    float RainIntensityVariation() const { return __rainIntensityVariation; }
+    Event1<float> OnRainStrengthChanged;
+
+    void RegisterHallucinogen();
+    void UnregisterHallucinogen();
+    void RegisterReactToWindAnimation(ReactToWindAnimation* reactToWindAnimation);
+    void UnregisterReactToWindAnimation(ReactToWindAnimation* reactToWindAnimation);
+
+    const BiomeWeatherMaterial& BiomeMaterial() const { return m_material; }
+private:
+    void OnMapReady();
+    void InitializeCachedTerrainDepthToOpacity();
+    void RefreshSnowstormStrength();
+    void UpdateSnowstormState();
+    void RefreshHeatwaveStrength();
+    void UpdateHeatwaveState();
+    void RefreshRainStrength();
+    void UpdateRainState();
+    void ClearHallucinogen();
+    void RefreshHallucinogenState();
+    void OnShimmerAndHallucinogenicIntensityChanged(int intensity);
+    void UpdateWindState();
+    void AdjustWindState();
+
+    bool _constantUpdate;
+    float _heatwaveBiomeDepthToOpacityCached[11], _snowstormBiomeDepthToOpacityCached[11], _rainBiomeDepthToOpacityCached[11];
+    MapGenerator* _mapGenerator;
+    BiomeWeatherMaterial m_material;
+    Vec2 _latestCheckedPosition;
+    bool _isVisualDataDirty;
+    bool _weatherReady;
+    AkEventRef _snowstormStartedEvent, _snowstormEndedEvent;
+    AkRtpcRef _snowstormIntensityRtpc, _snowstormStrengthRtpc;
+    AkEventRef _heatwaveStartedEvent, _heatwaveEndedEvent;
+    AkRtpcRef _heatwaveIntensityRtpc, _heatwaveStrengthRtpc;
+    AkEventRef _rainStartedEvent, _rainEndedEvent;
+    AkRtpcRef _rainIntensityRtpc, _rainStrengthRtpc;
+    AkEventRef _windStartedEvent, _windEndedEvent;
+    bool m_isSnowstormActive, m_isHeatwaveActive, m_isRainActive;
+    float __snowstormStrength;
+    float __snowstormIntensityVariation;
+    bool m_isSnowstormLeftFacing;
+    float m_blizzardKnockbackIntensityMultiplier;
+    SnowBiomeEffectSettings* _snowstormBiomeEffectSettings;
+    int _snowstormState;
+    float _snowstormStartTime, _snowstormEndTime, _snowstormNextReevaluationTime;
+    float __heatwaveStrength;
+    float m_heatwaveIntensityVariation;
+    SandBiomeEffectSettings* _heatwaveBiomeEffectSettings;
+    int _heatwaveState;
+    float _heatwaveStartTime, _heatwaveEndTime, _heatwaveNextReevaluationTime;
+    float _timeToNextTryToSpawnMirage;
+    float _minTimeBetweenSizzling;
+    float __rainStrength;
+    float __rainIntensityVariation;
+    float _minTimeBetweenSplishSplashes;
+    GrassBiomeEffectSettings* _grassBiomeEffectSettings;
+    int _grassState;
+    float _rainStartTime, _rainEndTime, _rainNextReevaluationTime;
+    float _hallucinogenLowIntensity, _hallucinogenDefaultIntensity, _hallucinogenStrongIntensity;
+    AkStateRef _noHallucinogenAffectedState, _hallucinogenAffectedState;
+    float _shimmerLowIntensityMultiplier, _shimmerDefaultIntensityMultiplier, _shimmerStrongIntensityMultiplier;
+    int _numHallucinogenInPlace;
+    Vec2 _windInterval, _windDurationRange;
+    bool _isWindActive;
+    float _windEndTime, _windNextTriggerTime;
+    std::vector<ReactToWindAnimation*> _reactToWindAnimations;
+    bool m_shimmerBound;
+};
+
+class WeatherCoverManager : public Singleton<WeatherCoverManager> {
+    CRAB_DECLARE_COMPONENT(WeatherCoverManager)
+public:
+    void continueOnDestroy();
+    void RegisterCover(WeatherCover* cover);
+    void UnregisterCover(WeatherCover* cover);
+    WeatherCover* GetClosestCover(StatCharacter* character, int weatherEffect, bool prioritiseCoversWithoutPredators = true,
+                                  float maxDistance = FLT_MAX);
+    WeatherCover* GetClosestCover(const Vec3& position, int weatherEffect, bool prioritiseCoversWithoutPredators, float maxDistance = FLT_MAX);
+private:
+    std::vector<Ref<WeatherCover> >* GetAssociatedCovers(int weatherEffect);
+    std::vector<Ref<WeatherCover> > _activeHeatwaveCovers, _activeBlizzardCovers, _activeRainCovers;
+};
+
+} // namespace crab
+
+#endif

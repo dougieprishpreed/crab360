@@ -36,7 +36,7 @@ AIDetectionController::AIDetectionController()
       _enemyCharmController(0), _enemyArchetype(0), _enemyRank(0), _shinyState(0), _generalStats(0), _fleeingStats(0),
       _hitWhileFleeingStats(0), _attackStats(0), _eatingStats(0), _wanderStats(0), _idlingStats(0), _charmEnhancementStats(0),
       _fleeCollider(0), _attackCollider(0), _detectFoodCollider(0), _preventTryingToEatSpineapples(false), m_enemyCharacter(0),
-      _bossEntity(0), _additionalApexRankFromEndless(0), m_radius(0.5f), _ownTransform(0), m_btReady(false), m_bound(false),
+      _bossEntity(0), _additionalApexRankFromEndless(0), m_radius(0.5f), _ownTransform(0), m_bound(false),
       _angleOffset2D(0), _isCharmedBTVar(0), _charmedByBTVar(0), _forceCharmedToMoveBTVar(0), _forceCharmedToMoveToCertainLocationBTVar(0),
       _currentFleeTarget(0), _currentAttackTarget(0), _currentFoodTarget(0), _distanceRangeToCircleAttackTargetBtParam(0),
       _arrivalDistanceToCurrentAttackTargetBtParam(0), _canCircleAttackTargetBtParam(0), _preventFleeing(false), _isFleeTargetsDirty(false),
@@ -133,13 +133,13 @@ GameObject* AIDetectionController::AttackTarget() const { return sv_go(_currentA
 void AIDetectionController::SetCanUseSensors(bool canUse) { if (_sensorsRoot.valid()) _sensorsRoot->setActive(canUse); }
 
 void AIDetectionController::ForceMoveToLocationWhenCourted(const Vec2& location) {
-    if (!m_btReady || !_forceCharmedToMoveBTVar) return;
+    if (!HasInitializedBt() || !_forceCharmedToMoveBTVar) return;
     _forceCharmedToMoveBTVar->b = true;
     if (_forceCharmedToMoveToCertainLocationBTVar) _forceCharmedToMoveToCertainLocationBTVar->v = Vec3((float)(int)location.x, (float)(int)location.y, 0);
 }
 
 void AIDetectionController::ClearMoveToLocationWhenCourted() {
-    if (!m_btReady || !_forceCharmedToMoveBTVar) return;
+    if (!HasInitializedBt() || !_forceCharmedToMoveBTVar) return;
     _forceCharmedToMoveBTVar->b = false;
     if (_forceCharmedToMoveToCertainLocationBTVar) _forceCharmedToMoveToCertainLocationBTVar->v = Vec3();
 }
@@ -193,15 +193,14 @@ void AIDetectionController::onEnable() {
         if (!tree.isNull()) _behaviourTree->setExternalBehavior(tree);
     }
     InitialiseBehaviourTreeStats();
-    m_btReady = true;
-    OnBehaviourTreeReady.invoke();
+    TriggerWhenBehaviourTreeReady.MarkReady();
     EnableAIBehaviourTree();
 }
 
 void AIDetectionController::onDisable() {
-    bool wasReady = m_btReady;
+    bool wasReady = HasInitializedBt();
     EntitiesToIgnore.clear();
-    m_btReady = false;
+    TriggerWhenBehaviourTreeReady.FullCleanse();
     SetCanUseSensors(true);
     if (wasReady) {
         if (_angleOffset2D) _angleOffset2D->f = 0;
@@ -341,7 +340,7 @@ void AIDetectionController::ForceReduceAttackVisibility() {
 
 void AIDetectionController::OnCharmedByChanged(StatCharacter* charmer) {
     _isAttackTargetsDirty = _isFleeTargetsDirty = _isFoodTargetsDirty = true;
-    if (!m_btReady || !_isCharmedBTVar) return;
+    if (!HasInitializedBt() || !_isCharmedBTVar) return;
     _isCharmedBTVar->b = charmer != 0;
     sv_set_go(_charmedByBTVar, charmer ? charmer->gameObject() : 0);
 }

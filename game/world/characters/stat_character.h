@@ -18,6 +18,7 @@ class ACharmController;
 class CharacterDashManager;
 class EvolutionHandler;
 class StatusController;
+class ACharacterThermometer;
 class HitReactionController;
 class CourtedTargetController;
 class StatCharacter;
@@ -179,6 +180,9 @@ public:
     // IStatCharacter.CharmController (the charm controller on this character)
     virtual ACharmController* CharmController() const { return m_charmController; }
     float CooldownMultiplierDueToSoak() const { return m_soakCooldown; }
+    // IStatCharacter.Thermometer and RecalculateSoakCooldownEffect (soak slows cooldowns, see WeatherController)
+    ACharacterThermometer* Thermometer() const { return _thermometer; }
+    void RecalculateSoakCooldownEffect();
 
     Event2<int, int> OnTemporaryModifierChanged;
     Event2<int, float> OnFillableTemporaryModifierChanged;
@@ -202,6 +206,7 @@ protected:
     Rigidbody2D* _rigidbody;
     WorldMapGridCellTrackable* _gridCellTrackable;
     WaterLevelController* _waterLevelController;
+    ACharacterThermometer* _thermometer;
     Transform* _statusControllerParent;
     Transform* _hitReactionControllerParent;
     float _hitReactionControllerScaleMultiplier;

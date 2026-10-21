@@ -89,6 +89,8 @@ public:
 
     float CurrentBlendValue() const { return m_blend; }    // 0 = day, 1 = night
     bool IsDaytime() const { return m_blend <= 0.5f; }
+    // blend < Mathf.Epsilon (the smallest float): fully day
+    bool IsDaytimeAndNotStartingToFadeToNight() const { return m_blend <= 0.0f; }
     float TimeUntilNextChange() const;
     void ChangeToTimeOfDay(ETimeOfDay tod, float duration);
     void InitialiseTime();

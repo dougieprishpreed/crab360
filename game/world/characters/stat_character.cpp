@@ -6,6 +6,8 @@
 #include "water_level.h"
 #include "enemies/enemies.h"
 #include "../statuses/status_controller.h"
+#include "../heat_and_cold/thermometer.h"
+#include "../biomes/weather.h"
 #include <algorithm>
 
 namespace crab {
@@ -215,7 +217,7 @@ void HealthAutoRefill::update() {
 // ======================================================================= StatCharacter
 StatCharacter::StatCharacter()
     : _attackManager(0), _dashManager(0), _movementController(0), _movementSpeedModificationController(0), _physicalCollider(0),
-      _hpRegenerator(0), _reachParentTransform(0), _rigidbody(0), _gridCellTrackable(0), _waterLevelController(0), _statusControllerParent(0),
+      _hpRegenerator(0), _reachParentTransform(0), _rigidbody(0), _gridCellTrackable(0), _waterLevelController(0), _thermometer(0), _statusControllerParent(0),
       _hitReactionControllerParent(0), _hitReactionControllerScaleMultiplier(1), _courtedTargetControllerParent(0),
       _courtedTargetControllerScaleMultiplier(1), m_charmController(0), m_sprintMode(Sprint_None), m_timeLastSprinting(-1000),
       m_soakCooldown(1), m_statsBound(false), m_baseRadius(0.5f), m_terrainBound(false) {}
@@ -224,7 +226,7 @@ void StatCharacter::load(LoadContext& ctx, const Node& d) {
     Character::load(ctx, d);
     static const Key kAM("_attackManager"), kDM("_dashManager"), kMC("_movementController"), kMSMC("_movementSpeedModificationController"),
         kPC("_physicalCollider"), kHR("_hpRegenerator"), kRPT("_reachParentTransform"), kRB("_rigidbody"),
-        kGCT("_gridCellTrackable"), kWLC("_waterLevelController"), kSCP("_statusControllerParent"),
+        kGCT("_gridCellTrackable"), kWLC("_waterLevelController"), kTherm("_thermometer"), kSCP("_statusControllerParent"),
         kHRP("_hitReactionControllerParent"), kHRS("_hitReactionControllerScaleMultiplier"), kCTP("_courtedTargetControllerParent"),
         kCTS("_courtedTargetControllerScaleMultiplier");
     _attackManager = (CharacterAttackManager*)ctx.component(d[kAM]);
@@ -237,6 +239,7 @@ void StatCharacter::load(LoadContext& ctx, const Node& d) {
     _rigidbody = ctx.get<Rigidbody2D>(d[kRB]);
     _gridCellTrackable = ctx.get<WorldMapGridCellTrackable>(d[kGCT]);
     _waterLevelController = ctx.get<WaterLevelController>(d[kWLC]);
+    _thermometer = ctx.get<ACharacterThermometer>(d[kTherm]);
     _statusControllerParent = ctx.transform(d[kSCP]);
     _hitReactionControllerParent = ctx.transform(d[kHRP]);
     _hitReactionControllerScaleMultiplier = d[kHRS].asFloat(1);
@@ -264,6 +267,13 @@ void StatCharacter::Initialization() {
 }
 
 void StatCharacter::OnCurrentTerrainTypeDataChanged(WorldMapGridCellTrackable*, int) { RecalculateMovementSpeed(); }
+
+void StatCharacter::RecalculateSoakCooldownEffect() {
+    WeatherController* w = WeatherController::instance();
+    AEntityStats* s = EntityStats();
+    if (!_thermometer || !s || !w) return;
+    m_soakCooldown = w->CalculateSoakCooldownEffect(_thermometer->NormalizedSoakBuildup(), s->SoakAdaptation.value());
+}
 
 float StatCharacter::CalculateAllowedSpeedFromMovementTile(float originalSpeed, int terrainType, const TerrainTileMapData* terrainTypeData) const {
     float speed = originalSpeed;

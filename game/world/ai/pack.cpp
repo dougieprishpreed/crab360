@@ -163,7 +163,7 @@ void PackEntity::onDestroy() {
     if (m_enemy && m_enemy->detection()) {
         if (EnemyCharmController* cc = m_enemy->detection()->enemyCharmController())
             cc->OnCharmedByChanged.remove<PackEntity, &PackEntity::OnCharmedByChanged>(this);
-        if (m_readyBound) m_enemy->detection()->OnBehaviourTreeReady.remove<PackEntity, &PackEntity::OnAiBtReady>(this);
+        if (m_readyBound) m_enemy->detection()->TriggerWhenBehaviourTreeReady.Unsubscribe<PackEntity, &PackEntity::OnAiBtReady>(this);
     }
     if (PackGroup) PackGroup->OnGroupChanged.remove<PackEntity, &PackEntity::OnGroupChangedCallback>(this);
 }
@@ -172,11 +172,8 @@ void PackEntity::onDestroy() {
 void PackEntity::onEnable() {
     AIDetectionController* ai = m_enemy ? m_enemy->detection() : 0;
     if (!ai) return;
-    if (ai->HasInitializedBt()) OnAiBtReady();
-    else if (!m_readyBound) {
-        ai->OnBehaviourTreeReady.add<PackEntity, &PackEntity::OnAiBtReady>(this);
-        m_readyBound = true;
-    }
+    if (!ai->HasInitializedBt()) m_readyBound = true;
+    ai->TriggerWhenBehaviourTreeReady.TriggerWhenReady<PackEntity, &PackEntity::OnAiBtReady>(this);
 }
 
 void PackEntity::onDisable() {

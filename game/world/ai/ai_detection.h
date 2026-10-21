@@ -100,8 +100,8 @@ public:
     BasicEnemyCharacter* EnemyCharacter() const;
     GameObject* SensorsRoot() const { return _sensorsRoot.get(); }
     BehaviorTree* behaviourTree() const { return _behaviourTree; }
-    bool HasInitializedBt() const { return m_btReady; }
-    Event0 OnBehaviourTreeReady;                       // TriggerWhenBehaviourTreeReady
+    bool HasInitializedBt() const { return TriggerWhenBehaviourTreeReady.IsReady(); }
+    TriggerWhenReadyEvent TriggerWhenBehaviourTreeReady;     // cleansed in OnDisable
     EnemyCharmController* enemyCharmController() const { return _enemyCharmController; }
     PackEntity* packEntity() const { return _packEntity; }
     bool IsPartOfAPack() const;
@@ -280,7 +280,7 @@ private:
     int _additionalApexRankFromEndless;
     float m_radius;
     Transform* _ownTransform;
-    bool m_btReady, m_bound;
+    bool m_bound;
     WeakEntityMap<IAttackableEntity, float> _timeLastDamagedByEnemyRecordings;
     std::vector<EntityRef> EntitiesToIgnore;
     WeakEntityMap<IAttackableEntity, bool> _enemiesBeingConsideredForAttackingMappings, _enemiesBeingConsideredForFleeingMappings;

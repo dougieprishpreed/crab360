@@ -217,6 +217,7 @@
     <ClCompile Include="..\..\game\world\ai\auto_guide.cpp" />
     <ClCompile Include="..\..\game\world\ai\nav_mesh_helper.cpp" />
     <ClCompile Include="..\..\game\world\ai\pack.cpp" />
+    <ClCompile Include="..\..\game\world\biomes\weather.cpp" />
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp" />
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp" />
     <ClCompile Include="..\..\game\world\camera\combat_camera.cpp" />
@@ -230,6 +231,7 @@
     <ClCompile Include="..\..\game\world\damage\damage_status.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\evolution.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\passives_gen.cpp" />
+    <ClCompile Include="..\..\game\world\heat_and_cold\thermometer.cpp" />
     <ClCompile Include="..\..\game\world\items\items.cpp" />
     <ClCompile Include="..\..\game\world\mapgen\map_elements.cpp" />
     <ClCompile Include="..\..\game\world\mapgen\map_generator.cpp" />
@@ -300,6 +302,7 @@
     <ClInclude Include="..\..\game\world\ai\auto_guide.h" />
     <ClInclude Include="..\..\game\world\ai\nav_mesh_helper.h" />
     <ClInclude Include="..\..\game\world\ai\pack.h" />
+    <ClInclude Include="..\..\game\world\biomes\weather.h" />
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h" />
     <ClInclude Include="..\..\game\world\camera\cinemachine.h" />
     <ClInclude Include="..\..\game\world\camera\combat_camera.h" />
@@ -311,6 +314,7 @@
     <ClInclude Include="..\..\game\world\combat\combat.h" />
     <ClInclude Include="..\..\game\world\damage\damage_status.h" />
     <ClInclude Include="..\..\game\world\evolutions\evolution.h" />
+    <ClInclude Include="..\..\game\world\heat_and_cold\thermometer.h" />
     <ClInclude Include="..\..\game\world\items\items.h" />
     <ClInclude Include="..\..\game\world\mapgen\map_elements.h" />
     <ClInclude Include="..\..\game\world\mapgen\map_generator.h" />

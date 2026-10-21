@@ -379,7 +379,8 @@ struct Mathf {
     static int roundToInt(float v) { return (int)floorf(v + 0.5f); }
     static int floorToInt(float v) { return (int)floorf(v); }
     static int ceilToInt(float v) { return (int)ceilf(v); }
-    static bool approximately(float a, float b) { return fabsf(a - b) < 1e-5f * crab_max(1.0f, crab_max(fabsf(a), fabsf(b))); }
+    // Unity: |b - a| < max(1e-6 * max(|a|, |b|), Epsilon * 8)
+    static bool approximately(float a, float b) { return fabsf(b - a) < crab_max(1e-6f * crab_max(fabsf(a), fabsf(b)), 1.121039e-44f); }
     static float pingPong(float t, float len) { t = repeatf(t, len * 2); return len - fabsf(t - len); }
 };
 
