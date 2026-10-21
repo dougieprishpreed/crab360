@@ -1,0 +1,432 @@
+#include "krabken_attacks.h"
+#include "../characters/stat_character.h"
+#include "../characters/charm.h"
+#include "../characters/enemies/enemies.h"
+#include "../ai/ai_detection.h"
+#include "../mapgen/map_generator.h"
+#include "../mapgen/seeds.h"
+#include "../../audio/audio_manager.h"
+#include "../../../engine/render/renderer2d.h"
+#include "../../../engine/physics2d/physics2d.h"
+
+namespace crab {
+
+static void load_int_range(const Node& n, int& lo, int& hi) {
+    static const Key kX("x"), kY("y");
+    lo = n[kX].asInt(lo);
+    hi = n[kY].asInt(hi);
+}
+
+// Vector3.normalized
+static Vec3 normalized3(const Vec3& v) {
+    float l = v.length();
+    return l > 1e-5f ? v / l : Vec3(0, 0, 0);
+}
+
+// ChanceHelpers.PureRandom
+struct PureRandomFloats : public IRandomFloatProvider {
+    float nextFloat() { return Random::value(); }
+};
+
+// ======================================================================= EggSpit_EnemySpawnChances
+CRAB_DEFINE_SO(EggSpit_EnemySpawnChances, ScriptableObject)
+CRAB_REGISTER_SCRIPTABLE(EggSpit_EnemySpawnChances, "World.Evolutions.Abilities.Attacks.EggSpit_EnemySpawnChances")
+
+void EggSpit_EnemySpawnChances::load(const Node& d) {
+    static const Key kChances("_enemySpawnChances");
+    SerializedDict dict;
+    dict.load(d[kChances]);
+    _enemySpawnArchetypes.clear();
+    _enemySpawnChances.clear();
+    for (u32 i = 0; i < dict.size() && i < dict.values.size(); ++i) {
+        _enemySpawnArchetypes.push_back(dict.keys.i32(i));
+        _enemySpawnChances.push_back(dict.values.f32(i));
+    }
+}
+
+// ======================================================================= EggSpitProjectile_Krabken
+CRAB_DEFINE_COMPONENT(EggSpitProjectile_Krabken, SplineBasedProjectile)
+CRAB_REGISTER_SCRIPT(EggSpitProjectile_Krabken, "World.Evolutions.Abilities.Attacks.EggSpitProjectile_Krabken")
+
+void EggSpitProjectile_Krabken::load(LoadContext& ctx, const Node& d) {
+    SplineBasedProjectile::load(ctx, d);
+    static const Key kChances("_eggSpitEnemySpawnChances"), kEnemies("_numEnemiesToSpawnRange"), kRocks("_numRocksToSpawnRange"),
+        kRockRange("_rockSpawningRange");
+    _eggSpitEnemySpawnChances = load_so<EggSpit_EnemySpawnChances>(d[kChances]);
+    load_int_range(d[kEnemies], _numEnemiesToSpawnMin, _numEnemiesToSpawnMax);
+    load_int_range(d[kRocks], _numRocksToSpawnMin, _numRocksToSpawnMax);
+    _rockSpawningRange = d[kRockRange].asVec2(Vec2(0.2f, 4));
+}
+
+// EggSpitProjectile_Krabken.CharmAfterInitialising (on the CoroutineRunner, so it outlives the egg): two frames after
+// hatching, Krabken charms the hatchling and sets it on the player
+class EggSpitCharmAfterInitialising : public Task {
+public:
+    EggSpitCharmAfterInitialising(AIDetectionController* finalBoss, BasicEnemyCharacter* ally) : m_finalBoss(finalBoss), m_ally(ally), m_frames(0) {}
+    bool step(float) {
+        if (m_frames < 2) { ++m_frames; return false; }
+        AIDetectionController* boss = m_finalBoss.get();
+        Health* bossHealth = boss ? boss->EntityHealth() : 0;
+        if (!bossHealth || !bossHealth->IsAlive()) return true;
+        BasicEnemyCharacter* ally = m_ally.get();
+        Health* allyHealth = ally ? ally->health() : 0;
+        if (!allyHealth || !allyHealth->IsAlive()) return true;
+        AIDetectionController* allyAi = ally->detection();
+        if (!allyAi) return true;
+        // PENDING bosses: a hatched (baby) boss gets BossEntity.InitializeBoss(true) here
+        EnemyCharmController* charm = boss->enemyCharmController();
+        if (!charm) return true;
+        charm->TryCharmIgnoringChances(allyAi, true, true);
+        if (!PlayerCharacter::IsPlayerAlive()) return true;
+        allyAi->FocusAggroOnCharacter(PlayerCharacter::Instance());
+        return true;
+    }
+private:
+    Ref<AIDetectionController> m_finalBoss;
+    Ref<BasicEnemyCharacter> m_ally;
+    int m_frames;
+};
+
+// the egg hatches where it lands
+void EggSpitProjectile_Krabken::TriggerImpact() {
+    AEICProjectile::TriggerImpact();
+    MapGenerator* map = MapGenerator::instance();
+    int numEnemies = Random::range(_numEnemiesToSpawnMin, _numEnemiesToSpawnMax + 1);
+    Vec3 pos = transform()->position();
+    if (!map) return;
+    GridCellId cell = map->GetGridCellIdFromWorldPos(Vec2(pos.x, pos.y));
+    EnemyDirector* director = EnemyDirector::instance();
+    IAttackableEntity* owner = AttackableEntityOwner();
+    Component* ownerComponent = owner ? owner->EntityComponent() : 0;
+    if (!ownerComponent) return;
+    AIDetectionController* finalBoss = ownerComponent->getComponentInParent<AIDetectionController>();
+    // PENDING CarcinisationEffectsManager: with EggsHaveBoss one egg per cooldown hatches an alpha boss picked from the
+    // effect's weights, with EggsHaveAlphas each hatchling becomes an alpha by the effect's chance
+    PureRandomFloats rnd;
+    for (int i = 0; i < numEnemies; ++i) {
+        if (!director || !_eggSpitEnemySpawnChances) return;
+        EnemySpawnInfo info;
+        info.cell = cell;
+        info.shiny = director->GetRandomShinyState();
+        const std::vector<float>& chances = _eggSpitEnemySpawnChances->_enemySpawnChances;
+        int k = chances.empty() ? -1 : pick_weighted(&chances[0], (int)chances.size(), rnd);
+        if (k < 0) continue;
+        info.archetype = _eggSpitEnemySpawnChances->_enemySpawnArchetypes[k];
+        info.rank = EnemyRank_Basic;
+        BasicEnemyCharacter* ally = director->CreateEnemy(info, true);
+        if (ally) start_coroutine(new EggSpitCharmAfterInitialising(finalBoss, ally));
+    }
+    // PENDING ThrowableStoneGenerator: also scatters Random(_numRocksToSpawnRange) throwable stones within
+    // _rockSpawningRange of the impact
+}
+
+// ======================================================================= EggSpitAttack_Krabken
+CRAB_DEFINE_COMPONENT(EggSpitAttack_Krabken, CharacterRangedAttack)
+CRAB_REGISTER_SCRIPT(EggSpitAttack_Krabken, "World.Evolutions.Abilities.Attacks.Krabken.EggSpitAttack_Krabken")
+
+void EggSpitAttack_Krabken::load(LoadContext& ctx, const Node& d) {
+    CharacterRangedAttack::load(ctx, d);
+    static const Key kMin("_minDistanceToShootProjectile"), kOffset("_randomisedOffsetForLandingSpotFromTarget"),
+        kSpawn("_spawnOffsetFromCharacter");
+    _minDistanceToShootProjectile = d[kMin].asFloat(10);
+    _randomisedOffsetForLandingSpotFromTarget = d[kOffset].asVec2(Vec2(0.5f, 2));
+    _spawnOffsetFromCharacter = d[kSpawn].asVec2();
+}
+
+void EggSpitAttack_Krabken::Initialization() {
+    CharacterRangedAttack::Initialization();
+    _aiDetectionController = Owner() ? Owner()->getComponent<AIDetectionController>() : 0;
+}
+
+// the egg itself flies on: forget it and let Krabken walk again
+void EggSpitAttack_Krabken::CleanupThrow() {
+    _currentProjectileInstance.reset();
+    if (NavMeshController* nav = navMeshController()) nav->RemoveMovementDisabler(this);
+}
+
+void EggSpitAttack_Krabken::onDisable() {
+    CharacterRangedAttack::onDisable();
+    CleanupThrow();
+}
+
+void EggSpitAttack_Krabken::TurnWeaponOff() {
+    CharacterRangedAttack::TurnWeaponOff();
+    CleanupThrow();
+}
+
+// near the target, a random offset from it; a target too close is overshot out to the minimum throw distance (unless
+// that spot would leave the bramble arena)
+bool EggSpitAttack_Krabken::TryGetBestPositionForThrowing(Vec3& targetPos) {
+    if (!_aiDetectionController) return false;
+    IAttackableEntity* target = _aiDetectionController->CurrentAttackTarget();
+    if (!target) {
+        targetPos = Vec3(0, 0, 0);
+        return false;
+    }
+    Transform* tt = target->EntityTransform();
+    if (!tt) return false;
+    Vec3 p = tt->position();
+    targetPos = Vec3(p.x, p.y, 0);
+    float offset = Random::range(_randomisedOffsetForLandingSpotFromTarget.x, _randomisedOffsetForLandingSpotFromTarget.y);
+    Vec2 dir = Random::insideUnitCircle();
+    float len = dir.length();
+    dir = len > 1e-5f ? dir / len : Vec2(0, 0);
+    targetPos.x += dir.x * offset;
+    targetPos.y += dir.y * offset;
+    if (!Owner()) return false;
+    Vec3 o = Owner()->transform()->position();
+    if ((Vec2(o.x, o.y) - Vec2(targetPos.x, targetPos.y)).length() >= _minDistanceToShootProjectile) return true;
+    Vec3 n = normalized3(targetPos - o);
+    Vec3 pushedOut(o.x + n.x * _minDistanceToShootProjectile, o.y + n.y * _minDistanceToShootProjectile, o.z);
+    MapGenerator* map = MapGenerator::instance();
+    if (!map) return true;
+    if (!map->IsBlockingBrambleInPlay() || map->IsPositionInBlockingBrambleArea(Vec2(pushedOut.x, pushedOut.y))) targetPos = pushedOut;
+    return true;
+}
+
+void EggSpitAttack_Krabken::ThrowCurrentProjectile() {
+    Vec3 landing;
+    if (TryGetBestPositionForThrowing(landing)) _landingPosition = landing;
+    if (!Owner()) return;
+    Vec3 o = Owner()->transform()->position();
+    SplineBasedProjectile* egg = dynamic_cast<SplineBasedProjectile*>(_currentProjectileInstance.get());
+    if (!egg) return;
+    egg->InitializeSpline(Vec3(o.x + _spawnOffsetFromCharacter.x, o.y + _spawnOffsetFromCharacter.y, o.z), _landingPosition);
+}
+
+// EggSpitAttack_Krabken.CoFireProjectile: stands still while the base spawns the egg, then lobs it
+class EggSpitFireProjectileCo : public Coroutine<EggSpitAttack_Krabken> {
+public:
+    EggSpitFireProjectileCo(EggSpitAttack_Krabken* a, const Vec2& direction) : Coroutine<EggSpitAttack_Krabken>(a), m_direction(direction) {}
+    bool resume(EggSpitAttack_Krabken* a) {
+        if (state == 0) {
+            state = 1;
+            NavMeshController* nav = a->navMeshController();
+            if (!nav) return false;
+            nav->AddMovementDisabler(a);
+            if (m_shot.start(a->BaseCoFireProjectile(m_direction))) { waitFrame(); return true; }
+        } else if (m_shot.step(Time::deltaTime)) {
+            waitFrame();
+            return true;
+        }
+        a->ThrowCurrentProjectile();
+        return false;
+    }
+private:
+    Vec2 m_direction;
+    NestedCoroutine m_shot;
+};
+
+Task* EggSpitAttack_Krabken::CoFireProjectile(const Vec2& direction) { return new EggSpitFireProjectileCo(this, direction); }
+
+// EggSpitAttack_Krabken.CoLaunchAttack: no target, no throw; otherwise turn to the landing spot and run the ranged attack
+class EggSpitLaunchAttackCo : public AttackCoroutine<EggSpitAttack_Krabken> {
+public:
+    explicit EggSpitLaunchAttackCo(EggSpitAttack_Krabken* a) : AttackCoroutine<EggSpitAttack_Krabken>(a) {}
+    bool run(EggSpitAttack_Krabken* a) {
+        if (state == 0) {
+            if (a->_attackInProgress) return false;
+            if (!a->TryGetBestPositionForThrowing(a->_landingPosition)) {
+                a->CleanupThrow();
+                a->MarkAttackFinished();
+                return false;
+            }
+            NavMeshController* nav = a->navMeshController();
+            if (!nav) return false;
+            nav->StopCurrentMovement();
+            Vec3 d = a->_landingPosition - a->transform()->position();
+            d.z = 0;
+            if (!a->_weaponAim) return false;
+            a->_weaponAim->SetCurrentAim(normalized3(d), false);
+            a->RefreshAttackDirection();
+            a->FaceAITowardsTarget();
+            state = 1;
+            if (m_attack.start(a->BaseCoLaunchAttack())) { waitFrame(); return true; }
+        } else if (m_attack.step(Time::deltaTime)) {
+            waitFrame();
+            return true;
+        }
+        a->CleanupThrow();
+        return false;
+    }
+private:
+    NestedCoroutine m_attack;
+};
+
+Task* EggSpitAttack_Krabken::CoLaunchAttack() { return new EggSpitLaunchAttackCo(this); }
+
+// ======================================================================= FungalBreath_Krabken
+CRAB_DEFINE_COMPONENT(FungalBreath_Krabken, EICCharacterAttack)
+CRAB_REGISTER_SCRIPT(FungalBreath_Krabken, "World.Evolutions.Abilities.Attacks.FungalBreath_Krabken")
+
+FungalBreath_Krabken::FungalBreath_Krabken()
+    : _attackInProgress(false), _damageAreaVisualTemplate(0), _attackAudioDriver(0), _aiDetectionController(0), _existingDamageArea(0),
+      _damageOnTouch(0), _animationChargeDuration(0.4f), _additionalChargeDurationBeforeAttacking(0.3f), _attackDuration(2, 4),
+      _damageAreaCollider2D(0), _maxOffsetAngle(0, 20), _numMushroomsToSpawnMin(2), _numMushroomsToSpawnMax(4),
+      _mushroomSpawningMaxAngleFromEpicenter(35), _mushroomSpawningDistanceRangeEpicenter(1, 5), _maxAllowedActiveMushroomsOnMap(50) {}
+
+void FungalBreath_Krabken::load(LoadContext& ctx, const Node& d) {
+    EICCharacterAttack::load(ctx, d);
+    static const Key kArea("_existingDamageArea"), kVis("_damageAreaVisualTemplate"), kVfx("_activeVfx"), kCharge("_animationChargeDuration"),
+        kHold("_additionalChargeDurationBeforeAttacking"), kDur("_attackDuration"), kWarn("_warningColour"), kAtk("_attackColour"),
+        kCol("_damageAreaCollider2D"), kAngle("_maxOffsetAngle"), kNum("_numMushroomsToSpawnRange"),
+        kMushAngle("_mushroomSpawningMaxAngleFromEpicenter"), kMushDist("_mushroomSpawningDistanceRangeEpicenter"),
+        kMushMax("_maxAllowedActiveMushroomsOnMap"), kAudio("_attackAudioDriver"), kStarted("_onAttackStarted"), kFinished("_onAttackFinished");
+    _existingDamageArea = ctx.get<DamageOnTouch>(d[kArea]);
+    _damageAreaVisualTemplate = ctx.get<SpriteRenderer>(d[kVis]);
+    _activeVfx = ctx.gameObject(d[kVfx]);
+    _animationChargeDuration = d[kCharge].asFloat(0.4f);
+    _additionalChargeDurationBeforeAttacking = d[kHold].asFloat(0.3f);
+    _attackDuration = d[kDur].asVec2(Vec2(2, 4));
+    _warningColour = d[kWarn].asColor();
+    _attackColour = d[kAtk].asColor();
+    _damageAreaCollider2D = ctx.get<Collider2D>(d[kCol]);
+    _maxOffsetAngle = d[kAngle].asVec2(Vec2(0, 20));
+    load_int_range(d[kNum], _numMushroomsToSpawnMin, _numMushroomsToSpawnMax);
+    _mushroomSpawningMaxAngleFromEpicenter = d[kMushAngle].asFloat(35);
+    _mushroomSpawningDistanceRangeEpicenter = d[kMushDist].asVec2(Vec2(1, 5));
+    _maxAllowedActiveMushroomsOnMap = d[kMushMax].asInt(50);
+    _attackAudioDriver = ctx.get<AttackAudioDriver>(d[kAudio]);
+    _onAttackStarted.load(ctx, d[kStarted]);
+    _onAttackFinished.load(ctx, d[kFinished]);
+}
+
+void FungalBreath_Krabken::Initialization() {
+    EICCharacterAttack::Initialization();
+    BasicEnemyCharacter* enemy = dynamic_cast<BasicEnemyCharacter*>(StatCharacterOwner());
+    if (!enemy) return;
+    _aiDetectionController = enemy->detection();
+    if (!_damageArea.valid()) CreateDamageArea();
+    DisableDamageArea();
+    if (Owner() && _damageOnTouch) _damageOnTouch->Owner = Owner()->gameObject();
+    if (!_damageAreaVisualTemplate) return;
+    _damageAreaVisualTemplate->setColor(_warningColour);
+    _damageAreaVisualTemplate->setEnabled(false);
+    if (_damageAreaCollider2D) _damageAreaCollider2D->setEnabled(false);
+}
+
+void FungalBreath_Krabken::CreateDamageArea() {
+    if (!_existingDamageArea) return;
+    _damageArea = _existingDamageArea->gameObject();
+    _damageOnTouch = _existingDamageArea;
+    _damageOnTouch->ContextualDeathTip = _contextualDeathTip;
+    if (CanDamageOwner || !Owner()) return;
+    // Owner.CharacterModel: TopDownEngine ignores the owner's model object
+    if (GameObject* model = Owner()->CharacterModel.get()) _damageOnTouch->IgnoreGameObject(model);
+}
+
+void FungalBreath_Krabken::EnableDamageArea() {
+    if (!_damageOnTouch) return;
+    _damageOnTouch->onDisable();        // resets the per-hit bookkeeping before the cone can hit again
+    if (!_damageAreaCollider2D) return;
+    _damageAreaCollider2D->setEnabled(true);
+    if (!_damageAreaVisualTemplate) return;
+    _damageAreaVisualTemplate->setEnabled(true);
+    _damageAreaVisualTemplate->setColor(_attackColour);
+    if (_activeVfx.valid()) _activeVfx->setActive(true);
+}
+
+void FungalBreath_Krabken::DisableDamageArea() {
+    if (!_activeVfx.valid()) return;
+    _activeVfx->setActive(false);
+    if (!_damageAreaCollider2D) return;
+    _damageAreaCollider2D->setEnabled(false);
+    if (_damageAreaVisualTemplate) _damageAreaVisualTemplate->setEnabled(false);
+}
+
+AMovementController* FungalBreath_Krabken::OwnerMovementController() const {
+    BasicEnemyCharacter* enemy = _aiDetectionController ? _aiDetectionController->EnemyCharacter() : 0;
+    return enemy ? enemy->MovementController() : 0;
+}
+
+void FungalBreath_Krabken::onDisable() {
+    EICCharacterAttack::onDisable();
+    if (!_attackInProgress) return;
+    _attackInProgress = false;
+    DisableDamageArea();
+}
+
+void FungalBreath_Krabken::TurnWeaponOff() {
+    Weapon::TurnWeaponOff();
+    DisableDamageArea();
+    _attackInProgress = false;
+    if (!_weaponAim) return;
+    _weaponAim->AimControlActive = true;
+    if (AMovementController* mc = OwnerMovementController()) mc->RemoveMovementDisabler(this);
+}
+
+// PENDING MushroomManager: while fewer than _maxAllowedActiveMushroomsOnMap mushrooms are out, each of
+// Random(_numMushroomsToSpawnRange) tries to grow a random mushroom _mushroomSpawningDistanceRangeEpicenter away, up to
+// _mushroomSpawningMaxAngleFromEpicenter off the aim, and makes it unidentifiable
+void FungalBreath_Krabken::SpawnMushrooms() {}
+
+void FungalBreath_Krabken::SetDamage(const Vec2& damageRange) {
+    if (!_damageOnTouch) return;
+    _damageOnTouch->MinDamageCaused = damageRange.x;
+    _damageOnTouch->MaxDamageCaused = damageRange.y;
+}
+
+void FungalBreath_Krabken::ListenForHitHealthDamageable(CharacterHandleWeapon* listener) {
+    if (!_damageOnTouch || !listener) return;
+    _damageOnTouch->HitDamageableEvent.add<CharacterHandleWeapon, &CharacterHandleWeapon::HitHealthDamageable>(listener);
+}
+
+void FungalBreath_Krabken::UnlistenForHitHealthDamageable(CharacterHandleWeapon* listener) {
+    if (!_damageOnTouch || !listener) return;
+    _damageOnTouch->HitDamageableEvent.remove<CharacterHandleWeapon, &CharacterHandleWeapon::HitHealthDamageable>(listener);
+}
+
+// FungalBreath_Krabken.CoLaunchAttack: turn the cone a random angle off the aim (alternating sides by frame), breathe
+// in while it shows as a warning, breathe out for the attack duration, then seed mushrooms
+class FungalBreathLaunchAttackCo : public AttackCoroutine<FungalBreath_Krabken> {
+public:
+    explicit FungalBreathLaunchAttackCo(FungalBreath_Krabken* a) : AttackCoroutine<FungalBreath_Krabken>(a) {}
+    bool run(FungalBreath_Krabken* a) {
+        switch (state) {
+        case 0: {
+            if (a->_attackInProgress) return false;
+            float angle = Random::range(a->_maxOffsetAngle.x, a->_maxOffsetAngle.y);
+            if ((Time::frameCount & 1) == 0) angle = -angle;
+            if (!a->_weaponAim) return false;
+            const Vec3& aim = a->_weaponAim->CurrentAim();
+            Vec3 n = normalized3(aim);
+            Vec2 right = Vec2(n.x, n.y).rotatedDeg(angle);
+            a->transform()->setRotation(Quat::fromZDeg(right.angleDeg()));     // transform.right = direction
+            AMovementController* mc = a->OwnerMovementController();
+            if (!mc) return false;
+            mc->AddMovementDisabler(a);
+            if (!a->_damageAreaVisualTemplate) return false;
+            a->_damageAreaVisualTemplate->setColor(a->_warningColour);
+            a->_damageAreaVisualTemplate->setEnabled(true);
+            if (!a->_damageAreaCollider2D) return false;
+            a->_damageAreaCollider2D->setEnabled(false);
+            a->_attackInProgress = true;
+            a->_onAttackStarted.invoke();
+            if (a->_attackAudioDriver) a->_attackAudioDriver->StartAttackAnimationSfx();
+            state = 1;
+            waitForSeconds(a->_animationChargeDuration + a->_additionalChargeDurationBeforeAttacking);
+            return true;
+        }
+        case 1:
+            a->StartAttackMainLoop();
+            a->EnableDamageArea();
+            state = 2;
+            waitForSeconds(Random::range(a->_attackDuration.x, a->_attackDuration.y));
+            return true;
+        case 2:
+            a->SpawnMushrooms();
+            a->DisableDamageArea();
+            a->_attackInProgress = false;
+            if (a->_attackAudioDriver) a->_attackAudioDriver->FinishAttackSfx();
+            a->ClearAttackReady();
+            a->_onAttackFinished.invoke();
+            a->MarkAttackFinished();
+            return false;
+        }
+        return false;
+    }
+};
+
+Task* FungalBreath_Krabken::CoLaunchAttack() { return new FungalBreathLaunchAttackCo(this); }
+
+} // namespace crab
