@@ -67,6 +67,9 @@
     <Filter Include="game\flow">
       <UniqueIdentifier>{85E37B4C-BD1A-5477-81CB-5910BADF7E6B}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\helpers">
+      <UniqueIdentifier>{D968A747-CDDB-5D87-AF94-3FF46734B95B}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\input">
       <UniqueIdentifier>{EDBB2E08-EDC4-53FE-BE02-F12FBFD98565}</UniqueIdentifier>
     </Filter>
@@ -231,6 +234,15 @@
     <ClCompile Include="..\..\game\flow\game_flow.cpp">
       <Filter>game\flow</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\helpers\animation_events.cpp">
+      <Filter>game\helpers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\helpers\trigger_parent.cpp">
+      <Filter>game\helpers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\input\game_input.cpp">
+      <Filter>game\input</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\input\input_actions.cpp">
       <Filter>game\input</Filter>
     </ClCompile>
@@ -238,6 +250,9 @@
       <Filter>game\save</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\tde\tde.cpp">
+      <Filter>game\tde</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\tde\temporary_damage_resistance.cpp">
       <Filter>game\tde</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\ui\health_bars.cpp">
@@ -268,6 +283,9 @@
       <Filter>game\world\camera</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\characters\stat_character.cpp">
+      <Filter>game\world\characters</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\characters\water_level.cpp">
       <Filter>game\world\characters</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\characters\water_splash.cpp">
@@ -422,6 +440,12 @@
     <ClInclude Include="..\..\game\flow\game_flow.h">
       <Filter>game\flow</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\helpers\animation_events.h">
+      <Filter>game\helpers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\input\game_input.h">
+      <Filter>game\input</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\input\input_actions.h">
       <Filter>game\input</Filter>
     </ClInclude>
@@ -429,6 +453,9 @@
       <Filter>game\save</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\tde\tde.h">
+      <Filter>game\tde</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\tde\temporary_damage_resistance.h">
       <Filter>game\tde</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\ui\ui_common.h">
@@ -453,6 +480,9 @@
       <Filter>game\world\camera</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\characters\stat_character.h">
+      <Filter>game\world\characters</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\characters\water_level.h">
       <Filter>game\world\characters</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h">

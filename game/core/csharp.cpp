@@ -11,6 +11,59 @@ static HashMap<ObjRef, ScriptableObject*>& so_cache() { static HashMap<ObjRef, S
 
 void SORegistry::add(const char* sc, SOFactory f) { so_map()[sc] = f; }
 
+ManagedRef resolve_managed_ref(const Node& root, const Node& field) {
+    static const Key kRefs("references"), kIds("RefIds"), kRid("rid"), kType("type"), kClass("class"), kNs("ns"), kData("data");
+    ManagedRef r;
+    r.cls = "";
+    r.ns = "";
+    s64 rid = field[kRid].asInt64(-2);
+    if (rid == -2) return r;
+    for (Node::Iter it = root[kRefs][kIds].iter(); it.valid(); it.next()) {
+        Node e = it.value();
+        if (e[kRid].asInt64() != rid) continue;
+        r.cls = e[kType][kClass].asString();
+        r.ns = e[kType][kNs].asString();
+        r.data = e[kData];
+        break;
+    }
+    return r;
+}
+
+// ------------------------------------------------------------------ UnityEvent
+void UnityEvent::load(LoadContext& ctx, const Node& n) {
+    static const Key kPC("m_PersistentCalls"), kCalls("m_Calls"), kT("m_Target");
+    m_calls = n[kPC][kCalls];
+    m_targets.clear();
+    for (u32 i = 0; i < m_calls.size(); ++i) m_targets.push_back(Ref<Object>(ctx.instance(m_calls.at(i)[kT].asRef())));
+}
+
+const char* UnityEvent::persistentMethod(u32 i) const {
+    static const Key kM("m_MethodName");
+    return m_calls.at(i)[kM].asString();
+}
+
+void UnityEvent::dispatch(Object* arg, const Collision2D* col) {
+    static const Key kM("m_MethodName"), kMode("m_Mode"), kArgs("m_Arguments"), kBool("m_BoolArgument");
+    for (u32 i = 0; i < m_targets.size(); ++i) {
+        Object* o = m_targets[i].get();
+        if (!o) continue;
+        Node call = m_calls.at(i);
+        const char* m = call[kM].asString();
+        bool dynamic = call[kMode].asInt() == 0;       // PersistentListenerMode.EventDefined
+        if (GameObject* go = dynamic_cast<GameObject*>(o)) {
+            if (strcmp(m, "SetActive") == 0) go->setActive(call[kArgs][kBool].asBool());
+            else go->sendMessage(m, call);
+            continue;
+        }
+        Component* c = dynamic_cast<Component*>(o);
+        if (!c) continue;
+        if (strcmp(m, "set_enabled") == 0) c->setEnabled(call[kArgs][kBool].asBool());
+        else if (dynamic && col) c->onCollisionMessage(m, *col);
+        else if (dynamic) c->onObjectMessage(m, arg);
+        else c->onMessage(m, call);
+    }
+}
+
 ScriptableObject* SORegistry::load(const ObjRef& r) {
     if (r.isNull()) return 0;
     ScriptableObject** c = so_cache().find(r);

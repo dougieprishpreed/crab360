@@ -1,0 +1,32 @@
+// World.UI.GameInput (subset): which device drives the game and how an action's binding is displayed (button
+// prompt sprites from the GameInputSpriteMappingHolder).  The 360 build only has the Xbox gamepad, so the
+// active device never changes and rebinding isn't offered.
+#ifndef CRAB_GAME_INPUT_H
+#define CRAB_GAME_INPUT_H
+
+#include "../core/csharp.h"
+#include <string>
+
+namespace crab {
+
+enum EGameDevice { GameDevice_KeyboardAndMouse = 0, GameDevice_Gamepad = 1 };
+enum EGamepadType { GamepadType_None = 0, GamepadType_Xbox = 1, GamepadType_PlayStation = 2 };
+enum EBindingDisplayType { BindingDisplay_None = 0, BindingDisplay_Sprite = 1, BindingDisplay_Text = 2 };
+
+struct GameInput {
+    static int ActiveDevice() { return GameDevice_Gamepad; }
+    static int ActiveDeviceType() { return GamepadType_Xbox; }
+    static const char* GetBindingPath(const char* actionName, int bindingIndex, bool isGameplayAction);
+    static bool TryGetBindingDisplayName(const char* actionName, int bindingIndex, bool isGameplayAction, std::string& displayName);
+    static int GetBindingDisplayType(const char* actionName, int bindingIndex, bool isGameplayAction, Sprite*& sprite,
+                                     std::string& displayNameToUseIfNoSpriteExists);
+};
+
+// World.UI.GameInputSpriteMappingHolder: input control path -> prompt sprite (Xbox sprite for gamepad paths)
+struct GameInputSpriteMappingHolder {
+    static bool TryGetInputSprite(const char* path, Sprite*& sprite);
+};
+
+} // namespace crab
+
+#endif

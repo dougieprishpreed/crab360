@@ -22,6 +22,7 @@ public:
     InputAction() : m_value(0), m_prevValue(0) {}
     std::string name;
     std::vector<int> controls;
+    std::vector<std::string> bindingPaths;     // every binding (composites, keyboard...) in InputAction.bindings order
     bool isPressed() const { return m_value > 0.5f; }           // held
     bool wasPressedThisFrame() const { return m_value > 0.5f && m_prevValue <= 0.5f; }
     bool wasReleasedThisFrame() const { return m_value <= 0.5f && m_prevValue > 0.5f; }
@@ -36,6 +37,7 @@ private:
 class InputActionMap {
 public:
     std::string name;
+    std::string asset;                   // InputActionAsset name (TopDownEngineInputActions / UIDefaultInputActions)
     std::vector<InputAction> actions;
     bool enabled;
     InputActionMap() : enabled(true) {}
@@ -49,6 +51,7 @@ public:
     void update();                       // once per frame, before world tick
     InputActionMap* map(const char* name);
     InputAction* action(const char* mapName, const char* actionName);
+    InputAction* findAction(const char* assetName, const char* actionName);   // InputActionAsset.FindAction
     const GamepadState& pad() const { return m_pad; }
     int activePad() const { return m_activePad; }
     // Tests: when set, this state replaces the real gamepad (pass 0 to restore)
@@ -56,7 +59,7 @@ public:
     float stickDeadZone;
 private:
     InputSystem() : stickDeadZone(0.2f), m_activePad(0), m_inited(false), m_testPad(0) {}
-    void loadAsset(const Node& asset);
+    void loadAsset(const Node& asset, const char* assetName);
     std::vector<InputActionMap> m_maps;
     GamepadState m_pad;
     int m_activePad;

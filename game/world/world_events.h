@@ -29,6 +29,8 @@ struct WorldEvents {
     // WorldGuiManager: pause (or character / codex) screen opened; all of them closed
     static Event0 EitherPauseOrCharacterOrCodexScreenOpened;
     static Event0 PauseAndCharacterAndCodexScreensClosed;
+    // GameInput: the device used for input changed (EGameDevice; the 360 only has the gamepad)
+    static Event1<int> OnGameDeviceChanged;
 };
 
 } // namespace crab

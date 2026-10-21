@@ -76,6 +76,10 @@ public:
     virtual void onTransformParentChanged() {}
     // Called when an animation event fires on this GameObject (Unity SendMessage)
     virtual bool onMessage(const char* fn, const Node& param) { (void)fn; (void)param; return false; }
+    // A UnityEvent<T> persistent call with the event's dynamic argument (EventDefined mode), e.g. a Collider2D
+    virtual bool onObjectMessage(const char* fn, Object* arg) { (void)fn; (void)arg; return false; }
+    // ... and a UnityEvent<Collision2D> one
+    virtual bool onCollisionMessage(const char* fn, const Collision2D&) { (void)fn; return false; }
     // Animator property hooks: called for animated fields of this component
     // (attr is the Unity property path, e.g. "m_Color.a" or a script field name).
     // Return false if the property is unknown.

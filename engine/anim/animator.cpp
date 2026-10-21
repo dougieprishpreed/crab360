@@ -534,6 +534,7 @@ void Animator::fireState(int li, int state, int kind) {
     e.kind = kind;
     e.state = &st;
     e.info = currentState(li);
+    if (state == m_layers[li].next) e.info.normalizedTime = m_layers[li].nextNtime;
     e.info.stateIndex = state;
     e.info.nameHash = st.nameHash;
     e.info.fullPathHash = st.fullPathHash;
@@ -784,6 +785,14 @@ void Animator::step(float dt) {
             m_tmpMotions.clear();
             gatherMotions(smOf((int)li).states[L.cur], L.ntime, 1.0f, m_tmpMotions);
             for (u32 k = 0; k < m_tmpMotions.size(); ++k) fireEvents(m_tmpMotions[k].clip, prevN, L.ntime, m_tmpMotions[k].loop);
+        }
+        // StateMachineBehaviour.OnStateUpdate: current state, and the destination of a running transition
+        if (!m_listeners.empty() && L.started) {
+            int cur = L.cur, next = L.next;
+            if (cur >= 0) fireState((int)li, cur, ASE_UPDATE);
+            if (isDestroyed()) { m_inUpdate = false; return; }
+            if (next >= 0 && next == L.next) fireState((int)li, next, ASE_UPDATE);
+            if (isDestroyed()) { m_inUpdate = false; return; }
         }
     }
     evaluate();

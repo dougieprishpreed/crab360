@@ -193,9 +193,13 @@
     <ClCompile Include="..\..\game\core\csharp.cpp" />
     <ClCompile Include="..\..\game\feedbacks\mmf.cpp" />
     <ClCompile Include="..\..\game\flow\game_flow.cpp" />
+    <ClCompile Include="..\..\game\helpers\animation_events.cpp" />
+    <ClCompile Include="..\..\game\helpers\trigger_parent.cpp" />
+    <ClCompile Include="..\..\game\input\game_input.cpp" />
     <ClCompile Include="..\..\game\input\input_actions.cpp" />
     <ClCompile Include="..\..\game\save\save_manager.cpp" />
     <ClCompile Include="..\..\game\tde\tde.cpp" />
+    <ClCompile Include="..\..\game\tde\temporary_damage_resistance.cpp" />
     <ClCompile Include="..\..\game\ui\health_bars.cpp" />
     <ClCompile Include="..\..\game\ui\main_menu.cpp" />
     <ClCompile Include="..\..\game\ui\ui_common.cpp" />
@@ -206,6 +210,7 @@
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp" />
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp" />
     <ClCompile Include="..\..\game\world\characters\stat_character.cpp" />
+    <ClCompile Include="..\..\game\world\characters\water_level.cpp" />
     <ClCompile Include="..\..\game\world\characters\water_splash.cpp" />
     <ClCompile Include="..\..\game\world\characters\enemies\enemies.cpp" />
     <ClCompile Include="..\..\game\world\combat\combat.cpp" />
@@ -258,9 +263,12 @@
     <ClInclude Include="..\..\game\core\csharp.h" />
     <ClInclude Include="..\..\game\feedbacks\mmf.h" />
     <ClInclude Include="..\..\game\flow\game_flow.h" />
+    <ClInclude Include="..\..\game\helpers\animation_events.h" />
+    <ClInclude Include="..\..\game\input\game_input.h" />
     <ClInclude Include="..\..\game\input\input_actions.h" />
     <ClInclude Include="..\..\game\save\save_manager.h" />
     <ClInclude Include="..\..\game\tde\tde.h" />
+    <ClInclude Include="..\..\game\tde\temporary_damage_resistance.h" />
     <ClInclude Include="..\..\game\ui\ui_common.h" />
     <ClInclude Include="..\..\game\ui\ui_script.h" />
     <ClInclude Include="..\..\game\ui\world_gui.h" />
@@ -269,6 +277,7 @@
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h" />
     <ClInclude Include="..\..\game\world\camera\cinemachine.h" />
     <ClInclude Include="..\..\game\world\characters\stat_character.h" />
+    <ClInclude Include="..\..\game\world\characters\water_level.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h" />
     <ClInclude Include="..\..\game\world\combat\combat.h" />
     <ClInclude Include="..\..\game\world\evolutions\evolution.h" />

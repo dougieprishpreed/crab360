@@ -10,5 +10,6 @@ Event1<int> WorldEvents::PlayerLost;
 Event0 WorldEvents::GameplayEnded;
 Event0 WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened;
 Event0 WorldEvents::PauseAndCharacterAndCodexScreensClosed;
+Event1<int> WorldEvents::OnGameDeviceChanged;
 
 } // namespace crab

@@ -126,6 +126,69 @@ CRAB_DEFINE_EVENT_N(Event1, class A1, A1 a1, a1, A1)
 CRAB_DEFINE_EVENT_N(Event2, class A1 CRAB_COMMA class A2, A1 a1 CRAB_COMMA A2 a2, a1 CRAB_COMMA a2, A1 CRAB_COMMA A2)
 CRAB_DEFINE_EVENT_N(Event3, class A1 CRAB_COMMA class A2 CRAB_COMMA class A3, A1 a1 CRAB_COMMA A2 a2 CRAB_COMMA A3 a3, a1 CRAB_COMMA a2 CRAB_COMMA a3, A1 CRAB_COMMA A2 CRAB_COMMA A3)
 
+// ------------------------------------------------------------------ UnityEvent
+// UnityEvent / UnityEvent<T> with an object argument: runtime listeners (Event1) plus the serialized persistent calls.
+// Persistent calls go to target->onObjectMessage(method, arg) (EventDefined mode) or target->onMessage(method, call)
+// (static argument modes; call has m_Arguments); GameObject targets support SetActive(bool).
+class UnityEvent {
+public:
+    void load(LoadContext& ctx, const Node& n);
+    void invoke(Object* arg = 0) { listeners.invoke(arg); dispatch(arg, 0); }
+    void invoke(const Collision2D& c) { dispatch(0, &c); }        // UnityEvent<Collision2D>
+    u32 persistentCount() const { return m_calls.size(); }
+    const char* persistentMethod(u32 i) const;
+    Event1<Object*> listeners;
+private:
+    void dispatch(Object* arg, const Collision2D* col);
+    Node m_calls;
+    std::vector<Ref<Object> > m_targets;
+};
+
+// ------------------------------------------------------------------ coroutines
+// MonoBehaviour coroutine support.  A component that runs coroutines derives from CoroutineHost; each coroutine is
+// a Coroutine<Owner> subclass whose resume() runs the code up to the next yield (call waitForSeconds() / waitFrame()
+// and return true) or to the end (return false).  Like Unity, coroutines die with their GameObject's deactivation,
+// with the owner, or on StopAllCoroutines().
+class CoroutineHost {
+public:
+    CoroutineHost() : m_coroutineGen(0) {}
+    void StopAllCoroutines() { ++m_coroutineGen; }
+    u32 coroutineGen() const { return m_coroutineGen; }
+private:
+    u32 m_coroutineGen;
+};
+
+template <class T>
+class Coroutine : public Task {
+public:
+    explicit Coroutine(T* owner, bool unscaled = false) : m_owner(owner), m_gen(owner->coroutineGen()), m_wait(0), m_unscaled(unscaled), state(0) {}
+    bool step(float dt) {
+        T* o = m_owner.get();
+        if (!o || o->coroutineGen() != m_gen || !o->gameObject()->activeInHierarchy()) return true;
+        if (m_wait > 0) {
+            m_wait -= dt;
+            if (m_wait > 0) return false;
+        }
+        return !resume(o);
+    }
+    bool useUnscaled() const { return m_unscaled; }
+    virtual bool resume(T* owner) = 0;
+protected:
+    void waitForSeconds(float s) { m_wait = s > 0 ? s : 1e-6f; }
+    void waitFrame() { m_wait = 0; }
+    Ref<T> m_owner;
+    u32 m_gen;
+    float m_wait;
+    bool m_unscaled;
+    int state;
+};
+
+// StartCoroutine: runs the coroutine up to its first yield now, then schedules it
+inline void start_coroutine(Task* t) {
+    if (t->step(0)) delete t;
+    else World::get().addTask(t);
+}
+
 // ------------------------------------------------------------------ singletons
 // AMonoBehaviourSingleton<T>: instance assigned in awake(), cleared in onDestroy()
 template <class T, class Base = Component>
@@ -260,6 +323,15 @@ struct SerializedDict {
         return Node();
     }
 };
+
+// [SerializeReference] field: { rid } pointing into the owning object's references.RefIds list
+struct ManagedRef {
+    const char* cls;     // C# class name without namespace ("" if null)
+    const char* ns;
+    Node data;
+    bool valid() const { return data.valid(); }
+};
+ManagedRef resolve_managed_ref(const Node& objectRoot, const Node& field);
 
 // Read a list of PPtrs to components inside the same prefab/scene
 template <class T> void load_component_list(LoadContext& ctx, const Node& list, std::vector<T*>& out) {

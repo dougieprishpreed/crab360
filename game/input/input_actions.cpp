@@ -87,13 +87,14 @@ InputSystem& InputSystem::get() {
     return s;
 }
 
-void InputSystem::loadAsset(const Node& d) {
+void InputSystem::loadAsset(const Node& d, const char* assetName) {
     static const Key kMaps("m_ActionMaps"), kName("m_Name"), kActions("m_Actions"), kBindings("m_Bindings"), kId("m_Id"),
         kPath("m_Path"), kAction("m_Action");
     for (Node::Iter mi = d[kMaps].iter(); mi.valid(); mi.next()) {
         Node m = mi.value();
         InputActionMap map;
         map.name = m[kName].asString();
+        map.asset = assetName;
         std::vector<std::string> ids;
         for (Node::Iter ai = m[kActions].iter(); ai.valid(); ai.next()) {
             InputAction a;
@@ -103,6 +104,7 @@ void InputSystem::loadAsset(const Node& d) {
         }
         for (Node::Iter bi = m[kBindings].iter(); bi.valid(); bi.next()) {
             Node b = bi.value();
+            if (InputAction* a = map.find(b[kAction].asString())) a->bindingPaths.push_back(b[kPath].asString());
             int c = parse_control(b[kPath].asString());
             if (c == PC_NONE) continue;
             const char* actionName = b[kAction].asString();
@@ -123,7 +125,7 @@ void InputSystem::init() {
         if (strncmp(fname, "sharedassets", 12) != 0 && strncmp(fname, "resources", 9) != 0) continue;
         CobFile* f = assets().file(fi);
         for (u32 i = 0; f && i < f->objectCount(); ++i)
-            if (strcmp(f->objectAt(i).script, "UnityEngine.InputSystem.InputActionAsset") == 0) loadAsset(f->objectAt(i).root);
+            if (strcmp(f->objectAt(i).script, "UnityEngine.InputSystem.InputActionAsset") == 0) loadAsset(f->objectAt(i).root, f->objectAt(i).name);
     }
     // UI "Cancel" uses a wildcard binding in the asset; map it to B explicitly
     InputAction* cancel = action("UI", "Cancel");
@@ -150,6 +152,13 @@ void InputSystem::update() {
 InputActionMap* InputSystem::map(const char* n) {
     for (u32 i = 0; i < m_maps.size(); ++i)
         if (m_maps[i].name == n) return &m_maps[i];
+    return 0;
+}
+
+InputAction* InputSystem::findAction(const char* assetName, const char* actionName) {
+    for (u32 i = 0; i < m_maps.size(); ++i)
+        if (m_maps[i].asset == assetName)
+            if (InputAction* a = m_maps[i].find(actionName)) return a;
     return 0;
 }
 
