@@ -351,6 +351,9 @@
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp">
       <Filter>game\world\biomes</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\bosses\boss_entity.cpp">
+      <Filter>game\world\bosses</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\bosses\boss_tier_data.cpp">
       <Filter>game\world\bosses</Filter>
     </ClCompile>
@@ -676,6 +679,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h">
       <Filter>game\world\biomes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\bosses\boss_entity.h">
+      <Filter>game\world\bosses</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\bosses\boss_tier_data.h">
       <Filter>game\world\bosses</Filter>

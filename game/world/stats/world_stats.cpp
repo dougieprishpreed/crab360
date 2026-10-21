@@ -101,6 +101,10 @@ void WorldStats::load(const Node& d) {
     F(TerrainEnvironmentTimeBetweenBuildupPlayerModifier, 1); F(TerrainEnvironmentTimeBetweenBuildupEnemyModifier, 1);
     MinDelayBeforeInitialWeatherEvents = 60;
     CritterToBossDamageMultiplier = 1;      // DifficultyData._critterToBossDamageMultiplier once the difficulty is applied
+    HealthMultiplierOfMainBossOnLastRegularBossFight = 1;
+    HealthMultiplierOfExtraBossesOnLastRegularBossFight = 1;
+    BossMinimumAllowedAggroToPlayerDuringFight = 10;
+    WildBossLootDropMultiplier = 1;
     TimeBetweenWeatherEventsMultiplier = 1;
     EntityStatProgressionTimeMultiplier = EntityStatProgressionValueMultiplier = 1;
 }

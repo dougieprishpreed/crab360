@@ -272,8 +272,15 @@ void Tilemap::computeCell(int x, int y, Cell& c) {
         c.flags |= 1;
         Vec3 p = cellCenterWorld(x, y);
         GameObject* go = world().instantiateAt(td.gameObject, p, Quat(), transform());
-        if (go) m_spawnedObjects.push_back(Ref<GameObject>(go));
+        if (go) m_spawnedObjects[chunkKey(x, y)] = Ref<GameObject>(go);
     }
+}
+
+void Tilemap::destroyCellObject(int x, int y) {
+    std::map<u64, Ref<GameObject> >::iterator it = m_spawnedObjects.find(chunkKey(x, y));
+    if (it == m_spawnedObjects.end()) return;
+    if (it->second.valid()) world().destroy(it->second.get());
+    m_spawnedObjects.erase(it);
 }
 
 void Tilemap::refreshTile(int x, int y) {
@@ -295,6 +302,7 @@ void Tilemap::setTile(const Vec3i& p, TileBase* t) {
     if (c->tile == t) return;
     if (!c->tile && t) ++m_count;
     if (c->tile && !t) --m_count;
+    if (c->flags & 1) destroyCellObject(p.x, p.y);
     c->tile = t;
     c->flags = 0;
     if (!t) { c->sprite = 0; c->color = 0xFFFFFFFFu; c->xform = TileXform(); }
@@ -310,6 +318,7 @@ void Tilemap::setTilesBlock(int x0, int y0, int w, int h, TileBase* const* tiles
             if (!c || c->tile == t) continue;
             if (!c->tile && t) ++m_count;
             if (c->tile && !t) --m_count;
+            if (c->flags & 1) destroyCellObject(x0 + x, y0 + y);
             c->tile = t;
             c->flags = 0;
             if (!t) c->sprite = 0;
@@ -325,8 +334,8 @@ void Tilemap::clearAllTiles() {
     m_chunks.clear();
     m_count = 0;
     ++m_version;
-    for (u32 i = 0; i < m_spawnedObjects.size(); ++i)
-        if (m_spawnedObjects[i].valid()) world().destroy(m_spawnedObjects[i].get());
+    for (std::map<u64, Ref<GameObject> >::iterator it = m_spawnedObjects.begin(); it != m_spawnedObjects.end(); ++it)
+        if (it->second.valid()) world().destroy(it->second.get());
     m_spawnedObjects.clear();
 }
 

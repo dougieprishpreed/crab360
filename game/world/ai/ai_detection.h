@@ -193,6 +193,16 @@ public:
     void ForgetAboutCharacter(IAttackableEntity* character);
     void ForceAttackCharacterUntilDeath(IAttackableEntity* character);
     void FocusAggroOnCharacter(IAttackableEntity* character);
+    // EntitiesToIgnore (a HashSet in the original)
+    void AddEntityToIgnore(IAttackableEntity* e) {
+        if (!e) return;
+        for (u32 i = 0; i < EntitiesToIgnore.size(); ++i) if (EntitiesToIgnore[i].get() == e) return;
+        EntitiesToIgnore.push_back(EntityRef(e));
+    }
+    void RemoveEntityToIgnore(IAttackableEntity* e) {
+        for (u32 i = 0; i < EntitiesToIgnore.size(); ++i)
+            if (EntitiesToIgnore[i].p == e) { EntitiesToIgnore.erase(EntitiesToIgnore.begin() + i); return; }
+    }
     void ForgetAboutAllAttackers();
     void AddAggro(IAttackableEntity* character, float aggro);
     void ForgetAggroOnCharacter(IAttackableEntity* character);

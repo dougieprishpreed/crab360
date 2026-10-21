@@ -4,6 +4,12 @@ namespace crab {
 
 Event3<int, int, EICCharacterAttack*> WorldEvents::PlayerAttackAbilityChanged;
 Event0 WorldEvents::RequestRebuildNavMesh;
+Event1<BossEntity*> WorldEvents::BossSpawned;
+Event1<BossEntity*> WorldEvents::BossKilled;
+Event1<BossEntity*> WorldEvents::BossSurvived;
+Event1<BossEntity*> WorldEvents::BossRemoved;
+Event3<const std::vector<BossSpawnInfo>*, int, int> WorldEvents::BossFightEnded;
+Event0 WorldEvents::BossFruitDropped;
 Event3<int, PlayerCharacter*, int> WorldEvents::PlayerEvolutionStarted;
 Event1<PlayerCharacter*> WorldEvents::PlayerEvolutionFinished;
 Event3<int, int, int> WorldEvents::PlayerGainedEvolution;

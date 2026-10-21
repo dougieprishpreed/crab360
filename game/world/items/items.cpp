@@ -406,6 +406,21 @@ BasicFood* FoodSpawningHelpers::CreateRandomFood(const FoodDropChancesData* data
     return f;
 }
 
+BossFruit* FoodSpawningHelpers::CreateBossFruit(const Vec2& worldPos) {
+    static const Key kMap("_itemMappings"), kPrefab("Prefab");
+    SerializedDict items;
+    items.load(GlobalGameData::field("_itemMappings")[kMap]);
+    ObjRef prefab = items.findInt(EdibleType_BossFruit)[kPrefab].asRef();
+    if (prefab.isNull()) return 0;
+    GameObject* go = world().instantiateAt(prefab, Vec3(worldPos.x, worldPos.y, 0), Quat(), 0);
+    if (!go) return 0;
+    BossFruit* f = go->getComponent<BossFruit>();
+    if (!f) { world().destroy(go); return 0; }
+    MapGenerator* mg = MapGenerator::instance();
+    f->Initialize(mg ? mg->GetRegionFromWorldPos(worldPos) : 0);
+    return f;
+}
+
 // ======================================================================= FoodSpawner
 CRAB_DEFINE_COMPONENT(FoodSpawner, Component)
 CRAB_REGISTER_SCRIPT(FoodSpawner, "World.Items.FoodSpawner")

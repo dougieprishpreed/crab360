@@ -171,6 +171,8 @@ public:
 struct FoodSpawningHelpers {
     static bool TryCalculateDropPoint(const Vec2& pos, const Vec2& dropRadius, Vec2& out, bool sameRegion);
     static BasicFood* CreateRandomFood(const FoodDropChancesData* data, const Vec2& worldPos, bool allowHpFood);
+    // the BossFruit prefab of the ItemMappings (GlobalGameDataHolder._itemMappings)
+    static BossFruit* CreateBossFruit(const Vec2& worldPos);
     static int s_numUnsuccessfulHpSpawns;
 };
 

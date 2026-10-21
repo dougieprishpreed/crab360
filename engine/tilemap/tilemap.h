@@ -6,6 +6,7 @@
 #include "../render/renderer2d.h"
 #include "../core/hashmap.h"
 #include <vector>
+#include <map>
 
 namespace crab {
 
@@ -169,7 +170,9 @@ private:
     Vec3 m_anchor;
     mutable Grid* m_grid;
     u32 m_version;
-    std::vector<Ref<GameObject> > m_spawnedObjects;
+    // RuleTile m_GameObject instances, by cell: destroyed with their tile (Unity's Tilemap does the same)
+    std::map<u64, Ref<GameObject> > m_spawnedObjects;
+    void destroyCellObject(int x, int y);
 };
 
 class TilemapRenderer : public Renderer {

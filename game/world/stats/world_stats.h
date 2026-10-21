@@ -71,6 +71,10 @@ public:
     // set by the difficulty (DifficultyRuntimeLogic)
     float MinDelayBeforeInitialWeatherEvents, TimeBetweenWeatherEventsMultiplier;
     float CritterToBossDamageMultiplier;
+    // boss fights (set by difficulties and challenges)
+    float HealthMultiplierOfMainBossOnLastRegularBossFight, HealthMultiplierOfExtraBossesOnLastRegularBossFight;
+    float BossMinimumAllowedAggroToPlayerDuringFight;
+    float WildBossLootDropMultiplier;
     float EntityStatProgressionTimeMultiplier, EntityStatProgressionValueMultiplier;
     Event1<int> OnCarcinisationLevelChanged;
     void SetCarcinisationLevel(int v) { if (v != CarcinisationLevel) { CarcinisationLevel = v; OnCarcinisationLevelChanged.invoke(v); } }
