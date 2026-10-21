@@ -558,7 +558,8 @@ void DamageResistance::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
     static const Key kP("Priority"), kL("Label"), kDTM("DamageTypeMode"), kTR("TypeResistance"), kDMM("DamageModifierMode"),
         kDM("DamageMultiplier"), kFDR("FlatDamageReduction"), kCD("ClampDamage"), kDMC("DamageModifierClamps"),
-        kIK("ImmuneToKnockback"), kKM("KnockbackMultiplier");
+        kIK("ImmuneToKnockback"), kKM("KnockbackMultiplier"), kKMM("KnockbackModifierMode"), kFKR("FlatKnockbackMagnitudeReduction"),
+        kCK("ClampKnockback"), kKMax("KnockbackMaxMagnitude");
     Priority = d[kP].asFloat();
     Label = d[kL].asString();
     DamageTypeMode = d[kDTM].asInt();
@@ -570,6 +571,26 @@ void DamageResistance::load(LoadContext& ctx, const Node& d) {
     DamageModifierClamps = d[kDMC].asVec2();
     ImmuneToKnockback = d[kIK].asBool();
     KnockbackMultiplier = d[kKM].asFloat(1);
+    KnockbackModifierMode = d[kKMM].asInt();
+    FlatKnockbackMagnitudeReduction = d[kFKR].asFloat();
+    ClampKnockback = d[kCK].asBool();
+    KnockbackMaxMagnitude = d[kKMax].asFloat(10);
+}
+
+// the resistance applies to untyped knockback (BaseDamage mode) or to its own damage type
+Vec3 DamageResistance::ProcessKnockback(const Vec3& knockback, DamageType* type) const {
+    if (!gameObject()->activeInHierarchy()) return knockback;
+    if (!type && DamageTypeMode != BaseDamage) return knockback;
+    if (type && (DamageTypeMode == BaseDamage || type != TypeResistance)) return knockback;
+    Vec3 k = knockback;
+    if (KnockbackModifierMode == KnockbackMultiplierMode) {
+        k = k * KnockbackMultiplier;
+    } else {
+        float mag = crab_max(0.0f, k.length() - FlatKnockbackMagnitudeReduction);
+        k = k.normalized() * mag;
+    }
+    if (ClampKnockback && k.dot(k) > KnockbackMaxMagnitude * KnockbackMaxMagnitude) k = k.normalized() * KnockbackMaxMagnitude;
+    return k;
 }
 
 float DamageResistance::ProcessDamage(float damage, DamageType* type, bool typed) const {
@@ -592,6 +613,36 @@ void DamageResistanceProcessor::awake() {
     DamageResistanceList = PermanentDamageResistanceList;
     if (AutoFillDamageResistanceList && DamageResistanceList.empty())
         gameObject()->getComponentsInChildren<DamageResistance>(DamageResistanceList, true);
+}
+
+bool DamageResistanceProcessor::CheckPreventKnockback(const std::vector<TypedDamage>* typed) const {
+    if (!typed || typed->empty()) {
+        for (u32 i = 0; i < DamageResistanceList.size(); ++i) {
+            DamageResistance* r = DamageResistanceList[i];
+            if (r->gameObject()->activeInHierarchy() && r->DamageTypeMode == DamageResistance::BaseDamage && r->ImmuneToKnockback) return true;
+        }
+        return false;
+    }
+    for (u32 t = 0; t < typed->size(); ++t)
+        for (u32 i = 0; i < DamageResistanceList.size(); ++i) {
+            DamageResistance* r = DamageResistanceList[i];
+            if (r->gameObject()->activeInHierarchy() && r->TypeResistance == (*typed)[t].AssociatedDamageType && r->ImmuneToKnockback) return true;
+        }
+    return false;
+}
+
+Vec3 DamageResistanceProcessor::ProcessKnockbackForce(const Vec3& knockback, const std::vector<TypedDamage>* typed) const {
+    if (DamageResistanceList.empty()) return knockback;
+    Vec3 k = knockback;
+    for (u32 i = 0; i < DamageResistanceList.size(); ++i) k = DamageResistanceList[i]->ProcessKnockback(k, 0);
+    if (typed)
+        for (u32 t = 0; t < typed->size(); ++t)
+            for (u32 i = 0; i < DamageResistanceList.size(); ++i) {
+                DamageResistance* r = DamageResistanceList[i];
+                if (IgnoreDisabledResistances && !r->isActiveAndEnabled()) continue;
+                k = r->ProcessKnockback(k, (*typed)[t].AssociatedDamageType);
+            }
+    return k;
 }
 
 float DamageResistanceProcessor::ProcessDamage(float damage, const std::vector<TypedDamage>& typed, bool applied) {
@@ -617,7 +668,7 @@ float DamageResistanceProcessor::ProcessDamage(float damage, const std::vector<T
 AnimationCurve Health::s_damageTextIntensityModifierCurve = AnimationCurve::linear(0, 0, 1, 1);
 
 Health::Health()
-    : CurrentHealth(10), CurrentPlating(0), Invulnerable(false), InitialHealth(10), MaximumHealth(10), ResetHealthOnEnable(true),
+    : ResistantToAttacksFromBasicEnemies(false), CurrentHealth(10), CurrentPlating(0), Invulnerable(false), InitialHealth(10), MaximumHealth(10), ResetHealthOnEnable(true),
       InitialPlating(0), MaximumPlating(0), ImmuneToDamage(false), PreventTakeSelfDamage(false), ImmuneToKnockback(false),
       ImmuneToKnockbackIfZeroDamage(false), KnockbackForceMultiplier(1), DestroyOnDeath(true), DelayBeforeDestruction(0),
       PointsWhenDestroyed(0), DisableControllerOnDeath(true), DisableModelOnDeath(true), DisableCollisionsOnDeath(true),
@@ -818,6 +869,17 @@ bool Health::CanTakeDamageThisFrame() const {
     if (Time::time < _invulnerableUntil) return false;
     if (!isActiveAndEnabled()) return false;
     if (CurrentHealth <= 0 && InitialHealth != 0) return false;
+    return true;
+}
+
+Vec3 Health::ComputeKnockbackForce(const Vec3& knockbackForce, const std::vector<TypedDamage>* typed) const {
+    return TargetDamageResistanceProcessor ? TargetDamageResistanceProcessor->ProcessKnockbackForce(knockbackForce, typed) : knockbackForce;
+}
+
+bool Health::CanGetKnockback(const std::vector<TypedDamage>* typed) const {
+    if (ImmuneToKnockback) return false;
+    if (TargetDamageResistanceProcessor && TargetDamageResistanceProcessor->isActiveAndEnabled() &&
+        TargetDamageResistanceProcessor->CheckPreventKnockback(typed)) return false;
     return true;
 }
 
@@ -1023,17 +1085,29 @@ void Health::DamageEnabledAfter(float delay) {
 
 // ======================================================================= DamageOnTouch
 DamageOnTouch::DamageOnTouch()
-    : TargetLayerMask(0xFFFFFFFF), TriggerFilter(OnTriggerEnter2D | OnTriggerStay2D), MinDamageCaused(10), MaxDamageCaused(10),
-      DamageDirectionMode(0), DamageCausedKnockbackType(1), DamageCausedKnockbackDirection(0), InvincibilityDuration(0.5f),
-      DamageTakenHealth(0), DamageTakenEveryTime(0), DamageTakenDamageable(0), DamageTakenNonDamageable(0),
-      ContextualDeathTip(0), DamageTakenInvincibilityDuration(0.5f), _minDurationBetweenHitsToSameHealth(0), _allowOnlyOneDamagePerInstance(false) {}
+    : TargetLayerMask(0), TriggerFilter(OnTriggerEnter2D | OnTriggerStay2D), MinDamageCaused(10), MaxDamageCaused(10),
+      DamageDirectionMode(DD_BasedOnVelocity), DamageCausedKnockbackType(AddForce), DamageCausedKnockbackDirection(BasedOnOwnerPosition),
+      DamageCausedKnockbackForce(10, 10, 10), InvincibilityDuration(0.5f), RepeatDamageOverTime(false), AmountOfRepeats(3),
+      DurationBetweenRepeats(1), DamageOverTimeInterruptible(true), RepeatedDamageType(0), DamageTakenHealth(0), DamageTakenEveryTime(0),
+      DamageTakenDamageable(0), DamageTakenNonDamageable(0), DamageTakenKnockbackType(NoKnockback), DamageTakenInvincibilityDuration(0.5f),
+      HitDamageableFeedback(0), HitNonDamageableFeedback(0), HitAnythingFeedback(0), ContextualDeathTip(0), _startTime(0), _colliderHealth(0),
+      _topDownController(0), _colliderTopDownController(0), _twoD(false), _initializedFeedbacks(false), _collidingHealth(0),
+      _damageMitigatorProvider(0), _protectAgainstConstantStreamOfTriggerStayAttacks(false), _minDurationBetweenHitsToSameHealth(0.2f),
+      _allowOnlyOneDamagePerInstance(false), _avoidPlayingZeroDamageFeedback(false), _canActuallyDealRegularDamage(true), _isPoisonAttack(false),
+      _dealsRegularDamageOnTopOfPoisonDamage(false), _poisonDamageRange(1, 5), _amountOfPoisonRepeats(4), _durationBetweenPoisonRepeats(1) {}
 
 void DamageOnTouch::load(LoadContext& ctx, const Node& d) {
     static const Key kTLM("TargetLayerMask"), kOwner("Owner"), kTF("TriggerFilter"), kMin("MinDamageCaused"), kMax("MaxDamageCaused"),
         kTD("TypedDamages"), kDDM("DamageDirectionMode"), kKT("DamageCausedKnockbackType"), kKD("DamageCausedKnockbackDirection"),
-        kKF("DamageCausedKnockbackForce"), kID("InvincibilityDuration"), kDTH("DamageTakenHealth"), kDTE("DamageTakenEveryTime"),
-        kDTD("DamageTakenDamageable"), kDTN("DamageTakenNonDamageable"), kDTID("DamageTakenInvincibilityDuration"),
-        kMin2("_minDurationBetweenHitsToSameHealth"), kOne("_allowOnlyOneDamagePerInstance");
+        kKF("DamageCausedKnockbackForce"), kID("InvincibilityDuration"), kRep("RepeatDamageOverTime"), kAR("AmountOfRepeats"),
+        kDBR("DurationBetweenRepeats"), kDOTI("DamageOverTimeInterruptible"), kRDT("RepeatedDamageType"), kDTH("DamageTakenHealth"),
+        kDTE("DamageTakenEveryTime"), kDTD("DamageTakenDamageable"), kDTN("DamageTakenNonDamageable"), kDTKT("DamageTakenKnockbackType"),
+        kDTKF("DamageTakenKnockbackForce"), kDTID("DamageTakenInvincibilityDuration"), kHDF("HitDamageableFeedback"),
+        kHNF("HitNonDamageableFeedback"), kHAF("HitAnythingFeedback"), kHDE("HitDamageableEvent"), kHNE("HitNonDamageableEvent"),
+        kHAE("HitAnythingEvent"), kProt("_protectAgainstConstantStreamOfTriggerStayAttacks"), kMin2("_minDurationBetweenHitsToSameHealth"),
+        kAvoid("_avoidPlayingZeroDamageFeedback"), kReg("_canActuallyDealRegularDamage"), kPois("_isPoisonAttack"),
+        kTop("_dealsRegularDamageOnTopOfPoisonDamage"), kPR("_poisonDamageRange"), kPRep("_amountOfPoisonRepeats"),
+        kPBet("_durationBetweenPoisonRepeats");
     TargetLayerMask = layer_mask(d[kTLM]);
     Owner = ctx.gameObject(d[kOwner]);
     TriggerFilter = d[kTF].asInt(OnTriggerEnter2D | OnTriggerStay2D);
@@ -1045,96 +1119,309 @@ void DamageOnTouch::load(LoadContext& ctx, const Node& d) {
         t.load(it.value());
         TypedDamages.push_back(t);
     }
-    DamageDirectionMode = d[kDDM].asInt();
-    DamageCausedKnockbackType = d[kKT].asInt(1);
+    DamageDirectionMode = d[kDDM].asInt(DD_BasedOnVelocity);
+    DamageCausedKnockbackType = d[kKT].asInt(AddForce);
     DamageCausedKnockbackDirection = d[kKD].asInt();
-    DamageCausedKnockbackForce = d[kKF].asVec3();
+    DamageCausedKnockbackForce = d[kKF].asVec3(Vec3(10, 10, 10));
     InvincibilityDuration = d[kID].asFloat(0.5f);
+    RepeatDamageOverTime = d[kRep].asBool();
+    AmountOfRepeats = d[kAR].asInt(3);
+    DurationBetweenRepeats = d[kDBR].asFloat(1);
+    DamageOverTimeInterruptible = d[kDOTI].asBool(true);
+    RepeatedDamageType = load_so<DamageType>(d[kRDT]);
     DamageTakenHealth = ctx.get<Health>(d[kDTH]);
     DamageTakenEveryTime = d[kDTE].asFloat();
     DamageTakenDamageable = d[kDTD].asFloat();
     DamageTakenNonDamageable = d[kDTN].asFloat();
+    DamageTakenKnockbackType = d[kDTKT].asInt();
+    DamageTakenKnockbackForce = d[kDTKF].asVec3();
     DamageTakenInvincibilityDuration = d[kDTID].asFloat(0.5f);
-    _minDurationBetweenHitsToSameHealth = d[kMin2].asFloat();
-    _allowOnlyOneDamagePerInstance = d[kOne].asBool();
+    HitDamageableFeedback = ctx.get<MMFeedbacks>(d[kHDF]);
+    HitNonDamageableFeedback = ctx.get<MMFeedbacks>(d[kHNF]);
+    HitAnythingFeedback = ctx.get<MMFeedbacks>(d[kHAF]);
+    _hitDamageableEventCalls.load(ctx, d[kHDE]);
+    _hitNonDamageableEventCalls.load(ctx, d[kHNE]);
+    _hitAnythingEventCalls.load(ctx, d[kHAE]);
+    _protectAgainstConstantStreamOfTriggerStayAttacks = d[kProt].asBool();
+    _minDurationBetweenHitsToSameHealth = d[kMin2].asFloat(0.2f);
+    _avoidPlayingZeroDamageFeedback = d[kAvoid].asBool();
+    _canActuallyDealRegularDamage = d[kReg].asBool(true);
+    _isPoisonAttack = d[kPois].asBool();
+    _dealsRegularDamageOnTopOfPoisonDamage = d[kTop].asBool();
+    _poisonDamageRange = d[kPR].asVec2(Vec2(1, 5));
+    _amountOfPoisonRepeats = d[kPRep].asInt(4);
+    _durationBetweenPoisonRepeats = d[kPBet].asFloat(1);
 }
 
-void DamageOnTouch::awake() {
+template <class I> static I* interface_in_parent(GameObject* go) {
+    for (Transform* t = go ? go->transform() : 0; t; t = t->parent()) {
+        if (!t->gameObject()->activeInHierarchy()) continue;
+        if (I* p = t->gameObject()->getInterface<I>()) return p;
+    }
+    return 0;
+}
+
+void DamageOnTouch::Initialization() {
+    if (!m_damageOwner.valid()) m_damageOwner = gameObject();
+    _topDownController = getComponent<TopDownController>();
+    if (!DamageTakenHealth) DamageTakenHealth = getComponent<Health>();
+    _lastDamagePosition = transform()->position();
+    // InitializeColliders: the damage area colliders are triggers
+    std::vector<Collider2D*> cols;
+    gameObject()->getComponents<Collider2D>(cols);
+    _twoD = !cols.empty();
+    for (u32 i = 0; i < cols.size(); ++i) cols[i]->isTrigger = true;
+    if (!_initializedFeedbacks) {
+        if (HitDamageableFeedback) HitDamageableFeedback->Initialization();
+        if (HitNonDamageableFeedback) HitNonDamageableFeedback->Initialization();
+        if (HitAnythingFeedback) HitAnythingFeedback->Initialization();
+        _initializedFeedbacks = true;
+    }
+    // without OnTriggerStay2D an instance is only hit once (until the area is re-armed)
+    _allowOnlyOneDamagePerInstance = !(TriggerFilter & OnTriggerStay2D);
+    _damageMitigatorProvider = interface_in_parent<IDamageMitigatorProvider>(gameObject());
+}
+
+void DamageOnTouch::onEnable() {
+    _startTime = Time::time;
     _lastPosition = transform()->position();
-    if (!Owner.valid()) Owner = gameObject();
+    _lastDamagePosition = transform()->position();
 }
 
-void DamageOnTouch::onEnable() { _lastHitTimes.clear(); }
+void DamageOnTouch::onDisable() { _lastHitTimeMappings.clear(); }
 
-void DamageOnTouch::update() {
-    Vec3 p = transform()->position();
-    if (Time::deltaTime > 0) _velocity = (p - _lastPosition) / Time::deltaTime;
-    _lastPosition = p;
+void DamageOnTouch::onDestroy() {
+    HitDamageableEvent.clear();
+    HitNonDamageableEvent.clear();
+    HitAnythingEvent.clear();
 }
 
-void DamageOnTouch::lateUpdate() {}
-
-bool DamageOnTouch::isIgnored(GameObject* go) const {
-    for (u32 i = 0; i < _ignored.size(); ++i)
-        if (_ignored[i].get() == go) return true;
-    return false;
+void DamageOnTouch::IgnoreGameObject(GameObject* go) {
+    for (u32 i = 0; i < _ignoredGameObjects.size(); ++i) if (_ignoredGameObjects[i].get() == go) return;
+    _ignoredGameObjects.push_back(Ref<GameObject>(go));
 }
 
 void DamageOnTouch::StopIgnoringObject(GameObject* go) {
-    for (u32 i = 0; i < _ignored.size(); ++i)
-        if (_ignored[i].get() == go) { _ignored.erase(_ignored.begin() + i); return; }
+    for (u32 i = 0; i < _ignoredGameObjects.size(); ++i)
+        if (_ignoredGameObjects[i].get() == go) { _ignoredGameObjects.erase(_ignoredGameObjects.begin() + i); return; }
 }
 
-void DamageOnTouch::onTriggerEnter2D(Collider2D* c) {
-    if (TriggerFilter & OnTriggerEnter2D) Colliding(c->gameObject());
+void DamageOnTouch::lateUpdate() {
+    _positionLastFrame = transform()->position();
+    if (GameObject* o = Owner.get()) _ownerPositionLastFrame = o->transform()->position2();
 }
 
-void DamageOnTouch::onTriggerStay2D(Collider2D* c) {
-    if (TriggerFilter & OnTriggerStay2D) Colliding(c->gameObject());
+void DamageOnTouch::ComputeVelocity() {
+    if (Time::deltaTime == 0) return;
+    Vec3 p = transform()->position();
+    _velocity = (_lastPosition - p) / Time::deltaTime;
+    if ((_lastDamagePosition - p).length() > 0.5f) _lastDamagePosition = p;
+    _lastPosition = p;
 }
 
-void DamageOnTouch::Colliding(GameObject* collider) {
-    if (!isActiveAndEnabled() || !collider) return;
-    if (isIgnored(collider)) return;
-    if (!in_mask(TargetLayerMask, collider->layer())) return;
-    Health* h = collider->getComponent<Health>();
-    if (h && h->isActiveAndEnabled()) {
-        if (h->CurrentHealth > 0) OnCollideWithDamageable(h);
+void DamageOnTouch::DetermineDamageDirection() {
+    switch (DamageDirectionMode) {
+    case DD_BasedOnOwnerPosition: {
+        if (!Owner.valid()) Owner = gameObject();
+        if (!_collidingHealth) return;
+        Vec3 d = _collidingHealth->transform()->position() - Owner->transform()->position();
+        if (_twoD) d.z = 0;
+        _damageDirection = d;
+        return;
+    }
+    case DD_BasedOnVelocity:
+        _damageDirection = transform()->position() - _lastDamagePosition;
+        break;
+    case DD_BasedOnScriptDirection:
+        break;          // set through SetDamageScriptDirection
+    }
+    _damageDirection = _damageDirection.normalized();
+}
+
+bool DamageOnTouch::EvaluateAvailability(GameObject* collider) const {
+    if (!isActiveAndEnabled() || !collider) return false;
+    for (u32 i = 0; i < _ignoredGameObjects.size(); ++i) if (_ignoredGameObjects[i].get() == collider) return false;
+    return in_mask(TargetLayerMask, collider->layer()) && Time::time != 0;
+}
+
+void DamageOnTouch::playFeedback(MMFeedbacks* fb) {
+    if (fb) fb->PlayFeedbacks(transform()->position(), 1.0f);
+}
+
+void DamageOnTouch::Colliding(Collider2D* otherCollider) {
+    if (!otherCollider) return;
+    GameObject* go = otherCollider->gameObject();
+    if (!EvaluateAvailability(go)) return;
+    _colliderTopDownController = 0;
+    _colliderHealth = go->getComponent<Health>();
+    if (_colliderHealth) {
+        if (_colliderHealth->CurrentHealth > 0) {
+            if (_allowOnlyOneDamagePerInstance || _protectAgainstConstantStreamOfTriggerStayAttacks) {
+                u32 key = _colliderHealth->instanceId();
+                float now = Time::time;
+                if (_allowOnlyOneDamagePerInstance && _lastHitTimeMappings.find(key)) return;
+                if (_protectAgainstConstantStreamOfTriggerStayAttacks) {
+                    const float* last = _lastHitTimeMappings.find(key);
+                    if (last && now < *last + _minDurationBetweenHitsToSameHealth) return;
+                }
+                _lastHitTimeMappings[key] = now;
+            }
+            OnCollideWithDamageable(_colliderHealth);
+        }
     } else {
         OnCollideWithNonDamageable();
+        HitNonDamageableEvent.invoke(go);
+        _hitNonDamageableEventCalls.invoke(go);
     }
-    HitAnythingEvent.invoke(collider);
+    OnAnyCollision(go);
+    HitAnythingEvent.invoke(go);
+    _hitAnythingEventCalls.invoke(go);
+    playFeedback(HitAnythingFeedback);
 }
 
-void DamageOnTouch::OnCollideWithDamageable(Health* h) {
-    if (!h->CanTakeDamageThisFrame()) return;
-    u32 id = h->instanceId();
-    if (_minDurationBetweenHitsToSameHealth > 0) {
-        float* last = _lastHitTimes.find(id);
-        if (last && Time::time - *last < _minDurationBetweenHitsToSameHealth) return;
+void DamageOnTouch::OnCollideWithDamageable(Health* health) {
+    _collidingHealth = health;
+    float damage = Random::range(MinDamageCaused, crab_max(MinDamageCaused, MaxDamageCaused));
+    if (health->ResistantToAttacksFromBasicEnemies && _damageMitigatorProvider)
+        damage *= _damageMitigatorProvider->GetDamageMitigationFromCritterToBoss(health);
+    const std::vector<TypedDamage>* typed = TypedDamages.empty() ? 0 : &TypedDamages;
+    if (!health->CanTakeDamageThisFrame()) {
+        // the hit is reported as avoided
+        if (_canActuallyDealRegularDamage || _isPoisonAttack) {
+            HitResponseInfo info;
+            info.Instigator = gameObject();
+            info.RequestedDamage = info.DamageAfterPreHit = info.FinalDamage = damage;
+            info.HitLanded = false;
+            health->OnTookHitInfo.invoke(info);
+        }
+    } else {
+        _colliderTopDownController = health->getComponent<TopDownController>();
+        if (!_colliderTopDownController) _colliderTopDownController = health->getComponentInParent<TopDownController>();
+        playFeedback(HitDamageableFeedback);
+        ApplyKnockback(damage, typed);
+        DetermineDamageDirection();
+        bool tookDamage = false;
+        bool dealRegular = _canActuallyDealRegularDamage && (!_isPoisonAttack || _dealsRegularDamageOnTopOfPoisonDamage);
+        if (dealRegular) {
+            // a poison attack's regular hit doesn't make the target invincible for the poison ticks
+            float invincibility = _isPoisonAttack ? 0.0f : InvincibilityDuration;
+            if (!RepeatDamageOverTime) {
+                _colliderHealth->DamageFull(damage, DamageOwner(), invincibility, _damageDirection, typed, true, 0, ContextualDeathTip,
+                                            _avoidPlayingZeroDamageFeedback, 0);
+                tookDamage = _colliderHealth->LastDamageActuallyTaken > 0;
+            } else {
+                _colliderHealth->DamageOverTime(damage, DamageOwner(), invincibility, invincibility, _damageDirection, typed, AmountOfRepeats,
+                                                DurationBetweenRepeats, DamageOverTimeInterruptible, RepeatedDamageType, ContextualDeathTip);
+                tookDamage = true;
+            }
+        }
+        if (_isPoisonAttack && (tookDamage || !_dealsRegularDamageOnTopOfPoisonDamage)) {
+            if (IDamageStatusController* dsc = interface_in_parent<IDamageStatusController>(_colliderHealth->gameObject()))
+                dsc->ApplyPoisonDamage_TdeSupport(Random::range(_poisonDamageRange.x, _poisonDamageRange.y), gameObject(), _damageDirection,
+                                                  _amountOfPoisonRepeats, _durationBetweenPoisonRepeats, false, ContextualDeathTip);
+        }
+        HitDamageableEvent.invoke(_colliderHealth);
+        _hitDamageableEventCalls.invoke(_colliderHealth);
     }
-    if (_allowOnlyOneDamagePerInstance && _lastHitTimes.find(id)) return;
-    _lastHitTimes[id] = Time::time;
-    Vec3 dir;
-    Vec3 owner = Owner.valid() ? Owner->transform()->position() : transform()->position();
-    if (DamageDirectionMode == DD_BasedOnVelocity) dir = _velocity.normalized();
-    else if (DamageDirectionMode == DD_BasedOnScriptDirection) dir = _damageScriptDirection;
-    else dir = (h->transform()->position() - owner).normalized();
-    float damage = ComputeDamage();
-    // knockback
-    TopDownController* ctrl = h->getComponentInParent<TopDownController>();
-    if (ctrl && DamageCausedKnockbackType == AddForce && !h->ImmuneToKnockback) {
-        Vec3 kb;
-        if (DamageCausedKnockbackDirection == BasedOnSpeed) kb = _velocity.normalized();
-        else if (DamageCausedKnockbackDirection == BasedOnScriptDirection) kb = _knockbackScriptDirection;
-        else kb = (ctrl->transform()->position() - owner).normalized();
-        float force = DamageCausedKnockbackForce.x * h->KnockbackForceMultiplier;
-        if (force != 0 && !(h->ImmuneToKnockbackIfZeroDamage && damage <= 0)) ctrl->Impact(kb, force);
+    if (DamageTakenDamageable + DamageTakenEveryTime > 0 && _colliderHealth && !_colliderHealth->PreventTakeSelfDamage)
+        SelfDamage(DamageTakenDamageable + DamageTakenEveryTime);
+}
+
+bool DamageOnTouch::ShouldApplyKnockback(float damage, const std::vector<TypedDamage>* typedDamages) const {
+    if (!_colliderHealth) return false;
+    if (_colliderHealth->ImmuneToKnockbackIfZeroDamage && _colliderHealth->ComputeDamageOutput(damage, typedDamages, false) == 0) return false;
+    if (!_colliderTopDownController || DamageCausedKnockbackForce.dot(DamageCausedKnockbackForce) < 1e-10f) return false;
+    if (_colliderHealth->Invulnerable) return false;
+    return _colliderHealth->CanGetKnockback(typedDamages);
+}
+
+void DamageOnTouch::ApplyKnockback(float damage, const std::vector<TypedDamage>* typedDamages) {
+    if (!ShouldApplyKnockback(damage, typedDamages)) return;
+    _knockbackForce = DamageCausedKnockbackForce * _colliderHealth->KnockbackForceMultiplier;
+    _knockbackForce = _colliderHealth->ComputeKnockbackForce(_knockbackForce, typedDamages);
+    ApplyKnockback2D();         // (all the damage areas of this game are 2D)
+    if (DamageCausedKnockbackType == AddForce && _colliderTopDownController) {
+        _lastKnockbackDirection = _knockbackForce.normalized();
+        _colliderTopDownController->Impact(_lastKnockbackDirection, _knockbackForce.length());
     }
-    h->Damage(damage, Owner.get(), InvincibilityDuration, InvincibilityDuration, dir, TypedDamages.empty() ? 0 : &TypedDamages);
-    HitDamageableEvent.invoke(h);
-    if (DamageTakenHealth && (DamageTakenEveryTime + DamageTakenDamageable) > 0)
-        DamageTakenHealth->Damage(DamageTakenEveryTime + DamageTakenDamageable, gameObject(), 0, DamageTakenInvincibilityDuration, Vec3());
+}
+
+// Vector3.RotateTowards(current, target, 10 rad, 0): target's direction, current's length
+static Vec3 rotate_towards_fully(const Vec3& current, const Vec3& target) {
+    float l = target.length();
+    return l > 1e-6f ? target * (current.length() / l) : current;
+}
+
+static Vec2 normalized_or_zero(const Vec2& v) {
+    float l = v.length();
+    return l > 1e-5f ? v * (1.0f / l) : Vec2();
+}
+
+void DamageOnTouch::ApplyKnockback2D() {
+    switch (DamageCausedKnockbackDirection) {
+    case BasedOnOwnerPosition: {
+        if (!Owner.valid()) Owner = gameObject();
+        if (!_colliderTopDownController || !Owner.valid()) return;
+        Vec3 p = _colliderTopDownController->transform()->position() - Owner->transform()->position();
+        _relativePosition = Vec3(p.x, p.y, 0);
+        _knockbackForce = rotate_towards_fully(_knockbackForce, _relativePosition.normalized());
+        return;
+    }
+    case BasedOnSpeed:
+        if (!_colliderTopDownController) return;
+        _knockbackForce = rotate_towards_fully(_knockbackForce, (_velocity + _colliderTopDownController->Speed).normalized());
+        return;
+    case BasedOnDirection:
+        _knockbackForce = (transform()->position() - _positionLastFrame) * _knockbackForce.length();
+        return;
+    case BasedOnScriptDirection:
+        _knockbackForce = _knockbackScriptDirection * _knockbackForce.length();
+        return;
+    case BasedOnDirectionOfOwnerMovementRelativePosition_EIC: {
+        // pushed sideways off the owner's path, to the side the target is on
+        if (!Owner.valid()) Owner = gameObject();
+        if (!Owner.valid() || !_colliderTopDownController) return;
+        Vec2 ownerPos = Owner->transform()->position2();
+        Vec2 move = normalized_or_zero(ownerPos - _ownerPositionLastFrame);
+        Vec2 rel = normalized_or_zero(_colliderTopDownController->transform()->position2() - ownerPos);
+        Vec2 side = move.x * rel.y - move.y * rel.x > 0 ? Vec2(-move.y, move.x) : Vec2(move.y, -move.x);
+        side = normalized_or_zero(side);
+        float f = DamageCausedKnockbackForce.length();
+        _knockbackForce = Vec3(side.x * f, side.y * f, 0);
+        return;
+    }
+    }
+}
+
+void DamageOnTouch::OnCollideWithNonDamageable() {
+    if (DamageTakenNonDamageable + DamageTakenEveryTime > 0) SelfDamage(DamageTakenNonDamageable + DamageTakenEveryTime);
+    playFeedback(HitNonDamageableFeedback);
+}
+
+void DamageOnTouch::SelfDamage(float damage) {
+    if (DamageTakenHealth) {
+        _damageDirection = Vec3(0, 1, 0);
+        DamageTakenHealth->DamageFull(damage, DamageOwner(), 0, _damageDirection, 0, true, 0, 0, false, 0);
+    }
+    if (_topDownController && _colliderTopDownController) {
+        Vec3 total = _velocity + _colliderTopDownController->Speed;
+        Vec3 knock = rotate_towards_fully(DamageTakenKnockbackForce, total.normalized());
+        if (DamageTakenKnockbackType == AddForce) _topDownController->AddForce(knock);
+    }
+}
+
+// ------------------------------------------------------------------ trigger forwarders
+CRAB_DEFINE_COMPONENT(ATrigger_DamageOnTouch, Component)
+CRAB_DEFINE_COMPONENT(TriggerOnEnter2D_DamageOnTouch, ATrigger_DamageOnTouch)
+CRAB_DEFINE_COMPONENT(TriggerOnStay2D_DamageOnTouch, ATrigger_DamageOnTouch)
+CRAB_DEFINE_COMPONENT(DummyTriggerDamageOnTouch, ATrigger_DamageOnTouch)
+CRAB_REGISTER_SCRIPT(TriggerOnEnter2D_DamageOnTouch, "MoreMountains.TopDownEngine.TriggerOnEnter2D_DamageOnTouch")
+CRAB_REGISTER_SCRIPT(TriggerOnStay2D_DamageOnTouch, "MoreMountains.TopDownEngine.TriggerOnStay2D_DamageOnTouch")
+CRAB_REGISTER_SCRIPT(DummyTriggerDamageOnTouch, "MoreMountains.TopDownEngine.Triggers.DummyTriggerDamageOnTouch")
+
+void ATrigger_DamageOnTouch::load(LoadContext& ctx, const Node& d) {
+    static const Key k("_damageOnTouch");
+    _damageOnTouch = ctx.get<DamageOnTouch>(d[k]);
 }
 
 // ======================================================================= level/game managers

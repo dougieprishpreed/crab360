@@ -371,8 +371,14 @@ public:
     bool ClampDamage;
     Vec2 DamageModifierClamps;
     bool ImmuneToKnockback;
+    enum KnockbackModifierModes { KnockbackMultiplierMode = 0, KnockbackFlat = 1 };
+    int KnockbackModifierMode;
     float KnockbackMultiplier;
+    float FlatKnockbackMagnitudeReduction;
+    bool ClampKnockback;
+    float KnockbackMaxMagnitude;
     float ProcessDamage(float damage, DamageType* type, bool typedDamage) const;
+    Vec3 ProcessKnockback(const Vec3& knockback, DamageType* type) const;
 };
 
 class DamageResistanceProcessor : public Component {
@@ -381,6 +387,8 @@ public:
     void load(LoadContext& ctx, const Node& d);
     void awake();
     virtual float ProcessDamage(float damage, const std::vector<TypedDamage>& typed, bool damageApplied);
+    virtual bool CheckPreventKnockback(const std::vector<TypedDamage>* typedDamages) const;
+    virtual Vec3 ProcessKnockbackForce(const Vec3& knockback, const std::vector<TypedDamage>* typedDamages) const;
     bool AutoFillDamageResistanceList;
     bool IgnoreDisabledResistances;
     std::vector<DamageResistance*> PermanentDamageResistanceList;
@@ -450,6 +458,10 @@ public:
     void DamageOverTimeFinished(u32 id);
     virtual bool CanTakeDamageThisFrame() const;
     virtual float ComputeDamageOutput(float damage, const std::vector<TypedDamage>* typed, bool damageApplied);
+    virtual Vec3 ComputeKnockbackForce(const Vec3& knockbackForce, const std::vector<TypedDamage>* typedDamages) const;
+    virtual bool CanGetKnockback(const std::vector<TypedDamage>* typedDamages) const;
+    // hits from basic enemies are scaled down (IDamageMitigatorProvider) on these healths
+    bool ResistantToAttacksFromBasicEnemies;
     virtual void Kill();
     virtual void Revive();
     virtual void ReceiveHealth(float health, GameObject* instigator);
@@ -538,33 +550,53 @@ protected:
 };
 
 // ------------------------------------------------------------------ DamageOnTouch
+// IDamageMitigatorProvider (DamageOnTouchDamageModifier): scales hits of basic enemies on boss-resistant healths
+class IDamageMitigatorProvider {
+public:
+    virtual ~IDamageMitigatorProvider() {}
+    virtual float GetDamageMitigationFromCritterToBoss(Health* healthToDamage) = 0;
+};
+// IDamageStatusController (DamageStatusController): applies poison
+class IDamageStatusController {
+public:
+    virtual ~IDamageStatusController() {}
+    virtual void ApplyPoisonDamage_TdeSupport(float damage, GameObject* instigator, const Vec3& damageDirection, int amountOfRepeats,
+                                              float durationBetweenRepeats, bool interruptible, int contextualTip) = 0;
+};
+
+// Damages Healths that touch it.  The trigger callbacks come from the TriggerOnEnter2D / TriggerOnStay2D
+// forwarders (ATrigger_DamageOnTouch) on the collider's object, which call Colliding.
 class DamageOnTouch : public Component {
     CRAB_DECLARE_COMPONENT(DamageOnTouch)
 public:
     enum KnockbackStyles { NoKnockback = 0, AddForce = 1 };
-    enum KnockbackDirections { BasedOnOwnerPosition = 0, BasedOnSpeed = 1, BasedOnDirection = 2, BasedOnScriptDirection = 3 };
+    enum KnockbackDirections { BasedOnOwnerPosition = 0, BasedOnSpeed = 1, BasedOnDirection = 2, BasedOnScriptDirection = 3,
+        BasedOnDirectionOfOwnerMovementRelativePosition_EIC = 4 };
     enum DamageDirections { DD_BasedOnOwnerPosition = 0, DD_BasedOnVelocity = 1, DD_BasedOnScriptDirection = 2 };
     enum TriggerAndCollisionMask { IgnoreAll = 0, OnTriggerEnter = 1, OnTriggerStay = 2, OnTriggerExit = 4, OnCollisionEnter = 8,
         OnCollisionStay = 16, OnCollisionExit = 32, OnTriggerEnter2D = 64, OnTriggerStay2D = 128 };
     DamageOnTouch();
     void load(LoadContext& ctx, const Node& d);
-    void awake();
+    void awake() { Initialization(); }
     void onEnable();
-    void update();
+    void onDisable();
+    void onDestroy();
+    void update() { ComputeVelocity(); }
     void lateUpdate();
     int updateFlags() const { return WANT_UPDATE | WANT_LATE_UPDATE; }
-    void onTriggerEnter2D(Collider2D* c);
-    void onTriggerStay2D(Collider2D* c);
-    virtual void Colliding(GameObject* collider);
-    virtual void OnCollideWithDamageable(Health* health);
-    virtual void OnCollideWithNonDamageable() {}
-    virtual float ComputeDamage() const { return Random::range(MinDamageCaused, MaxDamageCaused); }
-    void IgnoreGameObject(GameObject* go) { _ignored.push_back(Ref<GameObject>(go)); }
-    void StopIgnoringObject(GameObject* go);
-    void ClearIgnoreList() { _ignored.clear(); }
-    void SetGizmoSize(const Vec3&) {}
+    virtual void Initialization();
     void SetKnockbackScriptDirection(const Vec3& d) { _knockbackScriptDirection = d; }
-    void SetDamageScriptDirection(const Vec3& d) { _damageScriptDirection = d; }
+    void SetDamageScriptDirection(const Vec3& d) { _damageDirection = d; }
+    void IgnoreGameObject(GameObject* go);
+    void StopIgnoringObject(GameObject* go);
+    void ClearIgnoreList() { _ignoredGameObjects.clear(); }
+    void SetGizmoSize(const Vec3&) {}
+    void SetPoisonDamage(const Vec2& range) { _poisonDamageRange = range; }
+    void SetPoisonAttackDamageActive(bool active) { _isPoisonAttack = active; }
+    virtual void Colliding(Collider2D* otherCollider);
+    GameObject* DamageOwner() const { return m_damageOwner.get(); }
+    void SetDamageOwner(GameObject* go) { m_damageOwner = go; }
+    const Vec3& LastKnockbackDirection() const { return _lastKnockbackDirection; }
 
     u32 TargetLayerMask;
     Ref<GameObject> Owner;
@@ -576,20 +608,85 @@ public:
     int DamageCausedKnockbackDirection;
     Vec3 DamageCausedKnockbackForce;
     float InvincibilityDuration;
-    int ContextualDeathTip;         // EContextualDeathTip shown when this kills the player
+    bool RepeatDamageOverTime;
+    int AmountOfRepeats;
+    float DurationBetweenRepeats;
+    bool DamageOverTimeInterruptible;
+    DamageType* RepeatedDamageType;
     Health* DamageTakenHealth;
     float DamageTakenEveryTime, DamageTakenDamageable, DamageTakenNonDamageable;
+    int DamageTakenKnockbackType;
+    Vec3 DamageTakenKnockbackForce;
     float DamageTakenInvincibilityDuration;
-    // Fired after damage is applied (C# UnityEvent HitDamageableEvent)
+    MMFeedbacks *HitDamageableFeedback, *HitNonDamageableFeedback, *HitAnythingFeedback;
+    int ContextualDeathTip;         // EContextualDeathTip shown when this kills the player
+    // UnityEvent<Health> / UnityEvent<GameObject>: runtime listeners here, the serialized calls in the _calls events
     Event1<Health*> HitDamageableEvent;
+    Event1<GameObject*> HitNonDamageableEvent;
     Event1<GameObject*> HitAnythingEvent;
 protected:
-    bool isIgnored(GameObject* go) const;
-    std::vector<Ref<GameObject> > _ignored;
-    Vec3 _lastPosition, _velocity, _knockbackScriptDirection, _damageScriptDirection;
+    virtual bool EvaluateAvailability(GameObject* collider) const;
+    virtual void OnCollideWithDamageable(Health* health);
+    virtual void OnCollideWithNonDamageable();
+    virtual void OnAnyCollision(GameObject* other) { (void)other; }
+    virtual void ApplyKnockback(float damage, const std::vector<TypedDamage>* typedDamages);
+    virtual bool ShouldApplyKnockback(float damage, const std::vector<TypedDamage>* typedDamages) const;
+    virtual void ApplyKnockback2D();
+    virtual void SelfDamage(float damage);
+    virtual void ComputeVelocity();
+    virtual void DetermineDamageDirection();
+    void playFeedback(MMFeedbacks* fb);
+    std::vector<Ref<GameObject> > _ignoredGameObjects;
+    UnityEvent _hitDamageableEventCalls, _hitNonDamageableEventCalls, _hitAnythingEventCalls;
+    Vec3 _lastPosition, _lastDamagePosition, _velocity, _knockbackForce, _damageDirection;
+    float _startTime;
+    Health* _colliderHealth;
+    TopDownController* _topDownController;
+    TopDownController* _colliderTopDownController;
+    bool _twoD;
+    bool _initializedFeedbacks;
+    Vec3 _positionLastFrame;
+    Vec2 _ownerPositionLastFrame;
+    Vec3 _knockbackScriptDirection, _relativePosition;
+    Health* _collidingHealth;
+    IDamageMitigatorProvider* _damageMitigatorProvider;
+    Ref<GameObject> m_damageOwner;
+    bool _protectAgainstConstantStreamOfTriggerStayAttacks;
     float _minDurationBetweenHitsToSameHealth;
-    HashMap<u32, float> _lastHitTimes;
+    HashMap<u32, float> _lastHitTimeMappings;      // Health instance id -> Time.time of its last hit
     bool _allowOnlyOneDamagePerInstance;
+    bool _avoidPlayingZeroDamageFeedback;
+    bool _canActuallyDealRegularDamage;
+    bool _isPoisonAttack;
+    bool _dealsRegularDamageOnTopOfPoisonDamage;
+    Vec2 _poisonDamageRange;
+    int _amountOfPoisonRepeats;
+    float _durationBetweenPoisonRepeats;
+    Vec3 _lastKnockbackDirection;
+};
+
+// ATrigger_DamageOnTouch: forwards the trigger callbacks of its collider to a DamageOnTouch
+class ATrigger_DamageOnTouch : public Component {
+    CRAB_DECLARE_COMPONENT(ATrigger_DamageOnTouch)
+public:
+    ATrigger_DamageOnTouch() : _damageOnTouch(0) {}
+    void load(LoadContext& ctx, const Node& d);
+protected:
+    DamageOnTouch* _damageOnTouch;
+};
+class TriggerOnEnter2D_DamageOnTouch : public ATrigger_DamageOnTouch {
+    CRAB_DECLARE_COMPONENT(TriggerOnEnter2D_DamageOnTouch)
+public:
+    void onTriggerEnter2D(Collider2D* c) { if (_damageOnTouch) _damageOnTouch->Colliding(c); }
+};
+class TriggerOnStay2D_DamageOnTouch : public ATrigger_DamageOnTouch {
+    CRAB_DECLARE_COMPONENT(TriggerOnStay2D_DamageOnTouch)
+public:
+    void onTriggerStay2D(Collider2D* c) { if (_damageOnTouch) _damageOnTouch->Colliding(c); }
+};
+// (no trigger callback: the DamageOnTouch is driven by other scripts)
+class DummyTriggerDamageOnTouch : public ATrigger_DamageOnTouch {
+    CRAB_DECLARE_COMPONENT(DummyTriggerDamageOnTouch)
 };
 
 class CheckPoint : public Component {

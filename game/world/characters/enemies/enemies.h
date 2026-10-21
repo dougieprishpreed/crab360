@@ -152,15 +152,27 @@ private:
 };
 
 // Sets the DamageOnTouch damage from the owner's stats (World.Characters.Enemies.DamageOnTouchDamageModifier)
-class DamageOnTouchDamageModifier : public Component {
+class DamageOnTouchDamageModifier : public Component, public IDamageMitigatorProvider {
     CRAB_DECLARE_COMPONENT(DamageOnTouchDamageModifier)
 public:
-    DamageOnTouchDamageModifier() : _damageOnTouch(0), _attackDamageType(0), _damageMultiplier(1, 1) {}
+    DamageOnTouchDamageModifier()
+        : _damageOnTouch(0), _attackDamageType(0), _damageMultiplier(0.8f, 1.2f), _setPoisonDamage(false), _poisonDamageMultiplier(0.8f, 1.2f),
+          _isCritter(false), _associatedAIController(0) {}
     void load(LoadContext& ctx, const Node& d);
-    void SetDamage(StatCharacter* owner);
+    void SetDamage(StatCharacter* statCharacter);
+    void SetDamage(const Vec2& damageRange);
+    void SetPoisonDamage(const Vec2& damageRange) { if (_damageOnTouch) _damageOnTouch->SetPoisonDamage(damageRange); }
+    // basic enemies (not bosses, not charmed by the player) hit boss-resistant healths for less
+    float GetDamageMitigationFromCritterToBoss(Health* healthToDamage);
+private:
     DamageOnTouch* _damageOnTouch;
     int _attackDamageType;
     Vec2 _damageMultiplier;
+    bool _setPoisonDamage;
+    Vec2 _poisonDamageMultiplier;
+    Ref<StatCharacter> _owner;
+    bool _isCritter;
+    AIDetectionController* _associatedAIController;
 };
 
 // No-op dash manager for enemies (dash abilities are not ported yet)

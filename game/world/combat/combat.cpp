@@ -399,8 +399,6 @@ void CharacterMeleeAttack::ListenForHitHealthDamageable(CharacterHandleWeapon* l
     _damageOnTouch->HitDamageableEvent.add<CharacterHandleWeapon, &CharacterHandleWeapon::HitHealthDamageable>(listener);
     for (u32 i = 0; i < _additionalDamageOnTouchPoints.size(); ++i)
         _additionalDamageOnTouchPoints[i]->HitDamageableEvent.add<CharacterHandleWeapon, &CharacterHandleWeapon::HitHealthDamageable>(listener);
-    // the prefabs also wire HitDamageableEvent to AttackAudioDriver.OnAttackConnected
-    _damageOnTouch->HitDamageableEvent.add<CharacterMeleeAttack, &CharacterMeleeAttack::onDamageAreaHit>(this);
 }
 
 void CharacterMeleeAttack::UnlistenForHitHealthDamageable(CharacterHandleWeapon* listener) {
@@ -408,12 +406,6 @@ void CharacterMeleeAttack::UnlistenForHitHealthDamageable(CharacterHandleWeapon*
     _damageOnTouch->HitDamageableEvent.remove<CharacterHandleWeapon, &CharacterHandleWeapon::HitHealthDamageable>(listener);
     for (u32 i = 0; i < _additionalDamageOnTouchPoints.size(); ++i)
         _additionalDamageOnTouchPoints[i]->HitDamageableEvent.remove<CharacterHandleWeapon, &CharacterHandleWeapon::HitHealthDamageable>(listener);
-    _damageOnTouch->HitDamageableEvent.remove<CharacterMeleeAttack, &CharacterMeleeAttack::onDamageAreaHit>(this);
-}
-
-void CharacterMeleeAttack::onDamageAreaHit(Health* health) {
-    (void)health;
-    if (_attackAudioDriver) _attackAudioDriver->OnAttackConnected();
 }
 
 // CharacterMeleeAttack.CoLaunchAttack: telegraph, damage window, recovery, optional self stun

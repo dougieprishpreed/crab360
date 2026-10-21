@@ -27,9 +27,13 @@ private:
 };
 
 // Poison: repeated damage on the character's Health while the Poisoned status shows
-class DamageStatusController : public Component {
+class DamageStatusController : public Component, public IDamageStatusController {
     CRAB_DECLARE_COMPONENT(DamageStatusController)
 public:
+    void ApplyPoisonDamage_TdeSupport(float damage, GameObject* instigator, const Vec3& damageDirection, int amountOfRepeats,
+                                      float durationBetweenRepeats, bool interruptible, int contextualTip) {
+        ApplyPoisonDamage(damage, instigator, damageDirection, amountOfRepeats, durationBetweenRepeats, interruptible, contextualTip);
+    }
     DamageStatusController() : _statCharacter(0), _health(0), _hasAddedPoisonStatus(false) {}
     void load(LoadContext& ctx, const Node& d);
     void awake();

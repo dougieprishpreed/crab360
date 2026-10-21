@@ -230,6 +230,17 @@ void AttackAudioDriver::FinishAttackSfx() {
     _hasTriggeredAttackConnectedSfx = false;
 }
 
+bool AttackAudioDriver::onMessage(const char* fn, const Node& param) {
+    (void)param;
+    if (!strcmp(fn, "StartAttackAnimationSfx")) { StartAttackAnimationSfx(); return true; }
+    if (!strcmp(fn, "StartAttackDamageAreaEnabledSfx")) { StartAttackDamageAreaEnabledSfx(); return true; }
+    if (!strcmp(fn, "FinishAttackSfx")) { FinishAttackSfx(); return true; }
+    if (!strcmp(fn, "OnAttackConnected")) { OnAttackConnected(); return true; }
+    return false;
+}
+
+bool AttackAudioDriver::onObjectMessage(const char* fn, Object* arg) { (void)arg; return onMessage(fn, Node()); }
+
 void AttackAudioDriver::OnAttackConnected() {
     if (_hasTriggeredAttackConnectedSfx || !_attackConnectedEvent.valid()) return;
     InitAudioState();

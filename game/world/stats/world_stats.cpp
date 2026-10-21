@@ -100,6 +100,7 @@ void WorldStats::load(const Node& d) {
     F(InitialCharmChance, 0.2f); F(TerrainEnvironmentDamageModifier, 1);
     F(TerrainEnvironmentTimeBetweenBuildupPlayerModifier, 1); F(TerrainEnvironmentTimeBetweenBuildupEnemyModifier, 1);
     MinDelayBeforeInitialWeatherEvents = 60;
+    CritterToBossDamageMultiplier = 1;      // DifficultyData._critterToBossDamageMultiplier once the difficulty is applied
     TimeBetweenWeatherEventsMultiplier = 1;
     EntityStatProgressionTimeMultiplier = EntityStatProgressionValueMultiplier = 1;
 }

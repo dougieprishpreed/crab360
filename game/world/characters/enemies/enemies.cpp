@@ -406,18 +406,48 @@ void EnemyAttackManager::RefreshDamageDealt() {
 }
 
 void DamageOnTouchDamageModifier::load(LoadContext& ctx, const Node& d) {
-    static const Key kD("_damageOnTouch"), kT("_attackDamageType"), kM("_damageMultiplier");
+    static const Key kD("_damageOnTouch"), kT("_attackDamageType"), kM("_damageMultiplier"), kSP("_setPoisonDamage"),
+        kPM("_poisonDamageMultiplier");
     _damageOnTouch = ctx.get<DamageOnTouch>(d[kD]);
     _attackDamageType = d[kT].asInt();
-    _damageMultiplier = d[kM].asVec2(Vec2(1, 1));
+    _damageMultiplier = d[kM].asVec2(Vec2(0.8f, 1.2f));
+    _setPoisonDamage = d[kSP].asBool();
+    _poisonDamageMultiplier = d[kPM].asVec2(Vec2(0.8f, 1.2f));
 }
 
-void DamageOnTouchDamageModifier::SetDamage(StatCharacter* owner) {
-    DamageOnTouch* dot = _damageOnTouch ? _damageOnTouch : getComponent<DamageOnTouch>();
-    if (!dot || !owner) return;
-    float d = owner->CalculateDamageValue(0, _attackDamageType);
-    dot->MinDamageCaused = d * _damageMultiplier.x;
-    dot->MaxDamageCaused = crab_max(dot->MinDamageCaused, d * _damageMultiplier.y);
+void DamageOnTouchDamageModifier::SetDamage(StatCharacter* statCharacter) {
+    _owner = statCharacter;
+    _isCritter = false;
+    if (!statCharacter) return;
+    _associatedAIController = statCharacter->getComponent<AIDetectionController>();
+    if (!statCharacter->IsPlayer() && _associatedAIController) _isCritter = !_associatedAIController->IsBossOrBabyBoss();
+    EICCharacterAttack* attack = getComponentInParent<EICCharacterAttack>();
+    float v = statCharacter->CalculateDamageValue(attack, _attackDamageType, 0, 0);
+    SetDamage(Vec2(_damageMultiplier.x * v, _damageMultiplier.y * v));
+    if (_setPoisonDamage && _damageOnTouch) {
+        float p = statCharacter->CalculateDamageValue(attack, AttackDamage_Ability, 1, 0);
+        _damageOnTouch->SetPoisonDamage(Vec2(p * _poisonDamageMultiplier.x, p * _poisonDamageMultiplier.y));
+    }
+}
+
+// the first typed damage carries the damage when there is one
+void DamageOnTouchDamageModifier::SetDamage(const Vec2& range) {
+    if (!_damageOnTouch) return;
+    if (_damageOnTouch->TypedDamages.empty()) {
+        _damageOnTouch->MinDamageCaused = range.x;
+        _damageOnTouch->MaxDamageCaused = range.y;
+    } else {
+        _damageOnTouch->TypedDamages[0].MinDamageCaused = range.x;
+        _damageOnTouch->TypedDamages[0].MaxDamageCaused = range.y;
+    }
+}
+
+float DamageOnTouchDamageModifier::GetDamageMitigationFromCritterToBoss(Health* healthToDamage) {
+    (void)healthToDamage;
+    if (!_isCritter) return 1.0f;
+    if (_associatedAIController && _associatedAIController->IsCharmedByPlayer()) return 1.0f;
+    WorldStats* ws = WorldStats::Instance();
+    return ws ? ws->CritterToBossDamageMultiplier : 1.0f;
 }
 
 // ======================================================================= DropItemsOnDeath

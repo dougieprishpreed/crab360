@@ -69,6 +69,9 @@ public:
     void FinishAttackSfx();
     void OnAttackConnected();
     void SetOwner(StatCharacter* characterOwner, GameObject* ownerToPlayAudioOn);
+    // persistent UnityEvent calls from the attack prefabs (_onAttackStarted, HitDamageableEvent...)
+    bool onMessage(const char* fn, const Node& param);
+    bool onObjectMessage(const char* fn, Object* arg);
 private:
     void InitAudioState();
     GameObject* owner();

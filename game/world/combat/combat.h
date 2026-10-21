@@ -159,7 +159,6 @@ protected:
     virtual void EnableDamageArea();
     virtual void DisableDamageArea();
     void OnPlayerAttackAreaChanged();
-    void onDamageAreaHit(Health* health);
     std::vector<DamageOnTouch*> _additionalDamageOnTouchPoints;
     SpriteRenderer* _damageAreaVisualTemplate;
     std::vector<SpriteRenderer*> _additionalDamageAreaVisualTemplates;

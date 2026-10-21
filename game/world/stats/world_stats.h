@@ -70,6 +70,7 @@ public:
     float TerrainEnvironmentTimeBetweenBuildupPlayerModifier, TerrainEnvironmentTimeBetweenBuildupEnemyModifier;
     // set by the difficulty (DifficultyRuntimeLogic)
     float MinDelayBeforeInitialWeatherEvents, TimeBetweenWeatherEventsMultiplier;
+    float CritterToBossDamageMultiplier;
     float EntityStatProgressionTimeMultiplier, EntityStatProgressionValueMultiplier;
     Event1<int> OnCarcinisationLevelChanged;
     void SetCarcinisationLevel(int v) { if (v != CarcinisationLevel) { CarcinisationLevel = v; OnCarcinisationLevelChanged.invoke(v); } }
