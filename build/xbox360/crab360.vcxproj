@@ -174,6 +174,7 @@
     <ClCompile Include="..\..\engine\platform\x360\main_x360.cpp" />
     <ClCompile Include="..\..\engine\platform\x360\platform_x360.cpp" />
     <ClCompile Include="..\..\engine\platform\x360\rhi_d3d9_x360.cpp" />
+    <ClCompile Include="..\..\engine\render\line_renderer.cpp" />
     <ClCompile Include="..\..\engine\render\renderer2d.cpp" />
     <ClCompile Include="..\..\engine\render\sprite_batch.cpp" />
     <ClCompile Include="..\..\engine\scene\scene.cpp" />
@@ -240,6 +241,7 @@
     <ClCompile Include="..\..\game\world\combat\deployable_controllers.cpp" />
     <ClCompile Include="..\..\game\world\combat\ranged_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\shellephant_attacks.cpp" />
+    <ClCompile Include="..\..\game\world\combat\spiderfrog_attacks.cpp" />
     <ClCompile Include="..\..\game\world\damage\damage_status.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\evolution.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\passives_gen.cpp" />
@@ -272,6 +274,7 @@
     <ClInclude Include="..\..\engine\particles\particles.h" />
     <ClInclude Include="..\..\engine\physics2d\physics2d.h" />
     <ClInclude Include="..\..\engine\platform\platform.h" />
+    <ClInclude Include="..\..\engine\render\line_renderer.h" />
     <ClInclude Include="..\..\engine\render\renderer2d.h" />
     <ClInclude Include="..\..\engine\render\rhi.h" />
     <ClInclude Include="..\..\engine\render\sprite_batch.h" />
@@ -336,6 +339,7 @@
     <ClInclude Include="..\..\game\world\combat\deployable_controllers.h" />
     <ClInclude Include="..\..\game\world\combat\ranged_attack.h" />
     <ClInclude Include="..\..\game\world\combat\shellephant_attacks.h" />
+    <ClInclude Include="..\..\game\world\combat\spiderfrog_attacks.h" />
     <ClInclude Include="..\..\game\world\damage\damage_status.h" />
     <ClInclude Include="..\..\game\world\evolutions\evolution.h" />
     <ClInclude Include="..\..\game\world\heat_and_cold\thermometer.h" />

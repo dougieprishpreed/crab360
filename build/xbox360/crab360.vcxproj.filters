@@ -198,6 +198,9 @@
     <ClCompile Include="..\..\engine\platform\x360\rhi_d3d9_x360.cpp">
       <Filter>engine\platform\x360</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\engine\render\line_renderer.cpp">
+      <Filter>engine\render</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\engine\render\renderer2d.cpp">
       <Filter>engine\render</Filter>
     </ClCompile>
@@ -396,6 +399,9 @@
     <ClCompile Include="..\..\game\world\combat\shellephant_attacks.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\combat\spiderfrog_attacks.cpp">
+      <Filter>game\world\combat</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\damage\damage_status.cpp">
       <Filter>game\world\damage</Filter>
     </ClCompile>
@@ -487,6 +493,9 @@
     </ClInclude>
     <ClInclude Include="..\..\engine\platform\platform.h">
       <Filter>engine\platform</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\engine\render\line_renderer.h">
+      <Filter>engine\render</Filter>
     </ClInclude>
     <ClInclude Include="..\..\engine\render\renderer2d.h">
       <Filter>engine\render</Filter>
@@ -678,6 +687,9 @@
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\shellephant_attacks.h">
+      <Filter>game\world\combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\combat\spiderfrog_attacks.h">
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\damage\damage_status.h">
