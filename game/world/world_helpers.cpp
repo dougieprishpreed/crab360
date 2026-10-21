@@ -2,6 +2,7 @@
 #include "../feedbacks/mmf.h"
 #include "mapgen/map_generator.h"
 #include "characters/stat_character.h"
+#include "characters/attackable.h"
 #include "../../engine/render/renderer2d.h"
 
 namespace crab {
@@ -70,9 +71,15 @@ void SoundWaveEmitter::load(LoadContext&, const Node& d) {
     NoiseModifierMultiplier = d[kN].asFloat(1);
 }
 
-void SoundWaveEmitter::awake() { m_owner = gameObject()->getComponentInParent<StatCharacter>(); }
-
-// PENDING(sandshark cluster): SoundWaveManager and its emission waves are not ported yet, nothing listens
-void sound_wave_emission(SoundWaveEmitter*, float, const Vec2&) {}
+void SoundWaveEmitter::awake() {
+    m_owner = 0;
+    m_ownerGo.reset();
+    for (Transform* t = transform(); t; t = t->parent())
+        if (IAttackableEntity* e = t->gameObject()->getInterface<IAttackableEntity>()) {
+            m_owner = e;
+            m_ownerGo = t->gameObject();
+            return;
+        }
+}
 
 } // namespace crab

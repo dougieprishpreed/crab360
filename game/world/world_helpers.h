@@ -10,6 +10,7 @@ class MMFeedbacks;
 class SpriteRenderer;
 class StatCharacter;
 class WorldMapGridCellTrackable;
+class IAttackableEntity;
 
 // MoreMountains.TopDownEngine.GenericFloatingTextInfo: plays the "stat gained / lost" floating text feedback
 class GenericFloatingTextInfo : public Component {
@@ -61,14 +62,17 @@ public:
     SoundWaveEmitter() : NoiseModifierMultiplier(1), LastAverageMovementDistance(0), m_owner(0) {}
     void load(LoadContext& ctx, const Node& d);
     void awake();
-    StatCharacter* Owner() const { return m_owner; }      // IAttackableEntity
+    // the IAttackableEntity on this object or a parent
+    IAttackableEntity* Owner() const { return m_ownerGo.valid() ? m_owner : 0; }
     float NoiseModifierMultiplier;
     float LastAverageMovementDistance;
 private:
-    StatCharacter* m_owner;
+    IAttackableEntity* m_owner;
+    Ref<GameObject> m_ownerGo;
 };
 
 // SoundWaveManager.CreateSoundWaveEmission(owner, noiseLevel, positionOverride): a noise sandsharks can hear
+// (defined with the SoundWaveManager in characters/enemies/sandshark.cpp)
 void sound_wave_emission(SoundWaveEmitter* owner, float noiseLevel, const Vec2& positionOverride);
 
 } // namespace crab

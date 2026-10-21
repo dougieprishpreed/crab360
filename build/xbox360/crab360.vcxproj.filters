@@ -381,6 +381,9 @@
     <ClCompile Include="..\..\game\world\characters\enemies\enemies.cpp">
       <Filter>game\world\characters\enemies</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\characters\enemies\sandshark.cpp">
+      <Filter>game\world\characters\enemies</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\characters\enemies\spitfish.cpp">
       <Filter>game\world\characters\enemies</Filter>
     </ClCompile>
@@ -699,6 +702,9 @@
       <Filter>game\world\characters</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h">
+      <Filter>game\world\characters\enemies</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\characters\enemies\sandshark.h">
       <Filter>game\world\characters\enemies</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\characters\enemies\spitfish.h">
