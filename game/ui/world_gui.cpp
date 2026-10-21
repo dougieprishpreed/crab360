@@ -29,6 +29,15 @@ CRAB_REGISTER_SCRIPT(EvolutionPickerUI, "World.Evolutions.UI.EvolutionPickerUI")
 CRAB_REGISTER_SCRIPT(EndResultsScreenUI, "World.UI.EndResultsScreen.EndResultsScreenUI")
 static ComponentRegistrar s_reg_HudAttackAbilityUI("World.UI.HudAttackAbilityUI", &component_factory<HudAbilityUI>);
 CRAB_REGISTER_SCRIPT(HudDashAbilityUI, "World.UI.HudDashAbilityUI")
+CRAB_DEFINE_COMPONENT(HudAbilityManager, Component)
+CRAB_DEFINE_COMPONENT(HudUIManager, Component)
+CRAB_REGISTER_SCRIPT(HudUIManager, "World.UI.HUD.HudUIManager")
+CRAB_DEFINE_COMPONENT(APlayerAbilityUsageFeedback, Component)
+CRAB_DEFINE_COMPONENT(PlayerDashAbilityUsageFeedback, APlayerAbilityUsageFeedback)
+CRAB_DEFINE_COMPONENT(PlayerAttackAbilityUsageFeedback, APlayerAbilityUsageFeedback)
+CRAB_REGISTER_SCRIPT(PlayerDashAbilityUsageFeedback, "World.UI.AbilityUsageFeedback.PlayerDashAbilityUsageFeedback")
+CRAB_REGISTER_SCRIPT(PlayerAttackAbilityUsageFeedback, "World.UI.AbilityUsageFeedback.PlayerAttackAbilityUsageFeedback")
+CRAB_REGISTER_SCRIPT(HudAbilityManager, "World.UI.HudAbilityManager")
 CRAB_DEFINE_COMPONENT(RarityUISwapper, Component)
 CRAB_REGISTER_SCRIPT(RarityUISwapper, "World.UI.RarityUISwapper")
 
@@ -119,6 +128,7 @@ void WorldGuiManager::start() {
 }
 
 bool WorldGuiManager::IsPaused() const { return Pause && Pause->IsOpen(); }
+bool WorldGuiManager::IsEvolutionPickerShown() const { return EvolutionPicker && EvolutionPicker->IsShown(); }
 
 void WorldGuiManager::onMapRecreated() {
     // original: MapGenerator.RecreateMap -> TimeManager.RestartTimer (run clock starts with the new map)
@@ -243,28 +253,7 @@ void PauseScreenUI::Open() {
                                     "ReportFeedbackButton", "Screenshot", "MPs" };
     for (u32 i = 0; i < CRAB_ARRAY_COUNT(hidden); ++i) ui_set_active(go, hidden[i], false);
     // the buttons sit at fixed positions: close the gaps left by the hidden ones
-    GameObject* buttons = ui_find(go, "Buttons");
-    if (buttons) {
-        Transform* t = buttons->transform();
-        if (m_slots.empty()) {
-            for (u32 i = 0; i < t->childCount(); ++i)
-                if (t->child(i)->isRectTransform()) {
-                    RectTransform* rt = static_cast<RectTransform*>(t->child(i));
-                    m_buttons.push_back(rt);
-                    m_slots.push_back(rt->anchoredPosition);
-                }
-            // top to bottom (sibling order isn't the visual order)
-            for (u32 i = 0; i < m_slots.size(); ++i)
-                for (u32 j = i + 1; j < m_slots.size(); ++j)
-                    if (m_slots[j].y > m_slots[i].y) {
-                        std::swap(m_slots[i], m_slots[j]);
-                        std::swap(m_buttons[i], m_buttons[j]);
-                    }
-        }
-        u32 k = 0;
-        for (u32 i = 0; i < m_buttons.size(); ++i)
-            if (m_buttons[i]->gameObject()->activeSelf()) m_buttons[i]->setAnchoredPosition(m_slots[k++]);
-    }
+    ui_close_gaps(ui_find(go, "Buttons"), m_buttons);
     EventSystem::get().setSelectedGameObject(ui_find(go, "ResumeButton"));
     // WorldGuiManager.SetPauseScreen(true): the screen pauses (TopDownEngine Pause), then the opened events
     ScreenManagement::SetPausableScreenShown(this, true);
@@ -512,6 +501,107 @@ void HudAbilityUI::load(LoadContext& ctx, const Node& d) {
     _cooldownCountdown = ctx.get<TextMeshProUGUI>(d[kCd]);
     _contextualInfo = ctx.get<TextMeshProUGUI>(d[kCtx]);
     _placeholderArtText = ctx.get<TextMeshProUGUI>(d[kPh]);
+}
+
+// ------------------------------------------------------------------ HudUIManager
+void HudUIManager::load(LoadContext& ctx, const Node& d) {
+    static const Key kT("_gameTimerTextRoot"), kU("_unavailableProgressBarFillImage");
+    _gameTimerTextRoot = ctx.gameObject(d[kT]);
+    _unavailableProgressBarFillImage = ctx.get<Image>(d[kU]);
+}
+
+void HudUIManager::awake() {
+    if (_gameTimerTextRoot.valid()) _gameTimerTextRoot->setActive(false);   // Config.ShowTimer
+}
+
+void HudUIManager::start() {
+    static const int MAX_MINS_FOR_CURRENT_DEVELOPMENT = 16;
+    if (_unavailableProgressBarFillImage) _unavailableProgressBarFillImage->fillAmount = 1.0f - MAX_MINS_FOR_CURRENT_DEVELOPMENT * 0.0625f;
+}
+
+// ------------------------------------------------------------------ ability usage feedback
+void APlayerAbilityUsageFeedback::load(LoadContext& ctx, const Node& d) {
+    static const Key kP("_playerCharacter"), kF("_imageFill");
+    _playerCharacter = ctx.get<PlayerCharacter>(d[kP]);
+    _imageFill = ctx.get<Image>(d[kF]);
+}
+
+void APlayerAbilityUsageFeedback::UpdateNormalizedCooldownTime(float amount) {
+    if (!_imageFill) return;
+    _imageFill->fillAmount = amount;
+    if (amount >= 1.0f) SetEnabled(false);
+}
+
+void PlayerDashAbilityUsageFeedback::start() {
+    m_dash = _playerCharacter ? _playerCharacter->getComponentInChildren<CharacterDashManager>(true) : 0;
+    if (!m_dash) return;
+    m_dash->OnDashStarted.add<PlayerDashAbilityUsageFeedback, &PlayerDashAbilityUsageFeedback::OnDashStarted>(this);
+    SetEnabled(false);
+}
+
+void PlayerDashAbilityUsageFeedback::OnDashStarted() {
+    if (_imageFill) _imageFill->fillAmount = 0;
+    SetEnabled(true);
+}
+
+void PlayerDashAbilityUsageFeedback::update() {
+    ADashCharacterAbility* d = m_dash ? m_dash->CurrentDashAbility() : 0;
+    float dur = d ? d->CooldownDuration() : 0;
+    UpdateNormalizedCooldownTime(dur > 0 ? 1.0f - d->CooldownRemaining() / dur : 1.0f);
+}
+
+void PlayerAttackAbilityUsageFeedback::load(LoadContext& ctx, const Node& d) {
+    APlayerAbilityUsageFeedback::load(ctx, d);
+    static const Key kS("_matchedAttackSlot");
+    _matchedAttackSlot = d[kS].asInt();
+}
+
+void PlayerAttackAbilityUsageFeedback::start() {
+    CharacterAttackManager* am = _playerCharacter ? _playerCharacter->getComponentInChildren<CharacterAttackManager>(true) : 0;
+    if (!am) return;
+    // (the game listens to OnAttackCooldownSlotTimeChanged; an attack starting its own cooldown is the same moment)
+    am->OnBeforeAttack.add<PlayerAttackAbilityUsageFeedback, &PlayerAttackAbilityUsageFeedback::OnBeforeAttack>(this);
+    SetEnabled(false);
+}
+
+void PlayerAttackAbilityUsageFeedback::OnBeforeAttack(EICCharacterAttack* attack) {
+    AAttackHandler* h = attack ? attack->handler() : 0;
+    if (!h || h->Slot() + 1 != _matchedAttackSlot) return;
+    m_attack = attack;
+    if (_imageFill) _imageFill->fillAmount = 0;
+    SetEnabled(true);
+}
+
+void PlayerAttackAbilityUsageFeedback::update() {
+    EICCharacterAttack* a = m_attack.get();
+    float dur = a ? a->AttackCooldown : 0;
+    UpdateNormalizedCooldownTime(dur > 0 ? 1.0f - a->CooldownRemaining() / dur : 1.0f);
+}
+
+// ------------------------------------------------------------------ HudAbilityManager
+void HudAbilityManager::load(LoadContext& ctx, const Node& d) {
+    static const Key kA("_hudAbilities");
+    load_component_list(ctx, d[kA], _hudAbilities);
+}
+
+static bool is_ultimate_attack(int evolutionAbilityId) { return evolutionAbilityId >= 300 && evolutionAbilityId < 400; }   // EAttackAbilityId 3xx
+
+void HudAbilityManager::update() {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    CharacterAttackManager* am = p ? p->getComponent<CharacterAttackManager>() : 0;
+    if (p && !am) am = p->getComponentInChildren<CharacterAttackManager>(true);
+    bool ultimateEquipped = am && am->SlotAbility(AttackSlot_Tertiary) != 0;
+    // ForceShowAllAbilities: while the picker is open the ultimate slot appears if an ultimate is offered
+    bool showingUltimate = false;
+    WorldGuiManager* gui = WorldGuiManager::instance();
+    EvolutionManager* em = EvolutionManager::instance();
+    if (gui && gui->IsEvolutionPickerShown() && em)
+        for (u32 i = 0; i < em->CurrentChoices().size(); ++i)
+            if (is_ultimate_attack(em->CurrentChoices()[i].EvolutionAbilityId)) showingUltimate = true;
+    for (u32 i = 0; i < _hudAbilities.size(); ++i) {
+        HudAbilityUI* h = _hudAbilities[i];
+        if (h && !h->IsDash() && h->AttackSlot() == 3) ui_show(h, ultimateEquipped || showingUltimate);
+    }
 }
 
 void HudAbilityUI::start() {

@@ -43,6 +43,11 @@ static DWORD WINAPI feed_thread(LPVOID) {
     u32 submitted = 0, reports = 0;
     int peak = 0;
     while (g_running) {
+        if (g_audioNullOutput) {
+            audio::mix(g_buffers[0], BUFFER_FRAMES);     // same mixer load, nothing submitted
+            Sleep(BUFFER_FRAMES * 1000 / audio::OUTPUT_RATE);
+            continue;
+        }
         XAUDIO2_VOICE_STATE st;
         g_source->GetState(&st);
         while (st.BuffersQueued < NUM_BUFFERS) {

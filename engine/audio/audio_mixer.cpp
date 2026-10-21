@@ -70,6 +70,8 @@ static Media* load_media_file(u32 id) {
     return m;
 }
 
+static void trim(const Media* keep);
+
 Media* media_acquire(u32 id) {
     Media** f = g_media.find(id);
     if (f) {
@@ -82,7 +84,8 @@ Media* media_acquire(u32 id) {
     m->lastUse = ++g_useStamp;
     g_media.insert(id, m);
     g_mediaBytes += m->size;
-    media_trim();
+    // the new file has no voice reference yet (mixer_start takes it): it must survive this trim
+    trim(m);
     return m;
 }
 
@@ -98,7 +101,9 @@ static void free_media(Media* m) {
     delete m;
 }
 
-void media_trim() {
+void media_trim() { trim(0); }
+
+static void trim(const Media* keep) {
     // drop decoded PCM first, then whole files, least recently used first
     for (int pass = 0; pass < 2; ++pass) {
         for (;;) {
@@ -108,6 +113,7 @@ void media_trim() {
             for (u32 i = 0; i < g_media.capacity(); ++i) {
                 if (!g_media.usedAt(i)) continue;
                 Media* m = g_media.valueAt(i);
+                if (m == keep) continue;
                 if (pass == 0) {
                     if (!m->pcm || m->pcmUsers > 0) continue;
                 } else if (m->refs > 0) continue;
@@ -604,7 +610,8 @@ static void decode_ahead(int frames) {
         if (g_paused) return;
         for (u32 i = 0; i < g_voices.size(); ++i) {
             Voice& v = g_voices[i];
-            if (!v.used || v.usePcm || v.stopping) continue;
+            // (voices building a PCM copy publish it to the shared Media: they decode under the lock)
+            if (!v.used || v.usePcm || v.stopping || v.build) continue;
             if (!v.started && (v.startFrame > g_now + (u64)frames || v.vb || has_pcm(v))) continue;
             v.busy = true;
             g_decodeWork.push_back(i);

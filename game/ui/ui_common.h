@@ -31,6 +31,13 @@ template <class T> void ui_on_click(Button* b, T* obj, void (T::*fn)()) { if (b)
 Button* ui_button(GameObject* go);
 // True on the frame a gamepad button went down (any of mask), read from the active input pad
 bool ui_pad_pressed(u32 mask);
+// Buttons at fixed positions in a column: moves the active RectTransform children of 'column' into the top
+// slots (all children's positions, cached on the first call) so hidden console-unavailable entries leave no gaps
+struct UIColumnSlots {
+    std::vector<RectTransform*> items;
+    std::vector<Vec2> slots;
+};
+void ui_close_gaps(GameObject* column, UIColumnSlots& cache);
 // Installs the floating text / MMF graphic / flash hooks (idempotent)
 void ui_install_feedback_hooks();
 
@@ -112,6 +119,21 @@ public:
 private:
     Image* m_image;
     float m_t, m_duration, m_alpha;
+};
+
+// World.UI.VirtualMouseUI: the game moves an on-screen pointer with the gamepad.  The port navigates the UI by
+// selection instead (pointer enter/exit/click follow the selection), so the pointer object stays off.
+class VirtualMouseUI : public Component {
+    CRAB_DECLARE_COMPONENT(VirtualMouseUI)
+public:
+    void awake() { gameObject()->setActive(false); }
+};
+
+// World.UI.KeyboardMouseCursor (Preload): the software mouse cursor; no mouse on the console
+class KeyboardMouseCursor : public Component {
+    CRAB_DECLARE_COMPONENT(KeyboardMouseCursor)
+public:
+    void awake() { gameObject()->setActive(false); }
 };
 
 } // namespace crab

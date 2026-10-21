@@ -32,6 +32,7 @@ private:
     Button* _settingsButton;
     SettingsPanel* _settingsPanel;
     std::vector<GameObject*> m_hidden;
+    UIColumnSlots m_column;
     bool m_waiting, m_inputGate, m_starting;
 };
 
@@ -106,6 +107,7 @@ void MainMenuScreenUI::awake() {
     GameObject* root = gameObject();
     ui_set_active(root, "ReportFeedbackButton", false);
     ui_set_active(root, "BottomRight", false);
+    if (_startRunButton) ui_close_gaps(_startRunButton->transform()->parent()->gameObject(), m_column);
     // the language "dropdown" becomes a left/right selector
     GameObject* lang = _settingsPanel ? ui_find(_settingsPanel, "DropdownLanguage") : 0;
     if (lang && !lang->getComponent<Selectable>()) {

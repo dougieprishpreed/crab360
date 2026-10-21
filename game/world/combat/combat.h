@@ -36,6 +36,7 @@ public:
     // starts the attack towards dir; false while on cooldown / busy
     bool TryLaunchAttack(const Vec2& dir);
     StatCharacter* owner() const { return m_owner; }
+    AAttackHandler* handler() const { return m_handler; }
     std::string WeaponName;
     float AttackCooldown, AllOtherAttacksCooldown, DurationToAffectMovementSpeed, MovementMultiplier;
     bool ModifyMovementWhileAttacking, IsConsideredAnActualAttack, CanBeUsedWhenStunned;

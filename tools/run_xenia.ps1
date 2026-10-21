@@ -6,6 +6,7 @@
 #                     contain --save-dir, saves go to a fresh release\crab360\test_save (deleted
 #                     before and after), so scripted runs start from defaults and leave no save.
 #   $env:XENIA        path of xenia_canary.exe (default: the one noted in CLAUDE.md)
+#   $env:XENIA_READBACK   Xenia readback_resolve mode for scripted runs (default full: script screenshots need it)
 #   $env:XENIA_VISIBLE=1  show the Xenia window (default: start it minimized and never take the
 #                     focus, so the PC stays usable; the game's own script screenshots don't need
 #                     the window) and screenshot it after N seconds
@@ -41,7 +42,8 @@ if ($gameArgs) {
     Set-Content -Path $argsFile -Value $gameArgs -Encoding Ascii
     Write-Host "run_xenia: game args: $gameArgs"
     # the game's screenshots read the frame back on the CPU (RHI_D3D9::readPixels -> Resolve)
-    $xeniaArgs += '--readback_resolve=full'
+    $rb = if ($env:XENIA_READBACK) { $env:XENIA_READBACK } else { 'full' }
+    $xeniaArgs += "--readback_resolve=$rb"
 } else {
     Remove-Item $argsFile -ErrorAction SilentlyContinue
 }

@@ -60,6 +60,15 @@ void log_printf(const char* fmt, ...);
 void fatal_error(const char* file, int line, const char* fmt, ...);
 
 #define CRAB_LOG(...) ::crab::log_printf(__VA_ARGS__)
+
+// What the main thread is doing, for the test watchdog (platform_start_watchdog) to report when a frame hangs.
+// The game loop sets the coarse stage; calls that can block (GPU waits...) mark themselves with StageScope.
+extern const char* volatile g_mainStage;
+struct StageScope {
+    const char* prev;
+    explicit StageScope(const char* s) : prev(g_mainStage) { g_mainStage = s; }
+    ~StageScope() { g_mainStage = prev; }
+};
 #define CRAB_FATAL(...) ::crab::fatal_error(__FILE__, __LINE__, __VA_ARGS__)
 #ifdef NDEBUG
 #  define CRAB_ASSERT(x) ((void)0)

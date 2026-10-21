@@ -8,6 +8,8 @@
 namespace crab {
 
 class EvolutionManager;
+class EICCharacterAttack;
+class CharacterDashManager;
 class PlayerCharacter;
 class PauseScreenUI;
 class EvolutionPickerUI;
@@ -25,6 +27,7 @@ public:
     void update();
     int updateFlags() const { return WANT_UPDATE; }
     bool IsPaused() const;
+    bool IsEvolutionPickerShown() const;
     bool IsEndScreenShown() const { return m_endScreen.valid(); }
     void ShowEndScreen(bool won);
     void RecordRunEnd(bool won);    // meta progression (TrackRunData -> SaveManager)
@@ -75,8 +78,7 @@ public:
 private:
     CanvasGroup* _contentCanvasGroup;
     bool m_hooked, m_open;
-    std::vector<Vec2> m_slots;
-    std::vector<RectTransform*> m_buttons;
+    UIColumnSlots m_buttons;
     float m_prevTimeScale;
     u32 m_openFrame;
 };
@@ -136,6 +138,8 @@ public:
     void start();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
+    bool IsDash() const { return m_isDash; }
+    int AttackSlot() const { return _attackSlot; }      // C# EAttackSlot: Primary = 1, Secondary = 2, Ultimate = 3
 protected:
     bool m_isDash;
     int _attackSlot;
@@ -147,6 +151,72 @@ protected:
     TextMeshProUGUI* _placeholderArtText;
     int m_lastAbility;
 };
+// World.UI.AbilityUsageFeedback.*: the small cooldown icon next to the player, shown from an ability's use
+// until its cooldown has refilled (Start hides it; the fill reaching 1 hides it again)
+class APlayerAbilityUsageFeedback : public Component {
+    CRAB_DECLARE_COMPONENT(APlayerAbilityUsageFeedback)
+public:
+    APlayerAbilityUsageFeedback() : _playerCharacter(0), _imageFill(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    int updateFlags() const { return WANT_UPDATE; }
+protected:
+    void SetEnabled(bool enabled) { gameObject()->setActive(enabled); }
+    void UpdateNormalizedCooldownTime(float amount);
+    PlayerCharacter* _playerCharacter;
+    Image* _imageFill;
+};
+
+class PlayerDashAbilityUsageFeedback : public APlayerAbilityUsageFeedback {
+    CRAB_DECLARE_COMPONENT(PlayerDashAbilityUsageFeedback)
+public:
+    PlayerDashAbilityUsageFeedback() : m_dash(0) {}
+    void start();
+    void update();
+private:
+    void OnDashStarted();
+    CharacterDashManager* m_dash;
+};
+
+class PlayerAttackAbilityUsageFeedback : public APlayerAbilityUsageFeedback {
+    CRAB_DECLARE_COMPONENT(PlayerAttackAbilityUsageFeedback)
+public:
+    PlayerAttackAbilityUsageFeedback() : _matchedAttackSlot(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void start();
+    void update();
+private:
+    void OnBeforeAttack(EICCharacterAttack* attack);
+    int _matchedAttackSlot;               // EAttackSlot (Primary = 1)
+    Ref<EICCharacterAttack> m_attack;     // whose cooldown is shown
+};
+
+// World.UI.HUD.HudUIManager (subset): the run timer text is a debug option (Config.ShowTimer, off in release)
+// and the "unavailable gameplay" part of the run bar covers the minutes not in the game yet
+// (1 - WorldConsts.MAX_MINS_FOR_CURRENT_DEVELOPMENT / 16: nothing in this version)
+class HudUIManager : public Component {
+    CRAB_DECLARE_COMPONENT(HudUIManager)
+public:
+    HudUIManager() : _unavailableProgressBarFillImage(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void start();
+private:
+    Ref<GameObject> _gameTimerTextRoot;
+    Image* _unavailableProgressBarFillImage;
+};
+
+// World.UI.HudAbilityManager (slot visibility): the ultimate slot is shown only while an ultimate is equipped
+// or the evolution picker offers one; the other slots are always shown.
+class HudAbilityManager : public Component {
+    CRAB_DECLARE_COMPONENT(HudAbilityManager)
+public:
+    void load(LoadContext& ctx, const Node& d);
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+private:
+    std::vector<HudAbilityUI*> _hudAbilities;
+};
+
 class HudDashAbilityUI : public HudAbilityUI {
     CRAB_DECLARE_COMPONENT(HudDashAbilityUI)
 public:

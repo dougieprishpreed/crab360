@@ -7,6 +7,8 @@
 
 namespace crab {
 
+const char* volatile g_mainStage = "";
+
 #if defined(CRAB_X360)
 // Also written to game:\crab360.log (next to the xex) so a console without a debugger
 // (no xbWatson) still leaves a log.  Flushed per line so it survives a crash.

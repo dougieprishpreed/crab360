@@ -3,6 +3,7 @@
 //   pad A START ...      hold these buttons (until the next pad/tap); "pad" alone releases all
 //   tap A                press for 2 frames, then release
 //   stick lx ly          left stick
+//   trigger lt rt        triggers (0..1)
 //   shot out.png         screenshot after this frame is rendered
 //   xp N                 debug: give the player N evolution points
 //   damage N             debug: damage the player
@@ -92,6 +93,9 @@ bool ui_script_pre_frame(int frame) {
         } else if (c.cmd == "stick" && c.args.size() >= 2) {
             s_pad.lx = (float)atof(c.args[0].c_str());
             s_pad.ly = (float)atof(c.args[1].c_str());
+        } else if (c.cmd == "trigger" && c.args.size() >= 2) {
+            s_pad.lt = (float)atof(c.args[0].c_str());
+            s_pad.rt = (float)atof(c.args[1].c_str());
         } else if (c.cmd == "xp" && c.args.size() >= 1) {
             if (p && p->evolutionHandler()) p->evolutionHandler()->AddEvolutionPoints((float)atof(c.args[0].c_str()), false);
         } else if (c.cmd == "damage" && c.args.size() >= 1) {

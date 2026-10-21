@@ -24,6 +24,12 @@
 //   big-endian 360 is 0xRRGGBBAA.  It is declared D3DDECLTYPE_D3DCOLOR (which decodes
 //   0xAARRGGBB), so the VS input arrives as (G,B,A,R) and is swizzled back with .argb.
 // * D3DRS_HALFPIXELOFFSET = TRUE gives GL/D3D10-style pixel centres, like the PC build.
+// * Colour space: the game is a linear colour space Unity project (PlayerSettings.m_ActiveColorSpace = 1).
+//   Colour textures are sRGB (A8 font/alpha textures linear), vertex/material colours are converted to linear,
+//   blending happens in linear and the frame is written back as sRGB.  Here: colour textures use gamma formats
+//   (MAKESRGBFMT: the sampler linearises), the vertex shader converts colours, and the back buffer is a gamma
+//   EDRAM target (blends in linear, stores gamma) resolved into a gamma front buffer.  Without this every
+//   translucent sprite / UI panel / fade blends too dark.
 // * readPixels (test screenshots): the finished frame is still in EDRAM until present(), so it is
 //   resolved into a linear A8R8G8B8 texture and read on the CPU (Xenia: --readback_resolve=full).
 #include "../../render/rhi.h"
@@ -42,12 +48,15 @@ static const char* HLSL_SRC =
     "float4 u_col3 : register(c3);\n"
     "struct VSIn { float3 pos : POSITION; float2 uv : TEXCOORD0; float4 col : COLOR0; float4 tint : COLOR1; float4 aux : TEXCOORD1; };\n"
     "struct VSOut { float4 pos : POSITION; float2 uv : TEXCOORD0; float4 col : TEXCOORD1; float4 aux : TEXCOORD2; float4 tint : TEXCOORD3; };\n"
+    "float3 srgb_to_linear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }\n"
     "VSOut vs_main(VSIn i) {\n"
     "  VSOut o;\n"
     "  o.pos = u_col0 * i.pos.x + u_col1 * i.pos.y + u_col3;\n"   // column-major view-proj, z = 0, w = 1
     "  o.uv = i.uv;\n"
     "  o.col = i.col.argb;\n"
+    "  o.col.rgb = srgb_to_linear(o.col.rgb);\n"
     "  o.tint = i.tint.argb;\n"
+    "  o.tint.rgb = srgb_to_linear(o.tint.rgb);\n"
     "  o.aux = i.aux;\n"
     "  return o;\n"
     "}\n"
@@ -63,7 +72,7 @@ static const char* HLSL_SRC =
     "}\n"
     "float4 ps_water(PSIn i) : COLOR0 {\n"
     "  float4 c = tex2D(s_tex, i.uv) * i.col;\n"
-    "  if (i.aux.z < i.aux.x) { c.rgb = lerp(c.rgb, float3(0.35, 0.62, 0.78), 0.45); c.a *= i.aux.y; }\n"
+    "  if (i.aux.z < i.aux.x) { c.rgb = lerp(c.rgb, srgb_to_linear(float3(0.35, 0.62, 0.78)), 0.45); c.a *= i.aux.y; }\n"
     "  return tinted(c, i.tint);\n"
     "}\n"
     "float4 ps_grey(PSIn i) : COLOR0 {\n"
@@ -97,6 +106,7 @@ public:
     bool init();
     void shutdown();
     void present() {
+        StageScope st("rhi: Present");
         m_dev->Present(NULL, NULL, NULL, NULL);
     }
     int width() const { return m_w; }
@@ -151,7 +161,8 @@ bool RHI_D3D9::init() {
     ZeroMemory(&pp, sizeof(pp));
     pp.BackBufferWidth = m_w;
     pp.BackBufferHeight = m_h;
-    pp.BackBufferFormat = D3DFMT_A8R8G8B8;
+    pp.BackBufferFormat = (D3DFORMAT)MAKESRGBFMT(D3DFMT_A8R8G8B8);          // linear blending, gamma storage
+    pp.FrontBufferFormat = (D3DFORMAT)MAKESRGBFMT(D3DFMT_LE_X8R8G8B8);
     pp.BackBufferCount = 1;
     pp.MultiSampleType = D3DMULTISAMPLE_NONE;
     pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
@@ -264,12 +275,14 @@ TexHandle RHI_D3D9::createTexture(int w, int h, TexFormat fmt, int mips, const v
     if (mips < 1) mips = 1;
     D3DFORMAT f;
     switch (fmt) {
-    case TF_RGBA8: f = linear ? D3DFMT_LIN_A8R8G8B8 : D3DFMT_A8R8G8B8; break;
-    case TF_DXT1: f = linear ? D3DFMT_LIN_DXT1 : D3DFMT_DXT1; break;
-    case TF_DXT5: f = linear ? D3DFMT_LIN_DXT5 : D3DFMT_DXT5; break;
+    // colour textures are sRGB (see "Colour space" above)
+    case TF_RGBA8: f = (D3DFORMAT)MAKESRGBFMT(linear ? D3DFMT_LIN_A8R8G8B8 : D3DFMT_A8R8G8B8); break;
+    case TF_DXT1: f = (D3DFORMAT)MAKESRGBFMT(linear ? D3DFMT_LIN_DXT1 : D3DFMT_DXT1); break;
+    case TF_DXT5: f = (D3DFORMAT)MAKESRGBFMT(linear ? D3DFMT_LIN_DXT5 : D3DFMT_DXT5); break;
     default: f = linear ? D3DFMT_LIN_A8 : D3DFMT_A8; break;
     }
     IDirect3DTexture9* t = NULL;
+    StageScope st("rhi: CreateTexture / LockRect");
     if (FAILED(m_dev->CreateTexture(w, h, mips, 0, f, D3DPOOL_DEFAULT, &t, NULL)) || !t) {
         CRAB_LOG("x360: CreateTexture %dx%d fmt %d failed\n", w, h, (int)fmt);
         return INVALID_TEX;
@@ -308,7 +321,17 @@ void RHI_D3D9::destroyTexture(TexHandle h) {
     D3DTex* t = m_tex.find(h);
     if (!t) return;
     // make sure the GPU is no longer reading it
+    StageScope st("rhi: destroyTexture BlockUntilIdle");
     m_dev->BlockUntilIdle();
+    // The 360 runtime doesn't reference-count resources bound to the device and keeps writing fences into the
+    // bound textures' headers: a texture released while still set on sampler 0 has its (heap) header written
+    // after it was freed, corrupting whatever reuses that memory.  Unbind it first.
+    IDirect3DBaseTexture9* bound = NULL;
+    m_dev->GetTexture(0, &bound);
+    if (bound) {
+        if (bound == t->tex) m_dev->SetTexture(0, m_white);
+        bound->Release();
+    }
     if (t->tex) t->tex->Release();
     m_tex.erase(h);
 }
@@ -379,6 +402,7 @@ void RHI_D3D9::setScissor(bool enable, int x, int y, int w, int h) {
 }
 
 void RHI_D3D9::drawChunk(const Vertex* v, int nv, const u16* idx, int ni) {
+    StageScope st("rhi: DrawIndexedPrimitiveUP");
     m_dev->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, nv, ni / 3, idx, D3DFMT_INDEX16, v, sizeof(Vertex));
 }
 
@@ -425,13 +449,15 @@ void RHI_D3D9::draw(const Vertex* v, int nv, const u16* idx, int ni, TexHandle t
 
 bool RHI_D3D9::readPixels(u8* rgba) {
     if (!m_readback &&
-        FAILED(m_dev->CreateTexture(m_w, m_h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &m_readback, NULL))) {
+        FAILED(m_dev->CreateTexture(m_w, m_h, 1, 0, (D3DFORMAT)MAKESRGBFMT(D3DFMT_A8R8G8B8), D3DPOOL_DEFAULT, &m_readback, NULL))) {
         CRAB_LOG("x360: readPixels: CreateTexture failed\n");
         m_readback = 0;
         return false;
     }
     // copy render target 0 out of EDRAM (no clear: present() still shows this frame) into a tiled
-    // texture - the usual resolve destination - and untile it on the CPU
+    // texture - the usual resolve destination - and untile it on the CPU.  The texture has the back
+    // buffer's gamma format, so the resolve keeps the sRGB-encoded values the display gets.
+    StageScope st("rhi: readPixels Resolve / BlockUntilIdle / LockRect");
     m_dev->Resolve(D3DRESOLVE_RENDERTARGET0, NULL, m_readback, NULL, 0, 0, NULL, 1.0f, 0, NULL);
     m_dev->BlockUntilIdle();
     D3DLOCKED_RECT lr;

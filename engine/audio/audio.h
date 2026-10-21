@@ -93,6 +93,8 @@ void setDebug(bool on); // log events, sounds, states and music transitions (PC:
 // Platform audio backend (engine/platform/*/audio_*.cpp)
 bool audio_backend_init();
 void audio_backend_shutdown();
+// Test switch (--audio-null): the backend keeps mixing at the output rate but discards the result
+extern bool g_audioNullOutput;
 
 } // namespace crab
 

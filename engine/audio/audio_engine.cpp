@@ -217,6 +217,7 @@ static void apply_param(Accum& a, const char* param, float v) {
     else if (!strcmp(param, "hpf")) a.hpf += v;
 }
 
+
 static void add_dynamic(const NodeData* d, Emitter* em, Accum& a) {
     if (d->hasStates) {
         Node st = d->n[kStates];
@@ -1496,4 +1497,6 @@ Stats stats() {
 }
 
 } // namespace audio
+bool g_audioNullOutput = false;
+
 } // namespace crab

@@ -14,6 +14,10 @@ CRAB_REGISTER_SCRIPT(MMProgressBar, "MoreMountains.Tools.MMProgressBar")
 static ComponentRegistrar s_reg_ProgressBarWithText("World.ProgressBarWithText", &component_factory<MMProgressBar>);
 CRAB_REGISTER_SCRIPT(MMFloatingTextSpawner, "MoreMountains.Feedbacks.MMFloatingTextSpawner")
 CRAB_REGISTER_SCRIPT(MMFlash, "MoreMountains.Feedbacks.MMFlash")
+CRAB_DEFINE_COMPONENT(VirtualMouseUI, Component)
+CRAB_REGISTER_SCRIPT(VirtualMouseUI, "World.UI.VirtualMouseUI")
+CRAB_DEFINE_COMPONENT(KeyboardMouseCursor, Component)
+CRAB_REGISTER_SCRIPT(KeyboardMouseCursor, "World.UI.KeyboardMouseCursor")
 
 // ------------------------------------------------------------------ helpers
 GameObject* ui_find(GameObject* root, const char* name) {
@@ -301,6 +305,29 @@ static void hook_graphic_color(Component* c, const Color& col) {
 }
 
 static void hook_flash(const Color& c, float duration, float alpha, int id) { MMFlash::FlashAll(c, duration, alpha, id); }
+
+void ui_close_gaps(GameObject* column, UIColumnSlots& c) {
+    if (!column) return;
+    Transform* t = column->transform();
+    if (c.slots.empty()) {
+        for (u32 i = 0; i < t->childCount(); ++i)
+            if (t->child(i)->isRectTransform()) {
+                RectTransform* rt = static_cast<RectTransform*>(t->child(i));
+                c.items.push_back(rt);
+                c.slots.push_back(rt->anchoredPosition);
+            }
+        // top to bottom (sibling order isn't the visual order)
+        for (u32 i = 0; i < c.slots.size(); ++i)
+            for (u32 j = i + 1; j < c.slots.size(); ++j)
+                if (c.slots[j].y > c.slots[i].y) {
+                    std::swap(c.slots[i], c.slots[j]);
+                    std::swap(c.items[i], c.items[j]);
+                }
+    }
+    u32 k = 0;
+    for (u32 i = 0; i < c.items.size(); ++i)
+        if (c.items[i]->gameObject()->activeSelf()) c.items[i]->setAnchoredPosition(c.slots[k++]);
+}
 
 void ScreenManagement::SetPausableScreenShown(const void* screen, bool shown) {
     static std::vector<const void*> s_active;   // _activePausableScreenElements
