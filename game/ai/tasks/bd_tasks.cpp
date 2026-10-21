@@ -165,7 +165,7 @@ protected:
         m_nav->SetMovementType(m_state->i);
         Vec2 q;
         if (!walkable(p, q)) return false;
-        bool ok = m_nav->SetDestination(q, stop);
+        bool ok = m_nav->SetDestination(this, q, stop);
         if (!ok) m_retryAt = Time::time + 0.5f;
         return ok;
     }

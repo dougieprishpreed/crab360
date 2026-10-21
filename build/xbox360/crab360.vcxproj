@@ -211,6 +211,8 @@
     <ClCompile Include="..\..\game\world\world_events.cpp" />
     <ClCompile Include="..\..\game\world\world_helpers.cpp" />
     <ClCompile Include="..\..\game\world\ai\ai_detection.cpp" />
+    <ClCompile Include="..\..\game\world\ai\auto_guide.cpp" />
+    <ClCompile Include="..\..\game\world\ai\nav_mesh_helper.cpp" />
     <ClCompile Include="..\..\game\world\ai\pack.cpp" />
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp" />
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp" />
@@ -287,6 +289,8 @@
     <ClInclude Include="..\..\game\world\world_events.h" />
     <ClInclude Include="..\..\game\world\world_helpers.h" />
     <ClInclude Include="..\..\game\world\ai\ai_detection.h" />
+    <ClInclude Include="..\..\game\world\ai\auto_guide.h" />
+    <ClInclude Include="..\..\game\world\ai\nav_mesh_helper.h" />
     <ClInclude Include="..\..\game\world\ai\pack.h" />
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h" />
     <ClInclude Include="..\..\game\world\camera\cinemachine.h" />

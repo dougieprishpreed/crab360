@@ -297,6 +297,12 @@
     <ClCompile Include="..\..\game\world\ai\ai_detection.cpp">
       <Filter>game\world\ai</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\ai\auto_guide.cpp">
+      <Filter>game\world\ai</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\ai\nav_mesh_helper.cpp">
+      <Filter>game\world\ai</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\ai\pack.cpp">
       <Filter>game\world\ai</Filter>
     </ClCompile>
@@ -519,6 +525,12 @@
       <Filter>game\world</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\ai\ai_detection.h">
+      <Filter>game\world\ai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\ai\auto_guide.h">
+      <Filter>game\world\ai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\ai\nav_mesh_helper.h">
       <Filter>game\world\ai</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\ai\pack.h">

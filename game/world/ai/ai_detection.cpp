@@ -1,5 +1,6 @@
 #include "ai_detection.h"
 #include "pack.h"
+#include "nav_mesh_helper.h"
 #include "../characters/charm.h"
 #include "../characters/enemies/enemies.h"
 #include "../characters/stat_character.h"
@@ -26,17 +27,6 @@ static const float TIME_BETWEEN_UPDATES = 0.2f;     // TIME_BETWEEN_FLEE/ATTACK/
 
 static GameObject* sv_go(bd::SharedVar* v) { return v ? v->gameObject() : 0; }
 static void sv_set_go(bd::SharedVar* v, GameObject* g) { if (v) v->setGameObject(g); }
-
-// NavMeshHelper.GetTerrainTypeAsNavMeshAreaBit
-static u32 terrain_area_bit(int terrain) {
-    switch (terrain) {
-    case 1: return 0x10;
-    case 2: return 0x40;
-    case 3: return 0x20;
-    case 4: return 0x80;
-    }
-    return 1;
-}
 
 static bool is_spider(int archetype) { return (u32)(archetype - 2000) < 3 || (u32)(archetype - 1040) < 3 || archetype == 5020; }
 
@@ -1274,7 +1264,7 @@ bool AIDetectionController::CanReachTarget(const GridCellId& cell, bool checkTer
     BasicEnemyCharacter* e = EnemyCharacter();
     NavMeshAgent* agent = e && e->navigation() ? e->navigation()->agent() : 0;
     if (!agent) return false;
-    return (terrain_area_bit(terrain) & agent->areaMask) != 0;
+    return (NavMeshHelper::GetTerrainTypeAsNavMeshAreaBit(terrain) & agent->areaMask) != 0;
 }
 
 // TriggerParentTriggerEnter2D / Exit2D persistent calls

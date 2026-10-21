@@ -98,6 +98,7 @@ public:
 
     // --- accessors
     BasicEnemyCharacter* EnemyCharacter() const;
+    GameObject* SensorsRoot() const { return _sensorsRoot.get(); }
     BehaviorTree* behaviourTree() const { return _behaviourTree; }
     bool HasInitializedBt() const { return m_btReady; }
     Event0 OnBehaviourTreeReady;                       // TriggerWhenBehaviourTreeReady

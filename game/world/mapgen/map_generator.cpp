@@ -340,7 +340,10 @@ float MapGenerator::GetWaterDepth(const GridCellId& c) const {
 }
 
 float MapGenerator::GetWaterPenaltySpeedImpact(const Vec2& p) const {
-    float d = GetWaterDepth(GetGridCellIdFromWorldPos(p));
+    return GetWaterPenaltySpeedImpact(GetWaterDepth(GetGridCellIdFromWorldPos(p)));
+}
+
+float MapGenerator::GetWaterPenaltySpeedImpact(float d) const {
     return m_waterDepthToSpeedImpact.empty() ? d : m_waterDepthToSpeedImpact.evaluate(d);
 }
 

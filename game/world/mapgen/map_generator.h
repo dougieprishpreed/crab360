@@ -133,6 +133,7 @@ public:
     // Water depth (0..1) and the matching speed penalty factor
     float GetWaterDepth(const GridCellId& c) const;
     float GetWaterPenaltySpeedImpact(const Vec2& worldPos) const;
+    float GetWaterPenaltySpeedImpact(float waterDepthInfluence) const;
     float GetTerrainMovementPenalty(const Vec2& worldPos) const;
     // Blocking bramble (boss arenas): AI does not cross between the inside and outside of an area
     bool IsBlockingBrambleInPlay() const { return m_numBlockingBrambles > 0; }

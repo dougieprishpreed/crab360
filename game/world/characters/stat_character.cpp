@@ -3,6 +3,7 @@
 #include "../mapgen/map_generator.h"
 #include "charm.h"
 #include "../evolutions/evolution.h"
+#include "water_level.h"
 #include <algorithm>
 
 namespace crab {
@@ -202,14 +203,14 @@ void HealthAutoRefill::update() {
 // ======================================================================= StatCharacter
 StatCharacter::StatCharacter()
     : _attackManager(0), _dashManager(0), _movementController(0), _movementSpeedModificationController(0), _physicalCollider(0),
-      _hpRegenerator(0), _reachParentTransform(0), _rigidbody(0), _gridCellTrackable(0), m_charmController(0), m_sprintMode(Sprint_None), m_timeLastSprinting(-1000),
-      m_soakCooldown(1), m_statsBound(false), m_baseRadius(0.5f) {}
+      _hpRegenerator(0), _reachParentTransform(0), _rigidbody(0), _gridCellTrackable(0), _waterLevelController(0), m_charmController(0), m_sprintMode(Sprint_None), m_timeLastSprinting(-1000),
+      m_soakCooldown(1), m_statsBound(false), m_baseRadius(0.5f), m_terrainBound(false) {}
 
 void StatCharacter::load(LoadContext& ctx, const Node& d) {
     Character::load(ctx, d);
     static const Key kAM("_attackManager"), kDM("_dashManager"), kMC("_movementController"), kMSMC("_movementSpeedModificationController"),
         kPC("_physicalCollider"), kHR("_hpRegenerator"), kRPT("_reachParentTransform"), kRB("_rigidbody"),
-        kGCT("_gridCellTrackable");
+        kGCT("_gridCellTrackable"), kWLC("_waterLevelController");
     _attackManager = (CharacterAttackManager*)ctx.component(d[kAM]);
     _dashManager = (CharacterDashManager*)ctx.component(d[kDM]);
     _movementController = ctx.get<AMovementController>(d[kMC]);
@@ -219,6 +220,7 @@ void StatCharacter::load(LoadContext& ctx, const Node& d) {
     _reachParentTransform = ctx.transform(d[kRPT]);
     _rigidbody = ctx.get<Rigidbody2D>(d[kRB]);
     _gridCellTrackable = ctx.get<WorldMapGridCellTrackable>(d[kGCT]);
+    _waterLevelController = ctx.get<WaterLevelController>(d[kWLC]);
 }
 
 void StatCharacter::Initialization() {
@@ -234,6 +236,35 @@ void StatCharacter::Initialization() {
     }
     m_status.OnStatusAdded.add<StatCharacter, &StatCharacter::onStatusAdded>(this);
     m_status.OnStatusRemoved.add<StatCharacter, &StatCharacter::onStatusRemoved>(this);
+    if (_gridCellTrackable && !m_terrainBound) {
+        _gridCellTrackable->OnCurrentTerrainChanged.add<StatCharacter, &StatCharacter::OnCurrentTerrainTypeDataChanged>(this);
+        m_terrainBound = true;
+    }
+}
+
+void StatCharacter::OnCurrentTerrainTypeDataChanged(WorldMapGridCellTrackable*, int) { RecalculateMovementSpeed(); }
+
+float StatCharacter::CalculateAllowedSpeedFromMovementTile(float originalSpeed, int terrainType, const TerrainTileMapData* terrainTypeData) const {
+    float speed = originalSpeed;
+    if (terrainTypeData && terrainTypeData->movementPenalty > 0) {
+        float penalty = terrainTypeData->movementPenalty;
+        if (terrainType == TT_Water) {
+            MapGenerator* map = MapGenerator::instance();
+            float depth = _waterLevelController ? _waterLevelController->CurrentWaterDepthInfluence() : 0.0f;
+            if (map) penalty *= map->GetWaterPenaltySpeedImpact(depth);
+        }
+        AEntityStats* s = const_cast<StatCharacter*>(this)->EntityStats();
+        float adaptation = s ? s->TerrainAdaptation.value() : 0.0f;
+        if (s) {
+            if (terrainType == TT_Sand) adaptation += s->SandTerrainAdaptation.value();
+            else if (terrainType == TT_Water) adaptation += s->WaterTerrainAdaptation.value();
+            else if (terrainType == TT_Snow) adaptation += s->SnowTerrainAdaptation.value();
+        }
+        float reduction = penalty * originalSpeed;
+        if (adaptation > 0) reduction = crab_max(0.0f, reduction - adaptation * reduction);
+        speed = originalSpeed - reduction;
+    }
+    return crab_clamp(speed, 0.2f, 40.0f);
 }
 
 void StatCharacter::onStatusAdded(int s) {
@@ -255,7 +286,11 @@ void StatCharacter::onEnable() {
 
 void StatCharacter::onDisable() { Character::onDisable(); }
 
-void StatCharacter::onDestroy() { unbindStats(); }
+void StatCharacter::onDestroy() {
+    unbindStats();
+    if (m_terrainBound && _gridCellTrackable) _gridCellTrackable->OnCurrentTerrainChanged.remove<StatCharacter, &StatCharacter::OnCurrentTerrainTypeDataChanged>(this);
+    m_terrainBound = false;
+}
 
 void StatCharacter::onCollisionEnter2D(const Collision2D& c) { OnCollidedWithObject.invoke(&c); }
 
@@ -487,6 +522,8 @@ void PlayerCharacter::RecalculateMovementSpeed() {
     float speed = ws->PlayerSpeedStatToActualSpeedCurve.evaluate(s->MovementSpeed.value());
     if (m_sprintMode == Sprint_Sprinting) speed *= s->SprintSpeedMultiplier.value();
     else if (m_sprintMode == Sprint_Recovering) speed *= s->SprintRecoveryImpactSpeedMultiplier.value();
+    if (!_gridCellTrackable) return;
+    speed = CalculateAllowedSpeedFromMovementTile(speed, _gridCellTrackable->CurrentTerrainType(), _gridCellTrackable->CurrentTerrainTileData());
     if (_movementSpeedModificationController) speed *= _movementSpeedModificationController->CurrentModifier();
     speed += ws->PlayerHiddenSpeedFlatAddition;
     CharacterMovement* cm = FindAbility<CharacterMovement>();

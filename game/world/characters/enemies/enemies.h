@@ -33,6 +33,10 @@ int ai_archetype(StatCharacter* c);           // -1 for the player
 bool ai_is_alive(StatCharacter* c);
 
 // ------------------------------------------------------------------ navigation
+enum ENavigationType { NavigationType_None = 0, NavigationType_Position = 1, NavigationType_Transform = 2 };
+
+// World.Characters.Enemies.Navigation.NavMeshController.  Requesters (IAIMovementRequester) and speed modifiers
+// (IMovementSpeedModifier) are identity-only interfaces in the game; like the movement disablers they are keyed by pointer.
 class NavMeshController : public AMovementController {
     CRAB_DECLARE_COMPONENT(NavMeshController)
 public:
@@ -44,37 +48,71 @@ public:
     int updateFlags() const { return WANT_UPDATE; }
     void InitialiseEnemyStats(BasicEnemyCharacter* c);
 
-    Vec2 MovementVelocity() const;
-    void StopCurrentMovement() { Stop(); }
-    void RecalculateMovementSpeed();
-
-    bool SetDestination(const Vec2& p, float stoppingDistance);
-    // follow a transform (re-paths when it moves; offset in world units)
-    bool SetTargetDestination(Transform* t, float stoppingDistance, const Vec2& offset = Vec2());
-    void Stop();
-    void Warp(const Vec2& p);
-    void SetMovementType(int t) { if (t != MovementType) { MovementType = t; RecalculateMovementSpeed(); } }
-    bool IsStopped() const;
-    bool HasPath() const;
-    float RemainingDistance() const;
-    float Radius() const;
-    Vec2 Destination() const;
-    float Speed() const;
-    NavMeshAgent* agent() const { return _navMeshAgent; }
     AIDetectionController* detection() const { return _aiDetectionController; }
-    int MovementType;
+    bool IsCurrentlyControllerByGroupMovementBehaviour;
+    int NavigationType() const { return m_navigationType; }
+    const Vec2& LatestSetDestination() const { return m_latestSetDestination; }
+    Transform* CurrentTransformTargetDestination() const { return m_currentTransformTargetDestination.get(); }
+    const Vec2& CurrentTransformTargetOffset() const { return m_currentTransformTargetOffset; }
+    const void* CurrentMovementRequester() const { return m_currentMovementRequester; }
+    bool IsMovementEnabled() const { return !IsMovementDisabled(); }
+    bool IsOnNavMesh() const;
+    u32 AreaMask() const;
+    float RemainingDistance() const;
+    float StoppingDistance() const;
+    Vec2 Destination() const;
+    bool IsStopped() const;
+    float Radius() const;
+    bool HasPath() const;
+    bool PathPending() const;
+    bool IsPathStale() const;
+    Vec2 MovementVelocity() const;
+    float Height() const;
+    float Speed() const;
+    int MovementType() const { return __movementType; }
+    void SetMovementType(int value);
+
+    void ResetStoppingDistance();
+    bool RequiresPathReplan() const;
+    void SetStoppingDistance(float distance);
+    // stoppingDistanceOverride < 0: no override (Nullable<float> without a value)
+    bool SetTargetDestination(const void* requester, Transform* target, float stoppingDistanceOverride = -1.0f, const Vec2& offset = Vec2());
+    bool SetDestination(const void* requester, const Vec2& destination, float stoppingDistanceOverride = -1.0f);
+    void Warp(const Vec2& destination);
+    bool CanAgentStepOnTerrain(int terrainType) const;
+    void StopCurrentMovement();
+    void Stop() { StopCurrentMovement(); }
+    void StopTrackingTargetAndKillCurrentPathfinding();
+    void RecalculateMovementSpeed();
+    void RegisterMovementSpeedModifier(const void* modifier, float multiplier);
+    void UnregisterMovementSpeedModifier(const void* modifier);
+    NavMeshAgent* agent() const { return _navMeshAgent; }
 protected:
     void DoRefreshMovementState(bool isEnabled);
+private:
+    void CheckIfNeedsToUpdateTransformDestination();
+    bool UpdateNavMeshDestination(Vec2& destination, bool changeStoppingDistance, float stoppingDistanceOverride);
+    float GetBaseSpeed(int movementState) const;
+    float CalculateMovementSpeedMultiplier() const;
     void onSpeedModifierChanged(float) { RecalculateMovementSpeed(); }
     AIDetectionController* _aiDetectionController;
-    NavMeshAgent* _navMeshAgent;
     MovementSpeedModificationController* _movementSpeedModificationController;
-    float _activeRegionRecheck, _otherRegionsRecheck, _distanceNeededToMoveToRetriggerPathing;
-    BasicEnemyCharacter* m_character;
-    Ref<Transform> m_followTarget;
-    Vec2 m_followOffset, m_lastFollowPos;
-    float m_followStopping, m_nextRecheck;
-    bool m_moving;
+    NavMeshAgent* _navMeshAgent;
+    BasicEnemyCharacter* _enemyCharacter;
+    float _activeRegionTimeBetweenRecheckingTransformDestinationRecalculations;
+    float _otherRegionsTimeBetweenRecheckingTransformDestinationRecalculations;
+    float _distanceNeededToMoveToRetriggerPathing;
+    int m_navigationType;
+    Vec2 m_latestSetDestination;
+    Ref<Transform> m_currentTransformTargetDestination;
+    Vec2 m_currentTransformTargetOffset;
+    float _timeLastSetDestination;
+    const void* m_currentMovementRequester;
+    int __movementType;
+    float _frequencyToUpdateReturnToOwnerSpeed;
+    float _timeLastRecalculatedMovementSpeed;
+    std::vector<std::pair<const void*, float> > _movementSpeedModifiers;
+    bool m_moving;     // port: Walking animator bool edge
 };
 
 // ------------------------------------------------------------------ attacks

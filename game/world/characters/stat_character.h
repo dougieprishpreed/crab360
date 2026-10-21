@@ -12,6 +12,8 @@ namespace crab {
 
 class CharacterAttackManager;
 class WorldMapGridCellTrackable;
+class WaterLevelController;
+struct TerrainTileMapData;
 class ACharmController;
 class CharacterDashManager;
 class EvolutionHandler;
@@ -134,6 +136,8 @@ public:
     virtual bool IsPlayerCharacter() const { return false; }
     virtual float Radius() const;
     virtual void RecalculateMovementSpeed() {}
+    // terrain movement penalty (water scaled by depth), reduced by the terrain adaptation stats
+    float CalculateAllowedSpeedFromMovementTile(float originalSpeed, int terrainType, const TerrainTileMapData* terrainTypeData) const;
     float CalculateDamageValue(int damageType, float multiplier = 1.0f);
     float ApplyGeneralDamageModifier(float d) { return d * EntityStats()->GeneralDamageMultiplier.value(); }
     float ApplyPoisonDamageModifier(float d) { return d * EntityStats()->PoisonDamageMultiplier.value(); }
@@ -175,6 +179,8 @@ protected:
     void unbindStats();
     void onStatusAdded(int s);
     void onStatusRemoved(int s);
+    virtual void OnCurrentTerrainTypeDataChanged(WorldMapGridCellTrackable* gridPos, int terrainType);
+    bool m_terrainBound;
     CharacterAttackManager* _attackManager;
     CharacterDashManager* _dashManager;
     AMovementController* _movementController;
@@ -184,6 +190,7 @@ protected:
     Transform* _reachParentTransform;
     Rigidbody2D* _rigidbody;
     WorldMapGridCellTrackable* _gridCellTrackable;
+    WaterLevelController* _waterLevelController;
     ACharmController* m_charmController;
     StatusSet m_status;
     std::vector<const void*> m_visibilityCloakers;

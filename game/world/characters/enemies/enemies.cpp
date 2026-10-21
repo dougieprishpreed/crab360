@@ -1,4 +1,7 @@
+#include "../../ai/nav_mesh_helper.h"
 #include "enemies.h"
+#include "../charm.h"
+#include "../../ai/pack.h"
 #include "../../../ai/bd/bd.h"
 #include "../../items/items.h"
 #include "../../navigation/nav_grid.h"
@@ -56,125 +59,291 @@ CRAB_DEFINE_COMPONENT(NavMeshController, AMovementController)
 CRAB_REGISTER_SCRIPT(NavMeshController, "World.Characters.Enemies.Navigation.NavMeshController")
 
 NavMeshController::NavMeshController()
-    : MovementType(Move_Wander), _aiDetectionController(0), _navMeshAgent(0), _movementSpeedModificationController(0),
-      _activeRegionRecheck(0.2f), _otherRegionsRecheck(1), _distanceNeededToMoveToRetriggerPathing(0.25f), m_character(0),
-      m_followStopping(0), m_nextRecheck(0), m_moving(false) {}
+    : IsCurrentlyControllerByGroupMovementBehaviour(false), _aiDetectionController(0), _movementSpeedModificationController(0), _navMeshAgent(0),
+      _enemyCharacter(0), _activeRegionTimeBetweenRecheckingTransformDestinationRecalculations(0.2f),
+      _otherRegionsTimeBetweenRecheckingTransformDestinationRecalculations(1), _distanceNeededToMoveToRetriggerPathing(0.25f),
+      m_navigationType(NavigationType_None), _timeLastSetDestination(0), m_currentMovementRequester(0), __movementType(Move_Wander),
+      _frequencyToUpdateReturnToOwnerSpeed(0.25f), _timeLastRecalculatedMovementSpeed(0), m_moving(false) {}
 
 void NavMeshController::load(LoadContext& ctx, const Node& d) {
     static const Key kAI("_aiDetectionController"), kAgent("_navMeshAgent"), kMS("_movementSpeedModificationController"),
         kA("_activeRegionTimeBetweenRecheckingTransformDestinationRecalculations"),
-        kO("_otherRegionsTimeBetweenRecheckingTransformDestinationRecalculations"), kDist("_distanceNeededToMoveToRetriggerPathing");
+        kO("_otherRegionsTimeBetweenRecheckingTransformDestinationRecalculations"), kDist("_distanceNeededToMoveToRetriggerPathing"),
+        kRet("_frequencyToUpdateReturnToOwnerSpeed");
     _aiDetectionController = ctx.get<AIDetectionController>(d[kAI]);
     _navMeshAgent = ctx.get<NavMeshAgent>(d[kAgent]);
     _movementSpeedModificationController = ctx.get<MovementSpeedModificationController>(d[kMS]);
-    _activeRegionRecheck = d[kA].asFloat(0.2f);
-    _otherRegionsRecheck = d[kO].asFloat(1);
+    _activeRegionTimeBetweenRecheckingTransformDestinationRecalculations = d[kA].asFloat(0.2f);
+    _otherRegionsTimeBetweenRecheckingTransformDestinationRecalculations = d[kO].asFloat(1);
     _distanceNeededToMoveToRetriggerPathing = d[kDist].asFloat(0.25f);
+    _frequencyToUpdateReturnToOwnerSpeed = d[kRet].asFloat(0.25f);
 }
 
 void NavMeshController::awake() {
-    m_character = getComponent<BasicEnemyCharacter>();
     if (!_navMeshAgent) _navMeshAgent = getComponent<NavMeshAgent>();
     if (!_movementSpeedModificationController) _movementSpeedModificationController = getComponent<MovementSpeedModificationController>();
     if (_movementSpeedModificationController)
         _movementSpeedModificationController->MovementSpeedChangedEvent.add<NavMeshController, &NavMeshController::onSpeedModifierChanged>(this);
-    // movement is applied through the TopDownController2D (rigidbody + collisions); the agent only steers
+    // port: movement is applied through the TopDownController2D (rigidbody + collisions); the agent only steers
     if (_navMeshAgent) _navMeshAgent->updatePosition = false;
 }
 
 void NavMeshController::onDisable() {
-    if (_navMeshAgent) _navMeshAgent->ResetPath();
+    if (_aiDetectionController && _navMeshAgent) {
+        _navMeshAgent->stoppingDistance = _aiDetectionController->EntityRadius() + 0.1f;
+        m_currentMovementRequester = 0;
+        m_currentTransformTargetDestination.reset();
+        _navMeshAgent->setEnabled(true);
+        _movementSpeedModifiers.clear();
+    }
 }
 
 void NavMeshController::InitialiseEnemyStats(BasicEnemyCharacter* c) {
-    m_character = c;
+    _enemyCharacter = c;
+    if (_enemyCharacter && _navMeshAgent) _navMeshAgent->angularSpeed = _enemyCharacter->Stats().TurningSpeed.value();
+}
+
+void NavMeshController::SetMovementType(int value) {
+    if (__movementType == value) return;
+    __movementType = value;
     RecalculateMovementSpeed();
 }
 
-void NavMeshController::RecalculateMovementSpeed() {
-    if (!_navMeshAgent || !m_character) return;
-    EnemyStats& s = m_character->Stats();
-    float v;
-    switch (MovementType) {
-    case Move_Flee: v = s.FleeSpeed.value(); break;
-    case Move_Chase: v = s.ChaseSpeed.value(); break;
-    case Move_PostAttack: {
-        const BasicAiAttackStatsData* a = _aiDetectionController ? _aiDetectionController->attackStats() : 0;
-        v = s.ChaseSpeed.value() * (a ? a->_postAttackTargetSpeedMultiplier : 1.0f);
-        break;
-    }
-    case Move_ReturnToOwner: v = s.MovementSpeed.value() * 1.5f; break;
-    default: v = s.MovementSpeed.value(); break;
-    }
-    if (WorldStats* ws = WorldStats::Instance()) v += ws->EnemyHiddenSpeedFlatAddition;
-    if (_movementSpeedModificationController) v *= _movementSpeedModificationController->CurrentModifier();
-    _navMeshAgent->speed = crab_max(0.0f, v);
-}
-
+bool NavMeshController::IsOnNavMesh() const { return _navMeshAgent && _navMeshAgent->isOnNavMesh(); }
+u32 NavMeshController::AreaMask() const { return _navMeshAgent ? _navMeshAgent->areaMask : 0; }
+float NavMeshController::RemainingDistance() const { return _navMeshAgent ? _navMeshAgent->remainingDistance() : 0.0f; }
+float NavMeshController::StoppingDistance() const { return _navMeshAgent ? _navMeshAgent->stoppingDistance : 0.0f; }
+Vec2 NavMeshController::Destination() const { return _navMeshAgent ? _navMeshAgent->destination() : transform()->position2(); }
+bool NavMeshController::IsStopped() const { return _navMeshAgent && _navMeshAgent->isStopped; }
+float NavMeshController::Radius() const { return _navMeshAgent ? _navMeshAgent->radius : 0.0f; }
+bool NavMeshController::HasPath() const { return _navMeshAgent && _navMeshAgent->hasPath(); }
+bool NavMeshController::PathPending() const { return _navMeshAgent && _navMeshAgent->pathPending(); }
+bool NavMeshController::IsPathStale() const { return _navMeshAgent && _navMeshAgent->isPathStale(); }
 Vec2 NavMeshController::MovementVelocity() const { return _navMeshAgent ? _navMeshAgent->velocity : Vec2(); }
+float NavMeshController::Height() const { return _navMeshAgent ? _navMeshAgent->height : 0.0f; }
+float NavMeshController::Speed() const { return _navMeshAgent ? _navMeshAgent->speed : 0.0f; }
 
-bool NavMeshController::SetDestination(const Vec2& p, float stoppingDistance) {
-    m_followTarget.reset();
-    if (!_navMeshAgent || IsMovementDisabled()) return false;
-    _navMeshAgent->stoppingDistance = crab_max(0.0f, stoppingDistance);
-    _navMeshAgent->isStopped = false;
-    return _navMeshAgent->SetDestination(p);
+void NavMeshController::ResetStoppingDistance() {
+    if (_aiDetectionController && _navMeshAgent) _navMeshAgent->stoppingDistance = _aiDetectionController->EntityRadius() + 0.1f;
 }
 
-bool NavMeshController::SetTargetDestination(Transform* t, float stoppingDistance, const Vec2& offset) {
-    if (!t) return false;
-    Vec2 p = t->position2() + offset;
-    bool ok = SetDestination(p, stoppingDistance);
-    m_followTarget = t;
-    m_followOffset = offset;
-    m_followStopping = stoppingDistance;
-    m_lastFollowPos = p;
-    m_nextRecheck = Time::time + _activeRegionRecheck;
+bool NavMeshController::RequiresPathReplan() const {
+    if (!_navMeshAgent || _navMeshAgent->pathPending()) return false;
+    return !_navMeshAgent->hasPath() || _navMeshAgent->isPathStale() || _navMeshAgent->pathStatus() != 0;
+}
+
+void NavMeshController::SetStoppingDistance(float distance) {
+    if (_navMeshAgent) _navMeshAgent->stoppingDistance = distance;
+}
+
+bool NavMeshController::SetTargetDestination(const void* requester, Transform* target, float stoppingDistanceOverride, const Vec2& offset) {
+    if (!target) {
+        CRAB_LOG("[NavMeshController] Tried setting null TargetDestination for %s\n", gameObject()->name().c_str());
+        StopCurrentMovement();
+        return false;
+    }
+    Vec2 destination = target->position2() + offset;
+    bool ok = UpdateNavMeshDestination(destination, true, stoppingDistanceOverride);
+    if (ok) {
+        m_currentTransformTargetDestination = target;
+        m_currentTransformTargetOffset = offset;
+        m_navigationType = NavigationType_Transform;
+        m_currentMovementRequester = requester;
+    }
     return ok;
 }
 
-void NavMeshController::Stop() {
-    m_followTarget.reset();
-    if (_navMeshAgent) _navMeshAgent->ResetPath();
+bool NavMeshController::SetDestination(const void* requester, const Vec2& destination, float stoppingDistanceOverride) {
+    Vec2 d = destination;
+    bool ok = UpdateNavMeshDestination(d, true, stoppingDistanceOverride);
+    if (ok) {
+        m_currentTransformTargetDestination.reset();
+        m_navigationType = NavigationType_Position;
+        m_currentTransformTargetOffset = Vec2();
+        m_currentMovementRequester = requester;
+    }
+    return ok;
 }
 
-void NavMeshController::Warp(const Vec2& p) {
-    if (_navMeshAgent) _navMeshAgent->Warp(p);
-    else transform()->setPosition2(p);
-    if (Rigidbody2D* rb = getComponent<Rigidbody2D>()) rb->setPosition(p);
+// re-paths towards a moving transform target: when the path is gone, stale or partial (throttled, more so outside
+// the active region), otherwise once the target moved past the stopping distance plus the retrigger distance
+void NavMeshController::CheckIfNeedsToUpdateTransformDestination() {
+    if (!_navMeshAgent || _navMeshAgent->pathPending() || IsMovementDisabled()) return;
+    bool forceRepath = !_navMeshAgent->hasPath() || _navMeshAgent->isPathStale() || _navMeshAgent->pathStatus() != 0;
+    float now = Time::time;
+    if (forceRepath) {
+        if (now < _timeLastSetDestination + _activeRegionTimeBetweenRecheckingTransformDestinationRecalculations) return;
+        WorldMapGridCellTrackable* gct = _enemyCharacter ? _enemyCharacter->GridCellTrackable() : 0;
+        MapGenerator* map = MapGenerator::instance();
+        Region* r = gct && map ? map->GetRegionFromRegionId(gct->CurrentRegionId(), false) : 0;
+        if (!r) return;
+        if (r->state != RS_Active && now < _timeLastSetDestination + _otherRegionsTimeBetweenRecheckingTransformDestinationRecalculations)
+            return;
+    }
+    Transform* t = m_currentTransformTargetDestination.get();
+    if (!t) return;
+    Vec2 destination = t->position2() + m_currentTransformTargetOffset;
+    if (!forceRepath && (destination - m_latestSetDestination).length() < _navMeshAgent->stoppingDistance + _distanceNeededToMoveToRetriggerPathing)
+        return;
+    UpdateNavMeshDestination(destination, false, -1.0f);
 }
 
-bool NavMeshController::IsStopped() const { return !_navMeshAgent || _navMeshAgent->isStopped || !_navMeshAgent->hasPath(); }
-bool NavMeshController::HasPath() const { return _navMeshAgent && _navMeshAgent->hasPath(); }
-float NavMeshController::RemainingDistance() const { return _navMeshAgent && _navMeshAgent->hasPath() ? _navMeshAgent->remainingDistance() : 0.0f; }
-float NavMeshController::Radius() const { return m_character ? m_character->Radius() : (_navMeshAgent ? _navMeshAgent->radius : 0.5f); }
-Vec2 NavMeshController::Destination() const { return _navMeshAgent ? _navMeshAgent->destination() : transform()->position2(); }
-float NavMeshController::Speed() const { return _navMeshAgent ? _navMeshAgent->speed : 0.0f; }
+bool NavMeshController::UpdateNavMeshDestination(Vec2& destination, bool changeStoppingDistance, float stoppingDistanceOverride) {
+    if (!_navMeshAgent || IsMovementDisabled()) return false;
+    if (!_navMeshAgent->isOnNavMesh()) {
+        StopCurrentMovement();
+        return false;
+    }
+    if (destination.x != destination.x || destination.y != destination.y) {
+        CRAB_LOG("[NavMeshController] SamplePosition destination was NaN\n");
+        return false;
+    }
+    NavHit hit;
+    if (!NavGrid::get().samplePosition(destination, _navMeshAgent->height + _navMeshAgent->height, _navMeshAgent->areaMask, hit)) return false;
+    destination = hit.position;
+    float previousStoppingDistance = _navMeshAgent->stoppingDistance;
+    if (changeStoppingDistance) {
+        if (stoppingDistanceOverride < 0) ResetStoppingDistance();
+        else _navMeshAgent->stoppingDistance = stoppingDistanceOverride;
+    }
+    if (_navMeshAgent->isStopped) _navMeshAgent->isStopped = false;
+    if (_navMeshAgent->SetDestination(destination) && (_navMeshAgent->pathPending() || _navMeshAgent->hasPath())) {
+        m_latestSetDestination = destination;
+        _timeLastSetDestination = Time::time;
+        return true;
+    }
+    _navMeshAgent->stoppingDistance = previousStoppingDistance;
+    return false;
+}
+
+void NavMeshController::Warp(const Vec2& destination) {
+    if (_navMeshAgent) _navMeshAgent->Warp(destination);
+    // port: the rigidbody owns the position (the agent doesn't move the transform)
+    if (Rigidbody2D* rb = getComponent<Rigidbody2D>()) rb->setPosition(destination);
+}
+
+bool NavMeshController::CanAgentStepOnTerrain(int terrainType) const {
+    return _navMeshAgent && (NavMeshHelper::GetTerrainTypeAsNavMeshAreaBit(terrainType) & _navMeshAgent->areaMask) != 0;
+}
+
+void NavMeshController::StopCurrentMovement() {
+    if (_navMeshAgent && _navMeshAgent->enabled() && _navMeshAgent->isOnNavMesh()) {
+        _navMeshAgent->isStopped = true;
+        _navMeshAgent->velocity = Vec2();
+        _navMeshAgent->ResetPath();
+        _navMeshAgent->isStopped = IsMovementDisabled();
+        m_currentMovementRequester = 0;
+    }
+    m_navigationType = NavigationType_None;
+}
 
 void NavMeshController::DoRefreshMovementState(bool isEnabled) {
     if (!_navMeshAgent) return;
-    _navMeshAgent->isStopped = !isEnabled;
-    if (!isEnabled) _navMeshAgent->velocity = Vec2();
+    if (_navMeshAgent->isOnNavMesh()) _navMeshAgent->isStopped = !isEnabled;
+    if (_navMeshAgent->enabled() != isEnabled) _navMeshAgent->setEnabled(isEnabled);
+}
+
+void NavMeshController::StopTrackingTargetAndKillCurrentPathfinding() {
+    m_navigationType = NavigationType_None;
+    if (_navMeshAgent && _navMeshAgent->isOnNavMesh()) _navMeshAgent->ResetPath();
+}
+
+void NavMeshController::RecalculateMovementSpeed() {
+    if (!_enemyCharacter || !_navMeshAgent) return;
+    EnemyStats& stats = _enemyCharacter->Stats();
+    float speed = GetBaseSpeed(__movementType);
+    if (_enemyCharacter->SprintMode() == Sprint_Sprinting) speed *= stats.SprintSpeedMultiplier.value();
+    else if (_enemyCharacter->SprintMode() == Sprint_Recovering) speed *= stats.SprintRecoveryImpactSpeedMultiplier.value();
+    speed *= CalculateMovementSpeedMultiplier();
+    if (__movementType != Move_ReturnToOwner) {
+        EnemyCharmController* charm = _aiDetectionController ? _aiDetectionController->enemyCharmController() : 0;
+        if (charm && charm->IsCharmedByPlayer() && _aiDetectionController->generalStats())
+            speed += _aiDetectionController->generalStats()->_additionalSpeedDeltaWhenCharmed;
+    }
+    WorldMapGridCellTrackable* gct = _enemyCharacter->GridCellTrackable();
+    if (!gct) return;
+    speed = _enemyCharacter->CalculateAllowedSpeedFromMovementTile(speed, gct->CurrentTerrainType(), gct->CurrentTerrainTileData());
+    if (!_movementSpeedModificationController || !_aiDetectionController) return;
+    speed *= _movementSpeedModificationController->CurrentModifier();
+    if (PackEntity* pack = _aiDetectionController->packEntity()) speed *= pack->GetSpeedMultiplier();
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return;
+    speed += ws->EnemyHiddenSpeedFlatAddition;
+    _navMeshAgent->acceleration = crab_max(12.0f, speed * 2.5f);
+    _navMeshAgent->speed = speed;
+    _timeLastRecalculatedMovementSpeed = Time::time;
+}
+
+float NavMeshController::GetBaseSpeed(int movementState) const {
+    EnemyStats& stats = _enemyCharacter->Stats();
+    switch (movementState) {
+    case Move_Wander: return stats.MovementSpeed.value();
+    case Move_Flee: return stats.FleeSpeed.value();
+    case Move_Chase: return stats.ChaseSpeed.value();
+    case Move_PostAttack: {
+        const BasicAiAttackStatsData* a = _aiDetectionController ? _aiDetectionController->attackStats() : 0;
+        return stats.ChaseSpeed.value() * (a ? a->_postAttackTargetSpeedMultiplier : 1.0f);
+    }
+    case Move_ReturnToOwner: {
+        // the faster of flee and chase speed, scaled by the distance to the charmer when charmed by the player
+        float flee = stats.FleeSpeed.value(), chase = stats.ChaseSpeed.value();
+        float multiplier = 1.0f;
+        EnemyCharmController* charm = _aiDetectionController ? _aiDetectionController->enemyCharmController() : 0;
+        if (charm && charm->IsCharmedByPlayer()) {
+            const BasicAiWanderStatsData* w = _aiDetectionController->wanderStats();
+            float distance = 1.0f;
+            if (charm->IsCharmed() && charm->CharmedBy())
+                distance = (charm->CharmedBy()->transform()->position2() - _aiDetectionController->transform()->position2()).length();
+            multiplier = w ? w->_returnToCharmedOwnerSpeedMultiplierCurve.evaluate(distance) : 1.0f;
+        }
+        return crab_max(flee, chase) * multiplier;
+    }
+    default:
+        CRAB_LOG("[NavMeshController] Unsupported EMovementState %d\n", movementState);
+        return 0.0f;
+    }
+}
+
+void NavMeshController::RegisterMovementSpeedModifier(const void* modifier, float multiplier) {
+    if (!modifier) return;
+    for (u32 i = 0; i < _movementSpeedModifiers.size(); ++i) {
+        if (_movementSpeedModifiers[i].first == modifier) {
+            _movementSpeedModifiers[i].second = multiplier;
+            RecalculateMovementSpeed();
+            return;
+        }
+    }
+    _movementSpeedModifiers.push_back(std::make_pair(modifier, multiplier));
+    RecalculateMovementSpeed();
+}
+
+void NavMeshController::UnregisterMovementSpeedModifier(const void* modifier) {
+    if (!modifier) return;
+    for (u32 i = 0; i < _movementSpeedModifiers.size(); ++i) {
+        if (_movementSpeedModifiers[i].first == modifier) {
+            _movementSpeedModifiers.erase(_movementSpeedModifiers.begin() + i);
+            return;
+        }
+    }
+}
+
+float NavMeshController::CalculateMovementSpeedMultiplier() const {
+    float m = 1.0f;
+    for (u32 i = 0; i < _movementSpeedModifiers.size(); ++i) m *= _movementSpeedModifiers[i].second;
+    return m;
 }
 
 void NavMeshController::update() {
+    if (m_navigationType == NavigationType_Transform) CheckIfNeedsToUpdateTransformDestination();
+    if (__movementType == Move_ReturnToOwner && _timeLastRecalculatedMovementSpeed + _frequencyToUpdateReturnToOwnerSpeed < Time::time)
+        RecalculateMovementSpeed();
+    // port: feed the agent's steering velocity to the TDE controller (moves the rigidbody, drives the orientation)
     if (!_navMeshAgent) return;
-    if (Transform* t = m_followTarget.get()) {
-        if (Time::time >= m_nextRecheck) {
-            m_nextRecheck = Time::time + _activeRegionRecheck;
-            Vec2 p = t->position2() + m_followOffset;
-            if ((p - m_lastFollowPos).length() > _distanceNeededToMoveToRetriggerPathing) {
-                m_lastFollowPos = p;
-                _navMeshAgent->SetDestination(p);
-            }
-        }
-    }
-    // feed the steering velocity to the TDE controller (moves the rigidbody, drives the orientation)
-    Vec2 v = (IsMovementDisabled() || (m_character && m_character->IsDead())) ? Vec2() : _navMeshAgent->velocity;
-    if (m_character && m_character->controller()) m_character->controller()->SetMovement(Vec3(v.x, v.y, 0));
+    Vec2 v = (IsMovementDisabled() || !_navMeshAgent->enabled() || (_enemyCharacter && _enemyCharacter->IsDead())) ? Vec2() : _navMeshAgent->velocity;
+    if (_enemyCharacter && _enemyCharacter->controller()) _enemyCharacter->controller()->SetMovement(Vec3(v.x, v.y, 0));
     bool moving = v.sqrLength() > 0.01f;
-    if (m_character && m_character->animator()) {
-        Animator* a = m_character->animator();
+    if (_enemyCharacter && _enemyCharacter->animator()) {
+        Animator* a = _enemyCharacter->animator();
         if (moving != m_moving) a->setBool("Walking", moving);
         a->setFloat("Speed", v.length());
     }

@@ -1,5 +1,6 @@
 #include "nav_grid.h"
 #include "../mapgen/map_generator.h"
+#include "../../../engine/render/renderer2d.h"
 #include <algorithm>
 #include <float.h>
 
@@ -14,7 +15,60 @@ NavGrid& NavGrid::get() {
     return g;
 }
 
-NavGrid::NavGrid() : m_cell(1.0f), m_w(192), m_h(128), m_built(false), m_dirty(true), m_stampId(0) {}
+NavGrid::NavGrid()
+    : m_cell(1.0f), m_w(192), m_h(128), m_layerMask(0xFFFFFFFFu), m_defaultArea(NAV_AREA_WALKABLE), m_agentTypeId(0), m_built(false),
+      m_dirty(true), m_stampId(0) {}
+
+void NavGrid::removeModifier(NavMeshModifier* m) {
+    for (u32 i = 0; i < m_modifiers.size(); ++i)
+        if (m_modifiers[i] == m) { m_modifiers.erase(m_modifiers.begin() + i); break; }
+}
+
+// overlapping sources: Not Walkable removes the cell, otherwise the higher area index wins (Unity NavMesh build rules)
+void NavGrid::rasterizeArea(const Vec2& a, const Vec2& b, const Vec2& c, int area) {
+    float minX = crab_min(a.x, crab_min(b.x, c.x)), maxX = crab_max(a.x, crab_max(b.x, c.x));
+    float minY = crab_min(a.y, crab_min(b.y, c.y)), maxY = crab_max(a.y, crab_max(b.y, c.y));
+    int x0 = crab_max(0, (int)floorf((minX - m_origin.x) / m_cell)), x1 = crab_min(m_w - 1, (int)floorf((maxX - m_origin.x) / m_cell));
+    int y0 = crab_max(0, (int)floorf((minY - m_origin.y) / m_cell)), y1 = crab_min(m_h - 1, (int)floorf((maxY - m_origin.y) / m_cell));
+    float d = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    if (d == 0) return;
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x) {
+            Vec2 p = cellCenter(x, y);
+            float w0 = ((b.x - p.x) * (c.y - p.y) - (b.y - p.y) * (c.x - p.x)) / d;
+            float w1 = ((c.x - p.x) * (a.y - p.y) - (c.y - p.y) * (a.x - p.x)) / d;
+            float w2 = 1.0f - w0 - w1;
+            if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+            u8& cell = m_area[y * m_w + x];
+            if (cell == NAV_AREA_NONE) continue;
+            if (area == NAV_AREA_NOT_WALKABLE) cell = NAV_AREA_NONE;
+            else if (area > cell) cell = (u8)area;
+        }
+}
+
+// NavMeshBuilder2d_EIC.CollectSources: every NavMeshModifier on a collected layer that affects the agent type adds the
+// sprite mesh of its SpriteRenderer with the modifier's area
+void NavGrid::collectModifierSources() {
+    for (u32 i = 0; i < m_modifiers.size(); ++i) {
+        NavMeshModifier* m = m_modifiers[i];
+        GameObject* go = m->gameObject();
+        if (!go->activeInHierarchy() || !((m_layerMask >> (go->layer() & 31)) & 1) || !m->AffectsAgentType(m_agentTypeId)) continue;
+        if (m->ignoreFromBuild) continue;
+        int area = m->overrideArea ? m->area : m_defaultArea;
+        SpriteRenderer* sr = m->getComponent<SpriteRenderer>();
+        Sprite* sprite = sr ? sr->sprite() : 0;
+        if (!sprite || sprite->indices.size() < 3) continue;
+        Transform* t = sr->transform();
+        for (u32 k = 0; k + 2 < sprite->indices.size(); k += 3) {
+            Vec2 v[3];
+            for (int j = 0; j < 3; ++j) {
+                u32 vi = sprite->indices[k + j] * 4;
+                v[j] = t->transformPoint(Vec3(sprite->verts[vi], sprite->verts[vi + 1], 0)).xy();
+            }
+            rasterizeArea(v[0], v[1], v[2], area);
+        }
+    }
+}
 
 void NavGrid::configure(float cellSize, int w, int h) {
     m_cell = cellSize;
@@ -55,6 +109,7 @@ void NavGrid::rebuild(const Vec2& center) {
                 m_area[y * m_w + x] = (u8)terrain_area(mg->GetTerrainTypeAtWorldPos(p));
             }
     }
+    collectModifierSources();
     // carve obstacles
     for (u32 i = 0; i < m_obstacles.size(); ++i) {
         NavMeshObstacle* o = m_obstacles[i];
@@ -146,6 +201,21 @@ bool NavGrid::lineWalkable(int x0, int y0, int x1, int y1, u32 mask) const {
     }
 }
 
+bool NavGrid::lineWalkableCost(int x0, int y0, int x1, int y1, u32 mask, const float* areaCost, float maxCost) const {
+    if (!lineWalkable(x0, y0, x1, y1, mask)) return false;
+    if (!areaCost) return true;
+    int dx = abs(x1 - x0), dy = abs(y1 - y0);
+    int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    int err = dx - dy;
+    for (;;) {
+        if (cellCost(y0 * m_w + x0, areaCost) > maxCost) return false;
+        if (x0 == x1 && y0 == y1) return true;
+        int e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; x0 += sx; }
+        if (e2 < dx) { err += dx; y0 += sy; }
+    }
+}
+
 bool NavGrid::raycast(const Vec2& a, const Vec2& b, u32 mask, NavHit& hit) const {
     int x0, y0, x1, y1;
     toCell(a, x0, y0);
@@ -187,7 +257,8 @@ struct OpenNode {
     bool operator<(const OpenNode& o) const { return f > o.f; }   // min-heap via std::push_heap
 };
 
-bool NavGrid::calculatePath(const Vec2& from, const Vec2& to, u32 mask, std::vector<Vec2>& corners, bool allowPartial) const {
+bool NavGrid::calculatePath(const Vec2& from, const Vec2& to, u32 mask, std::vector<Vec2>& corners, bool allowPartial,
+                            const float* areaCost) const {
     corners.clear();
     if (!m_built) return false;
     int sx, sy, gx, gy;
@@ -202,7 +273,8 @@ bool NavGrid::calculatePath(const Vec2& from, const Vec2& to, u32 mask, std::vec
     if (!goalOk) {
         if (samplePosition(goal, 6.0f, mask, h)) { goal = h.position; toCell(goal, gx, gy); goalOk = walk(gx, gy, mask); }
     }
-    if (goalOk && lineWalkable(sx, sy, gx, gy, mask)) {
+    if (goalOk && lineWalkableCost(sx, sy, gx, gy, mask, areaCost,
+                                   crab_max(cellCost(sy * m_w + sx, areaCost), cellCost(gy * m_w + gx, areaCost)))) {
         corners.push_back(start);
         corners.push_back(goal);
         return true;
@@ -242,7 +314,7 @@ bool NavGrid::calculatePath(const Vec2& from, const Vec2& to, u32 mask, std::vec
             if (!walk(nx, ny, mask)) continue;
             if (k >= 4 && (!walk(cx + DX[k], cy, mask) || !walk(cx, cy + DY[k], mask))) continue;
             int ni = ny * m_w + nx;
-            float ng = m_g[cur.idx] + COST[k];
+            float ng = m_g[cur.idx] + COST[k] * cellCost(ny * m_w + nx, areaCost);
             if (m_stamp[ni] == m_stampId && ng >= m_g[ni]) continue;
             m_stamp[ni] = m_stampId;
             m_g[ni] = ng;
@@ -264,13 +336,19 @@ bool NavGrid::calculatePath(const Vec2& from, const Vec2& to, u32 mask, std::vec
     // string pulling
     corners.push_back(start);
     int anchor = 0;
-    for (u32 i = 2; i < cells.size(); ++i) {
-        int ax = cells[anchor] % m_w, ay = cells[anchor] / m_w;
-        int bx = cells[i] % m_w, by = cells[i] / m_w;
-        if (!lineWalkable(ax, ay, bx, by, mask)) {
-            anchor = (int)i - 1;
-            corners.push_back(cellCenter(cells[anchor] % m_w, cells[anchor] / m_w));
+    float segMaxCost = cells.empty() ? 1.0f : cellCost(cells[0], areaCost);
+    for (u32 i = 1; i < cells.size(); ++i) {
+        float ci = cellCost(cells[i], areaCost);
+        if (i >= 2) {
+            int ax = cells[anchor] % m_w, ay = cells[anchor] / m_w;
+            int bx = cells[i] % m_w, by = cells[i] / m_w;
+            if (!lineWalkableCost(ax, ay, bx, by, mask, areaCost, crab_max(segMaxCost, ci))) {
+                anchor = (int)i - 1;
+                corners.push_back(cellCenter(cells[anchor] % m_w, cells[anchor] / m_w));
+                segMaxCost = cellCost(cells[anchor], areaCost);
+            }
         }
+        segMaxCost = crab_max(segMaxCost, ci);
     }
     corners.push_back(found ? goal : cellCenter(end % m_w, end / m_w));
     return true;
@@ -292,6 +370,46 @@ void NavMeshObstacle::onEnable() {
 
 void NavMeshObstacle::onDisable() {
     if (m_registered) { NavGrid::get().removeObstacle(this); m_registered = false; }
+}
+
+CRAB_DEFINE_COMPONENT(NavMeshModifier, Component)
+CRAB_REGISTER_SCRIPT(NavMeshModifier, "NavMeshPlus.Components.NavMeshModifier")
+CRAB_DEFINE_COMPONENT(NavMeshSurface, Component)
+CRAB_REGISTER_SCRIPT(NavMeshSurface, "NavMeshPlus.Components.NavMeshSurface")
+
+void NavMeshModifier::load(LoadContext&, const Node& d) {
+    static const Key kOA("m_OverrideArea"), kArea("m_Area"), kIgnore("m_IgnoreFromBuild"), kAgents("m_AffectedAgents");
+    overrideArea = d[kOA].asBool();
+    area = d[kArea].asInt();
+    ignoreFromBuild = d[kIgnore].asBool();
+    Node a = d[kAgents];
+    affectedAgents.clear();
+    for (u32 i = 0; i < a.size(); ++i) affectedAgents.push_back(a.at(i).asInt());
+}
+
+void NavMeshModifier::onEnable() {
+    if (!m_registered) { NavGrid::get().addModifier(this); m_registered = true; }
+}
+
+void NavMeshModifier::onDisable() {
+    if (m_registered) { NavGrid::get().removeModifier(this); m_registered = false; }
+}
+
+// -1 first = all agent types
+bool NavMeshModifier::AffectsAgentType(int agentTypeId) const {
+    if (affectedAgents.empty()) return false;
+    if (affectedAgents[0] == -1) return true;
+    return std::find(affectedAgents.begin(), affectedAgents.end(), agentTypeId) != affectedAgents.end();
+}
+
+void NavMeshSurface::load(LoadContext&, const Node& d) {
+    static const Key kAgent("m_AgentTypeID"), kCollect("m_CollectObjects"), kMask("m_LayerMask"), kBits("m_Bits"), kGeom("m_UseGeometry"),
+        kArea("m_DefaultArea");
+    agentTypeID = d[kAgent].asInt();
+    collectObjects = d[kCollect].asInt();
+    layerMask = (u32)d[kMask][kBits].asInt64(0xFFFFFFFFll);
+    useGeometry = d[kGeom].asInt();
+    defaultArea = d[kArea].asInt();
 }
 
 NavMeshAgent::NavMeshAgent()
@@ -357,7 +475,9 @@ void NavMeshAgent::repath() {
     m_cornerIndex = 1;
     m_repathTimer = 0.35f;
     if (!g.valid()) { m_pathStatus = 2; return; }
-    if (!g.calculatePath(transform()->position2(), m_destination, areaMask, m_corners, true)) {
+    bool weighted = false;
+    for (int i = 0; i < 32 && !weighted; ++i) weighted = areaCost[i] != 1.0f;
+    if (!g.calculatePath(transform()->position2(), m_destination, areaMask, m_corners, true, weighted ? areaCost : 0)) {
         m_pathStatus = 2;
         return;
     }
@@ -439,13 +559,20 @@ CRAB_DEFINE_COMPONENT(NavigationUpdater, Component)
 class NearbyNavMeshGenerator : public Component {
     CRAB_DECLARE_COMPONENT(NearbyNavMeshGenerator)
 public:
+    NearbyNavMeshGenerator() : _defaultNavMeshSurface(0) {}
+    void load(LoadContext& ctx, const Node& d) {
+        static const Key kSurface("_defaultNavMeshSurface");
+        _defaultNavMeshSurface = ctx.get<NavMeshSurface>(d[kSurface]);
+    }
     void start() {
+        if (NavMeshSurface* s = _defaultNavMeshSurface) NavGrid::get().setBuildSettings(s->layerMask, s->defaultArea, s->agentTypeID);
         MapGenerator* mg = MapGenerator::instance();
         if (mg) {
             mg->ForceRebuildNavMesh.add<NearbyNavMeshGenerator, &NearbyNavMeshGenerator::onRebuild>(this);
         }
     }
     void onRebuild() { NavGrid::get().markDirty(); }
+    NavMeshSurface* _defaultNavMeshSurface;
     void update() { NavGrid::get().update(); }
     int updateFlags() const { return WANT_UPDATE; }
 };

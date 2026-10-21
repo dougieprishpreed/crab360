@@ -10,6 +10,7 @@
 namespace crab {
 
 class NavMeshObstacle;
+class NavMeshModifier;
 
 // NavMesh area indices used by the game (MapGeneratorNavMeshSourceProvider)
 enum NavArea { NAV_AREA_WALKABLE = 0, NAV_AREA_NOT_WALKABLE = 1, NAV_AREA_GRASS = 4, NAV_AREA_WATER = 5, NAV_AREA_SAND = 6,
@@ -38,14 +39,21 @@ public:
     bool isWalkable(const Vec2& p, u32 areaMask) const;
     // NavMesh.SamplePosition
     bool samplePosition(const Vec2& p, float maxDistance, u32 areaMask, NavHit& hit) const;
-    // NavMesh.CalculatePath: returns corners (first = start, last = end).  false if no path.
-    bool calculatePath(const Vec2& from, const Vec2& to, u32 areaMask, std::vector<Vec2>& corners, bool allowPartial = true) const;
+    // NavMesh.CalculatePath: returns corners (first = start, last = end).  false if no path.  areaCost (32 entries, >= 1, may
+    // be null) weights each cell by its area like NavMeshAgent.SetAreaCost.
+    bool calculatePath(const Vec2& from, const Vec2& to, u32 areaMask, std::vector<Vec2>& corners, bool allowPartial = true,
+                       const float* areaCost = 0) const;
     // NavMesh.Raycast: true if blocked between a and b
     bool raycast(const Vec2& a, const Vec2& b, u32 areaMask, NavHit& hit) const;
     // NavMesh.FindClosestEdge (approximate: nearest non-walkable cell)
     bool findClosestEdge(const Vec2& p, u32 areaMask, NavHit& hit) const;
 
     void addObstacle(NavMeshObstacle* o) { m_obstacles.push_back(o); m_dirty = true; }
+    // NavMeshModifier sources are collected at build time, like the game's NavMeshSurface rebuilds (no rebuild on add)
+    void addModifier(NavMeshModifier* m) { m_modifiers.push_back(m); }
+    void removeModifier(NavMeshModifier* m);
+    // build settings of the default NavMeshSurface (layers whose modifiers are collected, area of unmarked sources)
+    void setBuildSettings(u32 layerMask, int defaultArea, int agentTypeId) { m_layerMask = layerMask; m_defaultArea = defaultArea; m_agentTypeId = agentTypeId; m_dirty = true; }
     void removeObstacle(NavMeshObstacle* o);
     Vec2 origin() const { return m_origin; }
     float cellSize() const { return m_cell; }
@@ -58,12 +66,20 @@ private:
         return a != NAV_AREA_NONE && (mask & (1u << a)) != 0;
     }
     bool lineWalkable(int x0, int y0, int x1, int y1, u32 mask) const;
+    // lineWalkable that also refuses cells costing more than maxCost (keeps path smoothing from cutting through expensive areas)
+    bool lineWalkableCost(int x0, int y0, int x1, int y1, u32 mask, const float* areaCost, float maxCost) const;
+    float cellCost(int idx, const float* areaCost) const { return areaCost ? areaCost[m_area[idx]] : 1.0f; }
     float m_cell;
     int m_w, m_h;
     Vec2 m_origin;
     Vec2 m_center;
     std::vector<u8> m_area;
     std::vector<NavMeshObstacle*> m_obstacles;
+    std::vector<NavMeshModifier*> m_modifiers;
+    u32 m_layerMask;
+    int m_defaultArea, m_agentTypeId;
+    void collectModifierSources();
+    void rasterizeArea(const Vec2& a, const Vec2& b, const Vec2& c, int area);
     bool m_built, m_dirty;
     // A* scratch
     mutable std::vector<float> m_g;
@@ -84,6 +100,36 @@ public:
     bool carve;
 private:
     bool m_registered;
+};
+
+// NavMeshPlus.Components.NavMeshModifier: the SpriteRenderer on this object is rasterised into the nav grid with
+// m_Area (or the surface's default area) when the grid is built (NavMeshBuilder2d_EIC, "Render Meshes" geometry)
+class NavMeshModifier : public Component {
+    CRAB_DECLARE_COMPONENT(NavMeshModifier)
+public:
+    NavMeshModifier() : overrideArea(false), area(0), ignoreFromBuild(false), m_registered(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onEnable();
+    void onDisable();
+    void onDestroy() { onDisable(); }
+    bool AffectsAgentType(int agentTypeId) const;
+    bool overrideArea;
+    int area;
+    bool ignoreFromBuild;
+    std::vector<int> affectedAgents;
+private:
+    bool m_registered;
+};
+
+// NavMeshPlus.Components.NavMeshSurface: build settings only (the grid replaces the baked NavMesh)
+class NavMeshSurface : public Component {
+    CRAB_DECLARE_COMPONENT(NavMeshSurface)
+public:
+    NavMeshSurface() : agentTypeID(0), collectObjects(0), layerMask(0xFFFFFFFFu), useGeometry(0), defaultArea(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    int agentTypeID, collectObjects;
+    u32 layerMask;
+    int useGeometry, defaultArea;
 };
 
 class NavMeshAgent : public Component {
