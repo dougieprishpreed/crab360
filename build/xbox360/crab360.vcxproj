@@ -220,6 +220,7 @@
     <ClCompile Include="..\..\game\world\evolutions\evolution.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\passives_gen.cpp" />
     <ClCompile Include="..\..\game\world\items\items.cpp" />
+    <ClCompile Include="..\..\game\world\mapgen\map_elements.cpp" />
     <ClCompile Include="..\..\game\world\mapgen\map_generator.cpp" />
     <ClCompile Include="..\..\game\world\mapgen\seeds.cpp" />
     <ClCompile Include="..\..\game\world\navigation\nav_grid.cpp" />
@@ -288,6 +289,7 @@
     <ClInclude Include="..\..\game\world\damage\damage_status.h" />
     <ClInclude Include="..\..\game\world\evolutions\evolution.h" />
     <ClInclude Include="..\..\game\world\items\items.h" />
+    <ClInclude Include="..\..\game\world\mapgen\map_elements.h" />
     <ClInclude Include="..\..\game\world\mapgen\map_generator.h" />
     <ClInclude Include="..\..\game\world\mapgen\seeds.h" />
     <ClInclude Include="..\..\game\world\navigation\nav_grid.h" />

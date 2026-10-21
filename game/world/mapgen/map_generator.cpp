@@ -1,4 +1,5 @@
 #include "map_generator.h"
+#include "map_elements.h"
 #include "../time/time_manager.h"
 #include "../world_events.h"
 #include "../../../engine/core/noise.h"
@@ -723,6 +724,7 @@ GameObject* MapGenerator::SpawnElement(const ObjRef& prefab, const GridCellId& c
     Vec2 p = GetWorldPosFromGridCellId(c);
     GameObject* go = world().instantiateAt(prefab, Vec3(p.x, p.y, 0), Quat(), parent);
     if (!go) return 0;
+    AMapElement::NotifyPulledFromSpawningPool(go);
     r->mapElements.push_back(Ref<GameObject>(go));
     m_spawnedPositions.push_back(p);
     m_spawnedRadii.push_back(radius);

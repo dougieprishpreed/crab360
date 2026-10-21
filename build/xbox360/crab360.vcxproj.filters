@@ -318,6 +318,9 @@
     <ClCompile Include="..\..\game\world\items\items.cpp">
       <Filter>game\world\items</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\mapgen\map_elements.cpp">
+      <Filter>game\world\mapgen</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\mapgen\map_generator.cpp">
       <Filter>game\world\mapgen</Filter>
     </ClCompile>
@@ -517,6 +520,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\world\items\items.h">
       <Filter>game\world\items</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\mapgen\map_elements.h">
+      <Filter>game\world\mapgen</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\mapgen\map_generator.h">
       <Filter>game\world\mapgen</Filter>
