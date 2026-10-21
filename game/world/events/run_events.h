@@ -100,6 +100,7 @@ public:
     ~EventMomentsData();
     void load(const Node& d);
     const std::vector<EventMomentData>& EventMoments() const { return _eventMoments; }
+    bool IsValid() const { return !_eventMoments.empty(); }
 private:
     std::vector<EventMomentData> _eventMoments;
 };

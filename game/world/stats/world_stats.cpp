@@ -37,6 +37,11 @@ WorldStats* WorldStats::Instance() {
     return g_ws;
 }
 
+void WorldStats::NukeExistingStats() {
+    delete g_ws;
+    g_ws = 0;
+}
+
 void WorldStats::ResetToOriginal() {
     WorldStats* w = Instance();
     if (w) w->load(w->data());
@@ -79,14 +84,14 @@ void WorldStats::load(const Node& d) {
     F(_globalFoodContributionMultiplier, 1);
     I(_startingMutagenPoints, 5);
     CurrentNumMutagenPoints = _startingMutagenPoints;
-    AdditionalMutagenPointsGainMultiplier = 0;
+    AdditionalMutagenPointsGainMultiplier = 1;
     _originalPlayerStats.load(d.get("_originalPlayerStats"));
     PlayerHiddenSpeedFlatAddition = EnemyHiddenSpeedFlatAddition = 0;
     C(PlayerSpeedStatToActualSpeedCurve); C(PlayerDamageReductionStatToDamageReductionCurve);
     C(TimeToAllXpContributionImpact); C(TimeToPercentageBasedXpContributionImpact);
     F(_dodgePityChanceIncrease, 0); F(_dodgePityMaxBonusChance, 0);
     MushroomIdentificationChanceMultiplier = MushroomDamageLethalityMultiplier = MushroomHealingPotencyMultiplier = 1;
-    MaxHpGainPerLevel = 0;
+    MaxHpGainPerLevel = 1;
     F(ChanceToUpgradeFoodRarityDropsIncreasePerCarcinisationPoint, 0);
     CarcinisationEvolutionsBonus = 0;
     F(_enemyDamageIncreasePerCarcinisationPoint, 0); F(_bossDamageIncreasePerCarcinisationPoint, 0);
@@ -100,9 +105,11 @@ void WorldStats::load(const Node& d) {
     F(InitialCharmChance, 0.2f); F(TerrainEnvironmentDamageModifier, 1);
     F(TerrainEnvironmentTimeBetweenBuildupPlayerModifier, 1); F(TerrainEnvironmentTimeBetweenBuildupEnemyModifier, 1);
     MinDelayBeforeInitialWeatherEvents = 60;
-    CritterToBossDamageMultiplier = 1;      // DifficultyData._critterToBossDamageMultiplier once the difficulty is applied
+    CritterToBossDamageMultiplier = 1;
+    NormalizedMaxNumEnemiesAllowed = 1;
+    LastStandChanceDifficultyMultiplier = 1;
+    CooldownsBetweenLastStand = 20;
     HealthMultiplierOfMainBossOnLastRegularBossFight = 1;
-    // PENDING DifficultyRuntimeLogic: these come from the run's DifficultyData
     SpawnMultipleBossesOnLastRegularBossFight = false;
     SpawnOffSpringWithBosses = false;
     ChanceToSpawn2OffSpringInRun = 0;

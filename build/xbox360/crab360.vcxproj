@@ -204,6 +204,7 @@
     <ClCompile Include="..\..\game\input\game_input.cpp" />
     <ClCompile Include="..\..\game\input\input_actions.cpp" />
     <ClCompile Include="..\..\game\meta\challenges.cpp" />
+    <ClCompile Include="..\..\game\meta\difficulties.cpp" />
     <ClCompile Include="..\..\game\save\save_manager.cpp" />
     <ClCompile Include="..\..\game\settings\game_settings.cpp" />
     <ClCompile Include="..\..\game\tde\tde.cpp" />
@@ -326,6 +327,7 @@
     <ClInclude Include="..\..\game\input\game_input.h" />
     <ClInclude Include="..\..\game\input\input_actions.h" />
     <ClInclude Include="..\..\game\meta\challenges.h" />
+    <ClInclude Include="..\..\game\meta\difficulties.h" />
     <ClInclude Include="..\..\game\save\save_manager.h" />
     <ClInclude Include="..\..\game\settings\game_settings.h" />
     <ClInclude Include="..\..\game\tde\tde.h" />

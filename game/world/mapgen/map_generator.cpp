@@ -1,5 +1,6 @@
 #include "map_generator.h"
 #include "map_elements.h"
+#include "../stats/world_stats.h"
 #include "../time/time_manager.h"
 #include "../world_events.h"
 #include "../../../engine/core/noise.h"
@@ -40,7 +41,7 @@ static const int IDX_ELEMRAND[] = { 10, 7, 4 };
 
 // ======================================================================== MapGenerator
 MapGenerator::MapGenerator()
-    : m_brambleMap(0), m_patchesDensity(0.6f), m_numCellsAboveBelow(10), m_numCellsToSides(16), m_regionWidth(15), m_regionHeight(10),
+    : ForceStartingSafeAreaToBeGrass(true), m_brambleMap(0), m_patchesDensity(0.6f), m_numCellsAboveBelow(10), m_numCellsToSides(16), m_regionWidth(15), m_regionHeight(10),
       m_halfRegionWidth(7), m_halfRegionHeight(5), m_foodSpawnerParent(0), m_poiParent(0), m_decorationsDensity(0.075f),
       m_heatScale(73), m_humidityScale(43), m_heatPower(1), m_humidityPower(1), m_safetyMin(11), m_safetyMax(20),
       m_numSquaresOfSafety(0), m_forcedStartingArea(0), m_forcedTerrainType(0), m_isMapInitialized(false), m_haveLastRegion(false), m_numBlockingBrambles(0),
@@ -216,6 +217,7 @@ void MapGenerator::continueAwake() {
 void MapGenerator::continueOnDestroy() {
     WorldEvents::BeforeLevelRestarted.remove<MapGenerator, &MapGenerator::OnBeforeLevelRestarted>(this);
     WorldEvents::TriggerWhenGameReady.FullCleanse();
+    WorldStats::NukeExistingStats();
 }
 
 void MapGenerator::OnBeforeLevelRestarted() { WorldEvents::TriggerWhenGameReady.ResetIsReady(); }
@@ -247,7 +249,22 @@ void MapGenerator::initSeedDrivenRandoms() {
     m_listShuffler.init(m_seed, IDX_SHUFFLE, N_(IDX_SHUFFLE), 37);
     m_elementsRandom.init(m_seed, IDX_ELEMRAND, N_(IDX_ELEMRAND), 53);
     m_numSquaresOfSafety = m_safetyRandom.nextInt(m_safetyMin, m_safetyMax + 1);
-    m_forcedStartingArea = TT_Grass;
+}
+
+// RecreateMap: the safe area around the start is grass, or (difficulties that don't force it) the start's own terrain,
+// a start in water becoming grass, sand or snow by a seed digit
+void MapGenerator::ChooseForcedStartingArea() {
+    if (ForceStartingSafeAreaToBeGrass) {
+        m_forcedStartingArea = TT_Grass;
+        return;
+    }
+    m_forcedStartingArea = TT_Invalid;
+    GridCellId start = TargetCell();
+    if (GetTerrainTypeAtGridCell(start.X, start.Y) != TT_Water) return;
+    static const int kAreas[3] = { TT_Grass, TT_Sand, TT_Snow };
+    TimeManager* tm = TimeManager::instance();
+    int i = crab_clamp((tm ? tm->ExtinctionLevel : 0) % (int)RunSeed::LENGTH, 0, (int)RunSeed::LENGTH - 1);
+    m_forcedStartingArea = kAreas[RunSeed::current().values[i] % 3];
 }
 
 // ------------------------------------------------------------------ terrain queries
@@ -1091,6 +1108,7 @@ void MapGenerator::RecreateMap(bool newSeed) {
     NukeExistingMap();
     if (newSeed) m_seed = RunSeed::current();
     initSeedDrivenRandoms();
+    ChooseForcedStartingArea();
     CheckNeedsToExpandRegions(true);
     m_isMapInitialized = true;
     m_lastPlayerCell = TargetCell();

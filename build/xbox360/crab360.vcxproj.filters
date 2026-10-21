@@ -291,6 +291,9 @@
     <ClCompile Include="..\..\game\meta\challenges.cpp">
       <Filter>game\meta</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\meta\difficulties.cpp">
+      <Filter>game\meta</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\save\save_manager.cpp">
       <Filter>game\save</Filter>
     </ClCompile>
@@ -651,6 +654,9 @@
       <Filter>game\input</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\meta\challenges.h">
+      <Filter>game\meta</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\meta\difficulties.h">
       <Filter>game\meta</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\save\save_manager.h">

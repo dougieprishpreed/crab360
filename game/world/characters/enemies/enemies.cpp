@@ -15,6 +15,7 @@
 #include "../../evolutions/evolution.h"
 #include "../../../feedbacks/mmf.h"
 #include "../../../meta/challenges.h"
+#include "../../../meta/difficulties.h"
 #include "../../../../engine/scene/world.h"
 #include "../../../../engine/physics2d/physics2d.h"
 #include "../../../../engine/anim/animator.h"
@@ -521,8 +522,8 @@ CRAB_REGISTER_SCRIPT(BasicEnemyCharacter, "World.Characters.Enemies.BasicEnemyCh
 
 BasicEnemyCharacter::BasicEnemyCharacter()
     : region(0), _basicEnemyStats(0), _enemyAttackManager(0), _aiDetectionController(0), _navMeshAgent(0), _navMeshController(0),
-      _behaviourTree(0), _disappearFromMapFeedback(0), _regularMass(0.8f, 1.0f), _alphaMass(1.1f, 1.4f), m_statsReady(false),
-      m_dead(false), m_registered(false), m_deathTime(-1) {}
+      _behaviourTree(0), _disappearFromMapFeedback(0), _regularMass(0.8f, 1.0f), _alphaMass(1.1f, 1.4f),
+      _lastNormalizedTimeEnemyStatsWereUpdated(0), m_statsReady(false), m_instanceStatsGenerated(false), m_dead(false), m_registered(false), m_deathTime(-1) {}
 
 BasicEnemyCharacter::~BasicEnemyCharacter() {}
 
@@ -592,11 +593,25 @@ int BasicEnemyCharacter::Rank() const { return _aiDetectionController ? _aiDetec
 
 void BasicEnemyCharacter::InitEnemy(int archetype, int rank, int shiny) {
     if (_aiDetectionController) _aiDetectionController->InitEnemy(archetype, rank, shiny);
+    // OnPulledFromSpawningPool: this difficulty's stats, brought up to the run's progression (the health follows in
+    // SetupInitialStats)
+    InitEnemyInstanceStatsIfNeeded();
+    if (DifficultiesRuntimeManager* drm = DifficultiesRuntimeManager::instance())
+        drm->ApplyRunProgressionChangesToEnemyStats(_aiDetectionController, m_stats, _basicEnemyStats, _lastNormalizedTimeEnemyStatsWereUpdated);
     if (_shinyVfxRoot.valid()) _shinyVfxRoot->setActive(shiny == Shiny_Shiny);
     if (_rigidbody) {
         Vec2 m = rank == EnemyRank_Alpha ? _alphaMass : _regularMass;
         _rigidbody->mass = Random::range(m.x, m.y);
     }
+}
+
+void BasicEnemyCharacter::InitEnemyInstanceStatsIfNeeded() {
+    if (m_instanceStatsGenerated || !_basicEnemyStats || !_aiDetectionController) return;
+    DifficultiesRuntimeManager* drm = DifficultiesRuntimeManager::instance();
+    if (!drm) return;
+    drm->GenerateEnemyStats(_basicEnemyStats, _aiDetectionController->EntityCharacterType(), m_stats);
+    m_stats.enableEnforceRangeLimits();
+    m_instanceStatsGenerated = true;
 }
 
 void BasicEnemyCharacter::onHealthDeath(Health* h) { (void)h; OnDeath(); }
@@ -801,7 +816,8 @@ void EnemyDirector::continueOnDestroy() {
 int EnemyDirector::MaxNumEnemiesAllowed() const {
     TimeManager* tm = TimeManager::instance();
     float norm = tm ? tm->CurrentSnapshot().normalizedMaxEnemiesAllowed() : 0.4f;
-    return crab_min(60, (int)(norm * 60.0f));
+    WorldStats* ws = WorldStats::Instance();
+    return crab_min(60, (int)(norm * 60.0f * (ws ? ws->NormalizedMaxNumEnemiesAllowed : 1.0f)));
 }
 
 float EnemyDirector::EvaluateStoppingDistanceRangePointForEnemySpeed(float speed) const {

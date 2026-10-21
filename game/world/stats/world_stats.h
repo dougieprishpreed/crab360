@@ -19,6 +19,8 @@ class WorldStats : public ScriptableObject {
 public:
     static WorldStats* Instance();
     static void ResetToOriginal();         // start of a run
+    // the run's copy is dropped with the map (MapGenerator.ContinueOnDestroy): the next run starts from the original
+    static void NukeExistingStats();
     void load(const Node& d);
 
     struct EvolutionRarityData { int minLevel, maxLevel; float weights[5]; };
@@ -71,6 +73,8 @@ public:
     // set by the difficulty (DifficultyRuntimeLogic)
     float MinDelayBeforeInitialWeatherEvents, TimeBetweenWeatherEventsMultiplier;
     float CritterToBossDamageMultiplier;
+    float NormalizedMaxNumEnemiesAllowed;  // scales the time bracket's enemy cap
+    float LastStandChanceDifficultyMultiplier, CooldownsBetweenLastStand;
     // boss fights (set by difficulties and challenges)
     float HealthMultiplierOfMainBossOnLastRegularBossFight, HealthMultiplierOfExtraBossesOnLastRegularBossFight;
     float BossMinimumAllowedAggroToPlayerDuringFight;

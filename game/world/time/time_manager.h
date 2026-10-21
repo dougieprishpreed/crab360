@@ -52,12 +52,17 @@ public:
     int ExtinctionLevel;
     float ProgressTimeMultiplier;
     bool ManuallyExitedEndless;
+    // set by the run difficulty: where the progress time starts, and the regular run's own event moments
+    float ProgressTimeBracketsStartOffset;
+    const std::vector<EventMomentData>* InitialRunEventMomentDatasOverrides;
 
     float ProgressTimeWithExtinction() const { return ExtinctionLevel * MAX_TIME_ALLOWED_IN_SECONDS + ProgressTime_TimePassedSoFar; }
     float NormalizedProgress() const { return clamp01(ProgressTime_TimePassedSoFar / MAX_TIME_ALLOWED_IN_SECONDS); }
+    // the extinction level plus how far into it the run is (0..1)
+    float ProgressTimeWithExtinction_NormalizedTimePassedSoFar() const { return ExtinctionLevel + NormalizedProgress(); }
     int CurrentMinute() const { return (int)floorf(ProgressTimeWithExtinction() / 60.0f); }
     const TimeDataSnapshot& CurrentSnapshot() const { return m_snapshot; }
-    // the run's event moments: the regular run's, or the current endless level's
+    // the run's event moments: the regular run's (the difficulty's own if it has some), or the current endless level's
     const std::vector<EventMomentData>* EventMomentDatas() const;
     TimeDataSnapshot& CurrentSnapshotMut() { return m_snapshot; }
 

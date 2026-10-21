@@ -12,6 +12,7 @@ class PlayerThermometer;
 class ADashCharacterAbility;
 class Health;
 class BossEntity;
+class BasicEnemyCharacter;
 struct BossSpawnInfo;
 
 // ERunEndReason (WorldEvents.PlayerLost argument)
@@ -32,6 +33,8 @@ struct WorldEvents {
     static Event3<int, int, int> PlayerGainedEvolution;
     // (EEvolutionAbilityId, ESpecializationAbilityId)
     static Event2<int, int> PlayerChoseSpecializationLogic;
+    // right before the run's player is spawned (the run difficulty is applied here)
+    static Event0 BeforePlayerSpawned;
     // MapGenerator, right before the map of a new run is created
     static Event0 BeforeMapSetupStarted;
     // the map of the run is ready (MapGenerator.CheckCanStartMap); reset when the level restarts
@@ -57,6 +60,8 @@ struct WorldEvents {
     static Event1<int> OnGameDeviceChanged;
     // an enemy picked the player as its attack target
     static Event1<AIDetectionController*> EnemyStartedTargettingPlayer;
+    // an enemy's stats were brought up to the run's progression (when it spawns)
+    static Event1<BasicEnemyCharacter*> EnemyRunProgressionStatsAdjusted;
     // something changed the walkable area (traps, nests, webs): rebuild the navmesh
     static Event0 RequestRebuildNavMesh;
     // boss fights (EnemyDirector)

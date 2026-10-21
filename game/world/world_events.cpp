@@ -13,6 +13,7 @@ Event0 WorldEvents::BossFruitDropped;
 Event3<int, PlayerCharacter*, int> WorldEvents::PlayerEvolutionStarted;
 Event1<PlayerCharacter*> WorldEvents::PlayerEvolutionFinished;
 Event3<int, int, int> WorldEvents::PlayerGainedEvolution;
+Event0 WorldEvents::BeforePlayerSpawned;
 Event0 WorldEvents::BeforeMapSetupStarted;
 TriggerWhenReadyEvent WorldEvents::TriggerWhenGameReady;
 Event0 WorldEvents::BeforeLevelRestarted;
@@ -29,5 +30,6 @@ Event0 WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened;
 Event0 WorldEvents::PauseAndCharacterAndCodexScreensClosed;
 Event1<int> WorldEvents::OnGameDeviceChanged;
 Event1<AIDetectionController*> WorldEvents::EnemyStartedTargettingPlayer;
+Event1<BasicEnemyCharacter*> WorldEvents::EnemyRunProgressionStatsAdjusted;
 
 } // namespace crab

@@ -240,11 +240,13 @@ public:
     EnemyAttackManager* enemyAttackManager() const { return _enemyAttackManager; }
     BehaviorTree* behaviourTree() const { return _behaviourTree; }
     float timeOfDeath() const { return m_deathTime; }
+    float LastNormalizedTimeEnemyStatsWereUpdated() const { return _lastNormalizedTimeEnemyStatsWereUpdated; }
     Region* region;
 private:
     void onHealthDeath(Health* h);
     void onTookHit(float damage, GameObject* instigator);
     void destroySelf();
+    void InitEnemyInstanceStatsIfNeeded();
     BasicEnemyStatsData* _basicEnemyStats;
     EnemyAttackManager* _enemyAttackManager;
     AIDetectionController* _aiDetectionController;
@@ -254,8 +256,9 @@ private:
     MMFeedbacks* _disappearFromMapFeedback;
     Ref<GameObject> _shinyVfxRoot;
     Vec2 _regularMass, _alphaMass;
-    EnemyStats m_stats;
-    bool m_statsReady, m_dead, m_registered;
+    EnemyStats m_stats;             // _enemyStatsForThisInstance
+    float _lastNormalizedTimeEnemyStatsWereUpdated;
+    bool m_statsReady, m_instanceStatsGenerated, m_dead, m_registered;
     float m_deathTime;
 };
 

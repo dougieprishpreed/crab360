@@ -1,4 +1,5 @@
 #include "tde.h"
+#include "../world/world_events.h"
 
 namespace crab {
 
@@ -1445,7 +1446,12 @@ void LevelManager::load(LoadContext& ctx, const Node& d) {
     DelayBeforeDeathScreen = d[kDBDS].asFloat(1);
 }
 
-void LevelManager::start() { SpawnPlayers(); }
+// MapGenerator.OnGeneticsSelectionComplete: BeforePlayerSpawned, then the level may spawn its character (genetics
+// selection is not ported: the player spawns at Start)
+void LevelManager::start() {
+    WorldEvents::BeforePlayerSpawned.invoke();
+    SpawnPlayers();
+}
 
 void LevelManager::SpawnPlayers() {
     for (u32 i = 0; i < PlayerPrefabs.size(); ++i) {

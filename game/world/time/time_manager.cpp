@@ -94,7 +94,8 @@ MinMaxFloat TimeDataSnapshot::numMushroomsPerRegion() const {
 // ------------------------------------------------------------------ TimeManager
 TimeManager::TimeManager()
     : ProgressTime_TimePassedSoFar(0), TotalRunTime_TimePassedSoFar(0), SegmentRunTime_TimePassedSoFar(0), GameIsRunning(false),
-      ExtinctionLevel(0), ProgressTimeMultiplier(1.0f), ManuallyExitedEndless(false), m_timeCanFlowWhenBossFightIsActive(false),
+      ExtinctionLevel(0), ProgressTimeMultiplier(1.0f), ManuallyExitedEndless(false), ProgressTimeBracketsStartOffset(0),
+      InitialRunEventMomentDatasOverrides(0), m_timeCanFlowWhenBossFightIsActive(false),
       m_defaultEventMoments(0), m_lastBracket(-1), m_lastSecond(-1), m_lastMinute(-1), m_reachedMax(false) {}
 
 void TimeManager::load(LoadContext& ctx, const Node& d) {
@@ -118,7 +119,10 @@ void TimeManager::continueOnDestroy() { WorldEvents::TriggerWhenGameReady.Unsubs
 
 // (the conference-mode moments and the debug overrides don't apply on the console)
 const std::vector<EventMomentData>* TimeManager::EventMomentDatas() const {
-    if (ExtinctionLevel < 1) return m_defaultEventMoments ? &m_defaultEventMoments->EventMoments() : 0;
+    if (ExtinctionLevel < 1) {
+        if (InitialRunEventMomentDatasOverrides) return InitialRunEventMomentDatasOverrides;
+        return m_defaultEventMoments ? &m_defaultEventMoments->EventMoments() : 0;
+    }
     if (m_endlessEventMoments.empty()) return 0;
     int i = crab_min(ExtinctionLevel, (int)m_endlessEventMoments.size() - 1);
     EventMomentsData* e = m_endlessEventMoments[i];
@@ -159,7 +163,8 @@ void TimeManager::StartRun() {
 }
 
 void TimeManager::ResetRun() {
-    ProgressTime_TimePassedSoFar = TotalRunTime_TimePassedSoFar = SegmentRunTime_TimePassedSoFar = 0;
+    TotalRunTime_TimePassedSoFar = SegmentRunTime_TimePassedSoFar = 0;
+    ProgressTime_TimePassedSoFar = ProgressTimeBracketsStartOffset;
     m_lastSecond = m_lastMinute = -1;
     m_reachedMax = false;
     recalcSnapshot(true);

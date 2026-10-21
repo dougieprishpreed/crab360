@@ -118,6 +118,8 @@ public:
     void CheckCanStartMap();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
+    // set by the run difficulty: the safe area around the start is grass, otherwise the start's own terrain
+    bool ForceStartingSafeAreaToBeGrass;
 
     // --- generation control
     // (Re)creates the map around the tracked player: synchronous initial generation.
@@ -187,6 +189,7 @@ public:
 private:
     struct CellInfo { int terrain; TileBase* tile; };
     void initSeedDrivenRandoms();
+    void ChooseForcedStartingArea();
     void loadTerrainData(const Node& mappings, LoadContext& ctx);
     const OverlayTileset* loadOverlayTileset(const ObjRef& r);
     TileBase* GetBaseGroundTerrainTileForCell(int terrain, int x, int y) const;
