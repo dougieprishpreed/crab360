@@ -357,6 +357,9 @@
     <ClCompile Include="..\..\game\world\bosses\boss_tier_data.cpp">
       <Filter>game\world\bosses</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\bosses\spider_crabette.cpp">
+      <Filter>game\world\bosses</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp">
       <Filter>game\world\camera</Filter>
     </ClCompile>
@@ -430,6 +433,9 @@
       <Filter>game\world\combat</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\combat\shellephant_attacks.cpp">
+      <Filter>game\world\combat</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\combat\spider_crabette_attacks.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\combat\spiderfrog_attacks.cpp">
@@ -686,6 +692,9 @@
     <ClInclude Include="..\..\game\world\bosses\boss_tier_data.h">
       <Filter>game\world\bosses</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\world\bosses\spider_crabette.h">
+      <Filter>game\world\bosses</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\world\camera\cinemachine.h">
       <Filter>game\world\camera</Filter>
     </ClInclude>
@@ -756,6 +765,9 @@
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\shellephant_attacks.h">
+      <Filter>game\world\combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\combat\spider_crabette_attacks.h">
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\spiderfrog_attacks.h">

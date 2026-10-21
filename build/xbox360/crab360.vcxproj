@@ -227,6 +227,7 @@
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp" />
     <ClCompile Include="..\..\game\world\bosses\boss_entity.cpp" />
     <ClCompile Include="..\..\game\world\bosses\boss_tier_data.cpp" />
+    <ClCompile Include="..\..\game\world\bosses\spider_crabette.cpp" />
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp" />
     <ClCompile Include="..\..\game\world\camera\combat_camera.cpp" />
     <ClCompile Include="..\..\game\world\characters\attackable.cpp" />
@@ -252,6 +253,7 @@
     <ClCompile Include="..\..\game\world\combat\ranged_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\sandshark_attacks.cpp" />
     <ClCompile Include="..\..\game\world\combat\shellephant_attacks.cpp" />
+    <ClCompile Include="..\..\game\world\combat\spider_crabette_attacks.cpp" />
     <ClCompile Include="..\..\game\world\combat\spiderfrog_attacks.cpp" />
     <ClCompile Include="..\..\game\world\combat\thief_attacks.cpp" />
     <ClCompile Include="..\..\game\world\damage\damage_status.cpp" />
@@ -338,6 +340,7 @@
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h" />
     <ClInclude Include="..\..\game\world\bosses\boss_entity.h" />
     <ClInclude Include="..\..\game\world\bosses\boss_tier_data.h" />
+    <ClInclude Include="..\..\game\world\bosses\spider_crabette.h" />
     <ClInclude Include="..\..\game\world\camera\cinemachine.h" />
     <ClInclude Include="..\..\game\world\camera\combat_camera.h" />
     <ClInclude Include="..\..\game\world\characters\attackable.h" />
@@ -362,6 +365,7 @@
     <ClInclude Include="..\..\game\world\combat\ranged_attack.h" />
     <ClInclude Include="..\..\game\world\combat\sandshark_attacks.h" />
     <ClInclude Include="..\..\game\world\combat\shellephant_attacks.h" />
+    <ClInclude Include="..\..\game\world\combat\spider_crabette_attacks.h" />
     <ClInclude Include="..\..\game\world\combat\spiderfrog_attacks.h" />
     <ClInclude Include="..\..\game\world\combat\thief_attacks.h" />
     <ClInclude Include="..\..\game\world\damage\damage_status.h" />

@@ -878,7 +878,7 @@ int EnemyDirector::numEnemiesInRegion(Region* r) const {
         if (m_active[i].get() && m_active[i]->region == r) ++n;
     for (u32 i = 0; i < m_queue.size(); ++i) {
         MapGenerator* mg = MapGenerator::instance();
-        if (mg && mg->GetRegionFromRegionId(mg->GetRegionIdFromGridCellId(m_queue[i].cell), false) == r) ++n;
+        if (mg && mg->GetRegionFromRegionId(mg->GetRegionIdFromGridCellId(m_queue[i].info.cell), false) == r) ++n;
     }
     return n;
 }
@@ -891,7 +891,7 @@ int EnemyDirector::InitializeEnemiesInRegion(Region* r) {
     range.max = 7;
     if (tm) range = tm->CurrentSnapshot().numEnemiesPerRegion();
     int wanted = Random::range((int)range.min, (int)range.max + 1) - numEnemiesInRegion(r);
-    int room = MaxNumEnemiesAllowed() - ActiveEnemiesCount() - (int)m_queue.size();
+    int room = MaxNumEnemiesAllowed() - ActiveEnemiesCount() - QueuedNumberOfEnemiesToSpawn();
     int n = crab_min(wanted, room);
     int queued = 0;
     for (int i = 0; i < n; ++i) {
@@ -937,9 +937,27 @@ void EnemyDirector::repopulate() {
         if (Time::time - act[i]->timeLastRepopulated > 20.0f) InitializeEnemiesInRegion(act[i]);
 }
 
-bool EnemyDirector::RequestEnqueueSpawning(const EnemySpawnInfo& info, bool ignoreCap) {
-    if (!ignoreCap && ActiveEnemiesCount() + (int)m_queue.size() >= MaxNumEnemiesAllowed()) return false;
-    m_queue.push_back(info);
+bool EnemyDirector::RequestEnqueueSpawning(const EnemySpawnInfo& info, bool ignoreCap, bool forceSpawnImmediately,
+                                           EnemySpawnedCallback onSpawned, Component* onSpawnedListener) {
+    if (info.archetype == 0) return false;
+    if (!ignoreCap && ActiveEnemiesCount() + QueuedNumberOfEnemiesToSpawn() >= MaxNumEnemiesAllowed()) return false;
+    EnemySpawnRequest request;
+    request.info = info;
+    request.onSpawned = onSpawned;
+    request.listener = onSpawnedListener;
+    (ignoreCap || forceSpawnImmediately ? m_forcedQueue : m_queue).push_back(request);
+    return true;
+}
+
+// only in a region that still allows enemies; the requester hears about the new enemy
+bool EnemyDirector::TrySpawnEnemyRequest(const EnemySpawnRequest& request) {
+    if (MapGenerator* mg = MapGenerator::instance()) {
+        Region* r = mg->GetRegionFromRegionId(mg->GetRegionIdFromGridCellId(request.info.cell), false);
+        if (!r || !r->allowsEnemies()) return false;
+    }
+    BasicEnemyCharacter* e = CreateEnemy(request.info);
+    if (!e) return false;
+    if (request.onSpawned && request.listener.valid()) request.onSpawned(request.listener.get(), e);
     return true;
 }
 
@@ -1039,12 +1057,16 @@ void EnemyDirector::update() {
         if (!m_active[i].valid()) m_active.erase(m_active.begin() + i);
         else ++i;
     }
-    // spawn queued enemies (spread over frames)
+    // spawn queued enemies (spread over frames, kept queued while the enemy cap is reached): forced requests first,
+    // the regular ones wait out a boss arena
     bool spawned = false;
-    for (int k = 0; k < 2 && !m_queue.empty(); ++k) {
-        EnemySpawnInfo info = m_queue.front();
-        m_queue.erase(m_queue.begin());
-        spawned = CreateEnemy(info) != 0 || spawned;
+    for (int k = 0; k < 2 && ActiveEnemiesCount() < MaxNumEnemiesAllowed(); ++k) {
+        std::vector<EnemySpawnRequest>* queue = !m_forcedQueue.empty() ? &m_forcedQueue
+                                              : (!m_queue.empty() && !BossAndArenaAreActive() ? &m_queue : 0);
+        if (!queue) break;
+        EnemySpawnRequest request = queue->front();
+        queue->erase(queue->begin());
+        spawned = TrySpawnEnemyRequest(request) || spawned;
     }
     if (spawned) HasSpawnedInitialWaveOfEnemies = true;
     // enable one waiting behaviour tree per frame

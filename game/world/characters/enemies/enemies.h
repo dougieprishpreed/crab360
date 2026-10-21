@@ -281,6 +281,10 @@ struct EnemySpawnInfo {
     EnemySpawnInfo() : archetype(0), rank(0), shiny(0) {}
 };
 
+// EnemyDirector.OnEnemySpawnedDelegate: the enemy a queued request spawned, given to the listener that asked (only
+// while that listener still exists)
+typedef void (*EnemySpawnedCallback)(Component* listener, BasicEnemyCharacter* spawned);
+
 class EnemyDirector : public Singleton<EnemyDirector>, public CoroutineHost {
     CRAB_DECLARE_COMPONENT(EnemyDirector)
 public:
@@ -301,7 +305,10 @@ public:
     void ReturnHitReactionController(HitReactionController* hitReactionController);
     CourtedTargetController* GetCourtedTargetController(float scaleMultiplier, Transform* parent);
     void ReturnCourtedTargetController(CourtedTargetController* courtedTargetController);
-    bool RequestEnqueueSpawning(const EnemySpawnInfo& info, bool ignoreCap = false);
+    // forceSpawnImmediately (or ignoreCap) requests go first and keep spawning during a boss arena
+    bool RequestEnqueueSpawning(const EnemySpawnInfo& info, bool ignoreCap = false, bool forceSpawnImmediately = false,
+                                EnemySpawnedCallback onSpawned = 0, Component* onSpawnedListener = 0);
+    int QueuedNumberOfEnemiesToSpawn() const { return (int)(m_queue.size() + m_forcedQueue.size()); }
     void RegisterEnemy(BasicEnemyCharacter* e);
     void UnregisterEnemy(BasicEnemyCharacter* e);
     void RegisterAIReadyToStart(AIDetectionController* c);
@@ -402,7 +409,15 @@ private:
     AnimationCurve _enemyMoveSpeedToDistanceStopperRangeCurve;
     SerializedDict m_mappings;           // EnemyMappings._enemyMappings
     std::vector<Ref<BasicEnemyCharacter> > m_active;
-    std::vector<EnemySpawnInfo> m_queue;
+    // EnemyDirector.EnemySpawnInfoWithCallback
+    struct EnemySpawnRequest {
+        EnemySpawnInfo info;
+        EnemySpawnedCallback onSpawned;
+        Ref<Component> listener;
+        EnemySpawnRequest() : onSpawned(0) {}
+    };
+    bool TrySpawnEnemyRequest(const EnemySpawnRequest& request);
+    std::vector<EnemySpawnRequest> m_queue, m_forcedQueue;
     std::vector<Ref<AIDetectionController> > m_waitingBts;
     bool m_bound;
     float m_nextRepopulate;

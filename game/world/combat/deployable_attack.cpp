@@ -1,6 +1,7 @@
 #include "deployable_attack.h"
 #include "../characters/stat_character.h"
 #include "../ai/ai_detection.h"
+#include "../characters/enemies/enemies.h"
 #include "../mapgen/map_generator.h"
 #include "../../audio/audio_manager.h"
 #include <math.h>
@@ -46,8 +47,13 @@ Health* ADeployableAttackController::GetHealth() const {
     return o ? o->EntityHealth() : 0;
 }
 
+// an enemy owner is attackable through its AIDetectionController
 void ADeployableAttackController::InitAttack(Character* owner) {
     IAttackableEntity* e = dynamic_cast<IAttackableEntity*>(owner);
+    if (!e) {
+        BasicEnemyCharacter* enemy = dynamic_cast<BasicEnemyCharacter*>(owner);
+        e = enemy ? enemy->detection() : 0;
+    }
     if (!e && owner) CRAB_LOG("[%s] Owner character %s is not IAttackableEntity\n", typeInfo()->name, owner->name());
     m_ownerCharacter = EntityRef(e);
     DoInitAttack(owner);

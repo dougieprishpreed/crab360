@@ -4,6 +4,7 @@
 #include "../characters/enemies/enemies.h"
 #include "../characters/charm.h"
 #include "../characters/enemies/spitfish.h"
+#include "../combat/spider_crabette_attacks.h"
 #include "../mapgen/map_generator.h"
 #include "../../../engine/physics2d/physics2d.h"
 #include <float.h>
@@ -74,10 +75,14 @@ static bool distance_to_target(EnemyAttackManager* am, IAttackableEntity* target
     return true;
 }
 
-// Components of enemy-specific attacks (MimicAsFruit, BossEntity, ThiefEnemyAI, SwapAnimatorOnSpearStateLost and
-// the nest / trap deployables) are not in the port yet: the conditions find none of them.
+// Components of enemy-specific attacks (MimicAsFruit, ThiefEnemyAI, SwapAnimatorOnSpearStateLost and the trap
+// deployables) are not in the port yet: the conditions find none of them.
 static bool mimic_is_hiding(Character* c, bool& found) { (void)c; found = false; return false; }
-static bool boss_is_wild(Component* root, bool& found) { (void)root; found = false; return false; }
+static bool boss_is_wild(Component* root, bool& found) {
+    BossEntity* b = root ? root->getComponentInChildren<BossEntity>() : 0;
+    found = b != 0;
+    return b && b->IsWildBoss();
+}
 static bool thief_is_holding_food(Component* root, bool& found) { (void)root; found = false; return false; }
 // the spitfish's SwapAnimatorOnSpearStateLost (somewhere under its attack manager) knows whether it still has its spear
 static bool has_spear(Component* root, bool& found) {
@@ -85,7 +90,7 @@ static bool has_spear(Component* root, bool& found) {
     found = s != 0;
     return s && s->HasSpear();
 }
-static int active_spider_nests() { return 0; }
+static int active_spider_nests() { return SpiderNestDeployable::ActiveSpiderNests(); }
 static int active_spitfish_traps() { return 0; }
 
 // ------------------------------------------------------------------ conditions
