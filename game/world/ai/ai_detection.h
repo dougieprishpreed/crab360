@@ -161,6 +161,7 @@ public:
     bool CanAttack() const { return _attackStats && _attackStats->CanAttack; }
     float PostAttackSpeedMultiplier() const { return _attackStats ? _attackStats->_postAttackTargetSpeedMultiplier : 1.0f; }
     bool IsConsideringAttacking(IAttackableEntity* entity);
+    const std::vector<EntityRef>& PotentialAttackTargets() const { return _potentialAttackInfos; }
     bool AllowAiToStartAttacking() const { return __allowAiToStartAttacking; }
     void SetAllowAiToStartAttacking(bool v);
     typedef float (*AttackScoreCallback)(AIDetectionController* self, IAttackableEntity* target, bool hasActiveAttackTarget,

@@ -396,6 +396,9 @@
     <ClCompile Include="..\..\game\world\combat\ranged_attack.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\combat\sandshark_attacks.cpp">
+      <Filter>game\world\combat</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\combat\shellephant_attacks.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
@@ -684,6 +687,9 @@
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\ranged_attack.h">
+      <Filter>game\world\combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\combat\sandshark_attacks.h">
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\shellephant_attacks.h">
