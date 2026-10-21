@@ -360,7 +360,16 @@
     <ClCompile Include="..\..\game\world\characters\enemies\enemies.cpp">
       <Filter>game\world\characters\enemies</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\combat\attack_helpers.cpp">
+      <Filter>game\world\combat</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\combat\charge_attack.cpp">
+      <Filter>game\world\combat</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\combat\combat.cpp">
+      <Filter>game\world\combat</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\combat\deployable_attack.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\combat\ranged_attack.cpp">
@@ -617,7 +626,16 @@
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h">
       <Filter>game\world\characters\enemies</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\world\combat\attack_helpers.h">
+      <Filter>game\world\combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\combat\charge_attack.h">
+      <Filter>game\world\combat</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\world\combat\combat.h">
+      <Filter>game\world\combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\combat\deployable_attack.h">
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\ranged_attack.h">

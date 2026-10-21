@@ -132,6 +132,24 @@ private:
     u32 m_id;
 };
 
+// A coroutine yielded by another one (yield return IEnumerator): started at once, then stepped by its parent
+struct NestedCoroutine {
+    Task* t;
+    NestedCoroutine() : t(0) {}
+    ~NestedCoroutine() { delete t; }
+    bool start(Task* task) { delete t; t = task; return step(0); }    // true while it still runs
+    bool step(float dt) {
+        if (!t) return false;
+        if (!t->step(dt)) return true;
+        delete t;
+        t = 0;
+        return false;
+    }
+private:
+    NestedCoroutine(const NestedCoroutine&);
+    NestedCoroutine& operator=(const NestedCoroutine&);
+};
+
 // ------------------------------------------------------------------ CharacterMeleeAttack
 class CharacterMeleeAttack : public EICCharacterAttack {
     CRAB_DECLARE_COMPONENT(CharacterMeleeAttack)
