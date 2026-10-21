@@ -3,6 +3,7 @@
 #include "../combat/combat.h"
 #include "../characters/enemies/enemies.h"
 #include "../characters/charm.h"
+#include "../characters/enemies/spitfish.h"
 #include "../mapgen/map_generator.h"
 #include "../../../engine/physics2d/physics2d.h"
 #include <float.h>
@@ -78,7 +79,12 @@ static bool distance_to_target(EnemyAttackManager* am, IAttackableEntity* target
 static bool mimic_is_hiding(Character* c, bool& found) { (void)c; found = false; return false; }
 static bool boss_is_wild(Component* root, bool& found) { (void)root; found = false; return false; }
 static bool thief_is_holding_food(Component* root, bool& found) { (void)root; found = false; return false; }
-static bool has_spear(Component* root, bool& found) { (void)root; found = false; return false; }
+// the spitfish's SwapAnimatorOnSpearStateLost (somewhere under its attack manager) knows whether it still has its spear
+static bool has_spear(Component* root, bool& found) {
+    SwapAnimatorOnSpearStateLost* s = root ? root->getComponentInChildren<SwapAnimatorOnSpearStateLost>(true) : 0;
+    found = s != 0;
+    return s && s->HasSpear();
+}
 static int active_spider_nests() { return 0; }
 static int active_spitfish_traps() { return 0; }
 

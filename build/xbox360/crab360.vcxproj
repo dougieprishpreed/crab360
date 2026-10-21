@@ -234,8 +234,10 @@
     <ClCompile Include="..\..\game\world\characters\water_level.cpp" />
     <ClCompile Include="..\..\game\world\characters\water_splash.cpp" />
     <ClCompile Include="..\..\game\world\characters\enemies\enemies.cpp" />
+    <ClCompile Include="..\..\game\world\characters\enemies\spitfish.cpp" />
     <ClCompile Include="..\..\game\world\combat\attack_helpers.cpp" />
     <ClCompile Include="..\..\game\world\combat\charge_attack.cpp" />
+    <ClCompile Include="..\..\game\world\combat\charged_ranged_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\combat.cpp" />
     <ClCompile Include="..\..\game\world\combat\deployable_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\deployable_controllers.cpp" />
@@ -243,6 +245,7 @@
     <ClCompile Include="..\..\game\world\combat\sandshark_attacks.cpp" />
     <ClCompile Include="..\..\game\world\combat\shellephant_attacks.cpp" />
     <ClCompile Include="..\..\game\world\combat\spiderfrog_attacks.cpp" />
+    <ClCompile Include="..\..\game\world\combat\thief_attacks.cpp" />
     <ClCompile Include="..\..\game\world\damage\damage_status.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\evolution.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\passives_gen.cpp" />
@@ -333,8 +336,10 @@
     <ClInclude Include="..\..\game\world\characters\stat_character.h" />
     <ClInclude Include="..\..\game\world\characters\water_level.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h" />
+    <ClInclude Include="..\..\game\world\characters\enemies\spitfish.h" />
     <ClInclude Include="..\..\game\world\combat\attack_helpers.h" />
     <ClInclude Include="..\..\game\world\combat\charge_attack.h" />
+    <ClInclude Include="..\..\game\world\combat\charged_ranged_attack.h" />
     <ClInclude Include="..\..\game\world\combat\combat.h" />
     <ClInclude Include="..\..\game\world\combat\deployable_attack.h" />
     <ClInclude Include="..\..\game\world\combat\deployable_controllers.h" />
@@ -342,6 +347,7 @@
     <ClInclude Include="..\..\game\world\combat\sandshark_attacks.h" />
     <ClInclude Include="..\..\game\world\combat\shellephant_attacks.h" />
     <ClInclude Include="..\..\game\world\combat\spiderfrog_attacks.h" />
+    <ClInclude Include="..\..\game\world\combat\thief_attacks.h" />
     <ClInclude Include="..\..\game\world\damage\damage_status.h" />
     <ClInclude Include="..\..\game\world\evolutions\evolution.h" />
     <ClInclude Include="..\..\game\world\heat_and_cold\thermometer.h" />
