@@ -286,6 +286,10 @@ public:
     EvolutionHandler* evolutionHandler() const { return _evolutionHandler; }
     Component* EdibleItemConsumer() const { return _edibleItemConsumer; }
     int EvolutionLevel() const;
+    // PlayerCharacter.CurrentBurrow (set by the burrows while the player hides in one)
+    Component* CurrentBurrow() const { return m_currentBurrow.get(); }
+    void SetCurrentBurrow(Component* burrow) { m_currentBurrow = burrow; }
+    bool IsInBurrow() const { return m_currentBurrow.valid(); }
 
     static PlayerCharacter* Instance() { return s_instance.get(); }
     static bool IsPlayerAlive();
@@ -298,6 +302,7 @@ private:
     Animator* _deathAnimator;
     Ref<GameObject> _deathVisualsRoot, _regularDeathVisuals, _eyesInBurrowRoot;
     AnimationCurve _sizeToMassCurve, _playerSizeToAreaModifier;
+    Ref<Component> m_currentBurrow;
     Vec2 _minMaxVisualSizeRange;
     int _numUnsuccessfulConsecutiveDodges;
     float _timeToMakeInvisibleToEnemiesAtStartOfRun;

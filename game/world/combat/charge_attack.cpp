@@ -337,7 +337,7 @@ void CharacterChargeAttack::OnOwnerCollidedWithObject(const Collision2D* collisi
         float damage = Random::range(_selfDamageIfCollidingWithTrees.x, _selfDamageIfCollidingWithTrees.y);
         Health* h = Owner() ? Owner()->CharacterHealth : 0;
         if (!h) return;
-        h->Damage(damage, go, 0.2f, 0, Vec3());
+        h->DamageFull(damage, go, 0.2f, Vec3(), 0, true, 0, 0, false, 0);   // Health.Damage(damage, instigator, invincibilityDuration)
         _hasHitObstacleDuringCharge = HitDamagingObstacleThatStuns;
         StatCharacter* o = StatCharacterOwner();
         if (!o) return;
