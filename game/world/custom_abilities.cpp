@@ -150,7 +150,7 @@ void AutoRetaliate::ApplyAutoRetaliateDamage(float originalDamage, Health* enemy
     bool hiding = false;
     if (_characterDashManager) {
         ADashCharacterAbility* dash = _characterDashManager->CurrentDashAbility();
-        if (dash && _characterDashManager->IsDashing() && strcmp(dash->typeInfo()->name, "HideDashCharacterAbility") == 0) {
+        if (dash && _characterDashManager->IsDashing() && dash->typeInfo()->isA(&HideDashCharacterAbility::s_type)) {
             damage *= HideSpikedEffectsMultiplier;
             hiding = true;
         }

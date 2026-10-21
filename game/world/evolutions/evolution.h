@@ -103,8 +103,14 @@ public:
     const Node& EvolutionAbilityData() const { return m_data; }
     EvolutionHandler* evolutionHandler() const { return _evolutionHandler; }
     StatCharacter* statCharacter() const;
+    int SpecializationAbilityId() const { return m_specializationAbilityId; }
+    void SetSpecialization(int specializationAbilityId) {
+        m_specializationAbilityId = specializationAbilityId;
+        DoSetSpecialization(specializationAbilityId);
+    }
 protected:
     virtual void OnAddedLevel(int levelUpRarity) { (void)levelUpRarity; }
+    virtual void DoSetSpecialization(int specializationAbilityId) { (void)specializationAbilityId; }
     virtual void DoResetToInitialLevel() {}
     // AbilityDataHelper.GetDeltaValueForCurrentLevel over a level array of rarity mappings
     float GetDeltaValueForCurrentLevel(const Node& levels, float& lastSetValue, bool isIncrease) const;
@@ -113,6 +119,7 @@ protected:
     Node m_data;                  // the TAbilityData ScriptableObject
     const EvolutionAbilityIdInformationEntry* m_info;
     int m_currentLevel, m_currentRarity;
+    int m_specializationAbilityId;
 };
 
 // Passive abilities whose effect is a set of stat deltas per level (generated table in

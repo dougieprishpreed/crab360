@@ -26,9 +26,12 @@ class TriggerDashOnAbilityUsed_Receiver;
 class PlayerStats;
 class PlayerThermometer;
 class NavMeshController;
+class AutoRetaliate;
+struct HitResponseInfo;
+class Health;
 
-enum { DashAbility_None = 0, DashAbility_BasicStarting = 400, DashAbility_Slide = 401, DashAbility_Sprint = 402, DashAbility_Scuttle = 405 };
-enum { Specialization_Arthropod = 60 };
+enum { DashAbility_None = 0, DashAbility_BasicStarting = 400, DashAbility_Slide = 401, DashAbility_Sprint = 402, DashAbility_Hide = 403, DashAbility_Scuttle = 405 };
+enum { Specialization_Arthropod = 60, Specialization_HideStuns = 90, Specialization_HideSpines = 91 };
 
 // Action<ADashCharacterAbility> markDashEnded: told when a dash ends (the dash manager, or an attack's dash receiver)
 class IDashEndedCallback {
@@ -178,6 +181,39 @@ private:
     bool m_specializationBound;
 };
 
+// ------------------------------------------------------------------ HideDashCharacterAbility
+// Hides in the shell (shielded, frozen) for _hideDuration; a hit inside the stun window stuns the attacker
+class HideDashCharacterAbility : public ADashCharacterAbility {
+    CRAB_DECLARE_COMPONENT(HideDashCharacterAbility)
+public:
+    HideDashCharacterAbility()
+        : _stunWindowStart(0.2f), _stunWindowDuration(0.2f), _hideDuration(0), _recoveryDuration(0), _timeLeft(0), _isHiding(false),
+          _hasPlayedStunVfx(false), _stunWindowStartTime(0), _stunWindowEndTime(0), _stunDuration(0), m_linkedPlayerStats(0), m_soakBound(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void start();
+    void onDestroy();
+    int updateFlags() const { return ADashCharacterAbility::updateFlags() | WANT_UPDATE; }
+    void update();
+    void SetData(float hideDuration, float recoveryTime, float stunDuration);
+    bool IsHiding() const { return _isHiding; }
+protected:
+    void DoStartDash();
+    void DoStopDash();
+private:
+    void TryStunEnemy(const HitResponseInfo& hitResponseInfo);
+    void RefreshCooldown();
+    void OnSoakStateChanged(PlayerThermometer*) { RefreshCooldown(); }
+    void unbind();
+    AkEventRef _parrySfx;
+    float _stunWindowStart, _stunWindowDuration;
+    float _hideDuration, _recoveryDuration, _timeLeft;
+    bool _isHiding, _hasPlayedStunVfx;
+    float _stunWindowStartTime, _stunWindowEndTime, _stunDuration;
+    PlayerStats* m_linkedPlayerStats;
+    bool m_soakBound;
+    Ref<Health> m_boundHealth;
+};
+
 // ------------------------------------------------------------------ SprintDashCharacterAbility
 // Sprint mode for _sprintDuration, then recovering for _recoveryDuration; the cooldown refills after that
 class SprintDashCharacterAbility : public ADashCharacterAbility {
@@ -321,6 +357,24 @@ public:
     int DashAbilityId() const { return DashAbility_Scuttle; }
 protected:
     void OnAddedLevel(int levelUpRarity);
+};
+
+// hide duration, recovery, stun and shield resistance per level; its specializations make stuns longer or spines
+// hurt more while hiding
+class HideEvoAbilityDash : public ADashEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(HideEvoAbilityDash)
+public:
+    HideEvoAbilityDash() : _hideAbility(0), _autoRetaliate(0), _lastShieldValue(0), _hideStunsMultiplierInEffect(0), _spikedMultiplierInEffect(0) {}
+    int DashAbilityId() const { return DashAbility_Hide; }
+protected:
+    void Initialize();
+    void OnAddedLevel(int levelUpRarity);
+    void DoSetSpecialization(int specializationAbilityId);
+    void DoResetToInitialLevel();
+private:
+    HideDashCharacterAbility* _hideAbility;
+    AutoRetaliate* _autoRetaliate;
+    float _lastShieldValue, _hideStunsMultiplierInEffect, _spikedMultiplierInEffect;
 };
 
 // sprint and recovery timings per level, plus the sprint / recovery speed stats it adds to the player

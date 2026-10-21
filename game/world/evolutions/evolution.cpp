@@ -277,7 +277,7 @@ int EvolutionAbilitiesData::GetPointsNeededToLevelUp(int level, bool applyDiscou
 // ======================================================================= AEvolutionAbility
 CRAB_DEFINE_COMPONENT(AEvolutionAbility, Component)
 
-AEvolutionAbility::AEvolutionAbility() : _evolutionHandler(0), m_info(0), m_currentLevel(0), m_currentRarity(0) {}
+AEvolutionAbility::AEvolutionAbility() : _evolutionHandler(0), m_info(0), m_currentLevel(0), m_currentRarity(0), m_specializationAbilityId(0) {}
 
 void AEvolutionAbility::load(LoadContext& ctx, const Node& d) {
     static const Key kEH("_evolutionHandler"), kData("_evolutionAbilityData");
@@ -560,10 +560,11 @@ void EvolutionHandler::ApplyEvolution(const EvolutionUpgradeData& up, bool shoul
     if (shouldIncreaseLevel) IncreasePlayerEvolutionLevel();
 }
 
-// PENDING evolution picker: the codex 'chosen' mark, the specialization's affinity score and its ability hook
+// PENDING evolution picker: the codex 'chosen' mark and the specialization's affinity score
 void EvolutionHandler::ApplySpecialization(int evolutionAbilityId, int specializationId) {
     if (HasSpecialization(specializationId)) return;
     m_specializations.push_back(specializationId);
+    if (AEvolutionAbility* a = TryGetEvolutionAbility(evolutionAbilityId)) a->SetSpecialization(specializationId);
     WorldEvents::PlayerChoseSpecializationLogic.invoke(evolutionAbilityId, specializationId);
 }
 

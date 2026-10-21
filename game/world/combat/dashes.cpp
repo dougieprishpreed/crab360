@@ -3,6 +3,7 @@
 #include "../characters/enemies/enemies.h"
 #include "../ai/ai_detection.h"
 #include "../mapgen/map_generator.h"
+#include "../custom_abilities.h"
 #include "../stats/stats.h"
 #include "../world_events.h"
 #include "../time/time_manager.h"
@@ -656,6 +657,190 @@ float SlideDashAbility::GetDashDistance() const {
     WorldMapGridCellTrackable* t = sc ? sc->GridCellTrackable() : 0;
     if (!t) return DashDistance;
     return t->CurrentTerrainType() == TT_Snow ? DashOnSnowDistance : DashDistance;
+}
+
+// ======================================================================= HideDashCharacterAbility
+CRAB_DEFINE_COMPONENT(HideDashCharacterAbility, ADashCharacterAbility)
+CRAB_REGISTER_SCRIPT(HideDashCharacterAbility, "World.Evolutions.Abilities.Dashes.HideDashCharacterAbility")
+
+static u32 hide_stun_anim_hash() { static const u32 h = crc32_str("Reaction_HideStun"); return h; }
+
+void HideDashCharacterAbility::load(LoadContext& ctx, const Node& d) {
+    ADashCharacterAbility::load(ctx, d);
+    static const Key kParry("_parrySfx"), kStart("_stunWindowStart"), kDur("_stunWindowDuration");
+    _parrySfx.load(d[kParry]);
+    _stunWindowStart = d[kStart].asFloat(0.2f);
+    _stunWindowDuration = d[kDur].asFloat(0.2f);
+}
+
+void HideDashCharacterAbility::start() {
+    ADashCharacterAbility::start();
+    StatCharacter* sc = m_statCharacter.get();
+    Health* h = sc ? sc->health() : 0;
+    if (!h) return;
+    h->OnTookHitInfo.add<HideDashCharacterAbility, &HideDashCharacterAbility::TryStunEnemy>(this);
+    m_boundHealth = h;
+}
+
+void HideDashCharacterAbility::unbind() {
+    if (m_linkedPlayerStats) {
+        m_linkedPlayerStats->DashCooldownModifier.OnChanged.remove<HideDashCharacterAbility, &HideDashCharacterAbility::RefreshCooldown>(this);
+        m_linkedPlayerStats->CooldownModifier.OnChanged.remove<HideDashCharacterAbility, &HideDashCharacterAbility::RefreshCooldown>(this);
+        m_linkedPlayerStats = 0;
+    }
+    if (m_soakBound) {
+        WorldEvents::PlayerSoakStateChanged.remove<HideDashCharacterAbility, &HideDashCharacterAbility::OnSoakStateChanged>(this);
+        m_soakBound = false;
+    }
+}
+
+void HideDashCharacterAbility::onDestroy() {
+    ADashCharacterAbility::onDestroy();
+    unbind();
+    if (Health* h = m_boundHealth.get()) h->OnTookHitInfo.remove<HideDashCharacterAbility, &HideDashCharacterAbility::TryStunEnemy>(this);
+    m_boundHealth.reset();
+    m_statCharacter.reset();
+}
+
+// the hide ends on its own after _hideDuration
+void HideDashCharacterAbility::update() {
+    if (!_isHiding) return;
+    _timeLeft -= Time::deltaTime;
+    if (_timeLeft < 0) StopDash();
+}
+
+// consumption = hide time; refill = the recovery (the player's scaled by its cooldown stats)
+void HideDashCharacterAbility::SetData(float hideDuration, float recoveryTime, float stunDuration) {
+    unbind();
+    _hideDuration = hideDuration;
+    _recoveryDuration = recoveryTime;
+    _stunDuration = stunDuration;
+    _cooldown.ConsumptionDuration = hideDuration;
+    StatCharacter* sc = m_statCharacter.get();
+    AEntityStats* stats = sc ? sc->EntityStats() : 0;
+    if (stats && sc->IsPlayerCharacter()) {
+        PlayerStats* ps = static_cast<PlayerStats*>(stats);
+        m_linkedPlayerStats = ps;
+        ps->DashCooldownModifier.OnChanged.add<HideDashCharacterAbility, &HideDashCharacterAbility::RefreshCooldown>(this);
+        ps->CooldownModifier.OnChanged.add<HideDashCharacterAbility, &HideDashCharacterAbility::RefreshCooldown>(this);
+        WorldEvents::PlayerSoakStateChanged.add<HideDashCharacterAbility, &HideDashCharacterAbility::OnSoakStateChanged>(this);
+        m_soakBound = true;
+    }
+    RefreshCooldown();
+}
+
+void HideDashCharacterAbility::RefreshCooldown() {
+    StatCharacter* sc = m_statCharacter.get();
+    if (!sc) return;
+    float cd = _recoveryDuration;
+    AEntityStats* stats = sc->EntityStats();
+    if (stats && sc->IsPlayerCharacter()) {
+        PlayerStats* ps = static_cast<PlayerStats*>(stats);
+        cd = crab_max(0.1f, cd * ps->CooldownModifier.value() * ps->DashCooldownModifier.value());
+    }
+    CharacterDashManager* dm = sc->DashManager();
+    _cooldown.RefillDuration = cd * (dm ? dm->GetGlobalCooldownMultiplier() : 1.0f);
+}
+
+void HideDashCharacterAbility::DoStartDash() {
+    _isHiding = true;
+    _hasPlayedStunVfx = false;
+    _stunWindowStartTime = Time::time + _stunWindowStart;
+    _stunWindowEndTime = _stunWindowStartTime + _stunWindowDuration;
+    if (_character) {
+        _character->MovementState.ChangeState(CharacterStates::Dashing);
+        _character->ConditionState.ChangeState(CharacterStates::Frozen);
+    }
+    _timeLeft = _hideDuration;
+    if (StatCharacter* sc = m_statCharacter.get()) sc->Status().AddStatus(Status_Shielded, this);
+}
+
+void HideDashCharacterAbility::DoStopDash() {
+    RefreshCooldown();
+    _isHiding = false;
+    if (_character) {
+        _character->MovementState.ChangeState(CharacterStates::Idle);
+        _character->ConditionState.ChangeState(CharacterStates::Normal);
+    }
+    if (StatCharacter* sc = m_statCharacter.get()) sc->Status().RemoveStatus(Status_Shielded, this);
+}
+
+// a direct hit inside the window stuns whoever dealt it (not damage over time, not ourselves)
+void HideDashCharacterAbility::TryStunEnemy(const HitResponseInfo& hit) {
+    if (!_isHiding || hit.DamageMode == 1 || Time::time < _stunWindowStartTime || Time::time > _stunWindowEndTime) return;
+    if (!hit.Instigator) return;
+    IAttackableEntity* attacker = try_get_attackable(hit.Instigator);
+    Health* attackerHealth = attacker ? attacker->EntityHealth() : 0;
+    StatCharacter* sc = m_statCharacter.get();
+    if (!attackerHealth || !sc || attackerHealth == sc->health()) return;
+    float stun = _stunDuration;
+    AEntityStats* stats = sc->EntityStats();
+    if (stats && sc->IsPlayerCharacter()) stun *= static_cast<PlayerStats*>(stats)->StunDurationMultiplier.value();
+    StatCharacter* target = attacker->EntityStatCharacter();
+    if (!target || !target->Status().AddStatusForTime(Status_Stunned, this, stun, target)) return;
+    // achievements are not on the console
+    if (_hasPlayedStunVfx) return;
+    _hasPlayedStunVfx = true;
+    if (_parrySfx.valid()) _parrySfx.post(sc->gameObject());
+    if (_animator && _animator->hasParameter(hide_stun_anim_hash())) _animator->setTrigger(hide_stun_anim_hash());
+}
+
+// ======================================================================= HideEvoAbilityDash
+CRAB_DEFINE_COMPONENT(HideEvoAbilityDash, ADashEvolutionAbility)
+CRAB_REGISTER_SCRIPT(HideEvoAbilityDash, "World.Evolutions.Abilities.Dashes.HideEvoAbilityDash")
+
+void HideEvoAbilityDash::Initialize() {
+    ADashEvolutionAbility::Initialize();
+    _hideAbility = _characterAbility && _characterAbility->typeInfo()->isA(&HideDashCharacterAbility::s_type)
+                   ? static_cast<HideDashCharacterAbility*>(_characterAbility) : 0;
+    Character* c = _evolutionHandler ? _evolutionHandler->character() : 0;
+    _autoRetaliate = c ? c->FindAbility<AutoRetaliate>() : 0;
+}
+
+void HideEvoAbilityDash::OnAddedLevel(int levelUpRarity) {
+    ADashEvolutionAbility::OnAddedLevel(levelUpRarity);
+    StatCharacter* sc = _hideAbility ? _hideAbility->GetStatCharacter() : 0;
+    if (!sc || !m_data.valid()) return;
+    static const Key kShield("_protectedDamageResistancePerLevel"), kHide("_hideDurationsPerLevel"), kCd("_cooldownPerLevel"),
+        kStun("_stunDurationPerLevel");
+    float shield = GetValueForCurrentLevel(m_data[kShield]);
+    if (AEntityStats* stats = sc->EntityStats()) {
+        stats->ShieldedStatusDamageResistance.setPercentageValue(shield - _lastShieldValue + stats->ShieldedStatusDamageResistance.percentageValue());
+        _lastShieldValue = shield;
+    }
+    _hideAbility->SetData(GetValueForCurrentLevel(m_data[kHide]), GetValueForCurrentLevel(m_data[kCd]), GetValueForCurrentLevel(m_data[kStun]));
+}
+
+void HideEvoAbilityDash::DoSetSpecialization(int specializationAbilityId) {
+    ADashEvolutionAbility::DoSetSpecialization(specializationAbilityId);
+    StatCharacter* sc = statCharacter();
+    AEntityStats* stats = sc ? sc->EntityStats() : 0;
+    if (!stats || !sc->IsPlayerCharacter()) return;
+    PlayerStats* ps = static_cast<PlayerStats*>(stats);
+    static const Key kStuns("_stunsDurationMultiplierIncrease"), kSpines("_spinesEffectsMultiplierIncreaseWhenHiding");
+    if (SpecializationAbilityId() == Specialization_HideStuns) {
+        _hideStunsMultiplierInEffect = m_data[kStuns].asFloat();
+        ps->StunDurationMultiplier.setPercentageMultiplier(_hideStunsMultiplierInEffect + ps->StunDurationMultiplier.percentageMultiplier());
+    } else {
+        ps->StunDurationMultiplier.setPercentageMultiplier(ps->StunDurationMultiplier.percentageMultiplier() - _hideStunsMultiplierInEffect);
+        _hideStunsMultiplierInEffect = 0;
+    }
+    if (SpecializationAbilityId() == Specialization_HideSpines) {
+        _spikedMultiplierInEffect = m_data[kSpines].asFloat();
+        if (_autoRetaliate) _autoRetaliate->HideSpikedEffectsMultiplier += _spikedMultiplierInEffect;
+    } else {
+        if (_autoRetaliate) _autoRetaliate->HideSpikedEffectsMultiplier -= _spikedMultiplierInEffect;
+        _spikedMultiplierInEffect = 0;
+    }
+}
+
+void HideEvoAbilityDash::DoResetToInitialLevel() {
+    ADashEvolutionAbility::DoResetToInitialLevel();
+    StatCharacter* sc = _hideAbility ? _hideAbility->GetStatCharacter() : 0;
+    AEntityStats* stats = sc ? sc->EntityStats() : 0;
+    if (!stats) return;
+    stats->ShieldedStatusDamageResistance.setPercentageValue(stats->ShieldedStatusDamageResistance.percentageValue() - _lastShieldValue);
+    _lastShieldValue = 0;
 }
 
 // ======================================================================= ScuttleDashAbility
