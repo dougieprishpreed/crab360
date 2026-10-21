@@ -72,4 +72,7 @@ void SoundWaveEmitter::load(LoadContext&, const Node& d) {
 
 void SoundWaveEmitter::awake() { m_owner = gameObject()->getComponentInParent<StatCharacter>(); }
 
+// PENDING(sandshark cluster): SoundWaveManager and its emission waves are not ported yet, nothing listens
+void sound_wave_emission(SoundWaveEmitter*, float, const Vec2&) {}
+
 } // namespace crab

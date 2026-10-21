@@ -11,6 +11,7 @@
 #include "../characters/attackable.h"
 #include "../../core/spawning_pool.h"
 #include "../../helpers/animation_events.h"
+#include "../../helpers/bezier.h"
 #include "../../../engine/audio/ak_components.h"
 
 namespace crab {
@@ -40,7 +41,7 @@ public:
     void Initialize(IAttackableEntity* owner, const Vec2& spawnPosition, const Vec2& direction, const Vec2* damage, float sizeModifier,
                     float maxDistance);
     void SetDamage(const Vec2& damageRangeMultiplier);
-    void OnReturnedBackToSpawningPool();
+    virtual void OnReturnedBackToSpawningPool();
     void OnPulledFromSpawningPool() {}
 
     Event1<Health*> OnDamagedEntity;
@@ -89,6 +90,72 @@ protected:
     SpriteRenderer* _visualsPoison;
     bool _triggerImpactOnTimeout;
     float _remainingDistance;
+};
+
+// ------------------------------------------------------------------ SplineBasedProjectile
+// lobbed along a DynamicBezierCurve from the thrower to InitializeSpline's end point
+class SplineBasedProjectile : public AEICProjectile {
+    CRAB_DECLARE_COMPONENT(SplineBasedProjectile)
+public:
+    SplineBasedProjectile()
+        : _landingPointVisualRoot(0), _xControlPointNormalizedPos(0.3f), _heightOffsetAtApexOfSpline(0.3f), _normalizedTimeToEnableDamageArea(0.95f),
+          _numFramesBeforeArrivalToTriggerImpact(0), _additionalTimeToShowAfterLanding(0.3f), _normalizedProgress(0), _hasReachedEndPosition(false),
+          _timeRemainingToDisappear(0), _hasEnabledDamageArea(false), _hasTriggeredImpactAnimation(false), _normalizedTimeToTriggerImpactAnimation(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    int updateFlags() const { return WANT_FIXED_UPDATE; }
+    void fixedUpdate();
+    void InitializeSpline(const Vec3& startPos, const Vec3& endPos);
+    void OnReturnedBackToSpawningPool();
+protected:
+    void DoInitialize(IAttackableEntity* owner, const Vec2& spawnPosition, const Vec2& direction, const Vec2* damage, float sizeModifier,
+                      float maxDistance);
+private:
+    void TriggerLandingAnimationAndAudio();
+    ObjRef _splinePrefab;
+    Ref<DynamicBezierCurve> _splineInstance;
+    Transform* _landingPointVisualRoot;
+    float _xControlPointNormalizedPos, _heightOffsetAtApexOfSpline, _normalizedTimeToEnableDamageArea;
+    int _numFramesBeforeArrivalToTriggerImpact;
+    float _additionalTimeToShowAfterLanding;
+    AkEventRef _landingSfx;
+    Vec3 _startPosition, _endPosition;
+    float _normalizedProgress;
+    bool _hasReachedEndPosition;
+    float _timeRemainingToDisappear;
+    bool _hasEnabledDamageArea, _hasTriggeredImpactAnimation;
+    float _normalizedTimeToTriggerImpactAnimation;
+};
+
+// ------------------------------------------------------------------ StonerProjectile
+// a stone lobbed MaxDistance along the aim: the body waits at the landing point (warning sprite) while the visual
+// flies; the damage area turns on just before it lands, then it impacts (and thumps the sand for sandsharks)
+class StonerProjectile : public AEICProjectile {
+    CRAB_DECLARE_COMPONENT(StonerProjectile)
+public:
+    StonerProjectile()
+        : _xControlPointNormalizedPos(0.3f), _heightOffsetAtApexOfSpline(0.3f), _normalizedProgressToEnableDamageArea(0.95f), _warningSprite(0),
+          _damageAreaEnabledSprite(0), _stoneVisualsRoot(0), _soundWaveNoiseEmissionLevel(10), _hasEnabledDamageArea(false), _timeToLand(0),
+          _timeFallenSoFar(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    int updateFlags() const { return WANT_FIXED_UPDATE; }
+    void fixedUpdate();
+    void OnReturnedBackToSpawningPool();
+protected:
+    void DoInitialize(IAttackableEntity* owner, const Vec2& spawnPosition, const Vec2& direction, const Vec2* damage, float sizeModifier,
+                      float maxDistance);
+private:
+    void ReturnDiveAttackAreaPrefabInstanceToPool();
+    void TriggerSoundwave();
+    float _xControlPointNormalizedPos, _heightOffsetAtApexOfSpline, _normalizedProgressToEnableDamageArea;
+    ObjRef _splinePrefab;
+    Ref<DynamicBezierCurve> _splineInstance;
+    SpriteRenderer* _warningSprite;
+    SpriteRenderer* _damageAreaEnabledSprite;
+    Transform* _stoneVisualsRoot;
+    float _soundWaveNoiseEmissionLevel;
+    bool _hasEnabledDamageArea;
+    Vec2 _landingPos;
+    float _timeToLand, _timeFallenSoFar;
 };
 
 // ------------------------------------------------------------------ CharacterRangedAttack

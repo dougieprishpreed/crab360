@@ -195,6 +195,7 @@
     <ClCompile Include="..\..\game\feedbacks\mmf.cpp" />
     <ClCompile Include="..\..\game\flow\game_flow.cpp" />
     <ClCompile Include="..\..\game\helpers\animation_events.cpp" />
+    <ClCompile Include="..\..\game\helpers\bezier.cpp" />
     <ClCompile Include="..\..\game\helpers\material_helpers.cpp" />
     <ClCompile Include="..\..\game\helpers\trigger_parent.cpp" />
     <ClCompile Include="..\..\game\input\game_input.cpp" />
@@ -289,6 +290,7 @@
     <ClInclude Include="..\..\game\feedbacks\mmf.h" />
     <ClInclude Include="..\..\game\flow\game_flow.h" />
     <ClInclude Include="..\..\game\helpers\animation_events.h" />
+    <ClInclude Include="..\..\game\helpers\bezier.h" />
     <ClInclude Include="..\..\game\helpers\material_helpers.h" />
     <ClInclude Include="..\..\game\input\game_input.h" />
     <ClInclude Include="..\..\game\input\input_actions.h" />

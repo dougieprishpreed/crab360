@@ -258,6 +258,9 @@
     <ClCompile Include="..\..\game\helpers\animation_events.cpp">
       <Filter>game\helpers</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\helpers\bezier.cpp">
+      <Filter>game\helpers</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\helpers\material_helpers.cpp">
       <Filter>game\helpers</Filter>
     </ClCompile>
@@ -534,6 +537,9 @@
       <Filter>game\flow</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\helpers\animation_events.h">
+      <Filter>game\helpers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\helpers\bezier.h">
       <Filter>game\helpers</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\helpers\material_helpers.h">

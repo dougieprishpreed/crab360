@@ -68,6 +68,9 @@ private:
     StatCharacter* m_owner;
 };
 
+// SoundWaveManager.CreateSoundWaveEmission(owner, noiseLevel, positionOverride): a noise sandsharks can hear
+void sound_wave_emission(SoundWaveEmitter* owner, float noiseLevel, const Vec2& positionOverride);
+
 } // namespace crab
 
 #endif

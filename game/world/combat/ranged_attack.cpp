@@ -4,6 +4,8 @@
 #include "../ai/ai_detection.h"
 #include "../stats/world_stats.h"
 #include "../evolutions/evolution.h"
+#include "../mapgen/map_generator.h"
+#include "../world_helpers.h"
 #include "../../audio/audio_manager.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/physics2d/physics2d.h"
@@ -203,6 +205,214 @@ void SpitProjectile::DoInitialize(IAttackableEntity* owner, const Vec2&, const V
     if (!_rotateToFaceDirection) return;
     // transform.up = direction
     transform()->setRotation(Quat::fromZDeg(atan2f(direction.y, direction.x) * (180.0f / 3.14159265f) - 90.0f));
+}
+
+// ======================================================================= SplineBasedProjectile
+CRAB_DEFINE_COMPONENT(SplineBasedProjectile, AEICProjectile)
+CRAB_REGISTER_SCRIPT(SplineBasedProjectile, "World.Evolutions.Abilities.Attacks.SplineBasedProjectile")
+
+static u32 landing_animation_param() {
+    static const u32 h = crc32_str("Landing");
+    return h;
+}
+
+void SplineBasedProjectile::load(LoadContext& ctx, const Node& d) {
+    AEICProjectile::load(ctx, d);
+    static const Key kPrefab("_splinePrefab"), kRoot("_landingPointVisualRoot"), kX("_xControlPointNormalizedPos"),
+        kH("_heightOffsetAtApexOfSpline"), kEn("_normalizedTimeToEnableDamageArea"), kFrames("_numFramesBeforeArrivalToTriggerImpact"),
+        kShow("_additionalTimeToShowAfterLanding"), kSfx("_landingSfx");
+    _splinePrefab = d[kPrefab].asRef();
+    _landingPointVisualRoot = ctx.get<Transform>(d[kRoot]);
+    _xControlPointNormalizedPos = d[kX].asFloat(0.3f);
+    _heightOffsetAtApexOfSpline = d[kH].asFloat(0.3f);
+    _normalizedTimeToEnableDamageArea = d[kEn].asFloat(0.95f);
+    _numFramesBeforeArrivalToTriggerImpact = d[kFrames].asInt();
+    _additionalTimeToShowAfterLanding = d[kShow].asFloat(0.3f);
+    _landingSfx.load(d[kSfx]);
+}
+
+// the thrower calls InitializeSpline afterwards: until then it neither moves nor hurts
+void SplineBasedProjectile::DoInitialize(IAttackableEntity*, const Vec2&, const Vec2&, const Vec2*, float, float) {
+    _isMoving = false;
+    if (_collider) _collider->setEnabled(false);
+}
+
+void SplineBasedProjectile::InitializeSpline(const Vec3& startPos, const Vec3& endPos) {
+    if (!_collider) return;
+    _collider->setEnabled(false);
+    _hasEnabledDamageArea = false;
+    _startPosition = Vec3(startPos.x, startPos.y, 0);
+    _endPosition = Vec3(endPos.x, endPos.y, 0);
+    transform()->setLocalScale(Vec3(endPos.x < startPos.x ? -1.0f : 1.0f, 1, 1));
+    transform()->setPosition(_startPosition);
+    if (!_landingPointVisualRoot) return;
+    _landingPointVisualRoot->setPosition(_endPosition);
+    if (!_splineInstance.valid()) {
+        SpawningPoolManager* pool = SpawningPoolManager::instance();
+        if (!pool) return;
+        Vec3 p = transform()->position();
+        _splineInstance = pool->GetInstance<DynamicBezierCurve>(_splinePrefab, 0, &p);
+    }
+    DynamicBezierCurve* curve = _splineInstance.get();
+    if (!curve) return;
+    curve->SetSpline(Vec2(startPos.x, startPos.y), Vec2(endPos.x, endPos.y), _xControlPointNormalizedPos, _heightOffsetAtApexOfSpline);
+    BezierSpline* spline = curve->Spline();
+    if (!spline) return;
+    // the landing animation starts a little before arrival
+    float travelTime = spline->length() / Velocity().length();
+    float k = 0;
+    if (travelTime > 0) k = clamp01((travelTime - _numFramesBeforeArrivalToTriggerImpact * 0.1f) / travelTime);
+    _normalizedTimeToTriggerImpactAnimation = k;
+    _hasTriggeredImpactAnimation = false;
+    _isMoving = true;
+}
+
+void SplineBasedProjectile::fixedUpdate() {
+    if (!_isMoving) return;
+    float dt = Time::fixedDeltaTime;
+    if (!_hasEnabledDamageArea || _normalizedProgress < 1) {
+        DynamicBezierCurve* curve = _splineInstance.get();
+        BezierSpline* spline = curve ? curve->Spline() : 0;
+        if (!spline) return;
+        _normalizedProgress += dt / (spline->length() / Velocity().length());
+        Vec3 p = spline->GetPoint(_normalizedProgress);
+        if (!_rigidbody) return;
+        _rigidbody->setPosition(Vec2(p.x, p.y));
+        if (!_hasEnabledDamageArea && _normalizedTimeToEnableDamageArea <= _normalizedProgress) {
+            _hasEnabledDamageArea = true;
+            if (!_collider) return;
+            _collider->setEnabled(true);
+        }
+    } else if (!_hasReachedEndPosition) {
+        _hasReachedEndPosition = true;
+        if (!_collider) return;
+        _collider->setEnabled(false);
+        _timeRemainingToDisappear = _additionalTimeToShowAfterLanding;
+        if (!_rigidbody) return;
+        _rigidbody->setPosition(Vec2(_endPosition.x, _endPosition.y));
+    } else {
+        _timeRemainingToDisappear -= dt;
+        if (_timeRemainingToDisappear <= 0) { MarkAsExpired(); return; }
+    }
+    if (!_hasTriggeredImpactAnimation && _normalizedTimeToTriggerImpactAnimation <= _normalizedProgress) {
+        TriggerLandingAnimationAndAudio();
+        _hasTriggeredImpactAnimation = true;
+    }
+    if (_normalizedProgress >= 1) TriggerImpact();
+    if (_landingPointVisualRoot) _landingPointVisualRoot->setPosition(_endPosition);
+}
+
+void SplineBasedProjectile::TriggerLandingAnimationAndAudio() {
+    if (!_animator) return;
+    _animator->setTrigger(landing_animation_param());
+    if (_landingSfx.valid()) _landingSfx.post(gameObject());
+}
+
+void SplineBasedProjectile::OnReturnedBackToSpawningPool() {
+    AEICProjectile::OnReturnedBackToSpawningPool();
+    DynamicBezierCurve* curve = _splineInstance.get();
+    if (!curve) return;
+    if (SpawningPoolManager* pool = SpawningPoolManager::instance()) pool->ReturnToPool(curve);
+    _splineInstance.reset();
+}
+
+// ======================================================================= StonerProjectile
+CRAB_DEFINE_COMPONENT(StonerProjectile, AEICProjectile)
+CRAB_REGISTER_SCRIPT(StonerProjectile, "World.Evolutions.Abilities.Attacks.StonerProjectile")
+
+void StonerProjectile::load(LoadContext& ctx, const Node& d) {
+    AEICProjectile::load(ctx, d);
+    static const Key kX("_xControlPointNormalizedPos"), kH("_heightOffsetAtApexOfSpline"), kEn("_normalizedProgressToEnableDamageArea"),
+        kPrefab("_splinePrefab"), kWarn("_warningSprite"), kDmg("_damageAreaEnabledSprite"), kRoot("_stoneVisualsRoot"),
+        kNoise("_soundWaveNoiseEmissionLevel");
+    _xControlPointNormalizedPos = d[kX].asFloat(0.3f);
+    _heightOffsetAtApexOfSpline = d[kH].asFloat(0.3f);
+    _normalizedProgressToEnableDamageArea = d[kEn].asFloat(0.95f);
+    _splinePrefab = d[kPrefab].asRef();
+    _warningSprite = ctx.get<SpriteRenderer>(d[kWarn]);
+    _damageAreaEnabledSprite = ctx.get<SpriteRenderer>(d[kDmg]);
+    _stoneVisualsRoot = ctx.get<Transform>(d[kRoot]);
+    _soundWaveNoiseEmissionLevel = d[kNoise].asFloat(10);
+}
+
+void StonerProjectile::ReturnDiveAttackAreaPrefabInstanceToPool() {
+    DynamicBezierCurve* curve = _splineInstance.get();
+    if (!curve) return;
+    if (SpawningPoolManager* pool = SpawningPoolManager::instance()) pool->ReturnToPool(curve);
+    _splineInstance.reset();
+}
+
+void StonerProjectile::DoInitialize(IAttackableEntity*, const Vec2& spawnPosition, const Vec2& direction, const Vec2*, float, float maxDistance) {
+    ReturnDiveAttackAreaPrefabInstanceToPool();
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    if (!pool) return;
+    Vec3 p = transform()->position();
+    _splineInstance = pool->GetInstance<DynamicBezierCurve>(_splinePrefab, 0, &p);
+    Vec2 offset = direction.normalized() * maxDistance;
+    _landingPos = spawnPosition + offset;
+    DynamicBezierCurve* curve = _splineInstance.get();
+    if (!curve) return;
+    curve->SetSpline(spawnPosition, _landingPos, _xControlPointNormalizedPos, _heightOffsetAtApexOfSpline);
+    if (!_stoneVisualsRoot) return;
+    _stoneVisualsRoot->setLocalScale(Vec3(offset.x < 0 ? -1.0f : 1.0f, 1, 1));
+    _timeFallenSoFar = 0;
+    _timeToLand = maxDistance / _projectileSpeed;
+    if (!_collider) return;
+    _collider->setEnabled(false);
+    _hasEnabledDamageArea = false;
+    if (!_damageOnTouch) return;
+    _damageOnTouch->setEnabled(false);
+    transform()->setPosition(Vec3(_landingPos.x, _landingPos.y, 0));
+    if (!_rigidbody) return;
+    _rigidbody->movePosition(_landingPos);
+    if (!_warningSprite) return;
+    _warningSprite->setEnabled(true);
+    if (_damageAreaEnabledSprite) _damageAreaEnabledSprite->setEnabled(false);
+}
+
+void StonerProjectile::fixedUpdate() {
+    if (!_isMoving) return;
+    _timeFallenSoFar += Time::fixedDeltaTime;
+    float progress = _timeFallenSoFar / _timeToLand;
+    DynamicBezierCurve* curve = _splineInstance.get();
+    BezierSpline* spline = curve ? curve->Spline() : 0;
+    if (!spline || !_stoneVisualsRoot) return;
+    Vec3 p = spline->GetPoint(progress);
+    _stoneVisualsRoot->setPosition(Vec3(p.x, p.y, 0));
+    if (!_hasEnabledDamageArea && progress >= _normalizedProgressToEnableDamageArea) {
+        if (!_collider) return;
+        _collider->setEnabled(true);
+        _hasEnabledDamageArea = true;
+        if (!_damageOnTouch) return;
+        _damageOnTouch->setEnabled(true);
+        if (!_warningSprite) return;
+        _warningSprite->setEnabled(false);
+        if (_damageAreaEnabledSprite) _damageAreaEnabledSprite->setEnabled(true);
+        return;
+    }
+    if (!_hasEnabledDamageArea || progress < 1) return;
+    TriggerSoundwave();
+    TriggerImpact();
+}
+
+// landing on sand is heard by sandsharks
+void StonerProjectile::TriggerSoundwave() {
+    MapGenerator* map = MapGenerator::instance();
+    if (!map || !_stoneVisualsRoot) return;
+    Vec3 p = _stoneVisualsRoot->position();
+    int terrain = 0;
+    map->TryGetExistingTerrainTypeAtCell(map->GetGridCellIdFromWorldPos(Vec2(p.x, p.y)), terrain, 0);
+    if (terrain != TT_Sand) return;
+    IAttackableEntity* owner = AttackableEntityOwner();
+    StatCharacter* sc = owner ? owner->EntityStatCharacter() : 0;
+    SoundWaveEmitter* emitter = sc ? sc->getComponent<SoundWaveEmitter>() : 0;
+    if (!emitter) return;
+    sound_wave_emission(emitter, _soundWaveNoiseEmissionLevel, Vec2(p.x, p.y));
+}
+
+void StonerProjectile::OnReturnedBackToSpawningPool() {
+    ReturnDiveAttackAreaPrefabInstanceToPool();
+    AEICProjectile::OnReturnedBackToSpawningPool();
 }
 
 // ======================================================================= CharacterRangedAttack
