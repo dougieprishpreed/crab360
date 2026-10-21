@@ -658,6 +658,114 @@ float SlideDashAbility::GetDashDistance() const {
     return t->CurrentTerrainType() == TT_Snow ? DashOnSnowDistance : DashDistance;
 }
 
+// ======================================================================= ScuttleDashAbility
+CRAB_DEFINE_COMPONENT(ScuttleDashAbility, GenericDashCharacterAbility)
+CRAB_REGISTER_SCRIPT(ScuttleDashAbility, "World.Evolutions.Abilities.Dashes.Scuttle.ScuttleDashAbility")
+
+static const float SCUTTLE_ANIMATION_SPEED_MULTIPLIER = 3;
+
+void ScuttleDashAbility::load(LoadContext& ctx, const Node& d) {
+    GenericDashCharacterAbility::load(ctx, d);
+    static const Key kReg("_regularLegsSfx"), kArth("_arthropodLegsSfx");
+    _regularLegsSfx.load(d[kReg]);
+    _arthropodLegsSfx.load(d[kArth]);
+}
+
+void ScuttleDashAbility::unbind() {
+    if (!m_specializationBound) return;
+    WorldEvents::PlayerChoseSpecializationLogic.remove<ScuttleDashAbility, &ScuttleDashAbility::OnPlayerChoseSpecialisation>(this);
+    m_specializationBound = false;
+}
+
+void ScuttleDashAbility::onDestroy() {
+    GenericDashCharacterAbility::onDestroy();
+    m_statCharacter.reset();
+    unbind();
+    ResetToInitialState();
+}
+
+void ScuttleDashAbility::InitializeAbility(float arthropodCooldownDurationMultiplier) {
+    unbind();
+    _originalCooldownDuration = _cooldown.RefillDuration;
+    _arthropodCooldownDurationMultiplier = arthropodCooldownDurationMultiplier;
+    _hasArthropod = false;
+    _cooldown.RefillDuration = _originalCooldownDuration;
+    OverrideDashStartedSfx(_regularLegsSfx);
+    SetForceWalking(false);
+    SetWalkingSpeed(1);
+    StatCharacter* sc = m_statCharacter.get();
+    if (!sc || !sc->IsPlayerCharacter()) return;
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
+    if (eh && eh->HasSpecialization(Specialization_Arthropod)) {
+        SetArthropodScuttle();
+    } else {
+        WorldEvents::PlayerChoseSpecializationLogic.add<ScuttleDashAbility, &ScuttleDashAbility::OnPlayerChoseSpecialisation>(this);
+        m_specializationBound = true;
+    }
+}
+
+void ScuttleDashAbility::DoStartDash() {
+    if (_hasArthropod) DetermineArthropodDirection();
+    GenericDashCharacterAbility::DoStartDash();
+    SetForceWalking(true);
+    SetWalkingSpeed(SCUTTLE_ANIMATION_SPEED_MULTIPLIER);
+}
+
+void ScuttleDashAbility::DoStopDash() {
+    GenericDashCharacterAbility::DoStopDash();
+    SetForceWalking(false);
+    SetWalkingSpeed(1);
+}
+
+// (applies the Arthropod multiplier whether or not the specialization is picked, as the game does)
+void ScuttleDashAbility::DoSetCooldown(float cooldown) {
+    _cooldown.RefillDuration = crab_max(0.01f, cooldown * _arthropodCooldownDurationMultiplier);
+}
+
+void ScuttleDashAbility::OnPlayerChoseSpecialisation(int, int specialization) {
+    if (specialization != Specialization_Arthropod) return;
+    SetArthropodScuttle();
+    unbind();
+}
+
+void ScuttleDashAbility::SetArthropodScuttle() {
+    OverrideDashStartedSfx(_arthropodLegsSfx);
+    _hasArthropod = true;
+    DoSetCooldown(_cooldown.RefillDuration);
+}
+
+// the Arthropod scuttles sideways: right unless the movement points left (or straight down)
+void ScuttleDashAbility::DetermineArthropodDirection() {
+    if (!_controller) return;
+    Vec3 d = _controller->CurrentDirection;
+    bool right = d.x > 0 || (d.x == 0 && d.y >= 0);
+    _controller->CurrentDirection = Vec3(right ? 1.0f : -1.0f, 0, 0);
+}
+
+void ScuttleDashAbility::ResetToInitialState() {
+    _hasArthropod = false;
+    _cooldown.RefillDuration = _originalCooldownDuration;
+    OverrideDashStartedSfx(_regularLegsSfx);
+    SetForceWalking(false);
+    SetWalkingSpeed(1);
+}
+
+// ======================================================================= ScuttleEvoAbilityDash
+CRAB_DEFINE_COMPONENT(ScuttleEvoAbilityDash, ADashEvolutionAbility)
+CRAB_REGISTER_SCRIPT(ScuttleEvoAbilityDash, "World.Evolutions.Abilities.Dashes.Scuttle.ScuttleEvoAbilityDash")
+
+void ScuttleEvoAbilityDash::OnAddedLevel(int levelUpRarity) {
+    ADashEvolutionAbility::OnAddedLevel(levelUpRarity);
+    ScuttleDashAbility* scuttle = _characterAbility && _characterAbility->typeInfo()->isA(&ScuttleDashAbility::s_type)
+                                  ? static_cast<ScuttleDashAbility*>(_characterAbility) : 0;
+    if (!scuttle || !m_data.valid()) return;
+    static const Key kDist("_distancesPerLevel"), kTime("_timeScuttleTakesPerLevel"), kArth("_arthropodCooldownDurationMultiplier");
+    scuttle->DashDistance = GetValueForCurrentLevel(m_data[kDist]);
+    scuttle->DashDuration = GetValueForCurrentLevel(m_data[kTime]);
+    if (m_currentLevel == 1) scuttle->InitializeAbility(m_data[kArth].asFloat(1));
+}
+
 // ======================================================================= SlideEvoAbilityDash
 CRAB_DEFINE_COMPONENT(SlideEvoAbilityDash, ADashEvolutionAbility)
 CRAB_REGISTER_SCRIPT(SlideEvoAbilityDash, "World.Evolutions.Abilities.Dashes.SlideEvoAbilityDash")

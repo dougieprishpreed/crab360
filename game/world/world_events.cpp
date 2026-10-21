@@ -12,6 +12,7 @@ TriggerWhenReadyEvent WorldEvents::TriggerWhenGameReady;
 Event0 WorldEvents::BeforeLevelRestarted;
 Event1<PlayerThermometer*> WorldEvents::PlayerThermometerStateChanged;
 Event1<PlayerThermometer*> WorldEvents::PlayerSoakStateChanged;
+Event2<int, int> WorldEvents::PlayerChoseSpecializationLogic;
 Event3<PlayerCharacter*, int, ADashCharacterAbility*> WorldEvents::PlayerDashAbilityChanged;
 Event0 WorldEvents::PlayerRecoveredFromSeeingMirages;
 Event3<int, Health*, float> WorldEvents::DamageCausedByTerrain;

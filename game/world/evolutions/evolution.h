@@ -175,7 +175,8 @@ public:
         for (u32 i = 0; i < m_specializations.size(); ++i) if (m_specializations[i] == specializationId) return true;
         return false;
     }
-    void ApplySpecialization(int specializationId) { if (!HasSpecialization(specializationId)) m_specializations.push_back(specializationId); }
+    // (WorldEvents.PlayerChoseSpecializationLogic)
+    void ApplySpecialization(int evolutionAbilityId, int specializationId);
     const std::vector<AEvolutionAbility*>& Abilities() const { return m_abilities; }
     const std::vector<AEvolutionAbility*>& UnlockedAbilities() const { return m_unlocked; }
     int NumPointsTillNextLevel() const;

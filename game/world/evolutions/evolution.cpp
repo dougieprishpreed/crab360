@@ -560,6 +560,13 @@ void EvolutionHandler::ApplyEvolution(const EvolutionUpgradeData& up, bool shoul
     if (shouldIncreaseLevel) IncreasePlayerEvolutionLevel();
 }
 
+// PENDING evolution picker: the codex 'chosen' mark, the specialization's affinity score and its ability hook
+void EvolutionHandler::ApplySpecialization(int evolutionAbilityId, int specializationId) {
+    if (HasSpecialization(specializationId)) return;
+    m_specializations.push_back(specializationId);
+    WorldEvents::PlayerChoseSpecializationLogic.invoke(evolutionAbilityId, specializationId);
+}
+
 void EvolutionHandler::ResetToDefaultState() {
     for (u32 i = 0; i < m_abilities.size(); ++i) m_abilities[i]->ResetToInitialLevel();
     m_unlocked.clear();

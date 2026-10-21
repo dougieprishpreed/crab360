@@ -28,6 +28,8 @@ struct WorldEvents {
     static Event1<PlayerCharacter*> PlayerEvolutionFinished;
     // (abilityId, rarity, newLevel)
     static Event3<int, int, int> PlayerGainedEvolution;
+    // (EEvolutionAbilityId, ESpecializationAbilityId)
+    static Event2<int, int> PlayerChoseSpecializationLogic;
     // MapGenerator, right before the map of a new run is created
     static Event0 BeforeMapSetupStarted;
     // the map of the run is ready (MapGenerator.CheckCanStartMap); reset when the level restarts

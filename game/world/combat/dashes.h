@@ -27,7 +27,8 @@ class PlayerStats;
 class PlayerThermometer;
 class NavMeshController;
 
-enum { DashAbility_None = 0, DashAbility_BasicStarting = 400, DashAbility_Slide = 401, DashAbility_Sprint = 402 };
+enum { DashAbility_None = 0, DashAbility_BasicStarting = 400, DashAbility_Slide = 401, DashAbility_Sprint = 402, DashAbility_Scuttle = 405 };
+enum { Specialization_Arthropod = 60 };
 
 // Action<ADashCharacterAbility> markDashEnded: told when a dash ends (the dash manager, or an attack's dash receiver)
 class IDashEndedCallback {
@@ -149,6 +150,32 @@ public:
     void load(LoadContext& ctx, const Node& d);
     float GetDashDistance() const;
     float DashOnSnowDistance;
+};
+
+// ------------------------------------------------------------------ ScuttleDashAbility
+// A quick walk-speed scuttle; with the Arthropod specialization it goes sideways (left/right) and recovers faster
+class ScuttleDashAbility : public GenericDashCharacterAbility {
+    CRAB_DECLARE_COMPONENT(ScuttleDashAbility)
+public:
+    ScuttleDashAbility() : _hasArthropod(false), _originalCooldownDuration(0), _arthropodCooldownDurationMultiplier(1), m_specializationBound(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onDestroy();
+    void InitializeAbility(float arthropodCooldownDurationMultiplier = 1);
+protected:
+    void DoStartDash();
+    void DoStopDash();
+    void DoSetCooldown(float cooldown);
+private:
+    void OnPlayerChoseSpecialisation(int ability, int specialization);
+    void SetArthropodScuttle();
+    void DetermineArthropodDirection();
+    void ResetToInitialState();
+    void unbind();
+    AkEventRef _regularLegsSfx, _arthropodLegsSfx;
+    bool _hasArthropod;
+    float _originalCooldownDuration;
+    float _arthropodCooldownDurationMultiplier;
+    bool m_specializationBound;
 };
 
 // ------------------------------------------------------------------ SprintDashCharacterAbility
@@ -283,6 +310,15 @@ class SlideEvoAbilityDash : public ADashEvolutionAbility {
     CRAB_DECLARE_COMPONENT(SlideEvoAbilityDash)
 public:
     int DashAbilityId() const { return DashAbility_Slide; }
+protected:
+    void OnAddedLevel(int levelUpRarity);
+};
+
+// scuttle distance and time per level; its first level sets up the Arthropod variant
+class ScuttleEvoAbilityDash : public ADashEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(ScuttleEvoAbilityDash)
+public:
+    int DashAbilityId() const { return DashAbility_Scuttle; }
 protected:
     void OnAddedLevel(int levelUpRarity);
 };
