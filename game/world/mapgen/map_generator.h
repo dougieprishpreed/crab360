@@ -98,7 +98,10 @@ public:
     ~MapGenerator();
     void load(LoadContext& ctx, const Node& d);
     void continueAwake();
+    void continueOnDestroy();
     void start();
+    // the map is created and every initial spawner is ready: the game starts (WorldEvents.TriggerWhenGameReady)
+    void CheckCanStartMap();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
 
@@ -219,6 +222,7 @@ private:
     int m_forcedStartingArea;
     int m_forcedTerrainType;
     bool m_isMapInitialized;
+    void OnBeforeLevelRestarted();
     mutable HashMap<u64, CellInfo> m_cells;          // _previouslySetTiles
     std::set<GridCellId> m_noDecorations;            // _tilesNoLongerAllowedDecorations
     std::vector<GridCellId> m_visualCellsToCreate;   // stack

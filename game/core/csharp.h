@@ -127,6 +127,31 @@ CRAB_DEFINE_EVENT_N(Event2, class A1 CRAB_COMMA class A2, A1 a1 CRAB_COMMA A2 a2
 CRAB_DEFINE_EVENT_N(Event3, class A1 CRAB_COMMA class A2 CRAB_COMMA class A3, A1 a1 CRAB_COMMA A2 a2 CRAB_COMMA A3 a3, a1 CRAB_COMMA a2 CRAB_COMMA a3, A1 CRAB_COMMA A2 CRAB_COMMA A3)
 
 // ------------------------------------------------------------------ UnityEvent
+// TriggerWhenReadyEvent: callbacks registered before MarkReady run once when it is marked ready, later ones run at once.
+class TriggerWhenReadyEvent {
+public:
+    TriggerWhenReadyEvent() : m_ready(false) {}
+    bool IsReady() const { return m_ready; }
+    template <class T, void (T::*M)()> void TriggerWhenReady(T* obj) {
+        if (m_ready) (obj->*M)();
+        else m_callbacks.add<T, M>(obj);
+    }
+    template <class T, void (T::*M)()> void Unsubscribe(T* obj) {
+        if (!m_ready) m_callbacks.remove<T, M>(obj);
+    }
+    void MarkReady() {
+        if (m_ready) return;
+        m_ready = true;
+        m_callbacks.invoke();
+        m_callbacks.clear();
+    }
+    void ResetIsReady() { m_ready = false; }
+    void FullCleanse() { m_callbacks.clear(); m_ready = false; }
+private:
+    bool m_ready;
+    Event0 m_callbacks;
+};
+
 // UnityEvent / UnityEvent<T> with an object argument: runtime listeners (Event1) plus the serialized persistent calls.
 // Persistent calls go to target->onObjectMessage(method, arg) (EventDefined mode) or target->onMessage(method, call)
 // (static argument modes; call has m_Arguments); GameObject targets support SetActive(bool).

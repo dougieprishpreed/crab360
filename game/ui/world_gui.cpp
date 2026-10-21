@@ -278,6 +278,7 @@ void PauseScreenUI::onRestart() {
     Close();
     TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
     WorldEvents::GameplayEnded.invoke();
+    WorldEvents::BeforeLevelRestarted.invoke();
     GameFlowController::TriggerPlayAgainFlow();
 }
 void PauseScreenUI::onMainMenu() {
@@ -483,6 +484,7 @@ void EndResultsScreenUI::onRetry() {
     // BTN_ReplayButtonClicked
     TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
     WorldEvents::GameplayEnded.invoke();
+    WorldEvents::BeforeLevelRestarted.invoke();
     GameFlowController::TriggerPlayAgainFlow();
 }
 void EndResultsScreenUI::onMainMenu() {

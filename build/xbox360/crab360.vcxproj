@@ -191,6 +191,7 @@
     <ClCompile Include="..\..\game\ai\tasks\bd_tasks.cpp" />
     <ClCompile Include="..\..\game\audio\audio_manager.cpp" />
     <ClCompile Include="..\..\game\core\csharp.cpp" />
+    <ClCompile Include="..\..\game\core\spawning_pool.cpp" />
     <ClCompile Include="..\..\game\feedbacks\mmf.cpp" />
     <ClCompile Include="..\..\game\flow\game_flow.cpp" />
     <ClCompile Include="..\..\game\helpers\animation_events.cpp" />
@@ -200,6 +201,7 @@
     <ClCompile Include="..\..\game\input\input_actions.cpp" />
     <ClCompile Include="..\..\game\meta\challenges.cpp" />
     <ClCompile Include="..\..\game\save\save_manager.cpp" />
+    <ClCompile Include="..\..\game\settings\game_settings.cpp" />
     <ClCompile Include="..\..\game\tde\tde.cpp" />
     <ClCompile Include="..\..\game\tde\temporary_damage_resistance.cpp" />
     <ClCompile Include="..\..\game\ui\health_bars.cpp" />
@@ -272,6 +274,7 @@
     <ClInclude Include="..\..\game\ai\bd\bd.h" />
     <ClInclude Include="..\..\game\audio\audio_manager.h" />
     <ClInclude Include="..\..\game\core\csharp.h" />
+    <ClInclude Include="..\..\game\core\spawning_pool.h" />
     <ClInclude Include="..\..\game\feedbacks\mmf.h" />
     <ClInclude Include="..\..\game\flow\game_flow.h" />
     <ClInclude Include="..\..\game\helpers\animation_events.h" />
@@ -280,6 +283,7 @@
     <ClInclude Include="..\..\game\input\input_actions.h" />
     <ClInclude Include="..\..\game\meta\challenges.h" />
     <ClInclude Include="..\..\game\save\save_manager.h" />
+    <ClInclude Include="..\..\game\settings\game_settings.h" />
     <ClInclude Include="..\..\game\tde\tde.h" />
     <ClInclude Include="..\..\game\tde\temporary_damage_resistance.h" />
     <ClInclude Include="..\..\game\ui\ui_common.h" />

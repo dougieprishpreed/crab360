@@ -2,7 +2,7 @@
 #ifndef CRAB_MAP_ELEMENTS_H
 #define CRAB_MAP_ELEMENTS_H
 
-#include "../../core/csharp.h"
+#include "../../core/spawning_pool.h"
 
 namespace crab {
 
@@ -11,7 +11,7 @@ class Animator;
 class Region;
 
 // World.MapGeneration.AMapElement
-class AMapElement : public Component {
+class AMapElement : public Component, public ISpawningPoolBehaviour {
     CRAB_DECLARE_COMPONENT(AMapElement)
 public:
     AMapElement() : AssociatedRegion(0), _isConsideredATree(false) {}

@@ -79,6 +79,9 @@
     <Filter Include="game\save">
       <UniqueIdentifier>{20284001-03C0-512F-A444-B3B39BBB6A4B}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\settings">
+      <UniqueIdentifier>{0245760E-D905-51E7-BFB4-E8EA5C18CBC4}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\tde">
       <UniqueIdentifier>{4F74AA75-1CA1-5A0A-8B48-FCF5FEE7E326}</UniqueIdentifier>
     </Filter>
@@ -237,6 +240,9 @@
     <ClCompile Include="..\..\game\core\csharp.cpp">
       <Filter>game\core</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\core\spawning_pool.cpp">
+      <Filter>game\core</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\feedbacks\mmf.cpp">
       <Filter>game\feedbacks</Filter>
     </ClCompile>
@@ -263,6 +269,9 @@
     </ClCompile>
     <ClCompile Include="..\..\game\save\save_manager.cpp">
       <Filter>game\save</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\settings\game_settings.cpp">
+      <Filter>game\settings</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\tde\tde.cpp">
       <Filter>game\tde</Filter>
@@ -476,6 +485,9 @@
     <ClInclude Include="..\..\game\core\csharp.h">
       <Filter>game\core</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\core\spawning_pool.h">
+      <Filter>game\core</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\feedbacks\mmf.h">
       <Filter>game\feedbacks</Filter>
     </ClInclude>
@@ -499,6 +511,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\save\save_manager.h">
       <Filter>game\save</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\settings\game_settings.h">
+      <Filter>game\settings</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\tde\tde.h">
       <Filter>game\tde</Filter>

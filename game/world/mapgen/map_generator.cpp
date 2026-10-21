@@ -201,7 +201,23 @@ void MapGenerator::load(LoadContext& ctx, const Node& d) {
     m_poiMappings = assets().node(h[kPOI].asRef());
 }
 
-void MapGenerator::continueAwake() {}
+void MapGenerator::continueAwake() {
+    WorldEvents::BeforeLevelRestarted.add<MapGenerator, &MapGenerator::OnBeforeLevelRestarted>(this);
+}
+
+// WorldEvents.ResetTriggerWhenReadyEventsRelatedToRun
+void MapGenerator::continueOnDestroy() {
+    WorldEvents::BeforeLevelRestarted.remove<MapGenerator, &MapGenerator::OnBeforeLevelRestarted>(this);
+    WorldEvents::TriggerWhenGameReady.FullCleanse();
+}
+
+void MapGenerator::OnBeforeLevelRestarted() { WorldEvents::TriggerWhenGameReady.ResetIsReady(); }
+
+// port: no spawner reports initial preparation (ASpawner), so the game is ready as soon as the map exists
+void MapGenerator::CheckCanStartMap() {
+    if (WorldEvents::TriggerWhenGameReady.IsReady()) return;
+    WorldEvents::TriggerWhenGameReady.MarkReady();
+}
 
 void MapGenerator::start() {
     // The game waits for genetics selection / player spawn before creating the map.
@@ -896,6 +912,7 @@ void MapGenerator::update() {
         if (TrackedTarget()) {
             WorldEvents::BeforeMapSetupStarted.invoke();
             RecreateMap(true);
+            CheckCanStartMap();
         }
         return;
     }

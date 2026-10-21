@@ -1,4 +1,4 @@
-// World.WorldEvents: global gameplay events (subset used so far).
+// World.WorldEvents: global gameplay events (the ones ported so far).
 #ifndef CRAB_WORLD_EVENTS_H
 #define CRAB_WORLD_EVENTS_H
 
@@ -8,6 +8,8 @@ namespace crab {
 
 class PlayerCharacter;
 class AIDetectionController;
+class PlayerThermometer;
+class Health;
 
 // ERunEndReason (WorldEvents.PlayerLost argument)
 enum ERunEndReason {
@@ -23,6 +25,16 @@ struct WorldEvents {
     static Event3<int, int, int> PlayerGainedEvolution;
     // MapGenerator, right before the map of a new run is created
     static Event0 BeforeMapSetupStarted;
+    // the map of the run is ready (MapGenerator.CheckCanStartMap); reset when the level restarts
+    static TriggerWhenReadyEvent TriggerWhenGameReady;
+    // the run is restarted (after GameplayEnded, before the scene reloads)
+    static Event0 BeforeLevelRestarted;
+    static Event1<PlayerThermometer*> PlayerThermometerStateChanged;
+    static Event1<PlayerThermometer*> PlayerSoakStateChanged;
+    static Event0 PlayerRecoveredFromSeeingMirages;
+    // (ETerrainType, damaged health, damage actually taken)
+    static Event3<int, Health*, float> DamageCausedByTerrain;
+    static Event0 AvailableWeatherCoversChanged;
     // the player's death was registered (ERunEndReason)
     static Event1<int> PlayerLost;
     // leaving a run (restart, end screen continue / main menu)
