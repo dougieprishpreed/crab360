@@ -1,6 +1,8 @@
 #include "../../ai/nav_mesh_helper.h"
 #include "enemies.h"
 #include "../charm.h"
+#include "../../statuses/status_controller.h"
+#include "../../../core/spawning_pool.h"
 #include "../../ai/pack.h"
 #include "../../../ai/bd/bd.h"
 #include "../../items/items.h"
@@ -649,11 +651,59 @@ EnemyDirector::EnemyDirector()
 
 void EnemyDirector::load(LoadContext& ctx, const Node& d) {
     static const Key kP("_enemyParentTransform"), kT("_timeBetweenAiUpdates"), kE("_extinctionLevelToForceAttackPlayerOnSight"),
-        kC("_enemyMoveSpeedToDistanceStopperRangeCurve");
+        kC("_enemyMoveSpeedToDistanceStopperRangeCurve"), kSC("_enemyStatusControllerPrefab"), kHR("_hitReactionControllerPrefab"),
+        kCT("_courtedTargetControllerPrefab");
     _enemyParentTransform = ctx.transform(d[kP]);
+    _enemyStatusControllerPrefab = d[kSC].asRef();
+    _hitReactionControllerPrefab = d[kHR].asRef();
+    _courtedTargetControllerPrefab = d[kCT].asRef();
     _timeBetweenAiUpdates = d[kT].asFloat(0.075f);
     _extinctionLevelToForceAttackPlayerOnSight = d[kE].asInt(1);
     _enemyMoveSpeedToDistanceStopperRangeCurve.load(d[kC]);
+}
+
+// ======================================================================= pooled character visuals
+StatusController* EnemyDirector::GetStatusController(StatCharacter* character, Transform* parent) {
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    if (!parent || !pool) return 0;
+    Vec3 p = parent->position();
+    StatusController* sc = pool->GetInstance<StatusController>(_enemyStatusControllerPrefab, parent, &p);
+    if (!sc) return 0;
+    sc->Initialize(character);
+    sc->transform()->setLocalScale(Vec3(1, 1, 1));
+    return sc;
+}
+
+void EnemyDirector::ReturnStatusController(StatusController* statusController) {
+    if (statusController) return_to_spawning_pool(statusController);
+}
+
+HitReactionController* EnemyDirector::GetHitReactionController(float scaleMultiplier, Transform* parent) {
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    if (!parent || !pool) return 0;
+    Vec3 p = parent->position();
+    HitReactionController* hr = pool->GetInstance<HitReactionController>(_hitReactionControllerPrefab, parent, &p);
+    if (!hr) return 0;
+    hr->Initialize(scaleMultiplier);
+    hr->transform()->setLocalScale(Vec3(1, 1, 1));
+    return hr;
+}
+
+void EnemyDirector::ReturnHitReactionController(HitReactionController* hitReactionController) {
+    if (hitReactionController) return_to_spawning_pool(hitReactionController);
+}
+
+CourtedTargetController* EnemyDirector::GetCourtedTargetController(float scaleMultiplier, Transform* parent) {
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    if (!parent || !pool) return 0;
+    Vec3 p = parent->position();
+    CourtedTargetController* ct = pool->GetInstance<CourtedTargetController>(_courtedTargetControllerPrefab, parent, &p);
+    if (ct) ct->Initialize(scaleMultiplier);
+    return ct;
+}
+
+void EnemyDirector::ReturnCourtedTargetController(CourtedTargetController* courtedTargetController) {
+    if (courtedTargetController) return_to_spawning_pool(courtedTargetController);
 }
 
 void EnemyDirector::continueAwake() {

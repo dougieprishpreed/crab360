@@ -17,6 +17,10 @@ struct TerrainTileMapData;
 class ACharmController;
 class CharacterDashManager;
 class EvolutionHandler;
+class StatusController;
+class HitReactionController;
+class CourtedTargetController;
+class StatCharacter;
 
 // World.Statuses.EAppliedStatus (flags)
 enum EAppliedStatus {
@@ -42,8 +46,9 @@ public:
     bool HasStatus(int status) const { return (m_flags & (u32)status) != 0; }
     bool HasCausedStatus(int status, const void* changer) const;
     u32 flags() const { return m_flags; }
-    // owner: the object that owns this StatusSet (the timer is dropped if it is destroyed)
-    void AddStatusForTime(int status, const void* changer, float seconds, Object* owner);
+    // owner: the character that owns this StatusSet (the timer is dropped if it is destroyed).  Stuns are refused
+    // during attacks that can't be interrupted and shortened by StunReductionPercentage.  False if nothing was added.
+    bool AddStatusForTime(int status, const void* changer, float duration, StatCharacter* owner);
     Event1<int> OnStatusAdded;
     Event1<int> OnStatusRemoved;
 private:
@@ -165,6 +170,12 @@ public:
     CircleCollider2D* PhysicalCollider() const { return _physicalCollider; }
     HealthAutoRefill* HpRegenerator() const { return _hpRegenerator; }
     WorldMapGridCellTrackable* GridCellTrackable() const { return _gridCellTrackable; }
+    // pooled per-character visuals (EnemyDirector), taken in OnEnable and returned in OnDisable
+    StatusController* GetStatusController() const;
+    HitReactionController* GetHitReactionController() const;
+    CourtedTargetController* GetCourtedTargetController() const;
+    CourtedTargetController* RequestCourtedTargetController();
+    void CleanupCourtedTargetController();
     // IStatCharacter.CharmController (the charm controller on this character)
     virtual ACharmController* CharmController() const { return m_charmController; }
     float CooldownMultiplierDueToSoak() const { return m_soakCooldown; }
@@ -191,6 +202,14 @@ protected:
     Rigidbody2D* _rigidbody;
     WorldMapGridCellTrackable* _gridCellTrackable;
     WaterLevelController* _waterLevelController;
+    Transform* _statusControllerParent;
+    Transform* _hitReactionControllerParent;
+    float _hitReactionControllerScaleMultiplier;
+    Transform* _courtedTargetControllerParent;
+    float _courtedTargetControllerScaleMultiplier;
+    Ref<Component> m_statusController;          // StatusController
+    Ref<Component> m_hitReactionController;     // HitReactionController
+    Ref<Component> m_courtedTargetController;   // CourtedTargetController
     ACharmController* m_charmController;
     StatusSet m_status;
     std::vector<const void*> m_visibilityCloakers;

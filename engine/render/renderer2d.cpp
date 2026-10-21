@@ -235,16 +235,19 @@ void SortingGroup::load(LoadContext& ctx, const Node& d) {
 
 // ---------------------------------------------------------------- Camera
 Camera::Camera()
-    : orthographicSize(5), orthographic(true), depth(0), cullingMask(0xFFFFFFFF), clearFlags(2), rendersToTexture(false),
-      viewport(0, 0, 1, 1) {}
+    : orthographicSize(5), orthographic(true), depth(0), nearClipPlane(0.3f), farClipPlane(1000), cullingMask(0xFFFFFFFF), clearFlags(2),
+      rendersToTexture(false), viewport(0, 0, 1, 1) {}
 
 void Camera::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
     static const Key kSize("orthographic size"), kOrtho("orthographic"), kDepth("m_Depth"), kMask("m_CullingMask"),
-        kBits("m_Bits"), kBg("m_BackGroundColor"), kClear("m_ClearFlags"), kTarget("m_TargetTexture"), kVP("m_NormalizedViewPortRect");
+        kBits("m_Bits"), kBg("m_BackGroundColor"), kClear("m_ClearFlags"), kTarget("m_TargetTexture"), kVP("m_NormalizedViewPortRect"),
+        kNear("near clip plane"), kFar("far clip plane");
     orthographicSize = d[kSize].asFloat(5);
     orthographic = d[kOrtho].asBool(true);
     depth = d[kDepth].asFloat();
+    nearClipPlane = d[kNear].asFloat(0.3f);
+    farClipPlane = d[kFar].asFloat(1000);
     cullingMask = (u32)d[kMask][kBits].asInt64(0xFFFFFFFF);
     background = d[kBg].asColor();
     clearFlags = d[kClear].asInt(2);

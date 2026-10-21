@@ -13,6 +13,9 @@
 namespace crab {
 
 class BehaviorTree;
+class StatusController;
+class HitReactionController;
+class CourtedTargetController;
 class NavMeshAgent;
 class EdibleItem;
 class EdibleItemConsumer;
@@ -255,6 +258,7 @@ public:
     static ObjRef TreeForArchetype(int archetype);
 private:
     ObjRef m_mappings;
+
     static ObjRef mappings();
 };
 
@@ -277,6 +281,12 @@ public:
     int updateFlags() const { return WANT_UPDATE; }
 
     BasicEnemyCharacter* CreateEnemy(const EnemySpawnInfo& info, bool ignoreMax = false);
+    StatusController* GetStatusController(StatCharacter* character, Transform* parent);
+    void ReturnStatusController(StatusController* statusController);
+    HitReactionController* GetHitReactionController(float scaleMultiplier, Transform* parent);
+    void ReturnHitReactionController(HitReactionController* hitReactionController);
+    CourtedTargetController* GetCourtedTargetController(float scaleMultiplier, Transform* parent);
+    void ReturnCourtedTargetController(CourtedTargetController* courtedTargetController);
     bool RequestEnqueueSpawning(const EnemySpawnInfo& info, bool ignoreCap = false);
     void RegisterEnemy(BasicEnemyCharacter* e);
     void UnregisterEnemy(BasicEnemyCharacter* e);
@@ -311,6 +321,7 @@ private:
     void repopulate();
     int numEnemiesInRegion(Region* r) const;
     Transform* _enemyParentTransform;
+    ObjRef _enemyStatusControllerPrefab, _hitReactionControllerPrefab, _courtedTargetControllerPrefab;
     float _timeBetweenAiUpdates;
     int _extinctionLevelToForceAttackPlayerOnSight;
     AnimationCurve _enemyMoveSpeedToDistanceStopperRangeCurve;

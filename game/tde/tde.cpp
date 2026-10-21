@@ -614,6 +614,8 @@ float DamageResistanceProcessor::ProcessDamage(float damage, const std::vector<T
 }
 
 // ======================================================================= Health
+AnimationCurve Health::s_damageTextIntensityModifierCurve = AnimationCurve::linear(0, 0, 1, 1);
+
 Health::Health()
     : CurrentHealth(10), CurrentPlating(0), Invulnerable(false), InitialHealth(10), MaximumHealth(10), ResetHealthOnEnable(true),
       InitialPlating(0), MaximumPlating(0), ImmuneToDamage(false), PreventTakeSelfDamage(false), ImmuneToKnockback(false),

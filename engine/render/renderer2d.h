@@ -118,6 +118,7 @@ public:
     float orthographicSize;
     bool orthographic;
     float depth;
+    float nearClipPlane, farClipPlane;
     u32 cullingMask;
     Color background;
     int clearFlags;

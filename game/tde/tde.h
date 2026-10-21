@@ -420,6 +420,10 @@ public:
     void awake();
     void start();
     void onEnable();
+    // damage -> intensity (damage text size, hit reactions); the curve follows the run time (TimeManagementData)
+    static float EvaluateDamageIntensity(float damage) { return s_damageTextIntensityModifierCurve.empty() ? 1.0f : s_damageTextIntensityModifierCurve.evaluate(damage); }
+    static void SetDamageTextIntensityModifierCurve(const AnimationCurve& curve) { s_damageTextIntensityModifierCurve = curve; }
+    static AnimationCurve s_damageTextIntensityModifierCurve;
 
     virtual void Initialization();
     virtual void InitializeCurrentHealth();

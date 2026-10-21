@@ -33,6 +33,7 @@ public:
     bool IsOnCooldown() const { return Time::time < m_cooldownEnd; }
     float CooldownRemaining() const { return crab_max(0.0f, m_cooldownEnd - Time::time); }    // HUD
     bool IsAttacking() const { return m_phase != 0; }
+    virtual bool CanBeStunnedDuringAttack() const { return true; }
     // starts the attack towards dir; false while on cooldown / busy
     bool TryLaunchAttack(const Vec2& dir);
     StatCharacter* owner() const { return m_owner; }

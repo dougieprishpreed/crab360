@@ -4,6 +4,8 @@
 #include "charm.h"
 #include "../evolutions/evolution.h"
 #include "water_level.h"
+#include "enemies/enemies.h"
+#include "../statuses/status_controller.h"
 #include <algorithm>
 
 namespace crab {
@@ -80,15 +82,25 @@ struct TimedStatusTask : public Task {
     }
 };
 
-void StatusSet::AddStatusForTime(int status, const void* changer, float seconds, Object* owner) {
+bool StatusSet::AddStatusForTime(int status, const void* changer, float duration, StatCharacter* owner) {
+    if (status == Status_Stunned && owner) {
+        CharacterAttackManager* am = owner->AttackManager();
+        if (!am) return false;
+        if (am->IsCurrentlyAttacking() && !am->CurrentActiveAttack()->CanBeStunnedDuringAttack()) return false;
+        AEntityStats* s = owner->EntityStats();
+        if (!s) return false;
+        duration -= crab_clamp(s->StunReductionPercentage.value(), 0.0f, 1.0f) * duration;
+    }
+    if (duration <= 0.0f) return false;
     AddStatus(status, changer);
     TimedStatusTask* t = new TimedStatusTask();
     t->set = this;
     t->owner = owner;
     t->status = status;
     t->changer = changer;
-    t->left = seconds;
+    t->left = duration;
     world().addTask(t);
+    return true;
 }
 
 // ======================================================================= movement controllers
@@ -203,14 +215,18 @@ void HealthAutoRefill::update() {
 // ======================================================================= StatCharacter
 StatCharacter::StatCharacter()
     : _attackManager(0), _dashManager(0), _movementController(0), _movementSpeedModificationController(0), _physicalCollider(0),
-      _hpRegenerator(0), _reachParentTransform(0), _rigidbody(0), _gridCellTrackable(0), _waterLevelController(0), m_charmController(0), m_sprintMode(Sprint_None), m_timeLastSprinting(-1000),
+      _hpRegenerator(0), _reachParentTransform(0), _rigidbody(0), _gridCellTrackable(0), _waterLevelController(0), _statusControllerParent(0),
+      _hitReactionControllerParent(0), _hitReactionControllerScaleMultiplier(1), _courtedTargetControllerParent(0),
+      _courtedTargetControllerScaleMultiplier(1), m_charmController(0), m_sprintMode(Sprint_None), m_timeLastSprinting(-1000),
       m_soakCooldown(1), m_statsBound(false), m_baseRadius(0.5f), m_terrainBound(false) {}
 
 void StatCharacter::load(LoadContext& ctx, const Node& d) {
     Character::load(ctx, d);
     static const Key kAM("_attackManager"), kDM("_dashManager"), kMC("_movementController"), kMSMC("_movementSpeedModificationController"),
         kPC("_physicalCollider"), kHR("_hpRegenerator"), kRPT("_reachParentTransform"), kRB("_rigidbody"),
-        kGCT("_gridCellTrackable"), kWLC("_waterLevelController");
+        kGCT("_gridCellTrackable"), kWLC("_waterLevelController"), kSCP("_statusControllerParent"),
+        kHRP("_hitReactionControllerParent"), kHRS("_hitReactionControllerScaleMultiplier"), kCTP("_courtedTargetControllerParent"),
+        kCTS("_courtedTargetControllerScaleMultiplier");
     _attackManager = (CharacterAttackManager*)ctx.component(d[kAM]);
     _dashManager = (CharacterDashManager*)ctx.component(d[kDM]);
     _movementController = ctx.get<AMovementController>(d[kMC]);
@@ -221,6 +237,11 @@ void StatCharacter::load(LoadContext& ctx, const Node& d) {
     _rigidbody = ctx.get<Rigidbody2D>(d[kRB]);
     _gridCellTrackable = ctx.get<WorldMapGridCellTrackable>(d[kGCT]);
     _waterLevelController = ctx.get<WaterLevelController>(d[kWLC]);
+    _statusControllerParent = ctx.transform(d[kSCP]);
+    _hitReactionControllerParent = ctx.transform(d[kHRP]);
+    _hitReactionControllerScaleMultiplier = d[kHRS].asFloat(1);
+    _courtedTargetControllerParent = ctx.transform(d[kCTP]);
+    _courtedTargetControllerScaleMultiplier = d[kCTS].asFloat(1);
 }
 
 void StatCharacter::Initialization() {
@@ -269,22 +290,57 @@ float StatCharacter::CalculateAllowedSpeedFromMovementTile(float originalSpeed, 
 
 void StatCharacter::onStatusAdded(int s) {
     if (s == Status_Stunned && _movementController) _movementController->AddMovementDisabler(&m_status);
-    if (m_animator && s == Status_Stunned) m_animator->setBool("IsStunned", true);
+    if (m_animator && s == Status_Stunned) m_animator->setBool("Stunned", true);
     if (s == Status_ShellFullProtection && CharacterHealth) CharacterHealth->DamageDisabled();
 }
 
 void StatCharacter::onStatusRemoved(int s) {
     if (s == Status_Stunned && _movementController) _movementController->RemoveMovementDisabler(&m_status);
-    if (m_animator && s == Status_Stunned) m_animator->setBool("IsStunned", false);
+    if (m_animator && s == Status_Stunned) m_animator->setBool("Stunned", false);
     if (s == Status_ShellFullProtection && CharacterHealth) CharacterHealth->DamageEnabled();
 }
 
 void StatCharacter::onEnable() {
     Character::onEnable();
     if (m_animator) m_animator->setBool("Alive", true);
+    if (EnemyDirector* dir = EnemyDirector::instance()) {
+        if (_statusControllerParent) m_statusController = dir->GetStatusController(this, _statusControllerParent);
+        if (_hitReactionControllerParent)
+            m_hitReactionController = dir->GetHitReactionController(_hitReactionControllerScaleMultiplier, _hitReactionControllerParent);
+    }
 }
 
-void StatCharacter::onDisable() { Character::onDisable(); }
+void StatCharacter::onDisable() {
+    Character::onDisable();
+    EnemyDirector* dir = EnemyDirector::instance();
+    if (StatusController* sc = GetStatusController()) {
+        if (dir) dir->ReturnStatusController(sc);
+        m_statusController.reset();
+    }
+    if (HitReactionController* hr = GetHitReactionController()) {
+        if (dir) dir->ReturnHitReactionController(hr);
+        m_hitReactionController.reset();
+    }
+    CleanupCourtedTargetController();
+}
+
+StatusController* StatCharacter::GetStatusController() const { return static_cast<StatusController*>(m_statusController.get()); }
+HitReactionController* StatCharacter::GetHitReactionController() const { return static_cast<HitReactionController*>(m_hitReactionController.get()); }
+CourtedTargetController* StatCharacter::GetCourtedTargetController() const { return static_cast<CourtedTargetController*>(m_courtedTargetController.get()); }
+
+CourtedTargetController* StatCharacter::RequestCourtedTargetController() {
+    if (!m_courtedTargetController.valid() && _courtedTargetControllerParent)
+        if (EnemyDirector* dir = EnemyDirector::instance())
+            m_courtedTargetController = dir->GetCourtedTargetController(_courtedTargetControllerScaleMultiplier, _courtedTargetControllerParent);
+    return GetCourtedTargetController();
+}
+
+void StatCharacter::CleanupCourtedTargetController() {
+    CourtedTargetController* c = GetCourtedTargetController();
+    if (!c) return;
+    if (EnemyDirector* dir = EnemyDirector::instance()) dir->ReturnCourtedTargetController(c);
+    m_courtedTargetController.reset();
+}
 
 void StatCharacter::onDestroy() {
     unbindStats();

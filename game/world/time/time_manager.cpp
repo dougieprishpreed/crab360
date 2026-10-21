@@ -1,4 +1,5 @@
 #include "time_manager.h"
+#include "../../tde/tde.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/tilemap/tilemap.h"
 
@@ -137,6 +138,14 @@ void TimeManager::recalcSnapshot(bool force) {
             Node data = managed_ref(m_timeData, o.value()[kRid].asInt64(), &cls);
             if (data.valid()) m_snapshot.applyOverride(cls, data);
         }
+    }
+    // TimeManagementData.RecalculateCurrentMoment hands the damage text intensity curve to Health
+    static const Key kCurve("_damageTextIntensityModifierCurve");
+    Node dti = m_snapshot.get("DamageTextIntensityModifier");
+    if (dti.valid() && dti[kCurve].valid()) {
+        AnimationCurve c;
+        c.load(dti[kCurve]);
+        Health::SetDamageTextIntensityModifierCurve(c);
     }
 }
 

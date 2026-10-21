@@ -130,6 +130,9 @@
     <Filter Include="game\world\stats\ai">
       <UniqueIdentifier>{67312DF7-2A1D-5F30-95AB-F01B5819310E}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\world\statuses">
+      <UniqueIdentifier>{DB297537-9FA1-5C1A-8B98-B5BD11326B37}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\world\time">
       <UniqueIdentifier>{FBF1C591-80E3-5745-884C-1EADB5EEAE85}</UniqueIdentifier>
     </Filter>
@@ -297,6 +300,9 @@
     <ClCompile Include="..\..\game\world\player_test_hooks.cpp">
       <Filter>game\world</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\target_cursor.cpp">
+      <Filter>game\world</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\world_events.cpp">
       <Filter>game\world</Filter>
     </ClCompile>
@@ -319,6 +325,9 @@
       <Filter>game\world\biomes</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp">
+      <Filter>game\world\camera</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\camera\combat_camera.cpp">
       <Filter>game\world\camera</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\characters\attackable.cpp">
@@ -374,6 +383,9 @@
     </ClCompile>
     <ClCompile Include="..\..\game\world\stats\ai\ai_stats.cpp">
       <Filter>game\world\stats\ai</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\statuses\status_controller.cpp">
+      <Filter>game\world\statuses</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\time\time_manager.cpp">
       <Filter>game\world\time</Filter>
@@ -533,6 +545,9 @@
     <ClInclude Include="..\..\game\world\player_test_hooks.h">
       <Filter>game\world</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\world\target_cursor.h">
+      <Filter>game\world</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\world\world_events.h">
       <Filter>game\world</Filter>
     </ClInclude>
@@ -555,6 +570,9 @@
       <Filter>game\world\biomes</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\camera\cinemachine.h">
+      <Filter>game\world\camera</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\camera\combat_camera.h">
       <Filter>game\world\camera</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\characters\attackable.h">
@@ -604,6 +622,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\world\stats\ai\ai_stats.h">
       <Filter>game\world\stats\ai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\statuses\status_controller.h">
+      <Filter>game\world\statuses</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\time\time_manager.h">
       <Filter>game\world\time</Filter>

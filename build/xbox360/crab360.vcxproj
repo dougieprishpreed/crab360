@@ -210,6 +210,7 @@
     <ClCompile Include="..\..\game\ui\ui_script.cpp" />
     <ClCompile Include="..\..\game\ui\world_gui.cpp" />
     <ClCompile Include="..\..\game\world\player_test_hooks.cpp" />
+    <ClCompile Include="..\..\game\world\target_cursor.cpp" />
     <ClCompile Include="..\..\game\world\world_events.cpp" />
     <ClCompile Include="..\..\game\world\world_helpers.cpp" />
     <ClCompile Include="..\..\game\world\ai\ai_detection.cpp" />
@@ -218,6 +219,7 @@
     <ClCompile Include="..\..\game\world\ai\pack.cpp" />
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp" />
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp" />
+    <ClCompile Include="..\..\game\world\camera\combat_camera.cpp" />
     <ClCompile Include="..\..\game\world\characters\attackable.cpp" />
     <ClCompile Include="..\..\game\world\characters\charm.cpp" />
     <ClCompile Include="..\..\game\world\characters\stat_character.cpp" />
@@ -236,6 +238,7 @@
     <ClCompile Include="..\..\game\world\stats\stats.cpp" />
     <ClCompile Include="..\..\game\world\stats\world_stats.cpp" />
     <ClCompile Include="..\..\game\world\stats\ai\ai_stats.cpp" />
+    <ClCompile Include="..\..\game\world\statuses\status_controller.cpp" />
     <ClCompile Include="..\..\game\world\time\time_manager.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -290,6 +293,7 @@
     <ClInclude Include="..\..\game\ui\ui_script.h" />
     <ClInclude Include="..\..\game\ui\world_gui.h" />
     <ClInclude Include="..\..\game\world\player_test_hooks.h" />
+    <ClInclude Include="..\..\game\world\target_cursor.h" />
     <ClInclude Include="..\..\game\world\world_events.h" />
     <ClInclude Include="..\..\game\world\world_helpers.h" />
     <ClInclude Include="..\..\game\world\ai\ai_detection.h" />
@@ -298,6 +302,7 @@
     <ClInclude Include="..\..\game\world\ai\pack.h" />
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h" />
     <ClInclude Include="..\..\game\world\camera\cinemachine.h" />
+    <ClInclude Include="..\..\game\world\camera\combat_camera.h" />
     <ClInclude Include="..\..\game\world\characters\attackable.h" />
     <ClInclude Include="..\..\game\world\characters\charm.h" />
     <ClInclude Include="..\..\game\world\characters\stat_character.h" />
@@ -314,6 +319,7 @@
     <ClInclude Include="..\..\game\world\stats\stats.h" />
     <ClInclude Include="..\..\game\world\stats\world_stats.h" />
     <ClInclude Include="..\..\game\world\stats\ai\ai_stats.h" />
+    <ClInclude Include="..\..\game\world\statuses\status_controller.h" />
     <ClInclude Include="..\..\game\world\time\time_manager.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
