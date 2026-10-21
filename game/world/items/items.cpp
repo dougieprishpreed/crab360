@@ -68,6 +68,23 @@ void EdibleItem::Initialize(Region* region) {
     SetNumBitesRemaining(_numBitesRequired);
 }
 
+// carried (the thief): one holder at a time, put down only by that holder
+bool EdibleItem::TryPickup(IAttackableEntity* entity) {
+    if (m_isPickedUp || !entity) return false;
+    m_isPickedUp = true;
+    m_pickedUpBy = EntityRef(entity);
+    OnPickedUp();
+    return true;
+}
+
+bool EdibleItem::TryPutdown(IAttackableEntity* entity) {
+    if (!m_isPickedUp || entity != m_pickedUpBy.p) return false;
+    m_isPickedUp = false;
+    m_pickedUpBy = EntityRef();
+    OnPutdown();
+    return true;
+}
+
 bool EdibleItem::TryEat(EdibleItemConsumer* consumer) {
     if (CurrentState == Edible_FullyEaten || m_isPickedUp) return false;
     if (!CanBeEaten(consumer)) return false;
@@ -148,6 +165,11 @@ void BasicFood::Initialize(Region* region) {
     EdibleItem::Initialize(region);
     KilledByCharacterType = 0;
 }
+
+// carried food moves with its holder; put down it is static again
+void BasicFood::OnPickedUp() { if (_rigidbody) _rigidbody->bodyType = Rigidbody2D::KINEMATIC; }
+
+void BasicFood::OnPutdown() { if (_rigidbody) _rigidbody->bodyType = Rigidbody2D::STATIC; }
 
 void BasicFood::NumBitesRemainingChanged() {
     int stage = _numBitesRequired - m_numBitesRemaining;

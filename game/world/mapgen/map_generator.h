@@ -155,6 +155,8 @@ public:
 
     // Register a spawned element with the region containing it (deactivated with the region)
     void AssociateMapElementToRegion(GameObject* go, const Vec2& pos);
+    // MapElementsMappings.GetMapElement: the prefab of an EMapElement (null if unmapped)
+    ObjRef GetMapElementPrefab(int mapElement) const;
 
     // --- events (EnemyDirector etc. hook in here)
     Event1<Region*> OnRegionInitialized;            // first time a region becomes >= HighlySimulated

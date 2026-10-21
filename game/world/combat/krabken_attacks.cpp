@@ -5,6 +5,7 @@
 #include "../ai/ai_detection.h"
 #include "../mapgen/map_generator.h"
 #include "../mapgen/seeds.h"
+#include "../mapgen/throwable_stone.h"
 #include "../../audio/audio_manager.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/physics2d/physics2d.h"
@@ -116,8 +117,15 @@ void EggSpitProjectile_Krabken::TriggerImpact() {
         BasicEnemyCharacter* ally = director->CreateEnemy(info, true);
         if (ally) start_coroutine(new EggSpitCharmAfterInitialising(finalBoss, ally));
     }
-    // PENDING ThrowableStoneGenerator: also scatters Random(_numRocksToSpawnRange) throwable stones within
-    // _rockSpawningRange of the impact
+    // and a few throwable stones around the impact (Random.onUnitSphere: the 2D spread is uneven, as in the game)
+    int numRocks = Random::range(_numRocksToSpawnMin, _numRocksToSpawnMax + 1);
+    for (int i = 0; i < numRocks; ++i) {
+        float dist = Random::range(_rockSpawningRange.x, _rockSpawningRange.y);
+        float z = Random::range(-1.0f, 1.0f), a = Random::range(0.0f, 6.2831853f), r = sqrtf(crab_max(0.0f, 1.0f - z * z));
+        Vec3 dir(r * cosf(a), r * sinf(a), z);
+        ThrowableStone* stone = 0;
+        throwable_stone_try_generate(Vec3(pos.x + dir.x * dist, pos.y + dir.y * dist, pos.z + dir.z * dist), stone);
+    }
 }
 
 // ======================================================================= EggSpitAttack_Krabken

@@ -768,6 +768,15 @@ void MapGenerator::AssociateMapElementToRegion(GameObject* go, const Vec2& pos) 
     r->mapElements.push_back(Ref<GameObject>(go));
 }
 
+ObjRef MapGenerator::GetMapElementPrefab(int mapElement) const {
+    static const Key kMappings("_mapElementsMappings"), kPrefab("_prefab");
+    if (!m_mapElementsMappings.valid()) return ObjRef();
+    SerializedDict maps;
+    maps.load(m_mapElementsMappings[kMappings]);
+    Node mapping = maps.findInt(mapElement);
+    return mapping.valid() ? mapping[kPrefab].asRef() : ObjRef();
+}
+
 static int round_with_chance(float v, IRandomFloatProvider& rnd) {
     int i = (int)floorf(v);
     if (rnd.nextFloat() < v - i) ++i;

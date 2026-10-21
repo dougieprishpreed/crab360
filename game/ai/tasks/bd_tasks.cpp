@@ -734,7 +734,7 @@ private:
 BD_DEFINE_TASK(Eat_BTAction, Action, "World.AI.Custom_BT_Support.Eat_BTAction")
 
 // ======================================================================= not yet ported (fail safely)
-// Burrows, thief food carrying and dash abilities: return Failure so the trees fall
+// Burrows and dash abilities: return Failure so the trees fall
 // back to their other branches.
 #define BD_FAILING_TASK(Class, Base, Full)                         \
     class Class : public Base {                                    \
@@ -747,8 +747,6 @@ BD_DEFINE_TASK(Eat_BTAction, Action, "World.AI.Custom_BT_Support.Eat_BTAction")
 BD_FAILING_TASK(CreateBurrow, Action, "World.AI.Custom_BT_Support.CreateBurrow")
 BD_FAILING_TASK(EnterBurrow, Action, "World.AI.Custom_BT_Support.EnterBurrow")
 BD_FAILING_TASK(ExitBurrow, Action, "World.AI.Custom_BT_Support.ExitBurrow")
-BD_FAILING_TASK(ConsumeFoodInstantly_ThiefBTAction, Action, "World.AI.Custom_BT_Support.Thief.ConsumeFoodInstantly_ThiefBTAction")
-BD_FAILING_TASK(PickUpOrDropFood_ThiefBTAction, Action, "World.AI.Custom_BT_Support.Thief.PickUpOrDropFood_ThiefBTAction")
 
 } // namespace bd
 } // namespace crab
