@@ -240,6 +240,7 @@
     <ClCompile Include="..\..\game\world\combat\deployable_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\deployable_controllers.cpp" />
     <ClCompile Include="..\..\game\world\combat\dive_attacks.cpp" />
+    <ClCompile Include="..\..\game\world\combat\krabaroo_attacks.cpp" />
     <ClCompile Include="..\..\game\world\combat\krabken_attacks.cpp" />
     <ClCompile Include="..\..\game\world\combat\ranged_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\shellephant_attacks.cpp" />
@@ -339,6 +340,7 @@
     <ClInclude Include="..\..\game\world\combat\deployable_attack.h" />
     <ClInclude Include="..\..\game\world\combat\deployable_controllers.h" />
     <ClInclude Include="..\..\game\world\combat\dive_attacks.h" />
+    <ClInclude Include="..\..\game\world\combat\krabaroo_attacks.h" />
     <ClInclude Include="..\..\game\world\combat\krabken_attacks.h" />
     <ClInclude Include="..\..\game\world\combat\ranged_attack.h" />
     <ClInclude Include="..\..\game\world\combat\shellephant_attacks.h" />

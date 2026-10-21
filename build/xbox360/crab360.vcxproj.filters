@@ -396,6 +396,9 @@
     <ClCompile Include="..\..\game\world\combat\dive_attacks.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\combat\krabaroo_attacks.cpp">
+      <Filter>game\world\combat</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\combat\krabken_attacks.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
@@ -687,6 +690,9 @@
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\dive_attacks.h">
+      <Filter>game\world\combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\combat\krabaroo_attacks.h">
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\krabken_attacks.h">
