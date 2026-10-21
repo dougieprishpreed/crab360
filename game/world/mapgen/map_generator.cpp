@@ -344,6 +344,11 @@ int MapGenerator::GetNumTilesToDifferentBiome(const GridCellId& c) const {
     return result;
 }
 
+bool MapGenerator::IsGridCellOnBlockingBrambleTileWallCell(const GridCellId& c) const {
+    if (m_numBlockingBrambles <= 0 || !m_brambleMap) return false;
+    return m_brambleMap->hasTile(c.X, c.Y);
+}
+
 bool MapGenerator::IsGridCellInBlockingBrambleArea(const GridCellId& c) const {
     if (m_numBlockingBrambles <= 0) return false;
     std::map<GridCellId, int>::const_iterator it = m_gridCellsInBlockingBramble.find(c);

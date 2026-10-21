@@ -195,6 +195,7 @@
     <ClCompile Include="..\..\game\feedbacks\mmf.cpp" />
     <ClCompile Include="..\..\game\flow\game_flow.cpp" />
     <ClCompile Include="..\..\game\helpers\animation_events.cpp" />
+    <ClCompile Include="..\..\game\helpers\auto_return_to_pool.cpp" />
     <ClCompile Include="..\..\game\helpers\bezier.cpp" />
     <ClCompile Include="..\..\game\helpers\material_helpers.cpp" />
     <ClCompile Include="..\..\game\helpers\trigger_parent.cpp" />
@@ -238,6 +239,7 @@
     <ClCompile Include="..\..\game\world\combat\combat.cpp" />
     <ClCompile Include="..\..\game\world\combat\deployable_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\deployable_controllers.cpp" />
+    <ClCompile Include="..\..\game\world\combat\dive_attacks.cpp" />
     <ClCompile Include="..\..\game\world\combat\ranged_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\shellephant_attacks.cpp" />
     <ClCompile Include="..\..\game\world\damage\damage_status.cpp" />
@@ -295,6 +297,7 @@
     <ClInclude Include="..\..\game\feedbacks\mmf.h" />
     <ClInclude Include="..\..\game\flow\game_flow.h" />
     <ClInclude Include="..\..\game\helpers\animation_events.h" />
+    <ClInclude Include="..\..\game\helpers\auto_return_to_pool.h" />
     <ClInclude Include="..\..\game\helpers\bezier.h" />
     <ClInclude Include="..\..\game\helpers\material_helpers.h" />
     <ClInclude Include="..\..\game\input\game_input.h" />
@@ -334,6 +337,7 @@
     <ClInclude Include="..\..\game\world\combat\combat.h" />
     <ClInclude Include="..\..\game\world\combat\deployable_attack.h" />
     <ClInclude Include="..\..\game\world\combat\deployable_controllers.h" />
+    <ClInclude Include="..\..\game\world\combat\dive_attacks.h" />
     <ClInclude Include="..\..\game\world\combat\ranged_attack.h" />
     <ClInclude Include="..\..\game\world\combat\shellephant_attacks.h" />
     <ClInclude Include="..\..\game\world\damage\damage_status.h" />

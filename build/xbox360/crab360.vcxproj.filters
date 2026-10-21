@@ -261,6 +261,9 @@
     <ClCompile Include="..\..\game\helpers\animation_events.cpp">
       <Filter>game\helpers</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\helpers\auto_return_to_pool.cpp">
+      <Filter>game\helpers</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\helpers\bezier.cpp">
       <Filter>game\helpers</Filter>
     </ClCompile>
@@ -388,6 +391,9 @@
       <Filter>game\world\combat</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\combat\deployable_controllers.cpp">
+      <Filter>game\world\combat</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\combat\dive_attacks.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\combat\ranged_attack.cpp">
@@ -557,6 +563,9 @@
     <ClInclude Include="..\..\game\helpers\animation_events.h">
       <Filter>game\helpers</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\helpers\auto_return_to_pool.h">
+      <Filter>game\helpers</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\helpers\bezier.h">
       <Filter>game\helpers</Filter>
     </ClInclude>
@@ -672,6 +681,9 @@
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\deployable_controllers.h">
+      <Filter>game\world\combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\combat\dive_attacks.h">
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\ranged_attack.h">

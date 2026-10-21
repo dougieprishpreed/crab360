@@ -142,6 +142,8 @@ public:
     // Blocking bramble (boss arenas): AI does not cross between the inside and outside of an area
     bool IsBlockingBrambleInPlay() const { return m_numBlockingBrambles > 0; }
     bool IsGridCellInBlockingBrambleArea(const GridCellId& c) const;
+    // the cell holds one of the bramble wall tiles
+    bool IsGridCellOnBlockingBrambleTileWallCell(const GridCellId& c) const;
     bool IsPositionInBlockingBrambleArea(const Vec2& p) const { return IsGridCellInBlockingBrambleArea(GetGridCellIdFromWorldPos(p)); }
     Tilemap* GetAssociatedGroundTileMap(int terrainType) const;
     Tilemap* GetAssociatedPatchesTileMap(int terrainType) const;
