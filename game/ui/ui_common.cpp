@@ -1,4 +1,5 @@
 #include "ui_common.h"
+#include <algorithm>
 #include "../feedbacks/mmf.h"
 #include "../input/input_actions.h"
 #include "../tde/tde.h"
@@ -342,6 +343,17 @@ void ScreenManagement::SetPausableScreenShown(const void* screen, bool shown) {
     s_active.push_back(screen);
     if (s_active.size() == 1) TopDownEngineEvent::Trigger(TopDownEngineEvent::Pause, 0);
 }
+
+static std::vector<const void*>& active_screen_uis() { static std::vector<const void*> s; return s; }
+
+void ScreenManagement::SetScreenUIActive(const void* screen, bool active) {
+    std::vector<const void*>& v = active_screen_uis();
+    std::vector<const void*>::iterator it = std::find(v.begin(), v.end(), screen);
+    if (active && it == v.end()) v.push_back(screen);
+    else if (!active && it != v.end()) v.erase(it);
+}
+
+int ScreenManagement::ActiveScreenCount() { return (int)active_screen_uis().size(); }
 
 void ui_install_feedback_hooks() {
     FeedbackHooks& h = feedback_hooks();

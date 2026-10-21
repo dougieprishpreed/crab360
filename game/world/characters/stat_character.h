@@ -33,7 +33,23 @@ enum EAppliedStatus {
 enum ETemporaryModifierType { TempMod_None = 0, TempMod_Revenge = 1, TempMod_Poison = 2, TempMod_Sharpen = 3,
     TempMod_CheekPouch = 4, TempMod_Ruminant = 5, TempMod_ScalesBasking = 6 };
 enum ESprintMode { Sprint_None = 0, Sprint_Sprinting = 1, Sprint_Recovering = 2 };
-enum EAttackDamageType { AttackDamage_Physical = 0, AttackDamage_Ability = 1, AttackDamage_None = 2, AttackDamage_Highest = 3, AttackDamage_Average = 4 };
+// EAttackDamageType: which base damage stat an attack uses (Custom: the attack's own value)
+enum EAttackDamageType { AttackDamage_Physical = 0, AttackDamage_Ability = 1, AttackDamage_Higher = 2, AttackDamage_Lower = 3, AttackDamage_Custom = 4 };
+
+class EICCharacterAttack;
+// the customDamageValueCallback of CalculateDamageValue (EAttackDamageType Custom)
+class ICustomDamageValue {
+public:
+    virtual ~ICustomDamageValue() {}
+    virtual float CustomDamageValue() const = 0;
+};
+// DamageValueAdjustment: registered on a character, adjusts every damage value it calculates
+class IDamageValueAdjustment {
+public:
+    virtual ~IDamageValueAdjustment() {}
+    virtual float AdjustDamageValue(EICCharacterAttack* owningAttack, int damageType, AEntityStats* stats, float originalValue,
+                                    float currentValue, int damageMode) = 0;
+};
 
 // Status bookkeeping (logic part of World.Statuses.StatusController): each status is
 // active while at least one "changer" holds it.
@@ -144,7 +160,10 @@ public:
     virtual void RecalculateMovementSpeed() {}
     // terrain movement penalty (water scaled by depth), reduced by the terrain adaptation stats
     float CalculateAllowedSpeedFromMovementTile(float originalSpeed, int terrainType, const TerrainTileMapData* terrainTypeData) const;
-    float CalculateDamageValue(int damageType, float multiplier = 1.0f);
+    // base damage of the type x GeneralDamageMultiplier, then the registered DamageValueAdjustments
+    float CalculateDamageValue(EICCharacterAttack* owningAttack, int damageType, int damageMode = 0, const ICustomDamageValue* customDamageValue = 0);
+    void AddDamageValueAdjustment(IDamageValueAdjustment* a) { m_damageValueAdjustments.push_back(a); }
+    void RemoveDamageValueAdjustment(IDamageValueAdjustment* a);
     float ApplyGeneralDamageModifier(float d) { return d * EntityStats()->GeneralDamageMultiplier.value(); }
     float ApplyPoisonDamageModifier(float d) { return d * EntityStats()->PoisonDamageMultiplier.value(); }
     virtual void OnSizeChanged();
@@ -217,6 +236,7 @@ protected:
     Ref<Component> m_courtedTargetController;   // CourtedTargetController
     ACharmController* m_charmController;
     StatusSet m_status;
+    std::vector<IDamageValueAdjustment*> m_damageValueAdjustments;
     std::vector<const void*> m_visibilityCloakers;
     int m_sprintMode;
     float m_timeLastSprinting;

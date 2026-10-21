@@ -2,6 +2,10 @@
 #include "input_actions.h"
 #include "../world/stats/world_stats.h"
 #include "../world/world_events.h"
+#include "../flow/game_flow.h"
+#include "../tde/weapon.h"
+#include "../world/characters/stat_character.h"
+#include "../../engine/ui/ui.h"
 #include "../../engine/render/renderer2d.h"
 #include "../../engine/ui/ui_text.h"
 
@@ -178,5 +182,116 @@ private:
 
 CRAB_DEFINE_COMPONENT(InputSpriteSwapper, Component)
 CRAB_REGISTER_SCRIPT(InputSpriteSwapper, "World.UI.InputSpriteSwapper")
+
+// ------------------------------------------------------------------ aim
+Vec3 GameInput::CurrentAimDirection;
+
+void GameInput::RequestUpdateAimingDirection(int device, const Vec3& aim) {
+    if (device != ActiveDevice()) return;
+    float l = aim.length();
+    CurrentAimDirection = l > 1e-5f ? aim * (1.0f / l) : Vec3();
+}
+
+// World.UI.ADeviceCursor: the cursor of one input device, shown while that device is the active one
+class ADeviceCursor : public Component {
+public:
+    ADeviceCursor() : _regularVisualsParent(0), _cursornisationVisualsParent(0), m_bound(false) {}
+    void load(LoadContext& ctx, const Node& d) {
+        static const Key kR("_regularVisualsParent"), kC("_cursornisationVisualsParent");
+        _regularVisualsParent = ctx.gameObject(d[kR]);
+        _cursornisationVisualsParent = ctx.gameObject(d[kC]);
+    }
+    void start() {
+        // WorldEvents.OnGameDeviceChanged never fires here: the gamepad stays the active device
+        GameInput_OnGameDeviceChanged(GameInput::ActiveDevice());
+        if (_cursornisationVisualsParent) {
+            GameFlowController::OnSceneChangeStarted.add<ADeviceCursor, &ADeviceCursor::OnLoadingStateChanged>(this);
+            m_bound = true;
+            OnLoadingStateChanged();
+        }
+        ContinueStart();
+    }
+    void onDestroy() {
+        if (m_bound) GameFlowController::OnSceneChangeStarted.remove<ADeviceCursor, &ADeviceCursor::OnLoadingStateChanged>(this);
+        m_bound = false;
+    }
+    bool IsActiveDevice() const { return GameInput::ActiveDevice() == CursorAssignedGameDevice(); }
+protected:
+    virtual int CursorAssignedGameDevice() const = 0;
+    virtual void ContinueStart() {}
+    virtual void GameInput_OnGameDeviceChanged(int activeDevice) { gameObject()->setActive(activeDevice == CursorAssignedGameDevice()); }
+    // while scenes change the cursor turns into the loading "cursornisation" visuals (Settings.PreventCursornisation off)
+    void OnLoadingStateChanged() {
+        bool changing = GameFlowController::IsChangingScenes();
+        if (_regularVisualsParent) _regularVisualsParent->setActive(!changing);
+        if (_cursornisationVisualsParent) _cursornisationVisualsParent->setActive(changing);
+    }
+    GameObject* _regularVisualsParent;
+    GameObject* _cursornisationVisualsParent;
+    bool m_bound;
+};
+
+// World.UI.GamepadAimDirection: the right stick sets the aim direction (kept while the stick is released)
+class GamepadAimDirection : public ADeviceCursor {
+    CRAB_DECLARE_COMPONENT(GamepadAimDirection)
+public:
+    GamepadAimDirection() : _cursorImage(0), _lastValidMagnitude(0) {}
+    void load(LoadContext& ctx, const Node& d) {
+        ADeviceCursor::load(ctx, d);
+        static const Key kI("_cursorImage");
+        _cursorImage = ctx.get<Image>(d[kI]);
+    }
+    void lateUpdate() {
+        if (Time::timeScale == 0 || !IsActiveDevice()) return;
+        Vec2 aim = PlayerInputBridge::get().SecondaryMovement();
+        if (aim.x == 0 && aim.y == 0) return;
+        if (aim.length() > 0.4f) SetCurrentAim(aim);
+    }
+    int updateFlags() const { return WANT_LATE_UPDATE; }
+protected:
+    int CursorAssignedGameDevice() const { return GameDevice_Gamepad; }
+    void ContinueStart() { SetCurrentAim(Vec2(1, 0)); }
+    void GameInput_OnGameDeviceChanged(int activeDevice) {
+        ADeviceCursor::GameInput_OnGameDeviceChanged(activeDevice);
+        if (activeDevice != CursorAssignedGameDevice() || !_cursorImage) return;
+        _cursorImage->setEnabled(true);
+        SetCurrentAim(Vec2(GameInput::CurrentAimDirection.x, GameInput::CurrentAimDirection.y));
+    }
+private:
+    void SetCurrentAim(const Vec2& aim) {
+        if (aim.length() < 0.4f) return;
+        _lastValidMagnitude = aim.length();
+        _lastValidAimDirection = aim.normalized();
+        transform()->setLocalPosition(Vec3(_lastValidAimDirection.x * 3.0f, _lastValidAimDirection.y * 3.0f, 0));
+        transform()->setRotation(Quat::fromZDeg(_lastValidAimDirection.angleDeg() - 90.0f));     // transform.up = direction
+        GameInput::RequestUpdateAimingDirection(CursorAssignedGameDevice(), Vec3(_lastValidAimDirection.x, _lastValidAimDirection.y, 0));
+    }
+    Image* _cursorImage;
+    Vec2 _lastValidAimDirection;
+    float _lastValidMagnitude;
+};
+
+// World.UI.PlayerAttackAimInjector: the player's attacks aim where GameInput.CurrentAimDirection points
+class PlayerAttackAimInjector : public Component {
+    CRAB_DECLARE_COMPONENT(PlayerAttackAimInjector)
+public:
+    PlayerAttackAimInjector() : _weaponAim(0) {}
+    void load(LoadContext& ctx, const Node& d) {
+        static const Key kA("_weaponAim");
+        _weaponAim = ctx.get<WeaponAim2D>(d[kA]);
+    }
+    void lateUpdate() {
+        // PlayerCharacter.IsSpawned
+        if (PlayerCharacter::Instance() && _weaponAim) _weaponAim->SetCurrentAim(GameInput::CurrentAimDirection, true);
+    }
+    int updateFlags() const { return WANT_LATE_UPDATE; }
+private:
+    WeaponAim2D* _weaponAim;
+};
+
+CRAB_DEFINE_COMPONENT(PlayerAttackAimInjector, Component)
+CRAB_REGISTER_SCRIPT(PlayerAttackAimInjector, "World.UI.PlayerAttackAimInjector")
+CRAB_DEFINE_COMPONENT(GamepadAimDirection, Component)
+CRAB_REGISTER_SCRIPT(GamepadAimDirection, "World.UI.GamepadAimDirection")
 
 } // namespace crab

@@ -364,55 +364,41 @@ CRAB_REGISTER_SCRIPT(EnemyDashManager, "World.Evolutions.Abilities.Dashes.EnemyD
 CRAB_DEFINE_COMPONENT(DamageOnTouchDamageModifier, Component)
 CRAB_REGISTER_SCRIPT(DamageOnTouchDamageModifier, "World.Characters.Enemies.DamageOnTouchDamageModifier")
 
+void EnemyAttackManager::PreInitialization() {
+    CharacterAttackManager::PreInitialization();
+    EnemyCharacter = _character && _character->typeInfo()->isA(&BasicEnemyCharacter::s_type) ? static_cast<BasicEnemyCharacter*>(_character) : 0;
+}
+
 void EnemyAttackManager::Initialization() {
     CharacterAttackManager::Initialization();
-    EquipInitialWeapons();
-}
-
-void EnemyAttackManager::onDestroy() {
-    OnAfterAttack.remove<EnemyAttackManager, &EnemyAttackManager::onAfterAttack>(this);
-}
-
-void EnemyAttackManager::EquipInitialWeapons() {
-    if (m_equipped) return;
-    m_equipped = true;
-    OnAfterAttack.add<EnemyAttackManager, &EnemyAttackManager::onAfterAttack>(this);
-    static const Key kIW("InitialWeapon"), kStop("_stoppingDistanceRange"), kAnim("SingleUseAnimationParameter");
-    for (int i = 0; i < 5; ++i) {
-        m_stopRange[i] = Vec2();
-        AAttackHandler* h = m_handlers[i];
-        if (!h) continue;
-        ObjRef w = assets().node(h->sourceRef())[kIW].asRef();
-        if (w.isNull()) continue;
-        EICCharacterAttack* a = h->ChangeWeapon(w);
-        if (!a) continue;
-        Node wn = assets().node(a->sourceRef());
-        m_stopRange[i] = wn[kStop].asVec2();
-        m_animParam[i] = wn[kAnim].asString();
+    if (!m_boundWeaponChange) {
+        for (int i = 0; i < 5; ++i)
+            if (m_handlers[i]) m_handlers[i]->OnWeaponChange.add<EnemyAttackManager, &EnemyAttackManager::RefreshDamageDealt>(this);
+        OnAfterAttack.add<EnemyAttackManager, &EnemyAttackManager::onAfterAttack>(this);
+        m_boundWeaponChange = true;
     }
     RefreshDamageDealt();
 }
 
-EICCharacterAttack* EnemyAttackManager::WeaponForType(int t) const {
-    AAttackHandler* h = HandlerForSlot(t - 1);
-    return h ? h->CurrentAttack() : 0;
+void EnemyAttackManager::onDisable() { CurrentAttackInProgress = 0; }
+
+void EnemyAttackManager::onDestroy() {
+    if (m_boundWeaponChange) {
+        for (int i = 0; i < 5; ++i)
+            if (m_handlers[i]) m_handlers[i]->OnWeaponChange.remove<EnemyAttackManager, &EnemyAttackManager::RefreshDamageDealt>(this);
+        m_boundWeaponChange = false;
+    }
+    CharacterAttackManager::onDestroy();
 }
 
-bool EnemyAttackManager::CanUseWeapon(int t) const {
-    EICCharacterAttack* w = WeaponForType(t);
-    if (!w || w->IsOnCooldown() || w->IsAttacking() || !CanAttack()) return false;
-    StatCharacter* o = w->owner();
-    if (!o || !ai_is_alive(o)) return false;
-    if (!w->CanBeUsedWhenStunned && o->Status().HasStatus(Status_Stunned)) return false;
-    return true;
+// the enemy's CooldownModifier stat on top of the soak slowdown
+float EnemyAttackManager::GetGlobalCooldownMultiplier() const {
+    if (!EnemyCharacter) return 1.0f;
+    return EnemyCharacter->Stats().CooldownModifier.value() * EnemyCharacter->CooldownMultiplierDueToSoak();
 }
-
-Vec2 EnemyAttackManager::StoppingDistanceRange(int t) const { return t >= 1 && t <= 5 ? m_stopRange[t - 1] : Vec2(); }
-
-const char* EnemyAttackManager::AnimationParameter(int t) const { return t >= 1 && t <= 5 ? m_animParam[t - 1].c_str() : ""; }
 
 void EnemyAttackManager::RefreshDamageDealt() {
-    StatCharacter* owner = getComponentInParent<StatCharacter>();
+    StatCharacter* owner = GetStatCharacter();
     if (!owner) return;
     std::vector<DamageOnTouchDamageModifier*> mods;
     gameObject()->getComponentsInChildren<DamageOnTouchDamageModifier>(mods, true);
@@ -429,7 +415,7 @@ void DamageOnTouchDamageModifier::load(LoadContext& ctx, const Node& d) {
 void DamageOnTouchDamageModifier::SetDamage(StatCharacter* owner) {
     DamageOnTouch* dot = _damageOnTouch ? _damageOnTouch : getComponent<DamageOnTouch>();
     if (!dot || !owner) return;
-    float d = owner->CalculateDamageValue(_attackDamageType);
+    float d = owner->CalculateDamageValue(0, _attackDamageType);
     dot->MinDamageCaused = d * _damageMultiplier.x;
     dot->MaxDamageCaused = crab_max(dot->MinDamageCaused, d * _damageMultiplier.y);
 }
@@ -535,7 +521,6 @@ void BasicEnemyCharacter::Initialization() {
 
 void BasicEnemyCharacter::start() {
     SetupInitialStats();
-    if (_enemyAttackManager) _enemyAttackManager->EquipInitialWeapons();
     if (_navMeshController) _navMeshController->InitialiseEnemyStats(this);
     if (!m_registered)
         if (EnemyDirector* d = EnemyDirector::instance()) d->RegisterEnemy(this);

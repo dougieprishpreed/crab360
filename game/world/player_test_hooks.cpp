@@ -123,7 +123,7 @@ void player_test_run(PlayerCharacter* p, const char* outDir, ShotFn shot, Frames
     CRAB_LOG("--- attack / dash\n");
     {
         CharacterAttackManager* am = p->AttackManager();
-        AAttackHandler* ph = am ? am->HandlerForSlot(AttackSlot_Primary) : 0;
+        AAttackHandler* ph = am ? am->GetAttackHandlerForSlot(AttackSlot_Primary) : 0;
         EICCharacterAttack* w = ph ? ph->CurrentAttack() : 0;
         CHECK(w != 0, "starting attack equipped in the primary slot (%s)", w ? w->WeaponName.c_str() : "-");
         CHECK(eh->HasEvolution(100) && eh->HasEvolution(400), "BasicStarting attack + dash unlocked at level 1");
@@ -143,7 +143,7 @@ void player_test_run(PlayerCharacter* p, const char* outDir, ShotFn shot, Frames
         bool shotTaken = false;
         for (int i = 0; i < 90; ++i) {
             frames(1);
-            if (!shotTaken && w && w->IsAttacking()) {
+            if (!shotTaken && w && w->WeaponState.CurrentState != Weapon::WeaponStates::WeaponIdle) {
                 frames(8);
                 crab_snprintf(path, sizeof(path), "%s/player_attack.png", outDir);
                 shot(path, pp + Vec2(0.8f, 0), 4);

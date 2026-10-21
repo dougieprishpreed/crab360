@@ -4,6 +4,7 @@
 #define CRAB_GAME_UI_WORLD_GUI_H
 
 #include "ui_common.h"
+#include "../world/combat/combat.h"
 
 namespace crab {
 
@@ -120,6 +121,7 @@ class EndResultsScreenUI : public Component {
 public:
     EndResultsScreenUI() : m_openFrame(0) {}
     void start();
+    void onDestroy();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
     void onRetry();
@@ -183,11 +185,13 @@ public:
     PlayerAttackAbilityUsageFeedback() : _matchedAttackSlot(0) {}
     void load(LoadContext& ctx, const Node& d);
     void start();
+    void onDestroy();
     void update();
 private:
-    void OnBeforeAttack(EICCharacterAttack* attack);
+    void OnAttackCooldownSlotTimeChanged(int attackSlot, const AttackCooldownData& data);
     int _matchedAttackSlot;               // EAttackSlot (Primary = 1)
-    Ref<EICCharacterAttack> m_attack;     // whose cooldown is shown
+    Ref<CharacterAttackManager> _playerAttackManager;
+    AttackCooldownData _currentAttackCooldownData;
 };
 
 // World.UI.HUD.HudUIManager (subset): the run timer text is a debug option (Config.ShowTimer, off in release)

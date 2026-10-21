@@ -1122,7 +1122,7 @@ void AIDetectionController::OnTookHit(const HitResponseInfo& hit) {
         CharacterAttackManager* am = pc ? pc->AttackManager() : 0;
         if (eh && am && eh->HasEvolution(Evolution_Attack_Leech) && eh->HasSpecialization(Specialization_Leech_Anaesthetic)) {
             EICCharacterAttack* a = am->CurrentActiveAttack();
-            if (a && a->PlayerAttackAbilityId == Evolution_Attack_Leech) return;
+            if (a && a->PlayerAttackAbilityId() == Evolution_Attack_Leech) return;
         }
     }
     float now = Time::time;

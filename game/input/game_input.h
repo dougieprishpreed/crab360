@@ -20,6 +20,9 @@ struct GameInput {
     static bool TryGetBindingDisplayName(const char* actionName, int bindingIndex, bool isGameplayAction, std::string& displayName);
     static int GetBindingDisplayType(const char* actionName, int bindingIndex, bool isGameplayAction, Sprite*& sprite,
                                      std::string& displayNameToUseIfNoSpriteExists);
+    // where the player aims (normalized), set by the cursor of the active device
+    static Vec3 CurrentAimDirection;
+    static void RequestUpdateAimingDirection(int device, const Vec3& aimPositionNormalized);
 };
 
 // World.UI.GameInputSpriteMappingHolder: input control path -> prompt sprite (Xbox sprite for gamepad paths)

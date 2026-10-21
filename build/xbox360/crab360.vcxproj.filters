@@ -285,6 +285,9 @@
     <ClCompile Include="..\..\game\tde\temporary_damage_resistance.cpp">
       <Filter>game\tde</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\tde\weapon.cpp">
+      <Filter>game\tde</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\ui\health_bars.cpp">
       <Filter>game\ui</Filter>
     </ClCompile>
@@ -313,6 +316,9 @@
       <Filter>game\world</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\ai\ai_detection.cpp">
+      <Filter>game\world\ai</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\ai\attack_evaluator.cpp">
       <Filter>game\world\ai</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\ai\auto_guide.cpp">
@@ -542,6 +548,9 @@
     <ClInclude Include="..\..\game\tde\temporary_damage_resistance.h">
       <Filter>game\tde</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\tde\weapon.h">
+      <Filter>game\tde</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\ui\ui_common.h">
       <Filter>game\ui</Filter>
     </ClInclude>
@@ -564,6 +573,9 @@
       <Filter>game\world</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\ai\ai_detection.h">
+      <Filter>game\world\ai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\ai\attack_evaluator.h">
       <Filter>game\world\ai</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\ai\auto_guide.h">

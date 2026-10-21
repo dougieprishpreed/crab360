@@ -185,6 +185,8 @@ protected:
 };
 
 template <class T> T* Character::FindAbility() const {
+    // CacheAbilitiesAtInit: an ability may look for another before the Character initialized
+    if (!_abilitiesCachedOnce) const_cast<Character*>(this)->CacheAbilities();
     for (u32 i = 0; i < _characterAbilities.size(); ++i)
         if (_characterAbilities[i]->typeInfo()->isA(&T::s_type)) return static_cast<T*>(_characterAbilities[i]);
     return 0;
@@ -574,6 +576,7 @@ public:
     int DamageCausedKnockbackDirection;
     Vec3 DamageCausedKnockbackForce;
     float InvincibilityDuration;
+    int ContextualDeathTip;         // EContextualDeathTip shown when this kills the player
     Health* DamageTakenHealth;
     float DamageTakenEveryTime, DamageTakenDamageable, DamageTakenNonDamageable;
     float DamageTakenInvincibilityDuration;

@@ -119,41 +119,36 @@ private:
 };
 
 // ------------------------------------------------------------------ attacks
-// TDE handlers for slots 4 and 5 (enemies only)
+// handlers for slots 4 and 5 (enemies only)
 class QuaternaryAttack_Handler : public AAttackHandler {
     CRAB_DECLARE_COMPONENT(QuaternaryAttack_Handler)
 public:
-    int Slot() const { return AttackSlot_Quaternary; }
-    const char* InputAction() const { return ""; }
+    int AttackSlot() const { return AttackSlot_Quaternary; }
 };
 class QuinaryAttack_Handler : public AAttackHandler {
     CRAB_DECLARE_COMPONENT(QuinaryAttack_Handler)
 public:
-    int Slot() const { return AttackSlot_Quinary; }
-    const char* InputAction() const { return ""; }
+    int AttackSlot() const { return AttackSlot_Quinary; }
 };
 
 class EnemyAttackManager : public CharacterAttackManager {
     CRAB_DECLARE_COMPONENT(EnemyAttackManager)
 public:
-    EnemyAttackManager() : CurrentAttackInProgress(0), AttacksFinished(0), m_equipped(false) {}
+    EnemyAttackManager() : CurrentAttackInProgress(0), AttacksFinished(0), EnemyCharacter(0), m_boundWeaponChange(false) {}
+    void PreInitialization();
     void Initialization();
+    void onDisable();
     void onDestroy();
-    // equip every handler's InitialWeapon (once)
-    void EquipInitialWeapons();
-    // attack type is 1-based (BT AttackType / C# EAttackSlot), 0 = none
-    EICCharacterAttack* WeaponForType(int attackType) const;
-    bool CanUseWeapon(int attackType) const;
-    Vec2 StoppingDistanceRange(int attackType) const;
-    const char* AnimationParameter(int attackType) const;
+    // every DamageOnTouchDamageModifier under the enemy takes its damage from the enemy's stats
     void RefreshDamageDealt();
-    int CurrentAttackInProgress;
-    int AttacksFinished;
+    int CurrentAttackInProgress;     // EAttackSlot claimed by CanUseAttack_Conditional
+    int AttacksFinished;             // port: counts OnAfterAttack for EIC_KeepTargetInAttackRange
+    BasicEnemyCharacter* EnemyCharacter;
+protected:
+    float GetGlobalCooldownMultiplier() const;
 private:
     void onAfterAttack(EICCharacterAttack* a) { (void)a; ++AttacksFinished; }
-    bool m_equipped;
-    Vec2 m_stopRange[5];
-    std::string m_animParam[5];
+    bool m_boundWeaponChange;
 };
 
 // Sets the DamageOnTouch damage from the owner's stats (World.Characters.Enemies.DamageOnTouchDamageModifier)

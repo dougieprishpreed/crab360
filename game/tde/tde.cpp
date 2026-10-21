@@ -1026,7 +1026,7 @@ DamageOnTouch::DamageOnTouch()
     : TargetLayerMask(0xFFFFFFFF), TriggerFilter(OnTriggerEnter2D | OnTriggerStay2D), MinDamageCaused(10), MaxDamageCaused(10),
       DamageDirectionMode(0), DamageCausedKnockbackType(1), DamageCausedKnockbackDirection(0), InvincibilityDuration(0.5f),
       DamageTakenHealth(0), DamageTakenEveryTime(0), DamageTakenDamageable(0), DamageTakenNonDamageable(0),
-      DamageTakenInvincibilityDuration(0.5f), _minDurationBetweenHitsToSameHealth(0), _allowOnlyOneDamagePerInstance(false) {}
+      ContextualDeathTip(0), DamageTakenInvincibilityDuration(0.5f), _minDurationBetweenHitsToSameHealth(0), _allowOnlyOneDamagePerInstance(false) {}
 
 void DamageOnTouch::load(LoadContext& ctx, const Node& d) {
     static const Key kTLM("TargetLayerMask"), kOwner("Owner"), kTF("TriggerFilter"), kMin("MinDamageCaused"), kMax("MaxDamageCaused"),

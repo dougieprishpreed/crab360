@@ -256,6 +256,7 @@ void PauseScreenUI::Open() {
     ui_close_gaps(ui_find(go, "Buttons"), m_buttons);
     EventSystem::get().setSelectedGameObject(ui_find(go, "ResumeButton"));
     // WorldGuiManager.SetPauseScreen(true): the screen pauses (TopDownEngine Pause), then the opened events
+    ScreenManagement::SetScreenUIActive(this, true);
     ScreenManagement::SetPausableScreenShown(this, true);
     WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened.invoke();
 }
@@ -265,6 +266,7 @@ void PauseScreenUI::Close() {
     m_open = false;
     Time::timeScale = m_prevTimeScale > 0 ? m_prevTimeScale : 1.0f;
     ui_show(gameObject(), false);
+    ScreenManagement::SetScreenUIActive(this, false);
     ScreenManagement::SetPausableScreenShown(this, false);
     WorldEvents::PauseAndCharacterAndCodexScreensClosed.invoke();
 }
@@ -315,6 +317,7 @@ void EvolutionPickerUI::Show(EvolutionManager* m) {
     ui_show(go, true);
     if (!wasShown) {
         m_rerollsLeft = 1;
+        ScreenManagement::SetScreenUIActive(this, true);
         ScreenManagement::SetPausableScreenShown(this, true);
     }
     // regular evolutions only: specializations, twitch polls, loadout slots and side panels are not ported
@@ -404,7 +407,10 @@ void EvolutionPickerUI::Hide() {
     m_shown = false;
     m_revealTimer = 0;
     ui_show(gameObject(), false);
-    if (wasShown) ScreenManagement::SetPausableScreenShown(this, false);
+    if (wasShown) {
+        ScreenManagement::SetScreenUIActive(this, false);
+        ScreenManagement::SetPausableScreenShown(this, false);
+    }
 }
 
 // ConfirmClosePicker: back from the picker music
@@ -437,7 +443,10 @@ void EvolutionPickerUI::onSkip() {
 }
 
 // ------------------------------------------------------------------ EndResultsScreenUI
+void EndResultsScreenUI::onDestroy() { ScreenManagement::SetScreenUIActive(this, false); }
+
 void EndResultsScreenUI::start() {
+    ScreenManagement::SetScreenUIActive(this, true);
     m_openFrame = Time::frameCount;
     GameObject* go = gameObject();
     // stats we can't fill yet (meta progression / run statistics) are hidden
@@ -559,26 +568,28 @@ void PlayerAttackAbilityUsageFeedback::load(LoadContext& ctx, const Node& d) {
 }
 
 void PlayerAttackAbilityUsageFeedback::start() {
-    CharacterAttackManager* am = _playerCharacter ? _playerCharacter->getComponentInChildren<CharacterAttackManager>(true) : 0;
-    if (!am) return;
-    // (the game listens to OnAttackCooldownSlotTimeChanged; an attack starting its own cooldown is the same moment)
-    am->OnBeforeAttack.add<PlayerAttackAbilityUsageFeedback, &PlayerAttackAbilityUsageFeedback::OnBeforeAttack>(this);
+    _playerAttackManager = _playerCharacter ? _playerCharacter->FindAbility<PlayerAttackManager>() : 0;
+    if (!_playerAttackManager.valid()) return;
+    _playerAttackManager->OnAttackCooldownSlotTimeChanged
+        .add<PlayerAttackAbilityUsageFeedback, &PlayerAttackAbilityUsageFeedback::OnAttackCooldownSlotTimeChanged>(this);
     SetEnabled(false);
 }
 
-void PlayerAttackAbilityUsageFeedback::OnBeforeAttack(EICCharacterAttack* attack) {
-    AAttackHandler* h = attack ? attack->handler() : 0;
-    if (!h || h->Slot() + 1 != _matchedAttackSlot) return;
-    m_attack = attack;
+void PlayerAttackAbilityUsageFeedback::onDestroy() {
+    if (CharacterAttackManager* am = _playerAttackManager.get())
+        am->OnAttackCooldownSlotTimeChanged.remove<PlayerAttackAbilityUsageFeedback, &PlayerAttackAbilityUsageFeedback::OnAttackCooldownSlotTimeChanged>(this);
+}
+
+// a slot's own cooldown shows the feedback, the global cooldown other attacks put on it doesn't
+void PlayerAttackAbilityUsageFeedback::OnAttackCooldownSlotTimeChanged(int attackSlot, const AttackCooldownData& data) {
+    if (attackSlot != _matchedAttackSlot) return;
+    if (data.IsGlobalCooldown) { SetEnabled(false); return; }
+    _currentAttackCooldownData = data;
     if (_imageFill) _imageFill->fillAmount = 0;
     SetEnabled(true);
 }
 
-void PlayerAttackAbilityUsageFeedback::update() {
-    EICCharacterAttack* a = m_attack.get();
-    float dur = a ? a->AttackCooldown : 0;
-    UpdateNormalizedCooldownTime(dur > 0 ? 1.0f - a->CooldownRemaining() / dur : 1.0f);
-}
+void PlayerAttackAbilityUsageFeedback::update() { UpdateNormalizedCooldownTime(_currentAttackCooldownData.NormalizedCooldownTime()); }
 
 // ------------------------------------------------------------------ HudAbilityManager
 void HudAbilityManager::load(LoadContext& ctx, const Node& d) {
@@ -592,7 +603,7 @@ void HudAbilityManager::update() {
     PlayerCharacter* p = PlayerCharacter::Instance();
     CharacterAttackManager* am = p ? p->getComponent<CharacterAttackManager>() : 0;
     if (p && !am) am = p->getComponentInChildren<CharacterAttackManager>(true);
-    bool ultimateEquipped = am && am->SlotAbility(AttackSlot_Tertiary) != 0;
+    bool ultimateEquipped = am && am->GetEvolutionAttackAbilityForSlot(AttackSlot_Tertiary) != 0;
     // ForceShowAllAbilities: while the picker is open the ultimate slot appears if an ultimate is offered
     bool showingUltimate = false;
     WorldGuiManager* gui = WorldGuiManager::instance();
@@ -617,6 +628,8 @@ void HudAbilityUI::update() {
     PlayerCharacter* p = PlayerCharacter::Instance();
     AEvolutionAbility* ability = 0;
     float remaining = 0, duration = 0;
+    AttackCooldownData attackCooldown;
+    bool hasAttackCooldown = false;
     if (p) {
         if (m_isDash) {
             CharacterDashManager* dm = p->getComponent<CharacterDashManager>();
@@ -628,12 +641,10 @@ void HudAbilityUI::update() {
         } else {
             CharacterAttackManager* am = p->getComponent<CharacterAttackManager>();
             if (!am) am = p->getComponentInChildren<CharacterAttackManager>(true);
-            int slot = _attackSlot - 1;      // C# EAttackSlot: Invalid = 0, Primary = 1...
-            if (am) {
-                ability = am->SlotAbility(slot);
-                AAttackHandler* h = am->HandlerForSlot(slot);
-                EICCharacterAttack* a = h ? h->CurrentAttack() : 0;
-                if (a) { remaining = a->CooldownRemaining(); duration = a->AttackCooldown; }
+            if (am && _attackSlot >= AttackSlot_Primary && _attackSlot <= AttackSlot_Quinary) {
+                ability = am->GetEvolutionAttackAbilityForSlot(_attackSlot);
+                attackCooldown = am->GetCooldownDataForAttackOfType(_attackSlot);
+                hasAttackCooldown = true;
             }
         }
     }
@@ -644,6 +655,21 @@ void HudAbilityUI::update() {
         Sprite* s = info && !info->icon.isNull() ? assets().load<Sprite>(info->icon) : 0;
         if (_abilityIconImage) { _abilityIconImage->setSprite(s); ui_show(_abilityIconImage, s != 0); }
         ui_show(_emptyAbilityImage, s == 0);
+    }
+    if (hasAttackCooldown) {
+        // HudAttackAbilityUI -> AHudAbilityUI.UpdateChargeFillAmount: no countdown for global cooldowns, nor while the
+        // attack itself runs (its slot is blocked for 1000 s until it ends)
+        float amount = attackCooldown.NormalizedCooldownTime();
+        float range = attackCooldown.TimeWhenWeCanNextUse - attackCooldown.LastUsedTime;
+        float left = range - amount * range;
+        bool usable = fabsf(amount - 1.0f) < 1e-6f;
+        if (_abilityRechargeImage) _abilityRechargeImage->fillAmount = clamp01(amount);
+        if (_cooldownCountdown) {
+            bool show = !usable && !attackCooldown.IsGlobalCooldown && left < 900.0f;
+            ui_show(_cooldownCountdown, show);
+            if (show) _cooldownCountdown->setText(fmt_int("%d", (int)ceilf(left)));
+        }
+        return;
     }
     if (_abilityRechargeImage) _abilityRechargeImage->fillAmount = duration > 0 ? 1.0f - clamp01(remaining / duration) : 1.0f;
     if (_cooldownCountdown) {

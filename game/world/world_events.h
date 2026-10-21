@@ -17,7 +17,11 @@ enum ERunEndReason {
     RunEndReason_Restarted = 4, RunEndReason_Quit = 5, RunEndReason_ManuallyEndedEndless = 6
 };
 
+class EICCharacterAttack;
+
 struct WorldEvents {
+    // PlayerAttackManager.EquipAttackToSlot (the player is the PlayerCharacter instance): (slot, attackAbilityId, attack)
+    static Event3<int, int, EICCharacterAttack*> PlayerAttackAbilityChanged;
     // (evolutionLevel, player, EEvolutionApplyMode)
     static Event3<int, PlayerCharacter*, int> PlayerEvolutionStarted;
     static Event1<PlayerCharacter*> PlayerEvolutionFinished;

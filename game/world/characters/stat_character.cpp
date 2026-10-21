@@ -460,19 +460,28 @@ float StatCharacter::Radius() const {
     return _physicalCollider->worldRadius();
 }
 
-float StatCharacter::CalculateDamageValue(int type, float mult) {
-    AEntityStats* s = const_cast<StatCharacter*>(this)->EntityStats();
+float StatCharacter::CalculateDamageValue(EICCharacterAttack* owningAttack, int type, int damageMode, const ICustomDamageValue* custom) {
+    AEntityStats* s = EntityStats();
     if (!s) return 0;
-    float phys = s->BasePhysicalDamage.value(), abil = s->BaseAbilityDamage.value();
     float base = 0;
     switch (type) {
-    case AttackDamage_Physical: base = phys; break;
-    case AttackDamage_Ability: base = abil; break;
-    case AttackDamage_Highest: base = crab_max(phys, abil); break;
-    case AttackDamage_Average: base = (phys + abil) * 0.5f; break;
-    default: base = 0; break;
+    case AttackDamage_Physical: base = s->BasePhysicalDamage.value(); break;
+    case AttackDamage_Ability: base = s->BaseAbilityDamage.value(); break;
+    case AttackDamage_Higher: base = crab_max(s->BasePhysicalDamage.value(), s->BaseAbilityDamage.value()); break;
+    case AttackDamage_Lower: base = crab_min(s->BasePhysicalDamage.value(), s->BaseAbilityDamage.value()); break;
+    case AttackDamage_Custom: base = custom ? custom->CustomDamageValue() : 0.0f; break;
+    default: CRAB_LOG("CalculateDamageValue: unsupported damage type %d\n", type); break;
     }
-    return ApplyGeneralDamageModifier(base * mult);
+    float original = base * s->GeneralDamageMultiplier.value();
+    float v = original;
+    for (u32 i = 0; i < m_damageValueAdjustments.size(); ++i)
+        v = m_damageValueAdjustments[i]->AdjustDamageValue(owningAttack, type, s, original, v, damageMode);
+    return v;
+}
+
+void StatCharacter::RemoveDamageValueAdjustment(IDamageValueAdjustment* a) {
+    std::vector<IDamageValueAdjustment*>::iterator it = std::find(m_damageValueAdjustments.begin(), m_damageValueAdjustments.end(), a);
+    if (it != m_damageValueAdjustments.end()) m_damageValueAdjustments.erase(it);
 }
 
 void StatCharacter::SetSprintMode(int m) {

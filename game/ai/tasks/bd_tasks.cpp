@@ -530,81 +530,159 @@ public:
 BD_DEFINE_TASK(IsAlpha_Conditional, Conditional, "World.AI.Custom_BT_Support.IsAlpha_Conditional")
 
 // ======================================================================= attacks
-// Parent task: runs its child if the attack in AttackType (1-based slot) can be used;
-// reports the attack utility to the UtilitySelector.
+// Decorator over one attack (AttackType = EAttackSlot): claims the attack manager's CurrentAttackInProgress, runs its
+// child (MakeAttack) once if the attack can be used, and reports the attack's utility to the UtilitySelector.
 class CanUseAttack_Conditional : public Decorator {
     BD_TASK(CanUseAttack_Conditional, Decorator)
 public:
-    CanUseAttack_Conditional() : m_type(1), m_am(0), m_fail(false) {}
+    CanUseAttack_Conditional() : AttackType(AttackSlot_Primary), _attackManager(0), _executionStatus(Inactive), _currentChildIndex(0),
+                                 _lastUtilityScore(-FLT_MAX), m_childStarted(false) {}
     void load(TaskLoader& l, const Node& f) {
         Decorator::load(l, f);
-        m_type = l.i(f, "AttackType", 1);
+        AttackType = l.i(f, "AttackType", AttackSlot_Primary);
     }
     void OnAwake() {
-        BasicEnemyCharacter* c = GetComponent<BasicEnemyCharacter>();
-        m_am = c ? c->enemyAttackManager() : GetComponent<EnemyAttackManager>();
+        _attackManager = GetComponent<EnemyAttackManager>();
+        _executionStatus = Inactive;
+    }
+    void OnBehaviorRestart() { OnAwake(); }
+    void OnStart() {
+        m_childStarted = false;
+        if (!_attackManager) return;
+        if (_attackManager->CurrentAttackInProgress != 0) { _executionStatus = Failure; return; }
+        _attackManager->CurrentAttackInProgress = AttackType;
+    }
+    void OnEnd() { ResetAttackInProgress(); }
+    void abort() {
+        Decorator::abort();
+        // OnConditionalAbort
+        _currentChildIndex = 0;
+        _executionStatus = Inactive;
+        if (_attackManager && _attackManager->CurrentAttackInProgress == AttackType) _attackManager->CurrentAttackInProgress = 0;
     }
     float GetUtility() {
-        if (!m_am) return -FLT_MAX;
-        if (m_am->CurrentAttackInProgress == m_type && isRunning()) return FLT_MAX;
-        if (!canExecute()) return -FLT_MAX;
-        return 1.0f;
-    }
-    void OnStart() {
-        m_fail = !m_am || (m_am->CurrentAttackInProgress != 0 && m_am->CurrentAttackInProgress != m_type) || !canExecute();
-        if (!m_fail) m_am->CurrentAttackInProgress = m_type;
-    }
-    void OnEnd() {
-        if (m_am && m_am->CurrentAttackInProgress == m_type) m_am->CurrentAttackInProgress = 0;
+        if (disabled) return -FLT_MAX;
+        if (CanReevaluate()) TryCalculateUtilityScore();
+        return _lastUtilityScore;
     }
 protected:
     TaskStatus tick() {
-        if (m_fail) return Failure;
-        return Decorator::tick();
+        if (!m_childStarted) {
+            if (!CanExecute() || children.empty()) return OverrideStatus();
+            m_childStarted = true;
+        }
+        TaskStatus s = children[0]->run();
+        if (s == Running) return Running;
+        // OnChildExecuted
+        ++_currentChildIndex;
+        _executionStatus = s;
+        return OverrideStatus();
     }
 private:
-    bool canExecute() const { return m_am->CanUseWeapon(m_type); }
-    int m_type;
-    EnemyAttackManager* m_am;
-    bool m_fail;
+    TaskStatus OverrideStatus() { return CanExecute() ? (TaskStatus)_executionStatus : Failure; }
+    bool CanExecute() {
+        if (_currentChildIndex >= (int)children.size() || _executionStatus == Failure) return false;
+        if (!CanUseWeapon()) { _lastUtilityScore = -FLT_MAX; return false; }
+        return TryCalculateUtilityScore();
+    }
+    bool CanUseWeapon() const {
+        if (!_attackManager) return false;
+        if (_attackManager->CurrentAttackInProgress != 0 && _attackManager->CurrentAttackInProgress != AttackType) return false;
+        EICCharacterAttack* a = 0;
+        if (!_attackManager->TryGetAttackInSlot(AttackType, a)) return false;
+        EICCharacterAttack* active = _attackManager->CurrentActiveAttack();
+        if (active && active == a) return true;     // this attack is the one running
+        AAttackHandler* h = a->AttackHandler();
+        if (!h || !h->AbilityPermitted || !h->AbilityAuthorized()) return false;
+        return a->WeaponCurrentlyActive && a->WeaponIsReadyToUse() && _attackManager->CanUseAttackOfType(AttackType);
+    }
+    bool CanReevaluate() const {
+        return _attackManager && _attackManager->CurrentAttackInProgress == 0 && CanUseWeapon() && !_attackManager->CurrentActiveAttack();
+    }
+    bool TryCalculateUtilityScore() {
+        if (!_attackManager) { _lastUtilityScore = -FLT_MAX; return false; }
+        EICCharacterAttack* active = _attackManager->CurrentActiveAttack();
+        bool ok = false;
+        if (!active) ok = _attackManager->TryGetUtilityValueForAttackInSlot(AttackType, _lastUtilityScore);
+        EICCharacterAttack* a = 0;
+        if (_attackManager->TryGetAttackInSlot(AttackType, a) && a == active) { _lastUtilityScore = FLT_MAX; ok = true; }
+        return ok;
+    }
+    void ResetAttackInProgress() {
+        _executionStatus = Inactive;
+        _currentChildIndex = 0;
+        if (_attackManager && _attackManager->CurrentAttackInProgress == AttackType) _attackManager->CurrentAttackInProgress = 0;
+    }
+    int AttackType;
+    EnemyAttackManager* _attackManager;
+    int _executionStatus;
+    int _currentChildIndex;
+    float _lastUtilityScore;
+    bool m_childStarted;
 };
 BD_DEFINE_TASK(CanUseAttack_Conditional, Decorator, "World.AI.Custom_BT_Support.CanUseAttack_Conditional")
 
+// Aims the attack of AttackType at Target and fires it; runs until the weapon is idle again.
 class MakeAttack : public Action {
     BD_TASK(MakeAttack, Action)
 public:
-    MakeAttack() : m_type(1), m_char(0), m_launched(false), m_start(0) {}
+    MakeAttack() : AttackType(AttackSlot_Primary), Target(0), _attackManager(0), _associatedAttackHandler(0), _weaponAim2D(0),
+                   _isValidAttack(false), _stopNavMavMeshAgentMode(0) {}
     void load(TaskLoader& l, const Node& f) {
-        m_type = l.i(f, "AttackType", 1);
-        m_target = l.var(f, "Target", SV_GAMEOBJECT);
+        AttackType = l.i(f, "AttackType", AttackSlot_Primary);
+        Target = l.var(f, "Target", SV_GAMEOBJECT);
     }
-    void OnAwake() { m_char = GetComponent<BasicEnemyCharacter>(); }
-    void OnStart() { m_launched = false; m_start = Time::time; }
-    TaskStatus OnUpdate() {
-        EnemyAttackManager* am = m_char ? m_char->enemyAttackManager() : 0;
-        EICCharacterAttack* w = am ? am->WeaponForType(m_type) : 0;
-        if (!w) return Failure;
-        if (m_launched) return w->IsAttacking() ? Running : Success;
-        GameObject* g = m_target->gameObject();
-        if (!go_exists(g, true)) return Failure;
-        Vec2 dir = go_pos(g) - transform->position2();
-        if (w->TryLaunchAttack(dir)) {
-            m_launched = true;
-            if (m_char->Orientation2D() && fabsf(dir.x) > 0.01f) m_char->Orientation2D()->FaceDirection(dir.x > 0 ? 1 : -1);
-            const char* p = am->AnimationParameter(m_type);
-            if (p[0] && m_char->animator()) m_char->animator()->setTrigger(crc32_str(p));
-            if (AIDetectionController::s_log)
-                CRAB_LOG("[ai] %s#%u attacks %s (slot %d)\n", gameObject->name().c_str(), gameObject->instanceId(), g->name().c_str(), m_type);
-            return Running;
+    void OnAwake() {
+        _attackManager = GetComponent<EnemyAttackManager>();
+        _associatedAttackHandler = _attackManager ? _attackManager->GetAttackHandlerForSlot(AttackType) : 0;
+    }
+    void OnBehaviorRestart() { OnAwake(); }
+    void OnStart() {
+        if (!_associatedAttackHandler) return;
+        EICCharacterAttack* a = _associatedAttackHandler->CurrentAttack();
+        _isValidAttack = a != 0;
+        if (!a) return;
+        _weaponAim2D = a->GetWeaponAim();
+        _isValidAttack = _weaponAim2D != 0;
+        if (!_isValidAttack || !Target) return;
+        GameObject* t = Target->gameObject();
+        if (t) {
+            Vec3 d = t->transform()->position() - transform->position();
+            Vec2 dir(d.x, d.y);
+            float len = dir.length();
+            _weaponAim2D->SetCurrentAim(len > 1e-5f ? Vec3(dir.x / len, dir.y / len, 0) : Vec3(), false);
         }
-        return Time::time - m_start > 2.0f ? Failure : Running;
+        _stopNavMavMeshAgentMode = a->StopNavMavMeshAgentMode;
+        if (_stopNavMavMeshAgentMode & StopNavMesh_OnAttackTaskStart) stopMovement();
+        _associatedAttackHandler->ShootStop();
+        _associatedAttackHandler->ShootStart();
+        if (AIDetectionController::s_log && t)
+            CRAB_LOG("[ai] %s#%u attacks %s (slot %d)\n", gameObject->name().c_str(), gameObject->instanceId(), t->name().c_str(), AttackType);
+    }
+    TaskStatus OnUpdate() {
+        if (!_isValidAttack || !_associatedAttackHandler) return Failure;
+        if (!Target || !Target->gameObject()) return Failure;
+        Weapon* w = _associatedAttackHandler->CurrentWeapon;
+        if (!w) return Failure;
+        return w->WeaponState.CurrentState != Weapon::WeaponStates::WeaponIdle ? Running : Success;
+    }
+    void OnEnd() {
+        if (_stopNavMavMeshAgentMode & StopNavMesh_OnAttackTaskEnd) stopMovement();
+        _stopNavMavMeshAgentMode = 0;
+        if (_associatedAttackHandler) _associatedAttackHandler->ShootStop();
     }
 private:
-    int m_type;
-    SharedVar* m_target;
-    BasicEnemyCharacter* m_char;
-    bool m_launched;
-    float m_start;
+    void stopMovement() {
+        BasicEnemyCharacter* e = _attackManager ? _attackManager->EnemyCharacter : 0;
+        if (e && e->navigation()) e->navigation()->StopCurrentMovement();
+    }
+    int AttackType;
+    SharedVar* Target;
+    EnemyAttackManager* _attackManager;
+    AAttackHandler* _associatedAttackHandler;
+    WeaponAim* _weaponAim2D;
+    bool _isValidAttack;
+    int _stopNavMavMeshAgentMode;
 };
 BD_DEFINE_TASK(MakeAttack, Action, "World.AI.Custom_BT_Support.MakeAttack")
 

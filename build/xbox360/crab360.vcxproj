@@ -204,6 +204,7 @@
     <ClCompile Include="..\..\game\settings\game_settings.cpp" />
     <ClCompile Include="..\..\game\tde\tde.cpp" />
     <ClCompile Include="..\..\game\tde\temporary_damage_resistance.cpp" />
+    <ClCompile Include="..\..\game\tde\weapon.cpp" />
     <ClCompile Include="..\..\game\ui\health_bars.cpp" />
     <ClCompile Include="..\..\game\ui\main_menu.cpp" />
     <ClCompile Include="..\..\game\ui\ui_common.cpp" />
@@ -214,6 +215,7 @@
     <ClCompile Include="..\..\game\world\world_events.cpp" />
     <ClCompile Include="..\..\game\world\world_helpers.cpp" />
     <ClCompile Include="..\..\game\world\ai\ai_detection.cpp" />
+    <ClCompile Include="..\..\game\world\ai\attack_evaluator.cpp" />
     <ClCompile Include="..\..\game\world\ai\auto_guide.cpp" />
     <ClCompile Include="..\..\game\world\ai\nav_mesh_helper.cpp" />
     <ClCompile Include="..\..\game\world\ai\pack.cpp" />
@@ -291,6 +293,7 @@
     <ClInclude Include="..\..\game\settings\game_settings.h" />
     <ClInclude Include="..\..\game\tde\tde.h" />
     <ClInclude Include="..\..\game\tde\temporary_damage_resistance.h" />
+    <ClInclude Include="..\..\game\tde\weapon.h" />
     <ClInclude Include="..\..\game\ui\ui_common.h" />
     <ClInclude Include="..\..\game\ui\ui_script.h" />
     <ClInclude Include="..\..\game\ui\world_gui.h" />
@@ -299,6 +302,7 @@
     <ClInclude Include="..\..\game\world\world_events.h" />
     <ClInclude Include="..\..\game\world\world_helpers.h" />
     <ClInclude Include="..\..\game\world\ai\ai_detection.h" />
+    <ClInclude Include="..\..\game\world\ai\attack_evaluator.h" />
     <ClInclude Include="..\..\game\world\ai\auto_guide.h" />
     <ClInclude Include="..\..\game\world\ai\nav_mesh_helper.h" />
     <ClInclude Include="..\..\game\world\ai\pack.h" />

@@ -45,6 +45,9 @@ void ui_install_feedback_hooks();
 // triggers TopDownEngineEvent Pause, the last one hidden UnPause.  The screens manage Time.timeScale themselves.
 struct ScreenManagement {
     static void SetPausableScreenShown(const void* screen, bool shown);
+    // _activeScreenUIs: every AUIScreen registers itself while it is shown (AUIScreen.OnEnable / OnDisable)
+    static void SetScreenUIActive(const void* screen, bool active);
+    static int ActiveScreenCount();
 };
 
 // MoreMountains.Tools.MMProgressBar (subset): fills ForegroundBar by FillAmount/LocalScale/Width/Height
