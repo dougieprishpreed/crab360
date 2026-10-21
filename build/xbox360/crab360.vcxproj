@@ -237,6 +237,7 @@
     <ClCompile Include="..\..\game\world\characters\enemies\enemies.cpp" />
     <ClCompile Include="..\..\game\world\characters\enemies\spitfish.cpp" />
     <ClCompile Include="..\..\game\world\combat\attack_helpers.cpp" />
+    <ClCompile Include="..\..\game\world\combat\attack_patterns.cpp" />
     <ClCompile Include="..\..\game\world\combat\charge_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\charged_ranged_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\combat.cpp" />
@@ -343,6 +344,7 @@
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\spitfish.h" />
     <ClInclude Include="..\..\game\world\combat\attack_helpers.h" />
+    <ClInclude Include="..\..\game\world\combat\attack_patterns.h" />
     <ClInclude Include="..\..\game\world\combat\charge_attack.h" />
     <ClInclude Include="..\..\game\world\combat\charged_ranged_attack.h" />
     <ClInclude Include="..\..\game\world\combat\combat.h" />

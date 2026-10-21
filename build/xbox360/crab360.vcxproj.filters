@@ -387,6 +387,9 @@
     <ClCompile Include="..\..\game\world\combat\attack_helpers.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\combat\attack_patterns.cpp">
+      <Filter>game\world\combat</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\combat\charge_attack.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
@@ -699,6 +702,9 @@
       <Filter>game\world\characters\enemies</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\attack_helpers.h">
+      <Filter>game\world\combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\combat\attack_patterns.h">
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\charge_attack.h">
