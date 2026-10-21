@@ -243,6 +243,7 @@
     <ClCompile Include="..\..\game\world\combat\charge_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\charged_ranged_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\combat.cpp" />
+    <ClCompile Include="..\..\game\world\combat\dashes.cpp" />
     <ClCompile Include="..\..\game\world\combat\deployable_attack.cpp" />
     <ClCompile Include="..\..\game\world\combat\deployable_controllers.cpp" />
     <ClCompile Include="..\..\game\world\combat\dive_attacks.cpp" />
@@ -352,6 +353,7 @@
     <ClInclude Include="..\..\game\world\combat\charge_attack.h" />
     <ClInclude Include="..\..\game\world\combat\charged_ranged_attack.h" />
     <ClInclude Include="..\..\game\world\combat\combat.h" />
+    <ClInclude Include="..\..\game\world\combat\dashes.h" />
     <ClInclude Include="..\..\game\world\combat\deployable_attack.h" />
     <ClInclude Include="..\..\game\world\combat\deployable_controllers.h" />
     <ClInclude Include="..\..\game\world\combat\dive_attacks.h" />

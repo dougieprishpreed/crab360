@@ -367,8 +367,6 @@ CRAB_REGISTER_SCRIPT(QuaternaryAttack_Handler, "World.Evolutions.Abilities.Attac
 CRAB_REGISTER_SCRIPT(QuinaryAttack_Handler, "World.Evolutions.Abilities.Attacks.QuinaryAttack_Handler")
 CRAB_DEFINE_COMPONENT(EnemyAttackManager, CharacterAttackManager)
 CRAB_REGISTER_SCRIPT(EnemyAttackManager, "World.Characters.Enemies.EnemyAttackManager")
-CRAB_DEFINE_COMPONENT(EnemyDashManager, CharacterDashManager)
-CRAB_REGISTER_SCRIPT(EnemyDashManager, "World.Evolutions.Abilities.Dashes.EnemyDashManager")
 CRAB_DEFINE_COMPONENT(DamageOnTouchDamageModifier, Component)
 CRAB_REGISTER_SCRIPT(DamageOnTouchDamageModifier, "World.Characters.Enemies.DamageOnTouchDamageModifier")
 

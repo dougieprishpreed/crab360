@@ -405,6 +405,9 @@
     <ClCompile Include="..\..\game\world\combat\combat.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\combat\dashes.cpp">
+      <Filter>game\world\combat</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\combat\deployable_attack.cpp">
       <Filter>game\world\combat</Filter>
     </ClCompile>
@@ -726,6 +729,9 @@
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\combat.h">
+      <Filter>game\world\combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\combat\dashes.h">
       <Filter>game\world\combat</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\deployable_attack.h">

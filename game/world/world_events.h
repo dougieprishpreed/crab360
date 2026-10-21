@@ -9,6 +9,7 @@ namespace crab {
 class PlayerCharacter;
 class AIDetectionController;
 class PlayerThermometer;
+class ADashCharacterAbility;
 class Health;
 
 // ERunEndReason (WorldEvents.PlayerLost argument)
@@ -35,6 +36,8 @@ struct WorldEvents {
     static Event0 BeforeLevelRestarted;
     static Event1<PlayerThermometer*> PlayerThermometerStateChanged;
     static Event1<PlayerThermometer*> PlayerSoakStateChanged;
+    // (player, EDashAbilityId, equipped dash ability)
+    static Event3<PlayerCharacter*, int, ADashCharacterAbility*> PlayerDashAbilityChanged;
     static Event0 PlayerRecoveredFromSeeingMirages;
     // (ETerrainType, damaged health, damage actually taken)
     static Event3<int, Health*, float> DamageCausedByTerrain;

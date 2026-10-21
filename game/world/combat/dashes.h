@@ -1,0 +1,284 @@
+// World.Evolutions.Abilities.Dashes: the character dash abilities, their cooldown and the dash managers.
+//
+//   CharacterDashManager -> equips one dash evolution (IEvolutionDashAbility) and its ADashCharacterAbility; dashes
+//                           triggered by attacks (TriggerDashOnAbilityUsed_Receiver) run through it too
+//   PlayerDashManager    -> the player's: equips the starting dash, reads the dash button
+//   ADashCharacterAbility -> MMCooldown-driven dash: StartDash (cooldown starts consuming) .. StopDash
+//   GenericDashCharacterAbility -> moves the character along a curve over DashDuration
+//   ADashEvolutionAbility -> the evolution that owns a dash: equips it on its first level, keeps its cooldown up
+//                            to date with the cooldown stats
+#ifndef CRAB_DASHES_H
+#define CRAB_DASHES_H
+
+#include "../evolutions/evolution.h"
+#include "../../tde/tde.h"
+#include "../../../engine/audio/ak_components.h"
+
+namespace crab {
+
+class MMFeedbacks;
+class StatCharacter;
+class ADashCharacterAbility;
+class ADashEvolutionAbility;
+class CharacterDashManager;
+class TriggerDashOnAbilityUsed_Receiver;
+class PlayerStats;
+class PlayerThermometer;
+class NavMeshController;
+
+enum { DashAbility_None = 0, DashAbility_BasicStarting = 400 };
+
+// Action<ADashCharacterAbility> markDashEnded: told when a dash ends (the dash manager, or an attack's dash receiver)
+class IDashEndedCallback {
+public:
+    virtual ~IDashEndedCallback() {}
+    virtual void DashEnded(ADashCharacterAbility* dashAbility) = 0;
+};
+
+// ------------------------------------------------------------------ MMCooldown
+// MoreMountains.Tools.MMCooldown: Idle -> (Start) Consuming for ConsumptionDuration -> PauseOnEmpty -> Refilling for
+// RefillDuration -> Idle
+struct MMCooldown {
+    enum CooldownStates { Idle = 0, Consuming = 1, PauseOnEmpty = 2, Refilling = 3 };
+    bool Unlimited;
+    float ConsumptionDuration, PauseOnEmptyDuration, RefillDuration;
+    bool CanInterruptRefill;
+    int CooldownState;
+    float CurrentDurationLeft;
+    Event1<int> OnStateChange;
+    MMCooldown()
+        : Unlimited(false), ConsumptionDuration(2), PauseOnEmptyDuration(1), RefillDuration(1), CanInterruptRefill(true), CooldownState(Idle),
+          CurrentDurationLeft(0), _emptyReachedTimestamp(0) {}
+    void load(const Node& d);
+    void Initialization();
+    void Start();
+    bool Ready() const;
+    void Stop();
+    float Progress() const;
+    void Update();
+private:
+    void ChangeState(int newState);
+    float _emptyReachedTimestamp;
+};
+
+// ------------------------------------------------------------------ ADashCharacterAbility
+class ADashCharacterAbility : public CharacterAbility {
+    CRAB_DECLARE_COMPONENT(ADashCharacterAbility)
+public:
+    ADashCharacterAbility();
+    void load(LoadContext& ctx, const Node& d);
+    void onDisable();
+    void onDestroy();
+    void Initialization();
+    void ProcessAbility();
+
+    MMCooldown& Cooldown() { return _cooldown; }
+    const MMCooldown& Cooldown() const { return _cooldown; }
+    StatCharacter* GetStatCharacter() const { return m_statCharacter.get(); }
+    float NormalizedCooldownTime() const { return _cooldown.Progress(); }
+    float CooldownRefillDuration() const { return _cooldown.RefillDuration; }
+    // HUD helpers: refill time left and the full refill time
+    float CooldownRemaining() const { return (1.0f - NormalizedCooldownTime()) * _cooldown.RefillDuration; }
+    float CooldownDuration() const { return _cooldown.RefillDuration; }
+    int SpecializationAbilityId() const { return _specializationAbilityId; }
+    void SetCooldown(float cooldown);
+    void SetSpecialization(int specializationAbilityId);
+    bool StartDash();
+    void StopDash();
+    virtual void DashInputReleased() {}
+    void PlayAbilityStartSfx();
+    void PlayAbilityUsedSfx();
+    void StopAbilityUsedSfx();
+    void RegisterDashEndedCallback(IDashEndedCallback* callback, Component* callbackOwner) {
+        m_markDashEnded = callback;
+        m_markDashEndedOwner = callbackOwner;
+    }
+protected:
+    virtual void DoSetCooldown(float cooldown) { (void)cooldown; }
+    virtual void DoSetSpecialization(int specializationAbilityId) { (void)specializationAbilityId; }
+    virtual void UpdateDashBar() {}
+    virtual void DoStartDash() = 0;
+    virtual void DoStopDash() = 0;
+    void OverrideDashStartedSfx(const AkEventRef& newSfx) { _abilityStartedAudioEvent = newSfx; }
+    void OverrideDashStoppedSfx(const AkEventRef& newSfx) { _abilityStoppedAudioEvent = newSfx; }
+    void SetForceWalking(bool isForced);
+    void SetWalkingSpeed(float multiplier = 1);
+    MMCooldown _cooldown;
+    Ref<StatCharacter> m_statCharacter;
+    bool _invincibleWhileDashing;
+    MMFeedbacks* _dashFeedback;
+    AkEventRef _abilityStartedAudioEvent, _abilityBeingUsedAudioEvent, _abilityStoppedAudioEvent;
+    int _specializationAbilityId;
+    IDashEndedCallback* m_markDashEnded;
+    Ref<Component> m_markDashEndedOwner;
+};
+
+// ------------------------------------------------------------------ GenericDashCharacterAbility
+class GenericDashCharacterAbility : public ADashCharacterAbility {
+    CRAB_DECLARE_COMPONENT(GenericDashCharacterAbility)
+public:
+    enum DashModes { Fixed = 0, MainMovement = 1, SecondaryMovement = 2, MousePosition = 3 };
+    enum DashSpaces { DashSpace_World = 0, DashSpace_Local = 1 };
+    GenericDashCharacterAbility();
+    void load(LoadContext& ctx, const Node& d);
+    void ProcessAbility();
+    void UpdateAnimator();
+    virtual float GetDashDistance() const { return DashDistance; }
+    int DashMode;
+    int DashSpace;
+    Vec3 DashDirection;
+    float DashDistance, DashDuration;
+    AnimationCurve DashCurve;
+    bool IsDashing() const { return _dashing; }
+protected:
+    void DoStartDash();
+    virtual void HandleDashMode();
+    void DoStopDash();
+    bool _dashing;
+    float _dashTimer;
+    Vec3 _dashOrigin, _dashDestination, _newPosition, _oldPosition, _dashAnimParameterDirection;
+};
+
+// ------------------------------------------------------------------ dash managers
+class CharacterDashManager : public CharacterAbility, public IDashEndedCallback {
+    CRAB_DECLARE_COMPONENT(CharacterDashManager)
+public:
+    CharacterDashManager() : m_currentDash(0), m_currentEvo(0) {}
+    void Initialization();
+    void onDestroy();
+    StatCharacter* GetStatCharacter() const { return m_statCharacter.get(); }
+    ADashCharacterAbility* CurrentDashAbility() const { return m_currentDash; }
+    ADashEvolutionAbility* CurrentDashEvolutionAbility() const { return m_currentEvo; }
+    ADashEvolutionAbility* CurrentDashEvolution() const { return m_currentEvo; }     // HUD
+    bool IsDashing() const;
+    bool IsAttackDashing() const;
+    float NormalizedCooldownProgress() const;
+    bool HasValidDashEquipped() const;
+    virtual void EquipDash(ADashEvolutionAbility* dashAbility);
+    virtual void UnequipDash();
+    void StartDash();
+    void MarkDashEnded(ADashCharacterAbility* dashAbility);
+    void DashEnded(ADashCharacterAbility* dashAbility) { MarkDashEnded(dashAbility); }
+    virtual float GetGlobalCooldownMultiplier() const;
+    virtual void ResetDashesToDefaultState() {}
+    void ResetCooldown(float cooldown = 0.01f);
+    void RegisterAttackDashReceiver(TriggerDashOnAbilityUsed_Receiver* receiver);
+    void RequestStartDashFromAttack(int attackAbilityId);
+    void SignalEndDashFromAttack(int attackAbilityId);
+    Event0 OnDashStarted;
+    Event1<ADashCharacterAbility*> OnDashStopped;
+    Event0 OnDashCooldownRefreshed;
+protected:
+    void DashInputReleased();
+    virtual void OnDashEquipped(ADashEvolutionAbility* dashAbility) { (void)dashAbility; }
+    virtual void OnStartedDashFromAttack() {}
+    virtual void OnEndedDashFromAttack() {}
+    Ref<StatCharacter> m_statCharacter;
+    ADashCharacterAbility* m_currentDash;
+    ADashEvolutionAbility* m_currentEvo;
+    std::vector<std::pair<int, TriggerDashOnAbilityUsed_Receiver*> > _attackAbilityToDashMappings;
+    Ref<TriggerDashOnAbilityUsed_Receiver> _currentAttackDashBeingUsed;
+};
+
+class PlayerDashManager : public CharacterDashManager {
+    CRAB_DECLARE_COMPONENT(PlayerDashManager)
+public:
+    PlayerDashManager() : _startingDashAbilityId(DashAbility_None) {}
+    void load(LoadContext& ctx, const Node& d);
+    void Initialization();
+    bool HasDashEquipped(int dashAbilityId) const;
+    void EquipDashIfUsingBasicDashOrEmpty(int dashAbilityId);
+    void EquipDashById(int dashAbilityId);
+    bool TryGetEvolutionDashAbility(int dashAbilityId, ADashEvolutionAbility*& dashAbility) const;
+    void HandleInput();
+    void ResetDashesToDefaultState();
+    int _startingDashAbilityId;
+protected:
+    void OnDashEquipped(ADashEvolutionAbility* dashAbility);
+};
+
+class EnemyDashManager : public CharacterDashManager {
+    CRAB_DECLARE_COMPONENT(EnemyDashManager)
+public:
+    EnemyDashManager() : _navMeshController(0) {}
+    void load(LoadContext& ctx, const Node& d);
+protected:
+    void OnStartedDashFromAttack();
+    void OnEndedDashFromAttack();
+    NavMeshController* _navMeshController;
+};
+
+// ------------------------------------------------------------------ dash evolutions
+class ADashEvolutionAbility : public AEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(ADashEvolutionAbility)
+public:
+    ADashEvolutionAbility() : _characterAbility(0), m_linkedPlayerStats(0), m_soakBound(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onDestroy();
+    int AbilityCategory() const { return AbilityCategory_Dash; }
+    int EvolutionAbilityId() const { return DashAbilityId(); }
+    virtual int DashAbilityId() const = 0;
+    ADashCharacterAbility* CharacterDashAbility() const { return _characterAbility; }
+    ADashCharacterAbility* DashAbility() const { return _characterAbility; }
+    virtual void RegisterAsActiveDash(CharacterDashManager* markDashEnded);
+    virtual void UnregisterAsActiveDash();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void LinkCooldown();
+    void OnCooldownChanged();
+    void OnSoakStateChanged(PlayerThermometer*) { OnCooldownChanged(); }
+    ADashCharacterAbility* _characterAbility;
+private:
+    void unbindLinkedDash();
+    PlayerStats* m_linkedPlayerStats;
+    bool m_soakBound;
+};
+
+class BasicStartingEvoAbilityDash : public ADashEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(BasicStartingEvoAbilityDash)
+public:
+    int DashAbilityId() const { return DashAbility_BasicStarting; }
+protected:
+    void Initialize();
+};
+
+// ------------------------------------------------------------------ attack-triggered dashes
+// A dash an attack starts (horns, antlers...): registered with the dash manager under its attack id
+class TriggerDashOnAbilityUsed_Receiver : public Component, public IDashEndedCallback {
+    CRAB_DECLARE_COMPONENT(TriggerDashOnAbilityUsed_Receiver)
+public:
+    TriggerDashOnAbilityUsed_Receiver()
+        : _characterDashManager(0), _attackAbilityId(0), _dashCharacterAbility(0), _setGenericDashToMatchAimDirection(false),
+          _genericDashCharacterAbility(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void start();
+    int LinkedAttackAbilityId() const { return _attackAbilityId; }
+    ADashCharacterAbility* LinkedDashCharacterAbility() const { return _dashCharacterAbility; }
+    void StartDash();
+    void OnDashEnded(ADashCharacterAbility* dash);
+    void DashEnded(ADashCharacterAbility* dashAbility) { OnDashEnded(dashAbility); }
+private:
+    CharacterDashManager* _characterDashManager;
+    int _attackAbilityId;
+    ADashCharacterAbility* _dashCharacterAbility;
+    bool _setGenericDashToMatchAimDirection;
+    GenericDashCharacterAbility* _genericDashCharacterAbility;
+};
+
+// Called by an attack (UnityEvent "TryTriggerDash") to start its linked dash
+class TriggerDashOnAbilityUsed_Sender : public Component {
+    CRAB_DECLARE_COMPONENT(TriggerDashOnAbilityUsed_Sender)
+public:
+    TriggerDashOnAbilityUsed_Sender() : _attackAbilityId(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void start();
+    bool onMessage(const char* fn, const Node& param);
+    void TryTriggerDash();
+private:
+    int _attackAbilityId;
+    Ref<StatCharacter> _statCharacter;
+};
+
+} // namespace crab
+
+#endif

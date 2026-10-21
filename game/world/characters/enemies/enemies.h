@@ -177,11 +177,6 @@ private:
     AIDetectionController* _associatedAIController;
 };
 
-// No-op dash manager for enemies (dash abilities are not ported yet)
-class EnemyDashManager : public CharacterDashManager {
-    CRAB_DECLARE_COMPONENT(EnemyDashManager)
-};
-
 // ------------------------------------------------------------------ death drops
 class DropItemsOnDeath : public CharacterAbility {
     CRAB_DECLARE_COMPONENT(DropItemsOnDeath)

@@ -13,6 +13,7 @@
 #include "../../tde/weapon.h"
 #include "../characters/stat_character.h"
 #include "../characters/attackable.h"
+#include "dashes.h"
 
 namespace crab {
 
@@ -412,97 +413,6 @@ class BasicStarting_EvoAbilityAttack : public AAttackEvolutionAbility {
     CRAB_DECLARE_COMPONENT(BasicStarting_EvoAbilityAttack)
 public:
     int AttackAbilityId() const { return AttackAbility_BasicStarting; }
-};
-
-// ------------------------------------------------------------------ dashes
-class ADashCharacterAbility : public CharacterAbility {
-    CRAB_DECLARE_COMPONENT(ADashCharacterAbility)
-public:
-    ADashCharacterAbility();
-    void load(LoadContext& ctx, const Node& d);
-    bool CooldownReady() const { return _cooldownUnlimited || Time::time >= m_cooldownEnd; }
-    float CooldownRemaining() const { return crab_max(0.0f, m_cooldownEnd - Time::time); }
-    float CooldownDuration() const { return _refillDuration; }     // HUD
-    void SetCooldownDuration(float t) { _refillDuration = t; }
-    virtual bool DashStart(const Vec2& dir) = 0;
-    virtual bool IsDashing() const = 0;
-    Event1<ADashCharacterAbility*> OnDashStopped;
-protected:
-    void startCooldown() { m_cooldownEnd = Time::time + _refillDuration; }
-    bool _cooldownUnlimited;
-    float _refillDuration;
-    bool _invincibleWhileDashing;
-    MMFeedbacks* _dashFeedback;
-    float m_cooldownEnd;
-};
-
-class GenericDashCharacterAbility : public ADashCharacterAbility {
-    CRAB_DECLARE_COMPONENT(GenericDashCharacterAbility)
-public:
-    GenericDashCharacterAbility();
-    void load(LoadContext& ctx, const Node& d);
-    void update();
-    int updateFlags() const { return WANT_UPDATE; }
-    bool DashStart(const Vec2& dir);
-    void DashStop();
-    bool IsDashing() const { return _dashing; }
-    int DashMode;
-    float DashDistance, DashDuration;
-    AnimationCurve DashCurve;
-private:
-    bool _dashing;
-    float _dashTimer;
-    Vec3 _dashOrigin, _dashDestination;
-};
-
-class ADashEvolutionAbility;
-
-class CharacterDashManager : public CharacterAbility {
-    CRAB_DECLARE_COMPONENT(CharacterDashManager)
-public:
-    CharacterDashManager() : m_current(0), m_currentEvo(0) {}
-    void Initialization();
-    void SetCurrentDash(ADashEvolutionAbility* evo, ADashCharacterAbility* dash);
-    ADashCharacterAbility* CurrentDashAbility() const { return m_current; }
-    ADashEvolutionAbility* CurrentDashEvolution() const { return m_currentEvo; }    // HUD
-    bool TryDash(const Vec2& dir);
-    Event0 OnDashStarted;
-protected:
-    ADashCharacterAbility* m_current;
-    ADashEvolutionAbility* m_currentEvo;
-};
-
-class PlayerDashManager : public CharacterDashManager {
-    CRAB_DECLARE_COMPONENT(PlayerDashManager)
-public:
-    PlayerDashManager() : _startingDashAbilityId(0), m_startingGiven(false) {}
-    void load(LoadContext& ctx, const Node& d);
-    void update();
-    int updateFlags() const { return WANT_UPDATE; }
-    int _startingDashAbilityId;
-private:
-    bool m_startingGiven;
-};
-
-class ADashEvolutionAbility : public AEvolutionAbility {
-    CRAB_DECLARE_COMPONENT(ADashEvolutionAbility)
-public:
-    ADashEvolutionAbility() : _characterAbility(0) {}
-    void load(LoadContext& ctx, const Node& d);
-    int AbilityCategory() const { return AbilityCategory_Dash; }
-    ADashCharacterAbility* DashAbility() const { return _characterAbility; }
-protected:
-    void OnAddedLevel(int rarity);
-    virtual void ApplyData() {}
-    ADashCharacterAbility* _characterAbility;
-};
-
-class BasicStartingEvoAbilityDash : public ADashEvolutionAbility {
-    CRAB_DECLARE_COMPONENT(BasicStartingEvoAbilityDash)
-public:
-    int EvolutionAbilityId() const { return 400; }
-protected:
-    void ApplyData();
 };
 
 // aim direction of a character: right stick, else last movement direction, else facing
