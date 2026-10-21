@@ -618,7 +618,8 @@ public:
         m_nav = GetComponent<NavMeshController>();
     }
     void OnStart() {
-        m_food = m_det ? m_det->FoodTarget() : 0;
+        ISeeminglyEdibleItem* f = m_det ? m_det->CurrentFoodTarget() : 0;
+        m_food = f ? f->EdibleGameObject() : 0;
         m_started = false;
         m_start = Time::time;
         if (m_nav) m_nav->Stop();

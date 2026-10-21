@@ -7,6 +7,7 @@
 namespace crab {
 
 class PlayerCharacter;
+class AIDetectionController;
 
 // ERunEndReason (WorldEvents.PlayerLost argument)
 enum ERunEndReason {
@@ -31,6 +32,8 @@ struct WorldEvents {
     static Event0 PauseAndCharacterAndCodexScreensClosed;
     // GameInput: the device used for input changed (EGameDevice; the 360 only has the gamepad)
     static Event1<int> OnGameDeviceChanged;
+    // an enemy picked the player as its attack target
+    static Event1<AIDetectionController*> EnemyStartedTargettingPlayer;
 };
 
 } // namespace crab

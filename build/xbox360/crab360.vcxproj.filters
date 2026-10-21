@@ -73,6 +73,9 @@
     <Filter Include="game\input">
       <UniqueIdentifier>{EDBB2E08-EDC4-53FE-BE02-F12FBFD98565}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\meta">
+      <UniqueIdentifier>{AC54B25C-CFE2-5FC0-B5DA-B9DA800D0E0A}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\save">
       <UniqueIdentifier>{20284001-03C0-512F-A444-B3B39BBB6A4B}</UniqueIdentifier>
     </Filter>
@@ -84,6 +87,9 @@
     </Filter>
     <Filter Include="game\world">
       <UniqueIdentifier>{06E8ECEA-4B4F-5F64-9574-86D865986C44}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\world\ai">
+      <UniqueIdentifier>{5540DC12-497C-5C4B-B907-C33E447B407D}</UniqueIdentifier>
     </Filter>
     <Filter Include="game\world\biomes">
       <UniqueIdentifier>{E6CD0FD7-EAE0-50E8-9453-66A6CB8CA664}</UniqueIdentifier>
@@ -252,6 +258,9 @@
     <ClCompile Include="..\..\game\input\input_actions.cpp">
       <Filter>game\input</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\meta\challenges.cpp">
+      <Filter>game\meta</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\save\save_manager.cpp">
       <Filter>game\save</Filter>
     </ClCompile>
@@ -285,11 +294,23 @@
     <ClCompile Include="..\..\game\world\world_helpers.cpp">
       <Filter>game\world</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\ai\ai_detection.cpp">
+      <Filter>game\world\ai</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\ai\pack.cpp">
+      <Filter>game\world\ai</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp">
       <Filter>game\world\biomes</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp">
       <Filter>game\world\camera</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\characters\attackable.cpp">
+      <Filter>game\world\characters</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\characters\charm.cpp">
+      <Filter>game\world\characters</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\characters\stat_character.cpp">
       <Filter>game\world\characters</Filter>
@@ -467,6 +488,9 @@
     <ClInclude Include="..\..\game\input\input_actions.h">
       <Filter>game\input</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\meta\challenges.h">
+      <Filter>game\meta</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\save\save_manager.h">
       <Filter>game\save</Filter>
     </ClInclude>
@@ -494,11 +518,23 @@
     <ClInclude Include="..\..\game\world\world_helpers.h">
       <Filter>game\world</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\world\ai\ai_detection.h">
+      <Filter>game\world\ai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\ai\pack.h">
+      <Filter>game\world\ai</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h">
       <Filter>game\world\biomes</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\camera\cinemachine.h">
       <Filter>game\world\camera</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\characters\attackable.h">
+      <Filter>game\world\characters</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\characters\charm.h">
+      <Filter>game\world\characters</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\characters\stat_character.h">
       <Filter>game\world\characters</Filter>

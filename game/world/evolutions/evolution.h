@@ -21,6 +21,9 @@ class StatCharacter;
 class EvolutionHandler;
 
 enum EAbilityCategory { AbilityCategory_Attack = 0, AbilityCategory_Dash = 1, AbilityCategory_Passive = 2 };
+// EEvolutionAbilityId / ESpecializationAbilityId values gameplay code refers to by name
+enum { Evolution_Attack_Leech = 181 };
+enum { Specialization_Leech_Vasodilators = 150, Specialization_Leech_Anaesthetic = 151 };
 enum EEvolutionApplyMode { ApplyMode_AllowNormalEvolutions = 1, ApplyMode_AllowBranchingEvolutions = 2, ApplyMode_AllowAll = 3 };
 enum EEvolutionUnlockMode { UnlockMode_None = 0, UnlockMode_RegularLevelUp = 1, UnlockMode_BossEvolution = 2 };
 enum EOperatorComparison { Op_Equals = 0, Op_NotEquals = 1, Op_GreaterThan = 2, Op_GreaterThanOrEquals = 3, Op_LessThan = 4,
@@ -167,6 +170,12 @@ public:
     AEvolutionAbility* TryGetEvolutionAbility(int id) const;
     int GetCurrentEvolutionAbilityLevel(int id) const;
     bool HasEvolution(int id) const { return GetCurrentEvolutionAbilityLevel(id) > 0; }
+    // ESpecializationAbilityId picked at evolution upgrades
+    bool HasSpecialization(int specializationId) const {
+        for (u32 i = 0; i < m_specializations.size(); ++i) if (m_specializations[i] == specializationId) return true;
+        return false;
+    }
+    void ApplySpecialization(int specializationId) { if (!HasSpecialization(specializationId)) m_specializations.push_back(specializationId); }
     const std::vector<AEvolutionAbility*>& Abilities() const { return m_abilities; }
     const std::vector<AEvolutionAbility*>& UnlockedAbilities() const { return m_unlocked; }
     int NumPointsTillNextLevel() const;
@@ -183,6 +192,7 @@ public:
     Event3<EvolutionHandler*, int, int> OnEvolutionAbilityGained;
     Event2<int, int> OnProgressChanged;        // (points, needed)
 private:
+    std::vector<int> m_specializations;
     void collectAbilities();
     MMFeedbacks* _levelUpFeedback;
     StatCharacter* m_statCharacter;

@@ -31,7 +31,8 @@ CRAB_DEFINE_COMPONENT(EICCharacterAttack, Component)
 
 EICCharacterAttack::EICCharacterAttack()
     : AttackCooldown(1), AllOtherAttacksCooldown(0.5f), DurationToAffectMovementSpeed(0.5f), MovementMultiplier(0), ModifyMovementWhileAttacking(true),
-      IsConsideredAnActualAttack(true), CanBeUsedWhenStunned(false), MovementPenaltyPercentage(0), WeaponStartMMFeedback(0), m_owner(0), m_handler(0),
+      IsConsideredAnActualAttack(true), CanBeUsedWhenStunned(false), MovementPenaltyPercentage(0), WeaponStartMMFeedback(0), PlayerAttackAbilityId(0),
+      m_owner(0), m_handler(0),
       m_damageRange(10, 10), m_dir(1, 0), m_phase(0), m_phaseEnd(0), m_cooldownEnd(0), m_penaltyEnd(0), m_penaltyOn(false) {}
 
 void EICCharacterAttack::load(LoadContext& ctx, const Node& d) {
@@ -59,7 +60,7 @@ bool EICCharacterAttack::TryLaunchAttack(const Vec2& dir) {
     if (am && !am->CanAttack()) return false;
     m_dir = dir.length() > 0.001f ? dir.normalized() : Vec2(1, 0);
     transform()->setRotation(Quat::fromZDeg(atan2f(m_dir.y, m_dir.x) * 57.2957795f));
-    if (am) { am->OnBeforeAttack.invoke(this); am->StartGlobalCooldown(AllOtherAttacksCooldown); }
+    if (am) { am->OnBeforeAttack.invoke(this); am->StartGlobalCooldown(AllOtherAttacksCooldown); am->MarkAttackStarted(this); }
     if (WeaponStartMMFeedback) WeaponStartMMFeedback->PlayFeedbacks(transform()->position(), 1.0f);
     if (m_owner->animator()) m_owner->animator()->setTrigger("Attack");
     m_cooldownEnd = Time::time + AttackCooldown;
@@ -100,6 +101,7 @@ void EICCharacterAttack::update() {
     } else {
         m_phase = 0;
         EndAttack();
+        if (m_owner && m_owner->AttackManager()) m_owner->AttackManager()->MarkAttackEnded(this);
         OnAttackFinished.invoke(this);
         if (m_owner && m_owner->AttackManager()) m_owner->AttackManager()->OnAfterAttack.invoke(this);
     }
@@ -311,6 +313,7 @@ void AAttackEvolutionAbility::OnAddedLevel(int) {
 void AAttackEvolutionAbility::LinkToWeapon(EICCharacterAttack* w, int slot) {
     m_weapon = w;
     m_slot = slot;
+    w->PlayerAttackAbilityId = AttackAbilityId();
     StatCharacter* sc = statCharacter();
     if (sc && !m_bound) {
         AEntityStats* st = sc->EntityStats();

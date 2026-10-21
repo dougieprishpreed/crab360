@@ -198,6 +198,7 @@
     <ClCompile Include="..\..\game\helpers\trigger_parent.cpp" />
     <ClCompile Include="..\..\game\input\game_input.cpp" />
     <ClCompile Include="..\..\game\input\input_actions.cpp" />
+    <ClCompile Include="..\..\game\meta\challenges.cpp" />
     <ClCompile Include="..\..\game\save\save_manager.cpp" />
     <ClCompile Include="..\..\game\tde\tde.cpp" />
     <ClCompile Include="..\..\game\tde\temporary_damage_resistance.cpp" />
@@ -209,8 +210,12 @@
     <ClCompile Include="..\..\game\world\player_test_hooks.cpp" />
     <ClCompile Include="..\..\game\world\world_events.cpp" />
     <ClCompile Include="..\..\game\world\world_helpers.cpp" />
+    <ClCompile Include="..\..\game\world\ai\ai_detection.cpp" />
+    <ClCompile Include="..\..\game\world\ai\pack.cpp" />
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp" />
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp" />
+    <ClCompile Include="..\..\game\world\characters\attackable.cpp" />
+    <ClCompile Include="..\..\game\world\characters\charm.cpp" />
     <ClCompile Include="..\..\game\world\characters\stat_character.cpp" />
     <ClCompile Include="..\..\game\world\characters\water_level.cpp" />
     <ClCompile Include="..\..\game\world\characters\water_splash.cpp" />
@@ -271,6 +276,7 @@
     <ClInclude Include="..\..\game\helpers\material_helpers.h" />
     <ClInclude Include="..\..\game\input\game_input.h" />
     <ClInclude Include="..\..\game\input\input_actions.h" />
+    <ClInclude Include="..\..\game\meta\challenges.h" />
     <ClInclude Include="..\..\game\save\save_manager.h" />
     <ClInclude Include="..\..\game\tde\tde.h" />
     <ClInclude Include="..\..\game\tde\temporary_damage_resistance.h" />
@@ -280,8 +286,12 @@
     <ClInclude Include="..\..\game\world\player_test_hooks.h" />
     <ClInclude Include="..\..\game\world\world_events.h" />
     <ClInclude Include="..\..\game\world\world_helpers.h" />
+    <ClInclude Include="..\..\game\world\ai\ai_detection.h" />
+    <ClInclude Include="..\..\game\world\ai\pack.h" />
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h" />
     <ClInclude Include="..\..\game\world\camera\cinemachine.h" />
+    <ClInclude Include="..\..\game\world\characters\attackable.h" />
+    <ClInclude Include="..\..\game\world\characters\charm.h" />
     <ClInclude Include="..\..\game\world\characters\stat_character.h" />
     <ClInclude Include="..\..\game\world\characters\water_level.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h" />

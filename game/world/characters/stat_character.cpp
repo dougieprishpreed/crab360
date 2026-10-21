@@ -1,6 +1,8 @@
 #include "stat_character.h"
 #include "../world_events.h"
 #include "../mapgen/map_generator.h"
+#include "charm.h"
+#include "../evolutions/evolution.h"
 #include <algorithm>
 
 namespace crab {
@@ -200,7 +202,7 @@ void HealthAutoRefill::update() {
 // ======================================================================= StatCharacter
 StatCharacter::StatCharacter()
     : _attackManager(0), _dashManager(0), _movementController(0), _movementSpeedModificationController(0), _physicalCollider(0),
-      _hpRegenerator(0), _reachParentTransform(0), _rigidbody(0), _gridCellTrackable(0), m_sprintMode(Sprint_None), m_timeLastSprinting(-1000),
+      _hpRegenerator(0), _reachParentTransform(0), _rigidbody(0), _gridCellTrackable(0), m_charmController(0), m_sprintMode(Sprint_None), m_timeLastSprinting(-1000),
       m_soakCooldown(1), m_statsBound(false), m_baseRadius(0.5f) {}
 
 void StatCharacter::load(LoadContext& ctx, const Node& d) {
@@ -225,6 +227,7 @@ void StatCharacter::Initialization() {
     if (_physicalCollider) m_baseRadius = _physicalCollider->radius;
     if (!_rigidbody) _rigidbody = getComponent<Rigidbody2D>();
     if (!_gridCellTrackable) _gridCellTrackable = gameObject()->getComponentInChildren<WorldMapGridCellTrackable>(true);
+    if (!m_charmController) m_charmController = gameObject()->getComponentInChildren<ACharmController>(true);
     if (CharacterHealth) {
         CharacterHealth->InitialHealth = CharacterHealth->MaximumHealth;
         CharacterHealth->CurrentHealth = CharacterHealth->MaximumHealth;
@@ -540,6 +543,23 @@ void PlayerCharacter::OnDeath() {
 void PlayerCharacter::OnDeathAnimFinished() {
     OnDeathAnimComplete.invoke(this);
     OnPlayerDied.invoke(this);
+}
+
+// ======================================================================= PlayerCharacter as IAttackableEntity
+// EvolutionHandler.EvolutionApexLevel (affinity apex scores per evolution) isn't ported yet: approximated by the
+// number of evolutions gained
+int PlayerCharacter::ApexRank() const { return _evolutionHandler ? crab_max(0, _evolutionHandler->EvolutionLevel - 1) : 0; }
+
+StatCharacter* PlayerCharacter::RootCharmedBy() const {
+    ACharmController* cc = CharmController();
+    return cc ? cc->RootCharmedBy() : const_cast<PlayerCharacter*>(this);
+}
+
+// evolutions add their deterrents as child objects, so look them up each time
+const std::vector<APreventBeingAttackedOnSight*>& PlayerCharacter::PreventBeingAttackedOnSight() const {
+    m_preventers.clear();
+    gameObject()->getComponentsInChildren<APreventBeingAttackedOnSight>(m_preventers, false);
+    return m_preventers;
 }
 
 } // namespace crab

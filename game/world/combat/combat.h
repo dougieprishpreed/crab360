@@ -42,6 +42,7 @@ public:
     bool ModifyMovementWhileAttacking, IsConsideredAnActualAttack, CanBeUsedWhenStunned;
     float MovementPenaltyPercentage;    // from the ability data (_attackMovementPenaltyPercentage)
     MMFeedbacks* WeaponStartMMFeedback;
+    int PlayerAttackAbilityId;          // EAttackAbilityId of the player's attack using this
     Event1<EICCharacterAttack*> OnAttackStarted;
     Event1<EICCharacterAttack*> OnAttackFinished;
 protected:
@@ -141,6 +142,11 @@ public:
     bool HasAttackEquipped(int attackAbilityId) const;
     bool EquipWeaponToFirstAvailableSlot(AAttackEvolutionAbility* a);
     bool CanAttack() const { return Time::time >= m_globalCooldownEnd; }
+    // the attack in progress (MarkAttackStarted / MarkAttackEnded)
+    EICCharacterAttack* CurrentActiveAttack() const { return m_currentActiveAttack.get(); }
+    bool IsCurrentlyAttacking() const { EICCharacterAttack* a = CurrentActiveAttack(); return a && a->isActiveAndEnabled(); }
+    void MarkAttackStarted(EICCharacterAttack* a) { m_currentActiveAttack = a; }
+    void MarkAttackEnded(EICCharacterAttack* a) { if (m_currentActiveAttack.get() == a) m_currentActiveAttack.reset(); }
     void StartGlobalCooldown(float t) { m_globalCooldownEnd = crab_max(m_globalCooldownEnd, Time::time + t); }
     float GlobalAttackDamageMultiplier;
     Event1<EICCharacterAttack*> OnBeforeAttack;
@@ -150,6 +156,7 @@ protected:
     AAttackHandler* m_handlers[5];
     AAttackEvolutionAbility* m_slotAbility[5];
     float m_globalCooldownEnd;
+    Ref<EICCharacterAttack> m_currentActiveAttack;
 };
 
 class PlayerAttackManager : public CharacterAttackManager {

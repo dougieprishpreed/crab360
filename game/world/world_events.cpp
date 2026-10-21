@@ -11,5 +11,6 @@ Event0 WorldEvents::GameplayEnded;
 Event0 WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened;
 Event0 WorldEvents::PauseAndCharacterAndCodexScreensClosed;
 Event1<int> WorldEvents::OnGameDeviceChanged;
+Event1<AIDetectionController*> WorldEvents::EnemyStartedTargettingPlayer;
 
 } // namespace crab

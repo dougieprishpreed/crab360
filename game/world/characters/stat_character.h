@@ -5,12 +5,14 @@
 
 #include "../../tde/tde.h"
 #include "../stats/stats.h"
+#include "attackable.h"
 #include "../stats/world_stats.h"
 
 namespace crab {
 
 class CharacterAttackManager;
 class WorldMapGridCellTrackable;
+class ACharmController;
 class CharacterDashManager;
 class EvolutionHandler;
 
@@ -159,6 +161,8 @@ public:
     CircleCollider2D* PhysicalCollider() const { return _physicalCollider; }
     HealthAutoRefill* HpRegenerator() const { return _hpRegenerator; }
     WorldMapGridCellTrackable* GridCellTrackable() const { return _gridCellTrackable; }
+    // IStatCharacter.CharmController (the charm controller on this character)
+    virtual ACharmController* CharmController() const { return m_charmController; }
     float CooldownMultiplierDueToSoak() const { return m_soakCooldown; }
 
     Event2<int, int> OnTemporaryModifierChanged;
@@ -180,6 +184,7 @@ protected:
     Transform* _reachParentTransform;
     Rigidbody2D* _rigidbody;
     WorldMapGridCellTrackable* _gridCellTrackable;
+    ACharmController* m_charmController;
     StatusSet m_status;
     std::vector<const void*> m_visibilityCloakers;
     int m_sprintMode;
@@ -189,9 +194,25 @@ protected:
     float m_baseRadius;
 };
 
-class PlayerCharacter : public StatCharacter, public IHitAvoider {
+class PlayerCharacter : public StatCharacter, public IHitAvoider, public IAttackableEntity {
     CRAB_DECLARE_COMPONENT(PlayerCharacter)
 public:
+    // --- IAttackableEntity
+    Component* EntityComponent() const { return const_cast<PlayerCharacter*>(this); }
+    int ApexRank() const;
+    int EntityCharacterType() const { return CharacterType_Player; }
+    bool IsPlayer() const { return true; }
+    StatCharacter* CharmedBy() const { return 0; }
+    StatCharacter* RootCharmedBy() const;
+    bool IsCharmed() const { return false; }
+    bool IsCharmedByPlayer() const { return false; }
+    StatCharacter* EntityStatCharacter() const { return const_cast<PlayerCharacter*>(this); }
+    int EnemyArchetype() const { return 0; }
+    int EnemyRank() const { return 0; }
+    Health* EntityHealth() const { return health(); }
+    float EntityRadius() const { return Radius(); }
+    WorldMapGridCellTrackable* EntityGridCellTrackable() const { return GridCellTrackable(); }
+    const std::vector<APreventBeingAttackedOnSight*>& PreventBeingAttackedOnSight() const;
     PlayerCharacter();
     void load(LoadContext& ctx, const Node& d);
     void awake();
@@ -230,6 +251,7 @@ private:
     int _numUnsuccessfulConsecutiveDodges;
     float _timeToMakeInvisibleToEnemiesAtStartOfRun;
     bool m_dead;
+    mutable std::vector<APreventBeingAttackedOnSight*> m_preventers;
 };
 
 } // namespace crab

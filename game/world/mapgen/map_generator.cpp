@@ -43,7 +43,7 @@ MapGenerator::MapGenerator()
     : m_brambleMap(0), m_patchesDensity(0.6f), m_numCellsAboveBelow(10), m_numCellsToSides(16), m_regionWidth(15), m_regionHeight(10),
       m_halfRegionWidth(7), m_halfRegionHeight(5), m_foodSpawnerParent(0), m_poiParent(0), m_decorationsDensity(0.075f),
       m_heatScale(73), m_humidityScale(43), m_heatPower(1), m_humidityPower(1), m_safetyMin(11), m_safetyMax(20),
-      m_numSquaresOfSafety(0), m_forcedStartingArea(0), m_forcedTerrainType(0), m_isMapInitialized(false), m_haveLastRegion(false) {
+      m_numSquaresOfSafety(0), m_forcedStartingArea(0), m_forcedTerrainType(0), m_isMapInitialized(false), m_haveLastRegion(false), m_numBlockingBrambles(0) {
     memset(m_groundMaps, 0, sizeof(m_groundMaps));
     memset(m_patchMaps, 0, sizeof(m_patchMaps));
     memset(m_overlayMaps, 0, sizeof(m_overlayMaps));
@@ -325,6 +325,12 @@ int MapGenerator::GetNumTilesToDifferentBiome(const GridCellId& c) const {
     }
     m_depthCache.insert(c.pack(), result);
     return result;
+}
+
+bool MapGenerator::IsGridCellInBlockingBrambleArea(const GridCellId& c) const {
+    if (m_numBlockingBrambles <= 0) return false;
+    std::map<GridCellId, int>::const_iterator it = m_gridCellsInBlockingBramble.find(c);
+    return it != m_gridCellsInBlockingBramble.end() && it->second > 0;
 }
 
 float MapGenerator::GetWaterDepth(const GridCellId& c) const {

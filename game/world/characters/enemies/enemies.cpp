@@ -314,340 +314,6 @@ void EnemyPassiveCharmController::awake() {
     if (_interactableRoot.valid()) _interactableRoot->setActive(false);
 }
 
-// ======================================================================= AIDetectionController
-CRAB_DEFINE_COMPONENT(AIDetectionController, Component)
-CRAB_REGISTER_SCRIPT(AIDetectionController, "World.AI.AIDetectionController")
-
-bool AIDetectionController::s_log = false;
-int AIDetectionController::s_mealsEaten = 0;
-
-AIDetectionController::AIDetectionController()
-    : stateChanges(0), _behaviourTree(0), _edibleItemConsumer(0), _health(0), _enemyArchetype(0), _enemyRank(0), _shinyState(0),
-      _generalStats(0), _fleeingStats(0), _attackStats(0), _eatingStats(0), _wanderStats(0), _idlingStats(0), _fleeCollider(0),
-      _attackCollider(0), _detectFoodCollider(0), m_character(0), m_lastAttackedTime(-1000), m_nextEval(0), m_tod(-1),
-      m_btStarted(false), m_varsInit(false), m_dead(false) {}
-
-void AIDetectionController::load(LoadContext& ctx, const Node& d) {
-    static const Key kBT("_behaviourTree"), kEIC("_edibleItemConsumer"), kH("_health"), kA("_enemyArchetype"), kR("_enemyRank"),
-        kS("_shinyState"), kG("_generalStats"), kF("_fleeingStats"), kAt("_attackStats"), kE("_eatingStats"), kW("_wanderStats"),
-        kI("_idlingStats"), kFC("_fleeCollider"), kAC("_attackCollider"), kDC("_detectFoodCollider");
-    _behaviourTree = ctx.get<BehaviorTree>(d[kBT]);
-    _edibleItemConsumer = ctx.get<EdibleItemConsumer>(d[kEIC]);
-    _health = ctx.get<Health>(d[kH]);
-    _enemyArchetype = d[kA].asInt();
-    _enemyRank = d[kR].asInt();
-    _shinyState = d[kS].asInt();
-    _generalStats = load_so<GeneralAiEntityStatsData>(d[kG]);
-    _fleeingStats = load_so<BasicAiFleeingStatsData>(d[kF]);
-    _attackStats = load_so<BasicAiAttackStatsData>(d[kAt]);
-    _eatingStats = load_so<BasicAiEatingStatsData>(d[kE]);
-    _wanderStats = load_so<BasicAiWanderStatsData>(d[kW]);
-    _idlingStats = load_so<BasicAiIdlingStatsData>(d[kI]);
-    _fleeCollider = ctx.get<CircleCollider2D>(d[kFC]);
-    _attackCollider = ctx.get<CircleCollider2D>(d[kAC]);
-    _detectFoodCollider = ctx.get<CircleCollider2D>(d[kDC]);
-}
-
-void AIDetectionController::InitEnemy(int archetype, int rank, int shiny) {
-    _enemyArchetype = archetype;
-    _enemyRank = rank;
-    _shinyState = shiny;
-}
-
-void AIDetectionController::start() {
-    if (!m_character) m_character = getComponent<BasicEnemyCharacter>();
-    if (_health) _health->OnTookHit.add<AIDetectionController, &AIDetectionController::onTookHit>(this);
-    if (_edibleItemConsumer) _edibleItemConsumer->OnEdibleEaten.add<AIDetectionController, &AIDetectionController::onEdibleEaten>(this);
-    if (_behaviourTree) _behaviourTree->OnBehaviorStart.add<AIDetectionController, &AIDetectionController::onBehaviorStart>(this);
-    m_nextEval = Time::time + Random::range(0.0f, 0.25f);
-    if (EnemyDirector* d = EnemyDirector::instance()) d->RegisterAIReadyToStart(this);
-    else StartBehaviourTree();
-}
-
-void AIDetectionController::onDestroy() {
-    if (EnemyDirector* d = EnemyDirector::instance()) d->UnregisterAIReadyToStart(this);
-}
-
-void AIDetectionController::StartBehaviourTree() {
-    if (m_btStarted || m_dead || !_behaviourTree) return;
-    if (!m_character) m_character = getComponent<BasicEnemyCharacter>();
-    if (m_character && m_character->enemyAttackManager()) m_character->enemyAttackManager()->EquipInitialWeapons();
-    ObjRef tree = BehaviourTreeManager::TreeForArchetype(_enemyArchetype);
-    if (tree.isNull()) { CRAB_LOG("AIDetectionController: no behaviour tree for archetype %d\n", _enemyArchetype); return; }
-    _behaviourTree->setExternalBehavior(tree);
-    if (!_behaviourTree->instance()) _behaviourTree->EnableBehavior();
-}
-
-void AIDetectionController::onBehaviorStart(BehaviorTree* t) {
-    (void)t;
-    m_btStarted = true;
-    InitialiseBtVariables();
-    EvaluateTargets();
-}
-
-bool AIDetectionController::IsNight() const { return is_night(); }
-
-int AIDetectionController::ApexRank() const {
-    int t = is_night() ? AI_NIGHT : AI_DAY;
-    int extra = EnemyDirector::instance() ? EnemyDirector::instance()->AdditionalApexRankFromEndless : 0;
-    return (_generalStats ? _generalStats->apexRank[t] : 0) + extra;
-}
-
-int AIDetectionController::MinApexToRunFrom() const {
-    int t = is_night() ? AI_NIGHT : AI_DAY;
-    return ApexRank() + (_fleeingStats ? _fleeingStats->cowardlyApex[t] : 0);
-}
-
-void AIDetectionController::AttackApexRanks(int& lo, int& hi) const {
-    int t = is_night() ? AI_NIGHT : AI_DAY;
-    int own = ApexRank();
-    lo = (_attackStats ? _attackStats->aggressivityApex[t][0] : 0) + own;
-    hi = (_attackStats ? _attackStats->aggressivityApex[t][1] : 0) + own;
-}
-
-static void set_collider_radius(CircleCollider2D* c, float r) {
-    if (!c) return;
-    c->radius = r;
-    c->markShapeDirty();
-}
-
-void AIDetectionController::InitialiseBtVariables() {
-    BehaviorTree* bt = _behaviourTree;
-    if (!bt || !bt->instance()) return;
-    int t = is_night() ? AI_NIGHT : AI_DAY;
-    m_tod = t;
-    m_varsInit = true;
-    EnemyAttackManager* am = m_character ? m_character->enemyAttackManager() : 0;
-    bool hasWeapon = false;
-    for (int k = 1; k <= 5 && am; ++k) if (am->WeaponForType(k)) hasWeapon = true;
-
-    bool canFlee = _fleeingStats && _fleeingStats->CanFlee;
-    bt->SetBool("CanFlee", canFlee);
-    float fleeRange = _fleeingStats ? _fleeingStats->fleeingRange[t] : 0;
-    bt->SetFloat("FleeingRange", fleeRange);
-    bt->SetFloat("DistanceToFleeFromTarget", _fleeingStats ? _fleeingStats->distanceToFleeFromTarget[t] : 0);
-    set_collider_radius(_fleeCollider, fleeRange);
-
-    bool canAttack = _attackStats && _attackStats->CanAttack && hasWeapon;
-    float atkRange = _attackStats ? _attackStats->attackRange[t] : 0;
-    bt->SetBool("CanAttack", canAttack);
-    bt->SetFloat("AttackRange", atkRange);
-    set_collider_radius(_attackCollider, atkRange);
-    bt->SetBool("CanCircleAttackTarget_PostAttackBehaviour", false);
-    bt->SetBool("CanGoDirectlyToAttackTarget_PostAttackBehaviour", false);
-    if (_attackStats) {
-        bt->SetFloat("CircleAttackTargetCirclingTime_PostAttackBehaviour", _attackStats->_circleAttackTargetCirclingTime);
-        Vec2 r = _attackStats->_distanceRangeToCircleAttackTarget;
-        bt->SetVec3("DistanceRangeToCircleAttackTarget_PostAttackBehaviour", Vec3(r.x, r.y, 0));
-    }
-
-    bool canEat = _eatingStats && _eatingStats->CanEat && _edibleItemConsumer;
-    float eatRange = _eatingStats ? _eatingStats->eatingRange[t] : 0;
-    bt->SetBool("CanEat", canEat);
-    bt->SetFloat("EatingRange", eatRange);
-    set_collider_radius(_detectFoodCollider, eatRange);
-
-    bool canWander = _wanderStats && _wanderStats->CanWander;
-    bt->SetBool("CanWander", canWander);
-    if (_wanderStats) {
-        bt->SetFloat("WanderRange_Min", _wanderStats->wanderRange[t].x);
-        bt->SetFloat("WanderRange_Max", _wanderStats->wanderRange[t].y);
-        bt->SetFloat("CharmMaxDistanceFromCharmer", _wanderStats->charmMaxDistanceFromCharmer[t]);
-        bt->SetFloat("CharmReturnToCharmerSafetyProximity", _wanderStats->charmReturnToCharmerSafetyProximity[t]);
-    }
-    bool canIdle = _idlingStats && _idlingStats->CanIdleBetweenWanders;
-    bt->SetBool("CanIdleBetweenWanders", canIdle);
-    bt->SetFloat("IdlingTime_Min", canIdle ? _idlingStats->idlingTimeBetweenWanders[t].x : 0);
-    bt->SetFloat("IdlingTime_Max", canIdle ? _idlingStats->idlingTimeBetweenWanders[t].y : 0);
-    bt->SetBool("IsCharmed", false);
-    bt->SetBool("ForceCharmedToMove", false);
-
-    static const char* const kStop[5] = { "PrimaryAttack_StoppingDistance", "SecondaryAttack_StoppingDistance",
-                                          "UltimateAttack_StoppingDistance", "QuaternaryAttack_StoppingDistance",
-                                          "QuinaryAttack_StoppingDistance" };
-    EnemyDirector* dir = EnemyDirector::instance();
-    float point = dir ? dir->EvaluateStoppingDistanceRangePointForEnemySpeed(0) : 1.0f;
-    for (int k = 0; k < 5; ++k) {
-        Vec2 r = am ? am->StoppingDistanceRange(k + 1) : Vec2();
-        bt->SetFloat(kStop[k], r.x + (r.y - r.x) * point);
-    }
-}
-
-void AIDetectionController::onTookHit(float dmg, GameObject* instigator) {
-    (void)dmg;
-    if (!instigator) return;
-    StatCharacter* s = ai_stat_character(instigator);
-    if (!s || s == m_character) return;
-    m_lastAttacker = s->gameObject();
-    m_lastAttackedTime = Time::time;
-    m_nextEval = 0;     // react on the next frame
-}
-
-void AIDetectionController::onEdibleEaten(EdibleItem* e) {
-    if (!e || e->CurrentState != Edible_FullyEaten) return;
-    ++s_mealsEaten;
-    if (s_log) CRAB_LOG("[ai] %s#%u finished eating %s\n", gameObject()->name().c_str(), gameObject()->instanceId(), e->gameObject()->name().c_str());
-}
-
-bool AIDetectionController::rollAggressivity(StatCharacter* target) {
-    u32 id = target->instanceId();
-    for (u32 i = 0; i < m_rolls.size(); ++i) {
-        if (m_rolls[i].id != id) continue;
-        if (Time::time - m_rolls[i].t < 15.0f) return m_rolls[i].ok;
-        m_rolls.erase(m_rolls.begin() + i);
-        break;
-    }
-    int t = is_night() ? AI_NIGHT : AI_DAY;
-    float chance = _attackStats ? _attackStats->aggressivityChance[t] : 0;
-    if (target->IsPlayerCharacter())
-        if (WorldStats* ws = WorldStats::Instance()) chance *= ws->EnemyAggressivityChanceTowardsPlayerMultiplier;
-    Roll r;
-    r.id = id;
-    r.ok = Random::value() < chance;
-    r.t = Time::time;
-    if (m_rolls.size() > 16) m_rolls.erase(m_rolls.begin());
-    m_rolls.push_back(r);
-    return r.ok;
-}
-
-void AIDetectionController::setVar(const char* n, GameObject* g) {
-    if (_behaviourTree && _behaviourTree->instance()) _behaviourTree->SetGameObject(n, g);
-}
-
-void AIDetectionController::SetAttackTarget(GameObject* g) {
-    if (g == m_attack.get()) return;
-    m_attack = g;
-    setVar("AttackTarget", g);
-}
-
-static bool edible_valid(EdibleItem* e, EdibleItemConsumer* c) {
-    return e && !e->isDestroyed() && e->gameObject()->activeInHierarchy() && e->_canBeEatenByAi && !e->IsPickedUp() &&
-           e->CurrentState != Edible_FullyEaten && e->NumBitesRemaining() > 0 && e->CanBeEaten(c);
-}
-
-void AIDetectionController::EvaluateTargets() {
-    if (m_dead || !m_btStarted || !m_character) return;
-    int t = is_night() ? AI_NIGHT : AI_DAY;
-    if (t != m_tod) InitialiseBtVariables();
-    Vec2 pos = transform()->position2();
-    float selfR = m_character->Radius();
-
-    bool canFlee = _fleeingStats && _fleeingStats->CanFlee;
-    bool canAttack = _attackStats && _attackStats->CanAttack;
-    float fleeRange = canFlee ? _fleeingStats->fleeingRange[t] : 0;
-    float atkRange = canAttack ? _attackStats->attackRange[t] : 0;
-    int minApex = MinApexToRunFrom();
-    int lo, hi;
-    AttackApexRanks(lo, hi);
-    int ownArch = _enemyArchetype;
-
-    StatCharacter* bestFlee = 0;
-    float bestFleeD = 1e30f;
-    StatCharacter* bestAtk = 0;
-    float bestAtkScore = 1e30f;
-    StatCharacter* curAtk = ai_stat_character(m_attack.get());
-
-    // candidates: the player and every active enemy
-    std::vector<StatCharacter*> cands;
-    PlayerCharacter* pc = PlayerCharacter::Instance();
-    if (pc && PlayerCharacter::IsPlayerAlive() && pc->IsVisibleToEnemies()) cands.push_back(pc);
-    if (EnemyDirector* dir = EnemyDirector::instance()) {
-        const std::vector<Ref<BasicEnemyCharacter> >& es = dir->ActiveEnemies();
-        for (u32 i = 0; i < es.size(); ++i)
-            if (es[i].get() && es[i].get() != m_character) cands.push_back(es[i].get());
-    }
-    for (u32 i = 0; i < cands.size(); ++i) {
-        StatCharacter* c = cands[i];
-        if (!ai_is_alive(c)) continue;
-        int arch = ai_archetype(c);
-        if (arch == ownArch && arch >= 0) continue;
-        float d = (c->transform()->position2() - pos).length() - c->Radius() - selfR;
-        int apex = ai_apex_rank(c);
-        if (canFlee && d <= fleeRange && apex >= minApex && !(arch >= 0 && _fleeingStats->ignoresArchetype(arch)) && d < bestFleeD) {
-            bestFlee = c;
-            bestFleeD = d;
-        }
-        // keep chasing the current target a bit beyond the detection range
-        float range = c == curAtk ? atkRange * 1.5f : atkRange;
-        if (canAttack && d <= range && apex >= lo && apex <= hi) {
-            float score = d;
-            if (c->IsPlayerCharacter()) score -= _attackStats->bonusAttackScoreToPlayer[t];
-            if (c == curAtk) score -= 2.0f;
-            if (score < bestAtkScore && rollAggressivity(c)) {
-                bestAtk = c;
-                bestAtkScore = score;
-            }
-        }
-    }
-    // retaliate against whoever hit us recently (if we are not running from it)
-    StatCharacter* attacker = ai_stat_character(m_lastAttacker.get());
-    if (attacker && ai_is_alive(attacker) && Time::time - m_lastAttackedTime < 8.0f) {
-        float d = (attacker->transform()->position2() - pos).length();
-        bool lowHp = _fleeingStats && _fleeingStats->_forceFleeWhenHealthIsLow && _health &&
-                     _health->CurrentRemainingNormalizedHealth() <= _fleeingStats->_maxHealthBeforeFleeing;
-        if (lowHp && canFlee) bestFlee = attacker;
-        else if (canAttack && bestFlee != attacker && d <= crab_max(atkRange, 10.0f) * 1.5f) bestAtk = attacker;
-    }
-    if (bestFlee && bestFlee == bestAtk) bestAtk = 0;
-
-    GameObject* fleeGo = bestFlee ? bestFlee->gameObject() : 0;
-    GameObject* atkGo = bestAtk ? bestAtk->gameObject() : 0;
-
-    // food (only relevant while calm)
-    GameObject* foodGo = 0;
-    bool canEat = _eatingStats && _eatingStats->CanEat && _edibleItemConsumer;
-    if (canEat && !fleeGo && !atkGo) {
-        float eatRange = _eatingStats->eatingRange[t];
-        EdibleItem* cur = m_food.valid() ? m_food->getComponent<EdibleItem>() : 0;
-        if (cur && edible_valid(cur, _edibleItemConsumer) &&
-            (cur->transform()->position2() - pos).length() <= eatRange + _eatingStats->currentFoodStickiness[t]) {
-            foodGo = cur->gameObject();
-        } else if (EdibleManager* em = EdibleManager::instance()) {
-            const std::vector<Ref<EdibleItem> >& v = em->ValidEdibles();
-            float best = eatRange * eatRange;
-            for (u32 i = 0; i < v.size(); ++i) {
-                EdibleItem* e = v[i].get();
-                if (!edible_valid(e, _edibleItemConsumer)) continue;
-                float d2 = (e->transform()->position2() - pos).sqrLength();
-                if (d2 <= best) { best = d2; foodGo = e->gameObject(); }
-            }
-        }
-    }
-
-    bool changed = false;
-    if (fleeGo != m_flee.get()) { m_flee = fleeGo; setVar("FleeTarget", fleeGo); changed = true; }
-    if (atkGo != m_attack.get()) { m_attack = atkGo; setVar("AttackTarget", atkGo); changed = true; }
-    if (foodGo != m_food.get()) { m_food = foodGo; setVar("FoodTarget", foodGo); changed = true; }
-    if (changed) {
-        ++stateChanges;
-        if (s_log)
-            CRAB_LOG("[ai] %s#%u arch %d: flee=%s attack=%s food=%s\n", gameObject()->name().c_str(), gameObject()->instanceId(), _enemyArchetype,
-                     fleeGo ? fleeGo->name().c_str() : "-", atkGo ? atkGo->name().c_str() : "-", foodGo ? foodGo->name().c_str() : "-");
-    }
-}
-
-void AIDetectionController::ClearTargets() {
-    m_flee.reset();
-    m_attack.reset();
-    m_food.reset();
-    setVar("FleeTarget", 0);
-    setVar("AttackTarget", 0);
-    setVar("FoodTarget", 0);
-}
-
-void AIDetectionController::OnDeath() {
-    m_dead = true;
-    ClearTargets();
-    if (_behaviourTree) _behaviourTree->DisableBehavior(false);
-    if (EnemyDirector* d = EnemyDirector::instance()) d->UnregisterAIReadyToStart(this);
-}
-
-void AIDetectionController::update() {
-    if (m_dead || !m_btStarted || Time::time < m_nextEval) return;
-    m_nextEval = Time::time + 0.25f;
-    EvaluateTargets();
-}
-
 // ======================================================================= BasicEnemyCharacter
 CRAB_DEFINE_COMPONENT(BasicEnemyCharacter, StatCharacter)
 CRAB_REGISTER_SCRIPT(BasicEnemyCharacter, "World.Characters.Enemies.BasicEnemyCharacter")
@@ -721,8 +387,8 @@ void BasicEnemyCharacter::RecalculateMovementSpeed() {
 
 void BasicEnemyCharacter::UpdateAnimators() { Character::UpdateAnimators(); }
 
-int BasicEnemyCharacter::Archetype() const { return _aiDetectionController ? _aiDetectionController->Archetype() : 0; }
-int BasicEnemyCharacter::Rank() const { return _aiDetectionController ? _aiDetectionController->Rank() : 0; }
+int BasicEnemyCharacter::Archetype() const { return _aiDetectionController ? _aiDetectionController->EnemyArchetype() : 0; }
+int BasicEnemyCharacter::Rank() const { return _aiDetectionController ? _aiDetectionController->EnemyRank() : 0; }
 
 void BasicEnemyCharacter::InitEnemy(int archetype, int rank, int shiny) {
     if (_aiDetectionController) _aiDetectionController->InitEnemy(archetype, rank, shiny);
@@ -745,7 +411,8 @@ void BasicEnemyCharacter::OnDeath() {
     m_dead = true;
     m_deathTime = Time::time;
     StatCharacter::OnDeath();
-    if (_aiDetectionController) _aiDetectionController->OnDeath();
+    if (_behaviourTree) _behaviourTree->DisableBehavior(false);
+    if (EnemyDirector* dir = EnemyDirector::instance()) dir->UnregisterAIReadyToStart(_aiDetectionController);
     if (_navMeshController) _navMeshController->Stop();
     if (controller()) controller()->SetMovement(Vec3());
     if (DropItemsOnDeath* drop = getComponent<DropItemsOnDeath>()) drop->OnDeath();
@@ -807,7 +474,8 @@ CRAB_REGISTER_SCRIPT(EnemyDirector, "World.Characters.Enemies.EnemyDirector")
 float EnemyDirector::s_timeBetweenAiUpdatesOverride = -1;
 
 EnemyDirector::EnemyDirector()
-    : TotalEnemiesSpawned(0), TotalEnemiesKilled(0), AdditionalApexRankFromEndless(0), _enemyParentTransform(0),
+    : TotalEnemiesSpawned(0), TotalEnemiesKilled(0), AdditionalApexRankFromEndless(0), ForceAttackPlayerOnSightDueToExtinctionLevel(false),
+      HasSpawnedInitialWaveOfEnemies(false), _enemyParentTransform(0),
       _timeBetweenAiUpdates(0.075f), _extinctionLevelToForceAttackPlayerOnSight(1), m_bound(false), m_nextRepopulate(0) {}
 
 void EnemyDirector::load(LoadContext& ctx, const Node& d) {
@@ -1034,10 +702,43 @@ void EnemyDirector::UnregisterEnemy(BasicEnemyCharacter* e) {
     }
 }
 
+// once the first wave is out, trees are switched on one per frame; before that straight away
 void EnemyDirector::RegisterAIReadyToStart(AIDetectionController* c) {
+    if (!c) return;
+    if (!HasSpawnedInitialWaveOfEnemies) {
+        c->EnableAIBehaviourTree();
+        return;
+    }
     for (u32 i = 0; i < m_waitingBts.size(); ++i)
         if (m_waitingBts[i].get() == c) return;
     m_waitingBts.push_back(Ref<AIDetectionController>(c));
+}
+
+bool EnemyDirector::IsEnemyOnScreen(BasicEnemyCharacter* e) const {
+    if (!e || e->isDestroyed() || !e->gameObject()->activeInHierarchy()) return false;
+    Camera* cam = Camera::main();
+    if (!cam) return false;
+    WorldMapGridCellTrackable* t = e->GridCellTrackable();
+    MapGenerator* map = MapGenerator::instance();
+    Region* r = t && map ? map->GetRegionFromRegionId(t->CurrentRegionId(), false) : 0;
+    if (!r || r->state != RS_Active) return false;
+    float ey = cam->orthographicSize;
+    float ex = ey * (rhi() ? (float)rhi()->width() / (float)crab_max(1, rhi()->height()) : 16.0f / 9.0f);
+    Vec2 c = cam->transform()->position2();
+    Vec2 p = e->transform()->position2();
+    float rad = e->detection() ? e->detection()->EntityRadius() : 0.5f;
+    bool inX = (p.x - rad >= c.x - ex && p.x - rad <= c.x + ex) || (p.x + rad >= c.x - ex && p.x + rad <= c.x + ex);
+    bool inY = (p.y + rad >= c.y - ey && p.y + rad <= c.y + ey) || (p.y - rad >= c.y - ey && p.y - rad <= c.y + ey);
+    return inX && inY;
+}
+
+// endless runs: enemies rank up with the player and attack the player on sight from a given extinction level
+void EnemyDirector::RecalculateEndlessRankAddition() {
+    TimeManager* tm = TimeManager::instance();
+    if (!tm) return;
+    int level = tm->ExtinctionLevel;
+    AdditionalApexRankFromEndless = level < 1 ? 0 : (PlayerCharacter::Instance() ? PlayerCharacter::Instance()->ApexRank() : 0);
+    ForceAttackPlayerOnSightDueToExtinctionLevel = _extinctionLevelToForceAttackPlayerOnSight <= level;
 }
 
 void EnemyDirector::UnregisterAIReadyToStart(AIDetectionController* c) {
@@ -1052,16 +753,18 @@ void EnemyDirector::update() {
         else ++i;
     }
     // spawn queued enemies (spread over frames)
+    bool spawned = false;
     for (int k = 0; k < 2 && !m_queue.empty(); ++k) {
         EnemySpawnInfo info = m_queue.front();
         m_queue.erase(m_queue.begin());
-        CreateEnemy(info);
+        spawned = CreateEnemy(info) != 0 || spawned;
     }
+    if (spawned) HasSpawnedInitialWaveOfEnemies = true;
     // enable one waiting behaviour tree per frame
     while (!m_waitingBts.empty()) {
         Ref<AIDetectionController> c = m_waitingBts.front();
         m_waitingBts.erase(m_waitingBts.begin());
-        if (c.valid()) { c->StartBehaviourTree(); break; }
+        if (c.valid()) { c->EnableAIBehaviourTree(); break; }
     }
     float interval = s_timeBetweenAiUpdatesOverride >= 0 ? s_timeBetweenAiUpdatesOverride : _timeBetweenAiUpdates;
     BehaviorManager::get().update(interval, 5);

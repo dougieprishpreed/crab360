@@ -134,6 +134,10 @@ public:
     float GetWaterDepth(const GridCellId& c) const;
     float GetWaterPenaltySpeedImpact(const Vec2& worldPos) const;
     float GetTerrainMovementPenalty(const Vec2& worldPos) const;
+    // Blocking bramble (boss arenas): AI does not cross between the inside and outside of an area
+    bool IsBlockingBrambleInPlay() const { return m_numBlockingBrambles > 0; }
+    bool IsGridCellInBlockingBrambleArea(const GridCellId& c) const;
+    bool IsPositionInBlockingBrambleArea(const Vec2& p) const { return IsGridCellInBlockingBrambleArea(GetGridCellIdFromWorldPos(p)); }
     Tilemap* GetAssociatedGroundTileMap(int terrainType) const;
     Tilemap* GetAssociatedPatchesTileMap(int terrainType) const;
     int RegionWidth() const { return m_regionWidth; }
@@ -223,6 +227,8 @@ private:
     bool m_haveLastRegion;
     std::map<RegionId, Region*> m_regions;
     std::set<RegionId> m_regionsExplored;
+    int m_numBlockingBrambles;                       // _cellsAssociatedWithBlockingBramble.Count
+    std::map<GridCellId, int> m_gridCellsInBlockingBramble;  // cell -> number of brambles covering it
     std::vector<std::pair<RegionId, int> > m_pendingStates;
     std::vector<GridCellId> m_reusableCells;
     std::vector<Vec2> m_spawnedPositions;

@@ -57,6 +57,13 @@ public:
     SummedPercentageStatValue VegetationSpawningPercentageIncrease;
     float EnemyAggressivityChanceTowardsPlayerMultiplier, EnemyAlphasAppearingMultiplier;
     float WillingnessToGiveUpChaseDuringDayMultiplier, WillingnessToGiveUpChaseDuringNightMultiplier;
+    AnimationCurve _willingnessToGiveUpChasingPlayerMultiplierBasedOnSocialStatCurve;
+    float GetChanceToGiveUpChasingPlayerMultiplierBasedOnSocialStat(float playerSocialStat) const {
+        return _willingnessToGiveUpChasingPlayerMultiplierBasedOnSocialStatCurve.evaluate(playerSocialStat);
+    }
+    float GetEnemyWillingnessToGiveUpChasingMultiplier(bool isDay) const {
+        return isDay ? WillingnessToGiveUpChaseDuringDayMultiplier : WillingnessToGiveUpChaseDuringNightMultiplier;
+    }
     float _chanceToSpawnShinyEnemy, _regularShinyDamageMultiplier, _alphaShinyDamageMultiplier;
     float InitialCharmChance;
     float TerrainEnvironmentDamageModifier;

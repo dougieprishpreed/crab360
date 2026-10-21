@@ -5,6 +5,7 @@
 
 #include "../../tde/tde.h"
 #include "../stats/world_stats.h"
+#include "../characters/attackable.h"
 
 namespace crab {
 
@@ -28,10 +29,16 @@ struct FoodData {
 };
 
 // ISeeminglyEdibleItem / AItem / EdibleItem
-class EdibleItem : public Component {
+class EdibleItem : public Component, public ISeeminglyEdibleItem {
     CRAB_DECLARE_COMPONENT(EdibleItem)
 public:
     EdibleItem();
+    // --- ISeeminglyEdibleItem
+    Component* EdibleComponent() const { return const_cast<EdibleItem*>(this); }
+    int EdibleCurrentState() const { return CurrentState; }
+    int EdibleNumBitesRemaining() const { return m_numBitesRemaining; }
+    bool CanBeEatenByAi() const { return _canBeEatenByAi; }
+    IAttackableEntity* PickedUpBy() const { return m_isPickedUp && m_pickedUpBy.valid() ? m_pickedUpBy.p : 0; }
     void load(LoadContext& ctx, const Node& d);
     void awake();
     void onDestroy();
@@ -62,6 +69,7 @@ protected:
     Region* m_region;
     bool m_isPickedUp;
     bool m_returned;
+    EntityRef m_pickedUpBy;
 };
 
 class BasicFood : public EdibleItem {

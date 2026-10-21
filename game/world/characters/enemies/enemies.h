@@ -8,6 +8,7 @@
 #include "../../combat/combat.h"
 #include "../../stats/ai/ai_stats.h"
 #include "../../mapgen/map_generator.h"
+#include "../../ai/ai_detection.h"
 
 namespace crab {
 
@@ -158,83 +159,6 @@ private:
     Ref<GameObject> _statusVisuals, _interactableRoot;
 };
 
-// ------------------------------------------------------------------ AI detection
-class AIDetectionController : public Component {
-    CRAB_DECLARE_COMPONENT(AIDetectionController)
-public:
-    AIDetectionController();
-    void load(LoadContext& ctx, const Node& d);
-    void start();
-    void onDestroy();
-    void update();
-    int updateFlags() const { return WANT_UPDATE; }
-
-    void InitEnemy(int archetype, int rank, int shiny);
-    void InitialiseBtVariables();
-    void EvaluateTargets();
-    void ClearTargets();
-    void OnDeath();
-
-    int ApexRank() const;
-    int MinApexToRunFrom() const;
-    void AttackApexRanks(int& lo, int& hi) const;
-    bool IsNight() const;
-    int Archetype() const { return _enemyArchetype; }
-    int Rank() const { return _enemyRank; }
-    int ShinyState() const { return _shinyState; }
-    bool IsAlpha() const { return _enemyRank == EnemyRank_Alpha; }
-    BehaviorTree* behaviourTree() const { return _behaviourTree; }
-    EdibleItemConsumer* consumer() const { return _edibleItemConsumer; }
-    GameObject* FleeTarget() const { return m_flee.get(); }
-    GameObject* AttackTarget() const { return m_attack.get(); }
-    GameObject* FoodTarget() const { return m_food.get(); }
-    void SetAttackTarget(GameObject* g);
-    bool btStarted() const { return m_btStarted; }
-    void StartBehaviourTree();      // called by the EnemyDirector (one per frame)
-    BasicEnemyCharacter* character() const { return m_character; }
-
-    const GeneralAiEntityStatsData* generalStats() const { return _generalStats; }
-    const BasicAiFleeingStatsData* fleeingStats() const { return _fleeingStats; }
-    const BasicAiAttackStatsData* attackStats() const { return _attackStats; }
-    const BasicAiEatingStatsData* eatingStats() const { return _eatingStats; }
-    const BasicAiWanderStatsData* wanderStats() const { return _wanderStats; }
-    const BasicAiIdlingStatsData* idlingStats() const { return _idlingStats; }
-
-    // diagnostics
-    int stateChanges;
-    static bool s_log;
-    static int s_mealsEaten;
-private:
-    void onBehaviorStart(BehaviorTree* t);
-    void onTookHit(float dmg, GameObject* instigator);
-    void onEdibleEaten(EdibleItem* e);
-    bool rollAggressivity(StatCharacter* target);
-    void setVar(const char* n, GameObject* g);
-    BehaviorTree* _behaviourTree;
-    EdibleItemConsumer* _edibleItemConsumer;
-    Health* _health;
-    int _enemyArchetype, _enemyRank, _shinyState;
-    GeneralAiEntityStatsData* _generalStats;
-    BasicAiFleeingStatsData* _fleeingStats;
-    BasicAiAttackStatsData* _attackStats;
-    BasicAiEatingStatsData* _eatingStats;
-    BasicAiWanderStatsData* _wanderStats;
-    BasicAiIdlingStatsData* _idlingStats;
-    CircleCollider2D* _fleeCollider;
-    CircleCollider2D* _attackCollider;
-    CircleCollider2D* _detectFoodCollider;
-    BasicEnemyCharacter* m_character;
-    Ref<GameObject> m_flee, m_attack, m_food;
-    Ref<GameObject> m_lastAttacker;
-    float m_lastAttackedTime;
-    float m_nextEval;
-    int m_tod;
-    bool m_btStarted, m_varsInit, m_dead;
-    // aggressivity rolls (target instance id -> accepted?) re-rolled after a while
-    struct Roll { u32 id; bool ok; float t; };
-    std::vector<Roll> m_rolls;
-};
-
 // ------------------------------------------------------------------ character
 class BasicEnemyCharacter : public StatCharacter {
     CRAB_DECLARE_COMPONENT(BasicEnemyCharacter)
@@ -325,6 +249,14 @@ public:
     int MaxNumEnemiesAllowed() const;
     int TotalEnemiesSpawned, TotalEnemiesKilled;
     int AdditionalApexRankFromEndless;
+    bool ForceAttackPlayerOnSightDueToExtinctionLevel;
+    bool HasSpawnedInitialWaveOfEnemies;
+    // inside the camera view (with its spawning radius) and in an active region
+    bool IsEnemyOnScreen(BasicEnemyCharacter* e) const;
+    // bosses are not ported yet: no boss is ever the active one
+    bool IsCurrentActiveBoss(Component* bossEntity) const { (void)bossEntity; return false; }
+    bool IsActivelyInBossFight() const { return false; }
+    void RecalculateEndlessRankAddition();
     float EvaluateStoppingDistanceRangePointForEnemySpeed(float speed) const;
     bool TryGetEnemyCharacterPrefab(int archetype, int rank, int shiny, ObjRef& out) const;
     bool SupportsTerrain(int archetype, int terrain) const;

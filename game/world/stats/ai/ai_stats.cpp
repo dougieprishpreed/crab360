@@ -14,6 +14,10 @@ CRAB_REGISTER_SCRIPTABLE(BasicAiAttackStatsData, "World.Stats.AIStats.BasicAiAtt
 CRAB_REGISTER_SCRIPTABLE(BasicAiEatingStatsData, "World.Stats.AIStats.BasicAiEatingStatsData")
 CRAB_REGISTER_SCRIPTABLE(BasicAiWanderStatsData, "World.Stats.AIStats.BasicAiWanderStatsData")
 CRAB_REGISTER_SCRIPTABLE(BasicAiIdlingStatsData, "World.Stats.AIStats.BasicAiIdlingStatsData")
+CRAB_DEFINE_SO(HitWhileFleeingStatsData, ScriptableObject)
+CRAB_REGISTER_SCRIPTABLE(HitWhileFleeingStatsData, "World.Stats.AIStats.HitWhileFleeingStatsData")
+CRAB_DEFINE_SO(AiCharmEnhancementStats, ScriptableObject)
+CRAB_REGISTER_SCRIPTABLE(AiCharmEnhancementStats, "World.Stats.AIStats.AiCharmEnhancementStats")
 
 static const char* const kTod[2] = { "Day", "Night" };
 
@@ -73,6 +77,37 @@ void BasicAiAttackStatsData::load(const Node& d) {
     _maxTimeSinceReceivedAttackByTargetToRequireCircling = d["_maxTimeSinceReceivedAttackByTargetToRequireCircling"].asFloat(20);
     _circleAttackTargetCirclingTime = d["_circleAttackTargetCirclingTime"].asFloat(15);
     _distanceRangeToCircleAttackTarget = d["_distanceRangeToCircleAttackTarget"].asVec2();
+    Node r = d["_enemyAttackResponses"];
+    Node keys = r["m_keys"], vals = r["m_values"];
+    for (u32 i = 0; i < keys.size() && i < vals.size(); ++i) {
+        EnemyAttackResponseData e;
+        e._reactionToEnemy = vals.at(i)["_reactionToEnemy"].asInt();
+        e._bonusAttackScoreForEnemy = vals.at(i)["_bonusAttackScoreForEnemy"].asFloat(5);
+        _enemyAttackResponses[keys.i32(i)] = e;
+    }
+}
+
+const BasicAiAttackStatsData::EnemyAttackResponseData* BasicAiAttackStatsData::TryGetResponse(int archetype) const {
+    std::map<int, EnemyAttackResponseData>::const_iterator it = _enemyAttackResponses.find(archetype);
+    return it != _enemyAttackResponses.end() ? &it->second : 0;
+}
+
+void HitWhileFleeingStatsData::load(const Node& d) {
+    baseChanceToHitWhileFleeing.load(d["baseChanceToHitWhileFleeing"]);
+    _reevaluationTime = d["_reevaluationTime"].asFloat(1);
+    _timeoutInCaseOfBeingUnableToAttack = d["_timeoutInCaseOfBeingUnableToAttack"].asVec2();
+    _apexRankDifferenceMultiplier.load(d["_apexRankDifferenceMultiplier"]);
+    _ownNormalizedHpRemainingMultiplier.load(d["_ownNormalizedHpRemainingMultiplier"]);
+    _numSurroundingTargetsToFleeFromMultiplier.load(d["_numSurroundingTargetsToFleeFromMultiplier"]);
+    _distanceToTargetMultiplier.load(d["_distanceToTargetMultiplier"]);
+}
+
+void AiCharmEnhancementStats::load(const Node& d) {
+    for (Node::Iter it = d["_statsIncreaseInfos"].iter(); it.valid(); it.next()) {
+        StatIncreaseInfo s;
+        s.load(it.value());
+        _statsIncreaseInfos.push_back(s);
+    }
 }
 
 void BasicAiEatingStatsData::load(const Node& d) {

@@ -95,6 +95,7 @@ void WorldStats::load(const Node& d) {
     VegetationSpawningPercentageIncrease.load(d.get("VegetationSpawningPercentageIncrease"));
     F(EnemyAggressivityChanceTowardsPlayerMultiplier, 1); F(EnemyAlphasAppearingMultiplier, 1);
     F(WillingnessToGiveUpChaseDuringDayMultiplier, 0.75f); F(WillingnessToGiveUpChaseDuringNightMultiplier, 0.9f);
+    C(_willingnessToGiveUpChasingPlayerMultiplierBasedOnSocialStatCurve);
     F(_chanceToSpawnShinyEnemy, 0.001f); F(_regularShinyDamageMultiplier, 1.25f); F(_alphaShinyDamageMultiplier, 1.15f);
     F(InitialCharmChance, 0.2f); F(TerrainEnvironmentDamageModifier, 1);
     EntityStatProgressionTimeMultiplier = EntityStatProgressionValueMultiplier = 1;

@@ -4,6 +4,8 @@
 #define CRAB_AI_STATS_H
 
 #include "../../../core/csharp.h"
+#include "../stats.h"
+#include <map>
 
 namespace crab {
 
@@ -47,6 +49,36 @@ public:
     bool _allowCirclingAttackTargetPostAttack, _allowGoDirectlyToAttackTargetPostAttack;
     float _maxTimeSinceReceivedAttackByTargetToRequireCircling, _circleAttackTargetCirclingTime;
     Vec2 _distanceRangeToCircleAttackTarget;
+    // EnemyArchetypeReactionMappings: archetype -> EnemyAttackResponseData
+    enum EReactionToEnemy { AvoidInitiatingAttacks = 0, NeverAttack = 1, PrioritiseAttacking = 2 };
+    struct EnemyAttackResponseData {
+        int _reactionToEnemy;
+        float _bonusAttackScoreForEnemy;
+        bool AttackOnSight() const { return _reactionToEnemy == PrioritiseAttacking; }
+    };
+    std::map<int, EnemyAttackResponseData> _enemyAttackResponses;
+    const EnemyAttackResponseData* TryGetResponse(int archetype) const;
+};
+
+// World.Stats.AIStats.HitWhileFleeingStatsData: chance of turning on whatever we're fleeing from
+class HitWhileFleeingStatsData : public ScriptableObject {
+    CRAB_DECLARE_SO(HitWhileFleeingStatsData)
+public:
+    HitWhileFleeingStatsData() : _reevaluationTime(1) {}
+    void load(const Node& d);
+    AnimationCurve baseChanceToHitWhileFleeing;
+    float _reevaluationTime;
+    Vec2 _timeoutInCaseOfBeingUnableToAttack;
+    AnimationCurve _apexRankDifferenceMultiplier, _ownNormalizedHpRemainingMultiplier, _numSurroundingTargetsToFleeFromMultiplier,
+        _distanceToTargetMultiplier;
+};
+
+// World.Stats.AIStats.AiCharmEnhancementStats: what charming this enemy gives the player
+class AiCharmEnhancementStats : public ScriptableObject {
+    CRAB_DECLARE_SO(AiCharmEnhancementStats)
+public:
+    void load(const Node& d);
+    std::vector<StatIncreaseInfo> _statsIncreaseInfos;
 };
 
 class BasicAiEatingStatsData : public ScriptableObject {
