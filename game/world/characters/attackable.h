@@ -11,6 +11,7 @@ class Health;
 class WorldMapGridCellTrackable;
 class AIDetectionController;
 class APreventBeingAttackedOnSight;
+class EdibleItemConsumer;
 
 enum ECharacterType { CharacterType_None = 0, CharacterType_Player = 1, CharacterType_AI_NormalEnemy = 2, CharacterType_AI_RegularBoss = 3,
                       CharacterType_AI_FinalBoss = 4 };
@@ -77,6 +78,10 @@ public:
     virtual bool CanBeEatenByAi() const = 0;
     virtual IAttackableEntity* PickedUpBy() const = 0;
     virtual bool IsMimicFruit() const { return false; }
+    // TryEat / TryPickup / TryPutdown
+    virtual bool EdibleTryEat(EdibleItemConsumer* consumer) = 0;
+    virtual bool TryPickup(IAttackableEntity* entity) = 0;
+    virtual bool TryPutdown(IAttackableEntity* entity) = 0;
 };
 ISeeminglyEdibleItem* get_edible(GameObject* go);
 

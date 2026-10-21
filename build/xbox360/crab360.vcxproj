@@ -228,6 +228,7 @@
     <ClCompile Include="..\..\game\world\bosses\boss_tier_data.cpp" />
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp" />
     <ClCompile Include="..\..\game\world\camera\combat_camera.cpp" />
+    <ClCompile Include="..\..\game\world\characters\ammo_handler.cpp" />
     <ClCompile Include="..\..\game\world\characters\attackable.cpp" />
     <ClCompile Include="..\..\game\world\characters\charm.cpp" />
     <ClCompile Include="..\..\game\world\characters\effect_area.cpp" />
@@ -236,6 +237,7 @@
     <ClCompile Include="..\..\game\world\characters\water_splash.cpp" />
     <ClCompile Include="..\..\game\world\characters\enemies\enemies.cpp" />
     <ClCompile Include="..\..\game\world\characters\enemies\spitfish.cpp" />
+    <ClCompile Include="..\..\game\world\characters\enemies\thief.cpp" />
     <ClCompile Include="..\..\game\world\combat\aquaconda_attacks.cpp" />
     <ClCompile Include="..\..\game\world\combat\attack_helpers.cpp" />
     <ClCompile Include="..\..\game\world\combat\attack_patterns.cpp" />
@@ -260,6 +262,7 @@
     <ClCompile Include="..\..\game\world\mapgen\map_elements.cpp" />
     <ClCompile Include="..\..\game\world\mapgen\map_generator.cpp" />
     <ClCompile Include="..\..\game\world\mapgen\seeds.cpp" />
+    <ClCompile Include="..\..\game\world\mapgen\throwable_stone.cpp" />
     <ClCompile Include="..\..\game\world\navigation\nav_grid.cpp" />
     <ClCompile Include="..\..\game\world\stats\stats.cpp" />
     <ClCompile Include="..\..\game\world\stats\world_stats.cpp" />
@@ -337,6 +340,7 @@
     <ClInclude Include="..\..\game\world\bosses\boss_tier_data.h" />
     <ClInclude Include="..\..\game\world\camera\cinemachine.h" />
     <ClInclude Include="..\..\game\world\camera\combat_camera.h" />
+    <ClInclude Include="..\..\game\world\characters\ammo_handler.h" />
     <ClInclude Include="..\..\game\world\characters\attackable.h" />
     <ClInclude Include="..\..\game\world\characters\charm.h" />
     <ClInclude Include="..\..\game\world\characters\effect_area.h" />
@@ -344,6 +348,7 @@
     <ClInclude Include="..\..\game\world\characters\water_level.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\enemies.h" />
     <ClInclude Include="..\..\game\world\characters\enemies\spitfish.h" />
+    <ClInclude Include="..\..\game\world\characters\enemies\thief.h" />
     <ClInclude Include="..\..\game\world\combat\aquaconda_attacks.h" />
     <ClInclude Include="..\..\game\world\combat\attack_helpers.h" />
     <ClInclude Include="..\..\game\world\combat\attack_patterns.h" />
@@ -367,6 +372,7 @@
     <ClInclude Include="..\..\game\world\mapgen\map_elements.h" />
     <ClInclude Include="..\..\game\world\mapgen\map_generator.h" />
     <ClInclude Include="..\..\game\world\mapgen\seeds.h" />
+    <ClInclude Include="..\..\game\world\mapgen\throwable_stone.h" />
     <ClInclude Include="..\..\game\world\navigation\nav_grid.h" />
     <ClInclude Include="..\..\game\world\stats\stats.h" />
     <ClInclude Include="..\..\game\world\stats\world_stats.h" />

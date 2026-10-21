@@ -360,6 +360,9 @@
     <ClCompile Include="..\..\game\world\camera\combat_camera.cpp">
       <Filter>game\world\camera</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\characters\ammo_handler.cpp">
+      <Filter>game\world\characters</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\characters\attackable.cpp">
       <Filter>game\world\characters</Filter>
     </ClCompile>
@@ -382,6 +385,9 @@
       <Filter>game\world\characters\enemies</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\characters\enemies\spitfish.cpp">
+      <Filter>game\world\characters\enemies</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\characters\enemies\thief.cpp">
       <Filter>game\world\characters\enemies</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\combat\aquaconda_attacks.cpp">
@@ -454,6 +460,9 @@
       <Filter>game\world\mapgen</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\mapgen\seeds.cpp">
+      <Filter>game\world\mapgen</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\mapgen\throwable_stone.cpp">
       <Filter>game\world\mapgen</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\navigation\nav_grid.cpp">
@@ -683,6 +692,9 @@
     <ClInclude Include="..\..\game\world\camera\combat_camera.h">
       <Filter>game\world\camera</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game\world\characters\ammo_handler.h">
+      <Filter>game\world\characters</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\game\world\characters\attackable.h">
       <Filter>game\world\characters</Filter>
     </ClInclude>
@@ -702,6 +714,9 @@
       <Filter>game\world\characters\enemies</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\characters\enemies\spitfish.h">
+      <Filter>game\world\characters\enemies</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\characters\enemies\thief.h">
       <Filter>game\world\characters\enemies</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\combat\aquaconda_attacks.h">
@@ -771,6 +786,9 @@
       <Filter>game\world\mapgen</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\mapgen\seeds.h">
+      <Filter>game\world\mapgen</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\mapgen\throwable_stone.h">
       <Filter>game\world\mapgen</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\navigation\nav_grid.h">

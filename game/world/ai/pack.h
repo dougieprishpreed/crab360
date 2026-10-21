@@ -69,7 +69,7 @@ public:
     int ReduceFleeingChanceIncreasePerAllyInPack() const;
     float GetSpeedMultiplier() const;
     IAttackableEntity* AttackableEntity() const;
-    int CurrentPackSize() const { return PackGroup ? (int)PackGroup->EntitiesInPack().size() : 0; }
+    int CurrentPackSize() const { return PackGroup ? (int)PackGroup->EntitiesInPack().size() : 1; }   // alone: a pack of one
     bool IsPartOfPack() const { return PackGroup && PackGroup->EntitiesInPack().size() > 1; }
     bool CheckIsInPack(IAttackableEntity* potentialTarget) const;
     void OnEnteredLoS(Collider2D* other);

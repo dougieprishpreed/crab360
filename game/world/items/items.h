@@ -39,6 +39,9 @@ public:
     int EdibleNumBitesRemaining() const { return m_numBitesRemaining; }
     bool CanBeEatenByAi() const { return _canBeEatenByAi; }
     IAttackableEntity* PickedUpBy() const { return m_isPickedUp && m_pickedUpBy.valid() ? m_pickedUpBy.p : 0; }
+    bool EdibleTryEat(EdibleItemConsumer* consumer) { return TryEat(consumer); }
+    bool TryPickup(IAttackableEntity* entity);
+    bool TryPutdown(IAttackableEntity* entity);
     void load(LoadContext& ctx, const Node& d);
     void awake();
     void onDestroy();
@@ -51,6 +54,8 @@ public:
     virtual bool DoPartialEat(EdibleItemConsumer* consumer) { (void)consumer; return true; }
     virtual void FinishedEating(EdibleItemConsumer* consumer);
     virtual void NumBitesRemainingChanged() {}
+    virtual void OnPickedUp() {}
+    virtual void OnPutdown() {}
     void TriggerFinishedEatingVFX(EdibleItemConsumer* consumer);
     void ReturnToPool();
 
@@ -88,6 +93,8 @@ public:
     bool DoPartialEat(EdibleItemConsumer* consumer);
     void FinishedEating(EdibleItemConsumer* consumer);
     void AwardPoints(EdibleItemConsumer* consumer, const int range[2]);
+    void OnPickedUp();
+    void OnPutdown();
     int KilledByCharacterType;
     Event1<BasicFood*> OnFoodFullyConsumed;
     static int FoodExisting;

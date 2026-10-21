@@ -162,6 +162,13 @@ public:
     float PostAttackSpeedMultiplier() const { return _attackStats ? _attackStats->_postAttackTargetSpeedMultiplier : 1.0f; }
     bool IsConsideringAttacking(IAttackableEntity* entity);
     const std::vector<EntityRef>& PotentialAttackTargets() const { return _potentialAttackInfos; }
+    const std::vector<EntityRef>& PotentialFleeTargets() const { return _potentialFleeInfos; }
+    // the food in detection range (live entries only)
+    void GetPotentialFoodTargets(std::vector<ISeeminglyEdibleItem*>& out) const {
+        out.clear();
+        for (u32 i = 0; i < _potentialFoodTargets.size(); ++i)
+            if (ISeeminglyEdibleItem* e = _potentialFoodTargets[i].get()) out.push_back(e);
+    }
     bool AllowAiToStartAttacking() const { return __allowAiToStartAttacking; }
     void SetAllowAiToStartAttacking(bool v);
     typedef float (*AttackScoreCallback)(AIDetectionController* self, IAttackableEntity* target, bool hasActiveAttackTarget,
