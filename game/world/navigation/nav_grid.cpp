@@ -136,6 +136,7 @@ void NavGrid::rebuild(const Vec2& center) {
     m_g.assign(m_w * m_h, 0.0f);
     m_parent.assign(m_w * m_h, -1);
     m_stamp.assign(m_w * m_h, 0);
+    OnNavMeshUpdated.invoke();
 }
 
 void NavGrid::update() {

@@ -33,6 +33,8 @@ public:
     void rebuild(const Vec2& center);
     void update();                       // called from NavigationSystem each frame
     void markDirty() { m_dirty = true; }
+    // NearbyNavMeshGenerator.NavMeshUpdated: after every rebuild
+    Event0 OnNavMeshUpdated;
     bool valid() const { return m_built; }
 
     int areaAt(const Vec2& p) const;     // NAV_AREA_NONE if outside / blocked

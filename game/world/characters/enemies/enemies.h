@@ -61,6 +61,8 @@ public:
     bool IsMovementEnabled() const { return !IsMovementDisabled(); }
     bool IsOnNavMesh() const;
     u32 AreaMask() const;
+    // NavMesh.CalculatePath with the agent's area mask: true only for a complete path
+    bool CalculatePath(const Vec2& ownerPosition, const Vec2& targetPosition, std::vector<Vec2>& path, const u32* areaMaskOverride = 0) const;
     float RemainingDistance() const;
     float StoppingDistance() const;
     Vec2 Destination() const;

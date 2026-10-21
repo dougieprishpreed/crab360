@@ -90,6 +90,8 @@ public:
     bool IsCharmedByPlayer() const;
     StatCharacter* EntityStatCharacter() const;
     int EnemyArchetype() const { return _enemyArchetype; }
+    // the behaviour tree AngleOffset2D variable (AEnemyCharacter.AngleOffset2D)
+    float AngleOffset2D() const;
     int EnemyRank() const { return _enemyRank; }
     Health* EntityHealth() const { return _health; }
     float EntityRadius() const { return m_radius; }

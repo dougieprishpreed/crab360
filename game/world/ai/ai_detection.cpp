@@ -372,6 +372,8 @@ void AIDetectionController::purgeDeadEntities() {
     _aggroRateMappings.purge();
 }
 
+float AIDetectionController::AngleOffset2D() const { return _angleOffset2D ? _angleOffset2D->f : 0.0f; }
+
 void AIDetectionController::lateUpdate() {
     purgeDeadEntities();
     UpdateAggroCooldowns();

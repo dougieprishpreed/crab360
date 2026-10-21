@@ -113,6 +113,13 @@ void NavMeshController::SetMovementType(int value) {
 
 bool NavMeshController::IsOnNavMesh() const { return _navMeshAgent && _navMeshAgent->isOnNavMesh(); }
 u32 NavMeshController::AreaMask() const { return _navMeshAgent ? _navMeshAgent->areaMask : 0; }
+
+bool NavMeshController::CalculatePath(const Vec2& ownerPosition, const Vec2& targetPosition, std::vector<Vec2>& path,
+                                      const u32* areaMaskOverride) const {
+    u32 mask = areaMaskOverride ? *areaMaskOverride : AreaMask();
+    path.clear();
+    return NavGrid::get().calculatePath(ownerPosition, targetPosition, mask, path, false);
+}
 float NavMeshController::RemainingDistance() const { return _navMeshAgent ? _navMeshAgent->remainingDistance() : 0.0f; }
 float NavMeshController::StoppingDistance() const { return _navMeshAgent ? _navMeshAgent->stoppingDistance : 0.0f; }
 Vec2 NavMeshController::Destination() const { return _navMeshAgent ? _navMeshAgent->destination() : transform()->position2(); }

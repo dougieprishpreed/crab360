@@ -223,6 +223,7 @@
     <ClCompile Include="..\..\game\world\ai\pack.cpp" />
     <ClCompile Include="..\..\game\world\biomes\weather.cpp" />
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp" />
+    <ClCompile Include="..\..\game\world\bosses\boss_tier_data.cpp" />
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp" />
     <ClCompile Include="..\..\game\world\camera\combat_camera.cpp" />
     <ClCompile Include="..\..\game\world\characters\attackable.cpp" />
@@ -318,6 +319,7 @@
     <ClInclude Include="..\..\game\world\ai\pack.h" />
     <ClInclude Include="..\..\game\world\biomes\weather.h" />
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h" />
+    <ClInclude Include="..\..\game\world\bosses\boss_tier_data.h" />
     <ClInclude Include="..\..\game\world\camera\cinemachine.h" />
     <ClInclude Include="..\..\game\world\camera\combat_camera.h" />
     <ClInclude Include="..\..\game\world\characters\attackable.h" />

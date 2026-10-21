@@ -97,6 +97,9 @@
     <Filter Include="game\world\biomes">
       <UniqueIdentifier>{E6CD0FD7-EAE0-50E8-9453-66A6CB8CA664}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\world\bosses">
+      <UniqueIdentifier>{415640BC-0800-56B0-8BD7-AA096491EDF8}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\world\camera">
       <UniqueIdentifier>{3391C450-7894-5BB6-AA0A-AAEB1D7990CE}</UniqueIdentifier>
     </Filter>
@@ -341,6 +344,9 @@
     </ClCompile>
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp">
       <Filter>game\world\biomes</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\bosses\boss_tier_data.cpp">
+      <Filter>game\world\bosses</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp">
       <Filter>game\world\camera</Filter>
@@ -622,6 +628,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h">
       <Filter>game\world\biomes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\bosses\boss_tier_data.h">
+      <Filter>game\world\bosses</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\camera\cinemachine.h">
       <Filter>game\world\camera</Filter>
