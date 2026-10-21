@@ -4,6 +4,12 @@
 #include "../ai/ai_detection.h"
 #include "../mapgen/map_generator.h"
 #include "../custom_abilities.h"
+#include "../characters/water_level.h"
+#include "../stats/world_stats.h"
+#include "../../helpers/bezier.h"
+#include "../../core/spawning_pool.h"
+#include "../../../engine/render/renderer2d.h"
+#include "../../../engine/physics2d/physics2d.h"
 #include "../stats/stats.h"
 #include "../world_events.h"
 #include "../time/time_manager.h"
@@ -13,6 +19,7 @@
 #include "../../tde/weapon.h"
 #include "../../../engine/anim/animator.h"
 #include <string.h>
+#include <math.h>
 
 namespace crab {
 
@@ -841,6 +848,379 @@ void HideEvoAbilityDash::DoResetToInitialLevel() {
     if (!stats) return;
     stats->ShieldedStatusDamageResistance.setPercentageValue(stats->ShieldedStatusDamageResistance.percentageValue() - _lastShieldValue);
     _lastShieldValue = 0;
+}
+
+// ======================================================================= LeapDashCharacterAbility
+CRAB_DEFINE_COMPONENT(LeapDashCharacterAbility, ADashCharacterAbility)
+CRAB_REGISTER_SCRIPT(LeapDashCharacterAbility, "World.Evolutions.Abilities.Dashes.Leap.LeapDashCharacterAbility")
+
+int LeapDashCharacterAbility::ABOVE_LAYER_INDEX = 0;
+
+// Mathf.RoundToInt (Math.Round: halves to even)
+static int round_to_int(double v) {
+    double f = floor(v), r = v - f;
+    if (r > 0.5) return (int)f + 1;
+    if (r < 0.5) return (int)f;
+    return ((long long)f % 2 == 0) ? (int)f : (int)f + 1;
+}
+
+LeapDashCharacterAbility::LeapDashCharacterAbility()
+    : _splineXPercentageLandingPoint(0.6f), _splineYVerticalOffsetFromLandingPoint(5.5f), _minProgressNeededToEarlyTerminateLeap(0.15f),
+      _ownerRigidbody(0), _shadowSpriteRenderer(0), _ownerSortingGroup(0), _effectArea(0), _waterLevelController(0),
+      _distanceToTravelToLandingPointPerSecond(0), _recoveryDuration(0), _dashDistance(0), _dashInProgress(false), _wasKinematic(false),
+      _ownerSortingLayerIndex(0), _ownerSortingLayerOrder(0), _currentTotalProgress(0), _progressPerSecond(0), _hasHeavyDamageMultiplierCurve(false),
+      _currentHeavyDamageMultiplier(0), _forceToPushEnemy(0), _damageMultiplier(0), _bounceWindow(0), _jumpCount(0), _bounceWindowEndTime(0),
+      _chargeState(Charge_None), _normalizedControlPointProgress(0), _hasAdjustedJump(false), m_sizeBoundStats(0) {}
+
+void LeapDashCharacterAbility::load(LoadContext& ctx, const Node& d) {
+    ADashCharacterAbility::load(ctx, d);
+    static const Key kHeavy("_heavyAbilityStoppedAudioEvent"), kDef("_defaultAbilityStoppedAudioEvent"), kSpline("_splinePrefab"),
+        kSX("_splineXPercentageLandingPoint"), kSY("_splineYVerticalOffsetFromLandingPoint"), kMin("_minProgressNeededToEarlyTerminateLeap"),
+        kRb("_ownerRigidbody"), kShadow("_shadowSpriteRenderer"), kSort("_ownerSortingGroup"), kArea("_effectArea");
+    _heavyAbilityStoppedAudioEvent.load(d[kHeavy]);
+    _defaultAbilityStoppedAudioEvent.load(d[kDef]);
+    _splinePrefab = d[kSpline].asRef();
+    _splineXPercentageLandingPoint = d[kSX].asFloat(0.6f);
+    _splineYVerticalOffsetFromLandingPoint = d[kSY].asFloat(5.5f);
+    _minProgressNeededToEarlyTerminateLeap = d[kMin].asFloat(0.15f);
+    _ownerRigidbody = ctx.get<Rigidbody2D>(d[kRb]);
+    _shadowSpriteRenderer = ctx.get<SpriteRenderer>(d[kShadow]);
+    _ownerSortingGroup = ctx.get<SortingGroup>(d[kSort]);
+    _effectArea = ctx.get<EffectArea>(d[kArea]);
+}
+
+void LeapDashCharacterAbility::start() {
+    ADashCharacterAbility::start();
+    ABOVE_LAYER_INDEX = sorting_layer_by_name("Above");
+    StatCharacter* sc = m_statCharacter.get();
+    if (!sc) return;
+    _waterLevelController = sc->gameObject()->getComponentInChildren<WaterLevelController>(true);
+    // PENDING CrabbyBramble: MapGenerator's "blocking bramble created" event re-targets a leap in progress
+    // (OnBlockingBrambleCreated); no blocking bramble is created mid-run yet
+}
+
+void LeapDashCharacterAbility::unbindSpecialization() {
+    if (!m_sizeBoundStats) return;
+    m_sizeBoundStats->Size.OnChanged.remove<LeapDashCharacterAbility, &LeapDashCharacterAbility::OnSizeChanged>(this);
+    m_sizeBoundStats = 0;
+}
+
+void LeapDashCharacterAbility::onDestroy() {
+    ADashCharacterAbility::onDestroy();
+    m_statCharacter.reset();
+    _waterLevelController = 0;
+    unbindSpecialization();
+}
+
+void LeapDashCharacterAbility::SetData(float dashDistance, float dashSpeed, const AnimationCurve& heavyDamageCurve, float damageMultiplier,
+                                       float forceToPushEnemy, const AnimationCurve& distanceMultiplierCurve, float bounceWindow) {
+    _dashDistance = dashDistance;
+    _distanceToTravelToLandingPointPerSecond = dashSpeed;
+    _heavyDamageMultiplierCurve = heavyDamageCurve;
+    _hasHeavyDamageMultiplierCurve = !heavyDamageCurve.empty();
+    _damageMultiplier = damageMultiplier;
+    _forceToPushEnemy = forceToPushEnemy;
+    _distanceMultiplierCurve = distanceMultiplierCurve;
+    _bounceWindow = bounceWindow;
+    _cooldown.RefillDuration = _recoveryDuration;
+}
+
+// Bounce: after the first jump the cooldown barely refills, so a second jump fits in the bounce window; when the
+// window runs out unused, the regular recovery starts
+void LeapDashCharacterAbility::update() {
+    if (SpecializationAbilityId() != Specialization_LeapBounce || _jumpCount != 1 || Time::time <= _bounceWindowEndTime) return;
+    if (_cooldown.CooldownState == MMCooldown::Consuming) _cooldown.ConsumptionDuration = 0.0001f;
+    _cooldown.RefillDuration = _recoveryDuration;
+    _jumpCount = 0;
+    _cooldown.Start();
+    StatCharacter* sc = m_statCharacter.get();
+    if (CharacterDashManager* dm = sc ? sc->DashManager() : 0) dm->OnDashCooldownRefreshed.invoke();
+}
+
+// the body follows the arc while the shadow slides along the ground; a released button (early enough) shortens it
+void LeapDashCharacterAbility::fixedUpdate() {
+    if (!_dashInProgress) return;
+    _currentTotalProgress += Time::fixedDeltaTime * _progressPerSecond;
+    float t = clamp01(_currentTotalProgress);
+    if (!_shadowSpriteRenderer || !_character) return;
+    Transform* shadow = _shadowSpriteRenderer->transform();
+    shadow->setRotation(Quat());
+    Vec2 s = _ownerStartingPosition + (_landingPosition - _ownerStartingPosition) * t;
+    shadow->setPosition(Vec3(s.x, s.y, 0));
+    DynamicBezierCurve* curve = _splineInstance.get();
+    BezierSpline* spline = curve ? curve->Spline() : 0;
+    if (!spline) return;
+    Vec3 p = spline->GetPoint(t);
+    _character->transform()->setPosition(Vec3(p.x, p.y, 0));
+    if (!_hasAdjustedJump && _chargeState == Charge_Released && _currentTotalProgress <= _normalizedControlPointProgress &&
+        _minProgressNeededToEarlyTerminateLeap <= _currentTotalProgress) {
+        _hasAdjustedJump = true;
+        Vec3 o3 = _character->transform()->position();
+        Vec2 ownerPos(o3.x, o3.y);
+        float travelled = (ownerPos - _ownerStartingPosition).length() / (_controlPosition - _ownerStartingPosition).length();
+        float length = (_landingPosition - _ownerStartingPosition).length() * travelled;
+        _landingPosition = _ownerStartingPosition + (_landingPosition - _ownerStartingPosition).normalized() * length;
+        AdjustLandingParameters(ownerPos);
+    }
+    if (_currentTotalProgress < 1.0f) return;
+    shadow->setPosition(Vec3(_landingPosition.x, _landingPosition.y, 0));
+    _character->transform()->setPosition(Vec3(_landingPosition.x, _landingPosition.y, 0));
+    StopDash();
+}
+
+// a new arc from where the character is now to the (new) landing point, continued from its nearest point
+void LeapDashCharacterAbility::AdjustLandingParameters(const Vec2& ownerPos) {
+    _controlPosition = ownerPos;
+    DynamicBezierCurve* curve = _splineInstance.get();
+    BezierSpline* spline = curve ? curve->Spline() : 0;
+    if (!spline) return;
+    spline->Item(1)->setPosition(Vec3(_controlPosition.x, _controlPosition.y, 0));
+    spline->Item(2)->setPosition(Vec3(_landingPosition.x, _landingPosition.y, 0));
+    spline->AutoConstructSpline();
+    _progressPerSecond = 1.0f / (spline->length() / _distanceToTravelToLandingPointPerSecond);
+    spline->FindNearestPointTo(Vec3(_controlPosition.x, _controlPosition.y, 0), _currentTotalProgress, 100, 7, 0.025f);
+}
+
+void LeapDashCharacterAbility::DashInputReleased() {
+    if (_chargeState == Charge_Charging) _chargeState = Charge_Released;
+}
+
+void LeapDashCharacterAbility::DoStartDash() {
+    if (_dashInProgress) return;
+    _hasAdjustedJump = false;
+    MapGenerator* map = MapGenerator::instance();
+    if (!_character || !_controller) return;
+    Vec3 o3 = _character->transform()->position();
+    _ownerStartingPosition = Vec2(o3.x, o3.y);
+    Vec3 p3 = transform()->position();
+    Vec3 dir = _controller->CurrentDirection.normalized();
+    _landingPosition = Vec2(p3.x + dir.x * _dashDistance, p3.y + dir.y * _dashDistance);
+    if (!map) return;
+    GridCellId landingCell = map->GetGridCellIdFromWorldPos(_landingPosition);
+    if (SpawningPoolManager* pool = SpawningPoolManager::instance()) {
+        Vec3 pos(_ownerStartingPosition.x, _ownerStartingPosition.y, 0);
+        _splineInstance = pool->GetInstance<DynamicBezierCurve>(_splinePrefab, 0, &pos);
+    }
+    // a leap that starts inside blocking brambles has to land inside them too
+    if (map->IsBlockingBrambleInPlay() && map->IsGridCellInBlockingBrambleArea(map->GetGridCellIdFromWorldPos(_ownerStartingPosition)) &&
+        !TryFindLandingPositionWithinBramble(map, landingCell)) {
+        _cooldown.CooldownState = MMCooldown::Idle;
+        StopDash();
+        return;
+    }
+    float xPct = clamp01(_splineXPercentageLandingPoint);
+    float topY = _landingPosition.y < _ownerStartingPosition.y ? _ownerStartingPosition.y : _landingPosition.y;
+    _controlPosition = Vec2((_landingPosition.x - _ownerStartingPosition.x) * xPct + _ownerStartingPosition.x, _splineYVerticalOffsetFromLandingPoint + topY);
+    DynamicBezierCurve* curve = _splineInstance.get();
+    BezierSpline* spline = curve ? curve->Spline() : 0;
+    if (!spline) return;
+    spline->Item(0)->setPosition(Vec3(_ownerStartingPosition.x, _ownerStartingPosition.y, 0));
+    spline->Item(1)->setPosition(Vec3(_controlPosition.x, _controlPosition.y, 0));
+    spline->Item(2)->setPosition(Vec3(_landingPosition.x, _landingPosition.y, 0));
+    spline->AutoConstructSpline();
+    spline->FindNearestPointTo(Vec3(_controlPosition.x, _controlPosition.y, 0), _normalizedControlPointProgress, 100, 7, 0.025f);
+    _chargeState = Charge_Charging;
+    _character->MovementState.ChangeState(CharacterStates::Dashing);
+    _dashInProgress = true;
+    if (_waterLevelController) _waterLevelController->setEnabled(false);
+    if (!_ownerRigidbody) return;
+    _wasKinematic = _ownerRigidbody->isKinematic();
+    _ownerRigidbody->setKinematic(true);
+    if (_ownerSortingGroup) {
+        _ownerSortingLayerIndex = _ownerSortingGroup->layer;
+        _ownerSortingLayerOrder = _ownerSortingGroup->order;
+        _ownerSortingGroup->layer = ABOVE_LAYER_INDEX;
+        _ownerSortingGroup->order = JUMP_LAYER_ORDER;
+    }
+    SetColliderEnabledState(false);
+    float travelTime = spline->length() / _distanceToTravelToLandingPointPerSecond;
+    _progressPerSecond = 1.0f / travelTime;
+    _cooldown.CurrentDurationLeft = travelTime;
+    _cooldown.ConsumptionDuration = travelTime;
+    _cooldown.CooldownState = MMCooldown::Consuming;
+    if (SpecializationAbilityId() == Specialization_LeapHeavyLanding && _effectArea) _effectArea->RegisterUser(this);
+    if (SpecializationAbilityId() == Specialization_LeapBounce) {
+        int previousJumps = _jumpCount++;
+        _cooldown.RefillDuration = previousJumps == 0 ? 0.001f : _recoveryDuration;
+        _bounceWindowEndTime = Time::time + _bounceWindow + travelTime;
+    }
+}
+
+// blocking brambles appeared during the leap: land inside them, or right where the shadow is
+void LeapDashCharacterAbility::OnBlockingBrambleCreated() {
+    if (!_dashInProgress) return;
+    MapGenerator* map = MapGenerator::instance();
+    if (!map) return;
+    GridCellId cell = map->GetGridCellIdFromWorldPos(_landingPosition);
+    if (map->IsGridCellInBlockingBrambleArea(cell) && !map->IsGridCellOnBlockingBrambleTileWallCell(cell)) return;
+    if (TryFindLandingPositionWithinBramble(map, cell)) {
+        if (!_character) return;
+        Vec3 o3 = _character->transform()->position();
+        AdjustLandingParameters(Vec2(o3.x, o3.y));
+        return;
+    }
+    _currentTotalProgress = 1.0f;
+    if (!_shadowSpriteRenderer) return;
+    Vec3 s = _shadowSpriteRenderer->transform()->position();
+    _landingPosition = Vec2(s.x, s.y);
+    CRAB_LOG("leap: no valid landing inside the bramble, landing at (%.1f, %.1f)\n", _landingPosition.x, _landingPosition.y);
+}
+
+// walks back from the landing point towards the start in half-cell steps until a cell inside the bramble (not its wall)
+bool LeapDashCharacterAbility::TryFindLandingPositionWithinBramble(MapGenerator* map, const GridCellId& landingCellId) {
+    if (!map) return false;
+    if (map->IsGridCellInBlockingBrambleArea(landingCellId) && !map->IsGridCellOnBlockingBrambleTileWallCell(landingCellId)) return true;
+    Vec2 back = (_landingPosition - _ownerStartingPosition).normalized();
+    int steps = round_to_int((double)(_dashDistance + _dashDistance));
+    GridCellId last = landingCellId;
+    for (int i = 0; i < steps; ++i) {
+        float k = (float)(i + 1) * 0.5f;
+        Vec2 candidate(_landingPosition.x - back.x * k, _landingPosition.y - back.y * k);
+        GridCellId cell = map->GetGridCellIdFromWorldPos(candidate);
+        if (cell != last) {
+            if (map->IsGridCellInBlockingBrambleArea(cell) && !map->IsGridCellOnBlockingBrambleTileWallCell(cell)) {
+                _landingPosition = candidate;
+                return true;
+            }
+            last = cell;
+        }
+    }
+    return false;
+}
+
+void LeapDashCharacterAbility::DoStopDash() {
+    _chargeState = Charge_None;
+    _currentTotalProgress = 0;
+    _dashInProgress = false;
+    if (SpecializationAbilityId() == Specialization_LeapBounce && _jumpCount > 1) {
+        _jumpCount = 0;
+        _bounceWindowEndTime = 0;
+    }
+    if (_waterLevelController) _waterLevelController->setEnabled(true);
+    if (_character) _character->MovementState.ChangeState(CharacterStates::Idle);
+    SetColliderEnabledState(true);
+    ReturnLeapSplinePrefabInstanceToPool();
+    if (!_ownerRigidbody) return;
+    _ownerRigidbody->setKinematic(_wasKinematic);
+    _ownerRigidbody->velocity = Vec2();
+    if (_ownerSortingGroup) {
+        _ownerSortingGroup->layer = _ownerSortingLayerIndex;
+        _ownerSortingGroup->order = _ownerSortingLayerOrder;
+    }
+    if (SpecializationAbilityId() == Specialization_LeapHeavyLanding) HeavyLanding();
+}
+
+void LeapDashCharacterAbility::SetColliderEnabledState(bool enabled) {
+    if (!_character || !_character->CharacterHealth) return;
+    if (Collider2D* c = _character->CharacterHealth->getComponent<Collider2D>()) c->setEnabled(enabled);
+    if (!_ownerRigidbody) return;
+    if (Collider2D* c = _ownerRigidbody->getComponent<Collider2D>()) c->setEnabled(enabled);
+}
+
+void LeapDashCharacterAbility::ReturnLeapSplinePrefabInstanceToPool() {
+    DynamicBezierCurve* curve = _splineInstance.get();
+    if (!curve) return;
+    if (SpawningPoolManager* pool = SpawningPoolManager::instance()) pool->ReturnToPool(curve);
+    _splineInstance.reset();
+}
+
+// heavy landing: the bigger the player has grown, the more the landing hurts
+void LeapDashCharacterAbility::DoSetSpecialization(int specializationAbilityId) {
+    unbindSpecialization();
+    if (specializationAbilityId != Specialization_LeapHeavyLanding) {
+        OverrideDashStoppedSfx(_defaultAbilityStoppedAudioEvent);
+        return;
+    }
+    StatCharacter* sc = m_statCharacter.get();
+    AEntityStats* stats = sc ? sc->EntityStats() : 0;
+    if (!stats || !sc->IsPlayerCharacter()) return;
+    OverrideDashStoppedSfx(_heavyAbilityStoppedAudioEvent);
+    PlayerStats* ps = static_cast<PlayerStats*>(stats);
+    ps->Size.OnChanged.add<LeapDashCharacterAbility, &LeapDashCharacterAbility::OnSizeChanged>(this);
+    m_sizeBoundStats = ps;
+    OnSizeChanged();
+}
+
+void LeapDashCharacterAbility::OnSizeChanged() {
+    StatCharacter* sc = m_statCharacter.get();
+    AEntityStats* stats = sc ? sc->EntityStats() : 0;
+    WorldStats* ws = WorldStats::Instance();
+    if (!stats || !sc->IsPlayerCharacter() || !_hasHeavyDamageMultiplierCurve || !ws) return;
+    float original = ws->_originalPlayerStats.Size.value();
+    float range = ws->_originalPlayerStats.Size.minMaxRange().y - original;
+    float t = range != 0 ? clamp01((static_cast<PlayerStats*>(stats)->Size.value() - original) / range) : 0.0f;
+    _currentHeavyDamageMultiplier = _heavyDamageMultiplierCurve.evaluate(t) * _damageMultiplier;
+}
+
+void LeapDashCharacterAbility::HeavyLanding() {
+    Vec3 p3 = transform()->position();
+    Vec2 ownPos(p3.x, p3.y);
+    if (!_effectArea) return;
+    std::vector<IAttackableEntity*> enemies;
+    _effectArea->GetEnemiesWithinArea(enemies);
+    for (u32 i = 0; i < enemies.size(); ++i) {
+        IAttackableEntity* e = enemies[i];
+        Health* h = e ? e->EntityHealth() : 0;
+        if (!h) continue;
+        StatCharacter* esc = e->EntityStatCharacter();
+        if (!esc) break;
+        if (esc->IsVisibleToEnemies()) ApplyDamage(e, h, ownPos);
+    }
+    _effectArea->UnregisterUser(this);
+}
+
+// physical damage x heavy multiplier x falloff from the centre, and a push away from it
+void LeapDashCharacterAbility::ApplyDamage(IAttackableEntity*, Health* enemyHealth, const Vec2& ownPos) {
+    Vec3 e3 = enemyHealth->transform()->position();
+    Vec2 enemyPos(e3.x, e3.y);
+    float radius = _effectArea ? _effectArea->GetAreaRadius() : 0.0f;
+    float falloff = radius > 0 ? clamp01((enemyPos - ownPos).length() / radius) : 0.0f;
+    float distanceMultiplier = _distanceMultiplierCurve.empty() ? 1.0f : _distanceMultiplierCurve.evaluate(falloff);
+    PlayerStats* ps = PlayerStats::Instance();
+    PlayerCharacter* player = PlayerCharacter::Instance();
+    if (!ps || !player) return;
+    // PENDING genetics: the Bullseye genetic uses the higher of physical and ability damage
+    float base = player->ApplyGeneralDamageModifier(ps->BasePhysicalDamage.value());
+    StatCharacter* sc = m_statCharacter.get();
+    CharacterAttackManager* am = sc ? sc->AttackManager() : 0;
+    if (!sc || !am) return;
+    enemyHealth->Damage(base * _currentHeavyDamageMultiplier * distanceMultiplier * am->GlobalAttackDamageMultiplier, sc->gameObject(), 0, 0, Vec3());
+    TopDownController2D* c2d = enemyHealth->getComponentInParent<TopDownController2D>();
+    if (c2d) {
+        Vec2 push = (enemyPos - ownPos).normalized();
+        c2d->Impact(Vec3(push.x, push.y, 0), _forceToPushEnemy * distanceMultiplier);
+    }
+    // achievements are not on the console
+}
+
+// ======================================================================= LeapEvoAbilityDash
+CRAB_DEFINE_COMPONENT(LeapEvoAbilityDash, ADashEvolutionAbility)
+CRAB_REGISTER_SCRIPT(LeapEvoAbilityDash, "World.Evolutions.Abilities.Dashes.Leap.LeapEvoAbilityDash")
+
+void LeapEvoAbilityDash::Initialize() {
+    ADashEvolutionAbility::Initialize();
+    _leapAbility = _characterAbility && _characterAbility->typeInfo()->isA(&LeapDashCharacterAbility::s_type)
+                   ? static_cast<LeapDashCharacterAbility*>(_characterAbility) : 0;
+}
+
+void LeapEvoAbilityDash::OnAddedLevel(int levelUpRarity) {
+    ADashEvolutionAbility::OnAddedLevel(levelUpRarity);
+    if (!m_data.valid() || !_leapAbility) return;
+    static const Key kDist("_leapDistancePerLevel"), kSpeed("_distanceToTravelToLandingPointPerSecondPerLevel"), kCurve("_damageMultiplierCurve"),
+        kDmg("_physicalDamageMultiplier"), kForce("_forceToPushEnemyPerLevel"), kBounce("_bounceWindow"), kDistCurve("_distanceMultiplierCurve");
+    static const Key kRarity[5] = { Key("_common"), Key("_rare"), Key("_epic"), Key("_legendary"), Key("_boss") };
+    AnimationCurve heavy;
+    int rarity = crab_clamp(m_currentRarity, 0, 4);
+    heavy.load(m_data[kCurve][kRarity[rarity]]);
+    AnimationCurve falloff;
+    falloff.load(m_data[kDistCurve]);
+    _leapAbility->SetData(GetValueForCurrentLevel(m_data[kDist]), GetValueForCurrentLevel(m_data[kSpeed]), heavy, GetValueForCurrentLevel(m_data[kDmg]),
+                          GetValueForCurrentLevel(m_data[kForce]), falloff, GetValueForCurrentLevel(m_data[kBounce]));
+}
+
+void LeapEvoAbilityDash::DoSetSpecialization(int specializationAbilityId) {
+    ADashEvolutionAbility::DoSetSpecialization(specializationAbilityId);
+    if (_leapAbility) _leapAbility->SetSpecialization(specializationAbilityId);
 }
 
 // ======================================================================= ScuttleDashAbility

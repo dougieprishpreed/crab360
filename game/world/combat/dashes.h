@@ -13,6 +13,7 @@
 #include "../evolutions/evolution.h"
 #include "../../tde/tde.h"
 #include "../characters/stat_character.h"
+#include "../characters/effect_area.h"
 #include "../../../engine/audio/ak_components.h"
 
 namespace crab {
@@ -27,11 +28,21 @@ class PlayerStats;
 class PlayerThermometer;
 class NavMeshController;
 class AutoRetaliate;
+class Rigidbody2D;
+class SpriteRenderer;
+class SortingGroup;
+class EffectArea;
+class WaterLevelController;
+class DynamicBezierCurve;
+class IAttackableEntity;
+class MapGenerator;
+struct GridCellId;
 struct HitResponseInfo;
 class Health;
 
-enum { DashAbility_None = 0, DashAbility_BasicStarting = 400, DashAbility_Slide = 401, DashAbility_Sprint = 402, DashAbility_Hide = 403, DashAbility_Scuttle = 405 };
-enum { Specialization_Arthropod = 60, Specialization_HideStuns = 90, Specialization_HideSpines = 91 };
+enum { DashAbility_None = 0, DashAbility_BasicStarting = 400, DashAbility_Slide = 401, DashAbility_Sprint = 402, DashAbility_Hide = 403, DashAbility_Leap = 404, DashAbility_Scuttle = 405 };
+enum { Specialization_LeapHeavyLanding = 10, Specialization_LeapBounce = 11, Specialization_Arthropod = 60, Specialization_HideStuns = 90,
+       Specialization_HideSpines = 91 };
 
 // Action<ADashCharacterAbility> markDashEnded: told when a dash ends (the dash manager, or an attack's dash receiver)
 class IDashEndedCallback {
@@ -214,6 +225,69 @@ private:
     Ref<Health> m_boundHealth;
 };
 
+// ------------------------------------------------------------------ LeapDashCharacterAbility
+// Leaps along an arc (drawn above everything, colliders off) to a point _dashDistance ahead.  Letting go of the button
+// early shortens the leap.  Specializations: a heavy landing that hurts and pushes nearby enemies, or a second jump
+// within the bounce window.
+class LeapDashCharacterAbility : public ADashCharacterAbility, public IAreaOfEffectUser {
+    CRAB_DECLARE_COMPONENT(LeapDashCharacterAbility)
+public:
+    enum EChargeState { Charge_None = 0, Charge_Charging = 1, Charge_Released = 2 };
+    LeapDashCharacterAbility();
+    void load(LoadContext& ctx, const Node& d);
+    void start();
+    void onDestroy();
+    int updateFlags() const { return ADashCharacterAbility::updateFlags() | WANT_UPDATE | WANT_FIXED_UPDATE; }
+    void update();
+    void fixedUpdate();
+    void SetData(float dashDistance, float dashSpeed, const AnimationCurve& heavyDamageCurve, float damageMultiplier, float forceToPushEnemy,
+                 const AnimationCurve& distanceMultiplierCurve, float bounceWindow);
+    void DashInputReleased();
+protected:
+    void DoStartDash();
+    void DoStopDash();
+    void DoSetCooldown(float cooldown) { _recoveryDuration = cooldown; }
+    void DoSetSpecialization(int specializationAbilityId);
+private:
+    void AdjustLandingParameters(const Vec2& ownerPos);
+    void OnBlockingBrambleCreated();
+    bool TryFindLandingPositionWithinBramble(MapGenerator* mapGenerator, const GridCellId& landingCellId);
+    void SetColliderEnabledState(bool enabled);
+    void ReturnLeapSplinePrefabInstanceToPool();
+    void OnSizeChanged();
+    void HeavyLanding();
+    void ApplyDamage(IAttackableEntity* attackableEntity, Health* enemyHealth, const Vec2& ownPos);
+    void unbindSpecialization();
+    static int ABOVE_LAYER_INDEX;
+    enum { JUMP_LAYER_ORDER = 100 };
+    AkEventRef _heavyAbilityStoppedAudioEvent, _defaultAbilityStoppedAudioEvent;
+    ObjRef _splinePrefab;
+    Ref<DynamicBezierCurve> _splineInstance;
+    float _splineXPercentageLandingPoint, _splineYVerticalOffsetFromLandingPoint, _minProgressNeededToEarlyTerminateLeap;
+    Rigidbody2D* _ownerRigidbody;
+    SpriteRenderer* _shadowSpriteRenderer;
+    SortingGroup* _ownerSortingGroup;
+    EffectArea* _effectArea;
+    WaterLevelController* _waterLevelController;
+    float _distanceToTravelToLandingPointPerSecond, _recoveryDuration, _dashDistance;
+    bool _dashInProgress;
+    Vec2 _ownerStartingPosition, _landingPosition, _controlPosition;
+    bool _wasKinematic;
+    int _ownerSortingLayerIndex, _ownerSortingLayerOrder;
+    float _currentTotalProgress, _progressPerSecond;
+    AnimationCurve _heavyDamageMultiplierCurve;
+    bool _hasHeavyDamageMultiplierCurve;
+    float _currentHeavyDamageMultiplier, _forceToPushEnemy, _damageMultiplier;
+    AnimationCurve _distanceMultiplierCurve;
+    float _bounceWindow;
+    int _jumpCount;
+    float _bounceWindowEndTime;
+    int _chargeState;
+    float _normalizedControlPointProgress;
+    bool _hasAdjustedJump;
+    PlayerStats* m_sizeBoundStats;
+};
+
 // ------------------------------------------------------------------ SprintDashCharacterAbility
 // Sprint mode for _sprintDuration, then recovering for _recoveryDuration; the cooldown refills after that
 class SprintDashCharacterAbility : public ADashCharacterAbility {
@@ -375,6 +449,20 @@ private:
     HideDashCharacterAbility* _hideAbility;
     AutoRetaliate* _autoRetaliate;
     float _lastShieldValue, _hideStunsMultiplierInEffect, _spikedMultiplierInEffect;
+};
+
+// leap distance, speed, heavy-landing curve and damage, push force and bounce window per level
+class LeapEvoAbilityDash : public ADashEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(LeapEvoAbilityDash)
+public:
+    LeapEvoAbilityDash() : _leapAbility(0) {}
+    int DashAbilityId() const { return DashAbility_Leap; }
+protected:
+    void Initialize();
+    void OnAddedLevel(int levelUpRarity);
+    void DoSetSpecialization(int specializationAbilityId);
+private:
+    LeapDashCharacterAbility* _leapAbility;
 };
 
 // sprint and recovery timings per level, plus the sprint / recovery speed stats it adds to the player
