@@ -10,6 +10,7 @@
 #include "../../time/time_manager.h"
 #include "../../evolutions/evolution.h"
 #include "../../../feedbacks/mmf.h"
+#include "../../../meta/challenges.h"
 #include "../../../../engine/scene/world.h"
 #include "../../../../engine/physics2d/physics2d.h"
 #include "../../../../engine/anim/animator.h"
@@ -862,8 +863,7 @@ int EnemyDirector::InitializeEnemiesInRegion(Region* r) {
         }
         if (!found) continue;
         info.rank = pickWeighted("EnemyRankSpawnRates", "_weightedEnemyRankSpawnRates", EnemyRank_Basic);
-        WorldStats* ws = WorldStats::Instance();
-        info.shiny = (ws && Random::value() < ws->_chanceToSpawnShinyEnemy) ? Shiny_Shiny : Shiny_Regular;
+        info.shiny = GetRandomShinyState();
         if (RequestEnqueueSpawning(info)) ++queued;
     }
     r->timeLastRepopulated = Time::time;
@@ -926,6 +926,12 @@ BasicEnemyCharacter* EnemyDirector::CreateEnemy(const EnemySpawnInfo& info, bool
     ++TotalEnemiesSpawned;
     OnEnemySpawned.invoke(e);
     return e;
+}
+
+int EnemyDirector::GetRandomShinyState() const {
+    if (ChallengeRuntimeManager::IsInChallenge(Challenge_ChaosTheory)) return Shiny_Regular;
+    WorldStats* ws = WorldStats::Instance();
+    return (ws && Random::value() < ws->_chanceToSpawnShinyEnemy) ? Shiny_Shiny : Shiny_Regular;
 }
 
 void EnemyDirector::RegisterEnemy(BasicEnemyCharacter* e) {

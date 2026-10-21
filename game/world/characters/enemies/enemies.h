@@ -290,6 +290,8 @@ public:
     int updateFlags() const { return WANT_UPDATE; }
 
     BasicEnemyCharacter* CreateEnemy(const EnemySpawnInfo& info, bool ignoreMax = false);
+    // EEnemyShinyState by the world's shiny chance (never shiny under Chaos Theory)
+    int GetRandomShinyState() const;
     StatusController* GetStatusController(StatCharacter* character, Transform* parent);
     void ReturnStatusController(StatusController* statusController);
     HitReactionController* GetHitReactionController(float scaleMultiplier, Transform* parent);
