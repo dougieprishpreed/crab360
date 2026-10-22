@@ -118,6 +118,9 @@ void WorldStats::load(const Node& d) {
     HealthMultiplierOfExtraBossesOnLastRegularBossFight = 1;
     BossMinimumAllowedAggroToPlayerDuringFight = 10;
     WildBossLootDropMultiplier = 1;
+    ChanceToReplaceWaterOnlyEnemyWithBoss = ChanceToReplaceLandEnemyWithBoss = 0;
+    LandBossSpawnChances.clear();
+    WaterOnlyBossSpawnChances.clear();
     TimeBetweenWeatherEventsMultiplier = 1;
     EntityStatProgressionTimeMultiplier = EntityStatProgressionValueMultiplier = 1;
 }

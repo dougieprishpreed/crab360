@@ -3,6 +3,9 @@
 #include "../stats/world_stats.h"
 #include "../time/time_manager.h"
 #include "../world_events.h"
+#include "../characters/enemies/enemies.h"
+#include "../bosses/boss_entity.h"
+#include "../ai/ai_detection.h"
 #include "../../../engine/core/noise.h"
 #include <algorithm>
 
@@ -31,7 +34,8 @@ MapGenerator::MapGenerator()
       m_halfRegionWidth(7), m_halfRegionHeight(5), m_foodSpawnerParent(0), m_poiParent(0), m_decorationsDensity(0.075f),
       m_heatScale(73), m_humidityScale(43), m_heatPower(1), m_humidityPower(1), m_safetyMin(11), m_safetyMax(20),
       m_numSquaresOfSafety(0), m_forcedStartingArea(0), m_forcedTerrainType(0), m_isMapInitialized(false), m_haveLastRegion(false), m_numBlockingBrambles(0),
-      m_lastUsedBlockingBrambleId(0), m_blockingBrambleBossVariants(0), m_poiPityTimerSpawnChanceBuff(0) {
+      m_lastUsedBlockingBrambleId(0), m_blockingBrambleBossVariants(0), m_needsRebuildingNavMeshAfterCreatingRegions(false),
+      m_poiPityTimerSpawnChanceBuff(0) {
     memset(m_groundMaps, 0, sizeof(m_groundMaps));
     memset(m_patchMaps, 0, sizeof(m_patchMaps));
     memset(m_overlayMaps, 0, sizeof(m_overlayMaps));
@@ -737,40 +741,173 @@ bool MapGenerator::CheckNeedsToExpandRegions(bool force) {
     Vec2 dir = TargetVelocityDir();
     RegionDistLess less;
     less.c = GetRegionIdFromWorldPos(GetWorldPosFromRegionId(rid) + dir * (m_regionWidth * GridCellSize() * 0.5f));
-    std::sort(active.begin(), active.end(), less);
-    std::sort(high.begin(), high.end(), less);
+    // the first map has its navmesh straight away, later regions once their states are all set
+    if (!m_isMapInitialized) ForceRebuildNavMesh.invoke();
+    m_needsRebuildingNavMeshAfterCreatingRegions = m_isMapInitialized;
     std::set<RegionId> keep(active.begin(), active.end());
     keep.insert(high.begin(), high.end());
     keep.insert(low.begin(), low.end());
-    std::vector<std::pair<RegionId, int> > states;
-    for (std::map<RegionId, Region*>::iterator it = m_regions.begin(); it != m_regions.end(); ++it)
-        if (it->second->state != RS_Inactive && !keep.count(it->first)) states.push_back(std::make_pair(it->first, (int)RS_Inactive));
-    for (u32 i = 0; i < active.size(); ++i) states.push_back(std::make_pair(active[i], (int)RS_Active));
-    for (u32 i = 0; i < low.size(); ++i) states.push_back(std::make_pair(low[i], (int)RS_LowlySimulated));
-    for (u32 i = 0; i < high.size(); ++i) states.push_back(std::make_pair(high[i], (int)RS_HighlySimulated));
-    if (!m_isMapInitialized) {
-        for (u32 i = 0; i < states.size(); ++i) SetRegionState(GetRegionFromRegionId(states[i].first, true), (ERegionState)states[i].second);
-    } else {
-        m_pendingStates.insert(m_pendingStates.end(), states.begin(), states.end());
+    // regions left behind are unloaded straight away
+    for (int i = (int)m_regionsNeedingUpdating.size() - 1; i >= 0; --i) {
+        Region* r = m_regionsNeedingUpdating[i];
+        if (keep.count(r->regionId)) continue;
+        r->SetRegionState(RS_Inactive);
+        m_regionsNeedingUpdating.erase(m_regionsNeedingUpdating.begin() + i);
     }
-    ForceRebuildNavMesh.invoke();
+    if (!m_isMapInitialized) {
+        std::sort(active.begin(), active.end(), less);
+        SetRegionsToState(active, RS_Active);
+    }
+    SetRegionsToState(low, RS_LowlySimulated);
+    std::sort(high.begin(), high.end(), less);
+    SetRegionsToState(high, RS_HighlySimulated);
+    if (m_isMapInitialized) SetRegionsToState(active, RS_Active);
     return true;
 }
 
-void MapGenerator::SetRegionState(Region* r, ERegionState s) {
-    if (!r) return;
-    ERegionState prev = r->state;
-    if (prev == s) return;
-    r->state = s;
-    if (s != RS_Inactive) InitializeRegion(r);
-    if (r->highestState < s) r->highestState = s;
-    // elements of inactive regions are hidden (the game pools and persists them)
-    bool vis = s != RS_Inactive;
-    for (u32 i = 0; i < r->mapElements.size(); ++i) {
-        GameObject* go = r->mapElements[i].get();
-        if (go) go->setActive(vis);
+void MapGenerator::SetRegionsToState(const std::vector<RegionId>& regions, ERegionState state) {
+    for (u32 i = 0; i < regions.size(); ++i) {
+        if (!m_isMapInitialized) DoSetRegionState(regions[i], state);
+        else m_pendingStates.push_back(std::make_pair(regions[i], (int)state));
     }
-    OnRegionStateChanged.invoke(r, (int)prev);
+}
+
+void MapGenerator::DoSetRegionState(const RegionId& regionId, ERegionState state) {
+    Region* r = GetRegionFromRegionId(regionId, true);
+    if (!r) return;
+    r->SetRegionState(state);
+    if (std::find(m_regionsNeedingUpdating.begin(), m_regionsNeedingUpdating.end(), r) == m_regionsNeedingUpdating.end())
+        m_regionsNeedingUpdating.push_back(r);
+}
+
+void MapGenerator::UpdateRegions() {
+    for (u32 i = 0; i < m_regionsNeedingUpdating.size(); ++i) m_regionsNeedingUpdating[i]->UpdateRegion();
+}
+
+// ------------------------------------------------------------------ region states
+void Region::SetRegionState(ERegionState regionState) {
+    if (regionState == state) {
+        if (regionState == RS_LowlySimulated) RemoveEnemiesInRegion();
+        return;
+    }
+    state = regionState;
+    if (regionState != RS_Inactive)
+        if (MapGenerator* map = MapGenerator::instance()) map->InitializeRegion(this);
+    if (highestState < state) highestState = state;
+    switch (state) {
+    case RS_Inactive: SetRegion_Inactive(true); break;
+    case RS_LowlySimulated: SetRegion_LowlySimulated(); break;
+    case RS_HighlySimulated: SetRegion_HighlySimulated(); break;
+    case RS_Active: SetRegion_Active(); break;
+    }
+}
+
+// the game returns the elements to their pools (keeping their data to recreate them); the port hides them
+void Region::SetRegion_Inactive(bool shouldSaveAssociatedMapElements) {
+    RemoveEnemiesInRegion();
+    CleanupFoodInRegion(true, false);
+    for (int i = (int)mapElements.size() - 1; i >= 0; --i) {
+        GameObject* go = mapElements[i].get();
+        if (!go) continue;
+        if (shouldSaveAssociatedMapElements) go->setActive(false);
+        else world().destroy(go);
+    }
+    if (!shouldSaveAssociatedMapElements) mapElements.clear();
+    if (EnemyDirector* dir = EnemyDirector::instance()) dir->InformOfBanningEnemySpawningInRegion(regionId);
+}
+
+void Region::SetRegion_Active() { RecreateMapElements(); }
+
+void Region::SetRegion_HighlySimulated() {
+    RecreateMapElements();
+    timeLastRepopulated = Time::time;
+    if (MapGenerator* map = MapGenerator::instance()) map->InitializeEnemiesInRegion(this);
+}
+
+void Region::SetRegion_LowlySimulated() {
+    RemoveEnemiesInRegion();
+    CleanupFoodInRegion(true, false);
+    if (EnemyDirector* dir = EnemyDirector::instance()) dir->InformOfBanningEnemySpawningInRegion(regionId);
+}
+
+void Region::RecreateMapElements() {
+    for (u32 i = 0; i < mapElements.size(); ++i)
+        if (GameObject* go = mapElements[i].get()) go->setActive(true);
+}
+
+void Region::UpdateRegion() {
+    if (state == RS_HighlySimulated && timeLastRepopulated + 10.0f <= Time::time) RepopulateEnemiesInRegion();
+}
+
+void Region::RepopulateEnemiesInRegion() {
+    timeLastRepopulated = Time::time;
+    if (MapGenerator* map = MapGenerator::instance()) map->InitializeEnemiesInRegion(this);
+}
+
+void Region::RemoveEnemiesInRegion() {
+    MapGenerator* map = MapGenerator::instance();
+    EnemyDirector* dir = EnemyDirector::instance();
+    for (int i = (int)enemiesInRegion.size() - 1; i >= 0; --i) {
+        if (i >= (int)enemiesInRegion.size()) continue;      // enemies moving to another region leave the list
+        BasicEnemyCharacter* e = enemiesInRegion[i].get();
+        if (!e) continue;
+        WorldMapGridCellTrackable* t = e->GridCellTrackable();
+        Region* current = t && map ? map->GetRegionFromRegionId(t->CurrentRegionId(), false) : 0;
+        if (current == this) {
+            AIDetectionController* ai = e->detection();
+            BossEntity* boss = ai && (ai->IsBoss() || ai->IsFinalBoss()) ? e->getComponent<BossEntity>() : 0;
+            if (boss && dir && dir->IsCurrentActiveBoss(boss)) {
+                CRAB_LOG("Region: found an active boss in region (%d,%d) while trying to unload it: killing it\n", regionId.X, regionId.Y);
+                if (e->CharacterHealth) e->CharacterHealth->Kill();
+            } else {
+                e->Despawn();
+            }
+        } else if (current && current->allowsEnemies()) {
+            current->AssociateEnemyToRegion(e);
+        } else {
+            CRAB_LOG("Region: found an enemy in region (%d,%d) when it belongs to another region\n", regionId.X, regionId.Y);
+            e->Despawn();
+        }
+    }
+    enemiesInRegion.clear();
+}
+
+// PENDING edible items per region (Region.AssociateEdibleItemToRegion): food left in an unloaded region (but
+// mutagen points and boss fruit) is returned to its pool
+void Region::CleanupFoodInRegion(bool, bool) {}
+
+void Region::AssociateEnemyToRegion(BasicEnemyCharacter* enemy) {
+    if (!enemy) return;
+    WorldMapGridCellTrackable* t = enemy->GridCellTrackable();
+    if (t && t->CurrentRegionId() != regionId)
+        CRAB_LOG("Region: associating an enemy in region (%d,%d) when it belongs to (%d,%d)\n", regionId.X, regionId.Y,
+                 t->CurrentRegionId().X, t->CurrentRegionId().Y);
+    EnemyDirector* dir = EnemyDirector::instance();
+    if (!dir) return;
+    std::map<BasicEnemyCharacter*, Region*>& associated = dir->CurrentRegionAssociatedToEnemy;
+    std::map<BasicEnemyCharacter*, Region*>::iterator it = associated.find(enemy);
+    if (it != associated.end() && it->second && it->second != this) {
+        std::vector<Ref<BasicEnemyCharacter> >& previous = it->second->enemiesInRegion;
+        for (u32 i = 0; i < previous.size(); ++i)
+            if (previous[i].get() == enemy) {
+                previous.erase(previous.begin() + i);
+                associated.erase(it);
+                break;
+            }
+    }
+    bool listed = false;
+    for (u32 i = 0; i < enemiesInRegion.size() && !listed; ++i) listed = enemiesInRegion[i].get() == enemy;
+    if (!listed) enemiesInRegion.push_back(Ref<BasicEnemyCharacter>(enemy));
+    associated[enemy] = this;
+}
+
+void Region::UnassociateEnemyToRegion(BasicEnemyCharacter* enemy) {
+    for (u32 i = 0; i < enemiesInRegion.size(); ++i) {
+        if (enemiesInRegion[i].get() != enemy) continue;
+        enemiesInRegion.erase(enemiesInRegion.begin() + i);
+        if (EnemyDirector* dir = EnemyDirector::instance()) dir->CurrentRegionAssociatedToEnemy.erase(enemy);
+        return;
+    }
 }
 
 // ------------------------------------------------------------------ region population
@@ -818,6 +955,115 @@ void MapGenerator::InitializeRegion(Region* r) {
     r->highestState = r->state;
     OnRegionInitialized.invoke(r);
     m_reusableSpawnedElements.clear();
+}
+
+// ------------------------------------------------------------------ enemies
+void MapGenerator::InitializeEnemiesInRegion(Region* region) {
+    TimeManager* tm = TimeManager::instance();
+    if (!tm || !region) return;
+    const TimeDataSnapshot& snapshot = tm->CurrentSnapshot();
+    MinMaxFloat range = snapshot.numEnemiesPerRegion();        // a Vector2Int
+    if ((int)range.max - region->NumEnemiesInRegion() < 1) return;
+    RefreshKnownGridCellsAndTerrainTypesInRegion(region);
+    int numEnemiesToSpawn = Random::range((int)range.min, (int)range.max) - region->NumEnemiesInRegion();
+    EnemyDirector* dir = EnemyDirector::instance();
+    EnemyMappings* mappings = EnemyMappings::Instance();
+    if (numEnemiesToSpawn <= 0 || !dir || !mappings) return;
+    // (DebugGameOptions.NPCsDisableDynamicallySpawningAI: no debug options on the console)
+    SerializedDict ranks, types;
+    ranks.load(snapshot.get("EnemyRankSpawnRates")["_weightedEnemyRankSpawnRates"]);
+    types.load(snapshot.get("EnemyTypeSpawnRates")["_weightedEnemyTypeSpawnRates"]);
+    m_reusableEnemyRanks.clear();
+    m_reusableEnemyRankWeights.clear();
+    for (u32 i = 0; i < ranks.size(); ++i) {
+        m_reusableEnemyRanks.push_back(ranks.keys.i32(i));
+        m_reusableEnemyRankWeights.push_back(ranks.values.f32(i));
+    }
+    // the archetypes this region has terrain for (PENDING TutorialManager: during the gameplay tutorial's first
+    // minutes only the archetypes allowed during the initial tutorial)
+    m_reusableEnemyTypes.clear();
+    m_reusableEnemyTypeWeights.clear();
+    for (u32 i = 0; i < types.size(); ++i) {
+        int archetype = types.keys.i32(i);
+        float weight = types.values.f32(i);
+        if (archetype == 0 || !(weight > 0)) continue;
+        EnemyLoadout loadout;
+        if (!mappings->TryGetEnemyLoadout(archetype, loadout)) {
+            CRAB_LOG("MapGenerator: unable to find the EnemyLoadout defined for %d\n", archetype);
+            continue;
+        }
+        if (!IsSupportedTerrainType(loadout.SupportedTerrainsToSpawnIn())) continue;
+        m_reusableEnemyTypes.push_back(archetype);
+        m_reusableEnemyTypeWeights.push_back(weight);
+    }
+    if (m_reusableEnemyTypes.empty()) return;
+    bool anyBramble = !m_cellsAssociatedWithBlockingBramble.empty();
+    while (!m_reusableCells.empty() && numEnemiesToSpawn > 0 && !m_reusableEnemyTypes.empty() &&
+           dir->CurrentNumEnemiesSpawned() < dir->MaxNumEnemiesAllowed()) {
+        int typeIndex = pick_weighted(&m_reusableEnemyTypeWeights[0], (int)m_reusableEnemyTypeWeights.size(), m_enemyArchetypesRandom);
+        int archetype = typeIndex >= 0 ? m_reusableEnemyTypes[typeIndex] : 0;
+        if (archetype == 0) {
+            CRAB_LOG("MapGenerator: no valid weighting provided for InitializeEnemiesInRegion\n");
+            return;
+        }
+        EnemyLoadout loadout;
+        if (!mappings->TryGetEnemyLoadout(archetype, loadout)) {
+            CRAB_LOG("MapGenerator: unable to find the EnemyLoadout defined for %d\n", archetype);
+            continue;
+        }
+        int cellIndex = (int)m_reusableCells.size();
+        while (--cellIndex >= 0) {
+            const GridCellId& c = m_reusableCells[cellIndex];
+            if (anyBramble && IsGridCellInBlockingBrambleArea(c)) continue;
+            if (loadout.CanSpawnInTerrain(GetTerrainTypeAtGridCell(c))) break;
+        }
+        if (cellIndex >= 0) {
+            GridCellId cell = m_reusableCells[cellIndex];
+            m_reusableCells.erase(m_reusableCells.begin() + cellIndex);
+            int rankIndex = m_reusableEnemyRanks.empty() ? -1
+                          : pick_weighted(&m_reusableEnemyRankWeights[0], (int)m_reusableEnemyRankWeights.size(), m_enemyRanksRandom);
+            int rank = rankIndex >= 0 ? m_reusableEnemyRanks[rankIndex] : EnemyRank_Basic;
+            int shiny = dir->GetRandomShinyState();
+            if (!loadout.GetOfRankOrLower(rank, shiny).isNull()) {
+                EnemySpawnInfo info(cell, archetype, rank, shiny);
+                bool isBoss = dir->TryConvertToSuitableBossSpawnInfo(info);
+                if (dir->RequestEnqueueSpawning(info, false, false, isBoss ? &OnSpawnedWildBoss : &OnSpawnedRegularEnemy, this)) {
+                    --numEnemiesToSpawn;
+                    // a mimic comes with up to three of the lesser mimic on the cells left of and below it
+                    int packArchetype = archetype == EnemyArchetype_Mimic ? EnemyArchetype_Mimic
+                                      : (archetype == EnemyArchetype_Mimic_Mid || archetype == EnemyArchetype_Mimic_Late) ? archetype - 1 : 0;
+                    if (packArchetype) {
+                        int extra = Random::range(0, 4);
+                        GridCellId at(cell.X - 1, cell.Y);
+                        bool stepDown = true;
+                        while (extra > 0 && numEnemiesToSpawn > 0) {
+                            EnemySpawnInfo mimic(at, packArchetype, EnemyRank_Basic, Shiny_Regular);
+                            bool mimicIsBoss = dir->TryConvertToSuitableBossSpawnInfo(mimic);
+                            if (!dir->RequestEnqueueSpawning(mimic, false, false, mimicIsBoss ? &OnSpawnedWildBoss : &OnSpawnedRegularEnemy, this))
+                                break;
+                            --extra;
+                            --numEnemiesToSpawn;
+                            if (stepDown) --at.Y;
+                            else ++at.X;
+                            stepDown = !stepDown;
+                        }
+                    }
+                    continue;
+                }
+            }
+        }
+        // no cell this archetype spawns on, no prefab of the rank, or the spawn was refused: it is done here
+        m_reusableEnemyTypes.erase(m_reusableEnemyTypes.begin() + typeIndex);
+        m_reusableEnemyTypeWeights.erase(m_reusableEnemyTypeWeights.begin() + typeIndex);
+    }
+}
+
+// PENDING BurrowHunter (IAdditionalMapElementsSpawner): the burrow a burrowing enemy digs next to where it spawns
+void MapGenerator::OnSpawnedRegularEnemy(Component*, BasicEnemyCharacter*) {}
+
+void MapGenerator::OnSpawnedWildBoss(Component* listener, BasicEnemyCharacter* enemyCharacter) {
+    OnSpawnedRegularEnemy(listener, enemyCharacter);
+    if (BossEntity* boss = enemyCharacter ? enemyCharacter->getComponent<BossEntity>() : 0) boss->InitializeBoss(true);
 }
 
 // ------------------------------------------------------------------ patches (never placed in the game)
@@ -940,7 +1186,9 @@ void MapGenerator::ClearPotentialRadiusOfGridSquares(const GridCellId& origin, s
 }
 
 // any supported terrain present in the region
+// a blank list means every terrain
 bool MapGenerator::IsSupportedTerrainType(const Node& supportedTerrains) const {
+    if (!supportedTerrains.size()) return true;
     for (u32 i = 0; i < supportedTerrains.size(); ++i) {
         int t = supportedTerrains.i32(i);
         if (t == TT_Invalid) continue;
@@ -1180,6 +1428,9 @@ void MapGenerator::NukeExistingMap() {
         delete it->second;
     }
     m_regions.clear();
+    m_regionsNeedingUpdating.clear();
+    if (EnemyDirector* dir = EnemyDirector::instance()) dir->CurrentRegionAssociatedToEnemy.clear();
+    m_needsRebuildingNavMeshAfterCreatingRegions = false;
     m_regionsExplored.clear();
     m_cells.clear();
     m_depthCache.clear();
@@ -1214,8 +1465,18 @@ void MapGenerator::update() {
         return;
     }
     if (!TrackedTarget()) return;
+    // RunPriorityBasedUpdate, time-sliced by the game's PriorityUpdateManager: the pending region states (one a
+    // frame here), then the navmesh of the new regions, the cell visuals, and with nothing else to do the regions'
+    // repopulation
     CheckNeedsToExpandRegions(false);
-    // time-sliced work (the game uses its PriorityUpdateManager)
+    if (!m_pendingStates.empty()) {
+        std::pair<RegionId, int> s = m_pendingStates.front();
+        m_pendingStates.erase(m_pendingStates.begin());
+        DoSetRegionState(s.first, (ERegionState)s.second);
+    } else if (m_needsRebuildingNavMeshAfterCreatingRegions) {
+        ForceRebuildNavMesh.invoke();
+        m_needsRebuildingNavMeshAfterCreatingRegions = false;
+    }
     int budget = 400;
     while (budget-- > 0 && !m_visualCellsToCreate.empty()) {
         GridCellId c = m_visualCellsToCreate.back();
@@ -1223,11 +1484,7 @@ void MapGenerator::update() {
         const CellInfo* ci = m_cells.find(c.pack());
         if (ci) DoCreateCellVisualsFromKnownData(c, ci->terrain, ci->tile);
     }
-    if (m_visualCellsToCreate.empty() && !m_pendingStates.empty()) {
-        std::pair<RegionId, int> s = m_pendingStates.front();
-        m_pendingStates.erase(m_pendingStates.begin());
-        SetRegionState(GetRegionFromRegionId(s.first, true), (ERegionState)s.second);
-    }
+    if (m_pendingStates.empty() && m_visualCellsToCreate.empty()) UpdateRegions();
 }
 
 // ======================================================================== trackable
@@ -1270,6 +1527,7 @@ void WorldMapGridCellTrackable::RefreshPosition(bool force) {
         RegionId oldR = m_region;
         m_region = r;
         OnCurrentRegionChanged.invoke(this, oldR, r);
+        if (isDestroyed()) return;         // an enemy that walked out of the simulated regions is gone
     }
     m_initialised = true;
     OnCurrentTilePosChanged.invoke(this, old, c);

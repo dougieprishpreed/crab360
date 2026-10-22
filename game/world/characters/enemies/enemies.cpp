@@ -21,6 +21,7 @@
 #include "../../../../engine/anim/animator.h"
 #include "../../events/run_events.h"
 #include "../../bosses/boss_tier_data.h"
+#include <algorithm>
 
 namespace crab {
 
@@ -521,9 +522,10 @@ CRAB_DEFINE_COMPONENT(BasicEnemyCharacter, StatCharacter)
 CRAB_REGISTER_SCRIPT(BasicEnemyCharacter, "World.Characters.Enemies.BasicEnemyCharacter")
 
 BasicEnemyCharacter::BasicEnemyCharacter()
-    : region(0), _basicEnemyStats(0), _enemyAttackManager(0), _aiDetectionController(0), _navMeshAgent(0), _navMeshController(0),
+    : _basicEnemyStats(0), _enemyAttackManager(0), _aiDetectionController(0), _navMeshAgent(0), _navMeshController(0),
       _behaviourTree(0), _disappearFromMapFeedback(0), _regularMass(0.8f, 1.0f), _alphaMass(1.1f, 1.4f),
-      _lastNormalizedTimeEnemyStatsWereUpdated(0), m_statsReady(false), m_instanceStatsGenerated(false), m_dead(false), m_registered(false), m_deathTime(-1) {}
+      _lastNormalizedTimeEnemyStatsWereUpdated(0), m_statsReady(false), m_instanceStatsGenerated(false), m_dead(false), m_registered(false),
+      m_regionBound(false), m_deathTime(-1) {}
 
 BasicEnemyCharacter::~BasicEnemyCharacter() {}
 
@@ -562,6 +564,18 @@ void BasicEnemyCharacter::Initialization() {
         CharacterHealth->OnDeath.add<BasicEnemyCharacter, &BasicEnemyCharacter::onHealthDeath>(this);
         CharacterHealth->OnTookHit.add<BasicEnemyCharacter, &BasicEnemyCharacter::onTookHit>(this);
     }
+    if (GridCellTrackable() && !m_regionBound) {
+        GridCellTrackable()->OnCurrentRegionChanged.add<BasicEnemyCharacter, &BasicEnemyCharacter::OnCurrentRegionChanged>(this);
+        m_regionBound = true;
+    }
+}
+
+void BasicEnemyCharacter::OnCurrentRegionChanged(WorldMapGridCellTrackable*, RegionId, RegionId newRegion) {
+    MapGenerator* map = MapGenerator::instance();
+    if (!map) return;
+    Region* r = map->GetRegionFromRegionId(newRegion, false);
+    if (r && r->state > RS_Inactive) r->AssociateEnemyToRegion(this);
+    else Despawn();
 }
 
 void BasicEnemyCharacter::start() {
@@ -572,8 +586,14 @@ void BasicEnemyCharacter::start() {
     if (animator()) animator()->setBool("Alive", true);
 }
 
+// OnReturnedBackToSpawningPool: the enemy leaves its region (the one it was associated to: its trackable may be gone)
 void BasicEnemyCharacter::onDestroy() {
-    if (EnemyDirector* d = EnemyDirector::instance()) d->UnregisterEnemy(this);
+    if (EnemyDirector* d = EnemyDirector::instance()) {
+        std::map<BasicEnemyCharacter*, Region*>::iterator it = d->CurrentRegionAssociatedToEnemy.find(this);
+        if (it != d->CurrentRegionAssociatedToEnemy.end() && it->second) it->second->UnassociateEnemyToRegion(this);
+        d->CurrentRegionAssociatedToEnemy.erase(this);      // (no stale key once the enemy is freed)
+        d->UnregisterEnemy(this);
+    }
     StatCharacter::onDestroy();
 }
 
@@ -692,7 +712,8 @@ EnemyDirector::EnemyDirector()
     : TotalEnemiesSpawned(0), TotalEnemiesKilled(0), AdditionalApexRankFromEndless(0), ForceAttackPlayerOnSightDueToExtinctionLevel(false),
       HasSpawnedInitialWaveOfEnemies(false), BossSpawnedTime(0), ForcePreventDroppingBossFruit(false), ProtectBossDurationTimeAfterSpawn(0),
       ProtectBossDurationTimeAfterEnragement(0), WasFinalBossDeathCausedByMeteor(false), IsInFinalBossFight(false), _enemyParentTransform(0),
-      _timeBetweenAiUpdates(0.075f), _extinctionLevelToForceAttackPlayerOnSight(1), m_bound(false), m_nextRepopulate(0), m_bossGeneratorSeeded(false),
+      _timeBetweenAiUpdates(0.075f), _extinctionLevelToForceAttackPlayerOnSight(1), _playerMovementPredictionStrength(0), _isSpawnListDirty(false),
+      m_bossGeneratorSeeded(false), m_enemyToBossGeneratorSeeded(false),
       _fightingAreaGridCellsWidth(9), _fightingAreaGridCellsHeight(9), _bossFruitDropRadius(1), _pursueDynamicLookAheadLimitedRangeDuringBossCombat(0.5f),
       _initialPursueDynamicLookAheadValue(0), _triggerRealBossState(TriggerBoss_NotStarted), _remainingTimeBeforeForceSpawningBoss(0),
       _bossTimeOutOrDeathResult(BossResult_Nothing), _bossTimeoutDuration(0), _bossRequestStartTime(0), _isBossCountdownTicking(false),
@@ -703,7 +724,8 @@ void EnemyDirector::load(LoadContext& ctx, const Node& d) {
     static const Key kP("_enemyParentTransform"), kT("_timeBetweenAiUpdates"), kE("_extinctionLevelToForceAttackPlayerOnSight"),
         kC("_enemyMoveSpeedToDistanceStopperRangeCurve"), kSC("_enemyStatusControllerPrefab"), kHR("_hitReactionControllerPrefab"),
         kCT("_courtedTargetControllerPrefab"), kFW("_fightingAreaGridCellsWidth"), kFH("_fightingAreaGridCellsHeight"),
-        kBFR("_bossFruitDropRadius"), kLA("_pursueDynamicLookAheadLimitedRangeDuringBossCombat");
+        kBFR("_bossFruitDropRadius"), kLA("_pursueDynamicLookAheadLimitedRangeDuringBossCombat"), kPMP("_playerMovementPredictionStrength");
+    _playerMovementPredictionStrength = d[kPMP].asFloat();
     _fightingAreaGridCellsWidth = d[kFW].asInt(9);
     _fightingAreaGridCellsHeight = d[kFH].asInt(9);
     _bossFruitDropRadius = d[kBFR].asFloat(1);
@@ -770,7 +792,6 @@ static bool boss_fight_blocks_time() {
 void EnemyDirector::continueAwake() {
     register_bd_components();
     BehaviorManager::get().autoTick = false;
-    m_mappings.load(GlobalGameData::field("_enemyMappings")["_enemyMappings"]);
     TimeManager::setBossFightPredicate(&boss_fight_blocks_time);
     // InitializeDynamicLookAheadValues: AI pursuit looks less far ahead during boss fights
     if (bd::SharedVar* v = bd::GlobalVariables::find("PursueDynamicLookAheadValue")) _initialPursueDynamicLookAheadValue = v->f;
@@ -781,27 +802,8 @@ void EnemyDirector::continueAwake() {
     }
 }
 
-void EnemyDirector::start() {
-    MapGenerator* mg = MapGenerator::instance();
-    if (mg && !m_bound) {
-        m_bound = true;
-        mg->OnRegionInitialized.add<EnemyDirector, &EnemyDirector::onRegionInitialized>(this);
-        mg->OnRegionStateChanged.add<EnemyDirector, &EnemyDirector::onRegionStateChanged>(this);
-        // regions generated before we started listening
-        std::vector<Region*> act;
-        mg->GetActiveRegions(act);
-        for (u32 i = 0; i < act.size(); ++i) InitializeEnemiesInRegion(act[i]);
-    }
-    m_nextRepopulate = Time::time + 5.0f;
-}
-
 void EnemyDirector::continueOnDestroy() {
-    MapGenerator* mg = MapGenerator::instance();
-    if (mg && m_bound) {
-        mg->OnRegionInitialized.remove<EnemyDirector, &EnemyDirector::onRegionInitialized>(this);
-        mg->OnRegionStateChanged.remove<EnemyDirector, &EnemyDirector::onRegionStateChanged>(this);
-    }
-    m_bound = false;
+    CurrentRegionAssociatedToEnemy.clear();
     if (m_bossEventsBound) {
         m_bossEventsBound = false;
         WorldEvents::BossSpawned.remove<EnemyDirector, &EnemyDirector::OnBossSpawned>(this);
@@ -825,143 +827,141 @@ float EnemyDirector::EvaluateStoppingDistanceRangePointForEnemySpeed(float speed
     return clamp01(_enemyMoveSpeedToDistanceStopperRangeCurve.evaluate(speed));
 }
 
-bool EnemyDirector::TryGetEnemyCharacterPrefab(int archetype, int rank, int shiny, ObjRef& out) const {
-    Node m = m_mappings.findInt(archetype);
-    if (!m.valid()) return false;
-    const char* order[4];
-    int n = 0;
-    if (rank == EnemyRank_Alpha) {
-        if (shiny) order[n++] = "_alphaShinyEnemy";
-        order[n++] = "_alphaEnemy";
-    }
-    if (shiny) order[n++] = "_basicShinyEnemy";
-    order[n++] = "_basicEnemy";
-    for (int i = 0; i < n; ++i) {
-        ObjRef r = m[order[i]].asRef();
-        if (!r.isNull()) { out = r; return true; }
-    }
-    return false;
+// ======================================================================= enemy loadouts
+Node EnemyLoadout::SupportedTerrainsToSpawnIn() const {
+    static const Key kT("_supportedTerrainsToSpawnIn");
+    return m_data[kT];
 }
 
-bool EnemyDirector::SupportsTerrain(int archetype, int terrain) const {
-    Node m = m_mappings.findInt(archetype);
-    if (!m.valid()) return false;
-    Node t = m["_supportedTerrainsToSpawnIn"];
-    if (!t.size()) return true;
+bool EnemyLoadout::CanSpawnInTerrain(int terrainType) const {
+    if (terrainType == TT_Invalid) return false;
+    Node t = SupportedTerrainsToSpawnIn();
+    if (!t.size()) return terrainType >= TT_Grass && terrainType <= TT_Snow;      // ETerrainTypeExt.PossibleTerrainTypes
     for (u32 i = 0; i < t.size(); ++i)
-        if (t.i32(i) == terrain) return true;
+        if (t.i32(i) == terrainType) return true;
     return false;
 }
 
-int EnemyDirector::pickWeighted(const char* slot, const char* dictField, int fallback) const {
-    TimeManager* tm = TimeManager::instance();
-    if (!tm) return fallback;
-    SerializedDict d;
-    d.load(tm->CurrentSnapshot().get(slot)[dictField]);
-    float total = 0;
-    for (u32 i = 0; i < d.size(); ++i) total += crab_max(0.0f, d.values.f32(i));
-    if (total <= 0) return fallback;
-    float r = Random::range(0.0f, total);
-    for (u32 i = 0; i < d.size(); ++i) {
-        float w = crab_max(0.0f, d.values.f32(i));
-        if (r < w) return d.keys.i32(i);
-        r -= w;
+bool EnemyLoadout::TryGetRank(int rank, int shinyStateToPrefer, ObjRef& enemyCharacter) const {
+    static const Key kB("_basicEnemy"), kBS("_basicShinyEnemy"), kA("_alphaEnemy"), kAS("_alphaShinyEnemy");
+    if (rank != EnemyRank_Basic && rank != EnemyRank_Alpha) {
+        CRAB_LOG("EnemyLoadout: unsupported EEnemyRank %d\n", rank);
+        return false;
     }
-    return d.keys.i32(d.size() - 1);
+    bool alpha = rank == EnemyRank_Alpha;
+    ObjRef shinyRef = m_data[alpha ? kAS : kBS].asRef();
+    enemyCharacter = shinyStateToPrefer == Shiny_Shiny && !shinyRef.isNull() ? shinyRef : m_data[alpha ? kA : kB].asRef();
+    return !enemyCharacter.isNull();
 }
 
-bool EnemyDirector::tryFindSpawnCell(Region* r, int archetype, GridCellId& out) const {
-    MapGenerator* mg = MapGenerator::instance();
-    if (!mg || !r) return false;
-    PlayerCharacter* pc = PlayerCharacter::Instance();
-    Vec2 ppos = pc ? pc->transform()->position2() : Vec2(1e9f, 1e9f);
-    for (int tries = 0; tries < 16; ++tries) {
-        GridCellId c(r->cells.x + Random::range(0, r->cells.w + 1), r->cells.y + Random::range(0, r->cells.h + 1));
-        if (!SupportsTerrain(archetype, mg->GetTerrainTypeAtGridCell(c))) continue;
-        Vec2 p = mg->GetWorldPosFromGridCellId(c);
-        if ((p - ppos).length() < 9.0f) continue;      // never pop in right next to the player
-        NavGrid& g = NavGrid::get();
-        if (g.valid() && !g.isWalkable(p, 0xFFFFFFFFu)) continue;
-        out = c;
-        return true;
-    }
-    return false;
+// EEnemyRankExtensions.TryGetLowerRank: an alpha falls back to a basic one
+ObjRef EnemyLoadout::GetOfRankOrLower(int rank, int shinyStateToPrefer) const {
+    ObjRef r;
+    if (TryGetRank(rank, shinyStateToPrefer, r)) return r;
+    if (rank == EnemyRank_Alpha && TryGetRank(EnemyRank_Basic, shinyStateToPrefer, r)) return r;
+    return ObjRef();
 }
 
-int EnemyDirector::numEnemiesInRegion(Region* r) const {
-    int n = 0;
-    for (u32 i = 0; i < m_active.size(); ++i)
-        if (m_active[i].get() && m_active[i]->region == r) ++n;
-    for (u32 i = 0; i < m_queue.size(); ++i) {
-        MapGenerator* mg = MapGenerator::instance();
-        if (mg && mg->GetRegionFromRegionId(mg->GetRegionIdFromGridCellId(m_queue[i].info.cell), false) == r) ++n;
+EnemyMappings* EnemyMappings::Instance() {
+    static EnemyMappings* s_instance = 0;
+    if (!s_instance) {
+        Node m = GlobalGameData::field("_enemyMappings");
+        if (!m.valid()) return 0;
+        s_instance = new EnemyMappings();
+        s_instance->_enemyMappings.load(m["_enemyMappings"]);
     }
-    return n;
+    return s_instance;
 }
 
-int EnemyDirector::InitializeEnemiesInRegion(Region* r) {
-    if (!r || !r->allowsEnemies()) return 0;
-    TimeManager* tm = TimeManager::instance();
-    MinMaxFloat range;
-    range.min = 5;
-    range.max = 7;
-    if (tm) range = tm->CurrentSnapshot().numEnemiesPerRegion();
-    int wanted = Random::range((int)range.min, (int)range.max + 1) - numEnemiesInRegion(r);
-    int room = MaxNumEnemiesAllowed() - ActiveEnemiesCount() - QueuedNumberOfEnemiesToSpawn();
-    int n = crab_min(wanted, room);
-    int queued = 0;
-    for (int i = 0; i < n; ++i) {
-        EnemySpawnInfo info;
-        bool found = false;
-        for (int a = 0; a < 4 && !found; ++a) {
-            info.archetype = pickWeighted("EnemyTypeSpawnRates", "_weightedEnemyTypeSpawnRates", 1);
-            found = tryFindSpawnCell(r, info.archetype, info.cell);
-        }
-        if (!found) continue;
-        info.rank = pickWeighted("EnemyRankSpawnRates", "_weightedEnemyRankSpawnRates", EnemyRank_Basic);
-        info.shiny = GetRandomShinyState();
-        if (RequestEnqueueSpawning(info)) ++queued;
-    }
-    r->timeLastRepopulated = Time::time;
-    return queued;
+bool EnemyMappings::TryGetEnemyLoadout(int archetype, EnemyLoadout& loadout) const {
+    Node m = _enemyMappings.findInt(archetype);
+    if (!m.valid()) return false;
+    loadout = EnemyLoadout(m);
+    return true;
 }
 
-void EnemyDirector::onRegionInitialized(Region* r) { InitializeEnemiesInRegion(r); }
-
-void EnemyDirector::onRegionStateChanged(Region* r, int prev) {
-    (void)prev;
-    if (!r || r->allowsEnemies()) return;
-    // region left the simulated area: remove its (off-screen) enemies
-    PlayerCharacter* pc = PlayerCharacter::Instance();
-    Vec2 ppos = pc ? pc->transform()->position2() : Vec2();
-    for (u32 i = 0; i < m_active.size();) {
-        BasicEnemyCharacter* e = m_active[i].get();
-        if (e && e->region == r && (!pc || (e->transform()->position2() - ppos).length() > 25.0f)) {
-            e->Despawn();       // unregisters (erases from m_active)
-            continue;
-        }
-        ++i;
-    }
+bool EnemyDirector::TryGetEnemyCharacterPrefab(int archetype, int rank, int shiny, ObjRef& out) const {
+    EnemyMappings* mappings = EnemyMappings::Instance();
+    EnemyLoadout loadout;
+    if (!mappings || !mappings->TryGetEnemyLoadout(archetype, loadout)) return false;
+    out = loadout.GetOfRankOrLower(rank, shiny);
+    return !out.isNull();
 }
 
-void EnemyDirector::repopulate() {
-    MapGenerator* mg = MapGenerator::instance();
-    if (!mg) return;
-    std::vector<Region*> act;
-    mg->GetActiveRegions(act);
-    for (u32 i = 0; i < act.size(); ++i)
-        if (Time::time - act[i]->timeLastRepopulated > 20.0f) InitializeEnemiesInRegion(act[i]);
+// ======================================================================= spawn queue
+int EnemyDirector::PotentialNumberOfEnemiesStillSpawnable() const {
+    return crab_max(0, MaxNumEnemiesAllowed() - QueuedNumberOfEnemiesToSpawn() - ActiveEnemiesCount());
 }
 
 bool EnemyDirector::RequestEnqueueSpawning(const EnemySpawnInfo& info, bool ignoreCap, bool forceSpawnImmediately,
                                            EnemySpawnedCallback onSpawned, Component* onSpawnedListener) {
     if (info.archetype == 0) return false;
-    if (!ignoreCap && ActiveEnemiesCount() + QueuedNumberOfEnemiesToSpawn() >= MaxNumEnemiesAllowed()) return false;
+    if (!ignoreCap && PotentialNumberOfEnemiesStillSpawnable() < 1) return false;
     EnemySpawnRequest request;
     request.info = info;
     request.onSpawned = onSpawned;
     request.listener = onSpawnedListener;
     (ignoreCap || forceSpawnImmediately ? m_forcedQueue : m_queue).push_back(request);
+    _isSpawnListDirty = true;
+    return true;
+}
+
+void EnemyDirector::InformOfBanningEnemySpawningInRegion(const RegionId& regionId) {
+    MapGenerator* map = MapGenerator::instance();
+    if (!map) return;
+    for (int i = (int)m_forcedQueue.size() - 1; i >= 0; --i)
+        if (map->GetRegionIdFromGridCellId(m_forcedQueue[i].info.cell) == regionId) m_forcedQueue.erase(m_forcedQueue.begin() + i);
+    for (int i = (int)m_queue.size() - 1; i >= 0; --i)
+        if (map->GetRegionIdFromGridCellId(m_queue[i].info.cell) == regionId) m_queue.erase(m_queue.begin() + i);
+}
+
+struct SpawnRequestCloserToPredictedPlayer {
+    MapGenerator* map;
+    Vec2 target;
+    template <class R> bool operator()(const R& x, const R& y) const {
+        return (map->GetWorldPosFromGridCellId(x.info.cell, false) - target).length() <
+               (map->GetWorldPosFromGridCellId(y.info.cell, false) - target).length();
+    }
+};
+
+void EnemyDirector::TrySortEnemySpawnRequests() {
+    if (!_isSpawnListDirty) return;
+    PlayerCharacter* pc = PlayerCharacter::Instance();
+    MapGenerator* map = MapGenerator::instance();
+    if (!pc || !map) return;
+    Vec2 move = pc->controller() ? Vec2(pc->controller()->CurrentMovement.x, pc->controller()->CurrentMovement.y).normalized() : Vec2();
+    _predictedPlayerTargetLocation = pc->transform()->position2() + move * _playerMovementPredictionStrength;
+    SpawnRequestCloserToPredictedPlayer closer;
+    closer.map = map;
+    closer.target = _predictedPlayerTargetLocation;
+    std::sort(m_queue.begin(), m_queue.end(), closer);
+    _isSpawnListDirty = false;
+}
+
+bool EnemyDirector::TrySpawnNextQueuedEnemy() {
+    TimeManager* tm = TimeManager::instance();
+    if (!tm || !tm->GameIsRunning) return false;
+    int queued = QueuedNumberOfEnemiesToSpawn();
+    if (queued == 0 || !PlayerCharacter::Instance()) return false;
+    if (crab_min(queued, MaxNumEnemiesAllowed() - CurrentNumEnemiesSpawned()) == 0) return false;
+    if (!m_forcedQueue.empty()) {
+        EnemySpawnRequest request = m_forcedQueue.front();
+        m_forcedQueue.erase(m_forcedQueue.begin());
+        if (TrySpawnEnemyRequest(request)) return true;
+    }
+    if ((_currentActiveBosses.empty() || _blockingBrambleId == 0) && !m_queue.empty()) {
+        EnemySpawnRequest request = m_queue.front();
+        m_queue.erase(m_queue.begin());
+        if (TrySpawnEnemyRequest(request)) return true;
+    }
+    return false;
+}
+
+bool EnemyDirector::EnableNextWaitingAIBehaviourTree() {
+    if (m_waitingBts.empty()) return false;
+    Ref<AIDetectionController> c = m_waitingBts.front();
+    m_waitingBts.erase(m_waitingBts.begin());
+    if (c.valid()) c->EnableAIBehaviourTree();
     return true;
 }
 
@@ -993,9 +993,11 @@ BasicEnemyCharacter* EnemyDirector::CreateEnemy(const EnemySpawnInfo& info, bool
         world().destroy(go);
         return 0;
     }
-    e->region = mg ? mg->GetRegionFromWorldPos(p) : 0;
     e->InitEnemy(info.archetype, info.rank, info.shiny);
     if (e->navigation()) e->navigation()->Warp(p);
+    // OnEnable: the trackable joins the enemy to its region
+    if (WorldMapGridCellTrackable* t = e->GridCellTrackable()) t->RefreshPosition(true);
+    if (e->isDestroyed()) return 0;
     RegisterEnemy(e);
     ++TotalEnemiesSpawned;
     OnEnemySpawned.invoke(e);
@@ -1073,30 +1075,24 @@ void EnemyDirector::update() {
         if (!m_active[i].valid()) m_active.erase(m_active.begin() + i);
         else ++i;
     }
-    // spawn queued enemies (spread over frames, kept queued while the enemy cap is reached): forced requests first,
-    // the regular ones wait out a boss arena
-    bool spawned = false;
-    for (int k = 0; k < 2 && ActiveEnemiesCount() < MaxNumEnemiesAllowed(); ++k) {
-        std::vector<EnemySpawnRequest>* queue = !m_forcedQueue.empty() ? &m_forcedQueue
-                                              : (!m_queue.empty() && !BossAndArenaAreActive() ? &m_queue : 0);
-        if (!queue) break;
-        EnemySpawnRequest request = queue->front();
-        queue->erase(queue->begin());
-        spawned = TrySpawnEnemyRequest(request) || spawned;
-    }
-    if (spawned) HasSpawnedInitialWaveOfEnemies = true;
-    // enable one waiting behaviour tree per frame
-    while (!m_waitingBts.empty()) {
-        Ref<AIDetectionController> c = m_waitingBts.front();
-        m_waitingBts.erase(m_waitingBts.begin());
-        if (c.valid()) { c->EnableAIBehaviourTree(); break; }
+    // RunPriorityBasedUpdate (time-sliced by the game's PriorityUpdateManager, a couple of spawns a frame here): the
+    // spawns wait for the new regions' navmesh; the first wave comes out at once with its behaviour trees enabled, later
+    // enemies spawn and switch on one by one
+    TrySortEnemySpawnRequests();
+    MapGenerator* map = MapGenerator::instance();
+    if (!map || !map->NeedsRebuildingNavMeshAfterCreatingRegions()) {
+        if (HasSpawnedInitialWaveOfEnemies) {
+            for (int k = 0; k < 2 && TrySpawnNextQueuedEnemy(); ++k) {}
+            EnableNextWaitingAIBehaviourTree();
+        } else {
+            bool spawned = false;
+            while (TrySpawnNextQueuedEnemy()) spawned = true;
+            while (EnableNextWaitingAIBehaviourTree()) {}
+            if (spawned) HasSpawnedInitialWaveOfEnemies = true;
+        }
     }
     float interval = s_timeBetweenAiUpdatesOverride >= 0 ? s_timeBetweenAiUpdatesOverride : _timeBetweenAiUpdates;
     BehaviorManager::get().update(interval, 5);
-    if (Time::time >= m_nextRepopulate) {
-        m_nextRepopulate = Time::time + 5.0f;
-        repopulate();
-    }
     UpdateBossTimer();
     TickActiveBossUpdate();
 }
@@ -1135,6 +1131,53 @@ SeedIndexRandom& EnemyDirector::bossGeneratorRandom() {
         m_bossGeneratorSeeded = true;
     }
     return m_bossGeneratorRandomValue;
+}
+
+SeedIndexRandom& EnemyDirector::enemyToBossGeneratorRandom() {
+    if (!m_enemyToBossGeneratorSeeded) {
+        static const int IDX_ENEMY_TO_BOSS[] = { 6, 2, 5, 12 };
+        m_enemyToBossGeneratorRandomValue.init(RunSeed::current(), IDX_ENEMY_TO_BOSS, 4);
+        m_enemyToBossGeneratorSeeded = true;
+    }
+    return m_enemyToBossGeneratorRandomValue;
+}
+
+// never before the first wave in the regions around the player
+bool EnemyDirector::TryConvertToSuitableBossSpawnInfo(EnemySpawnInfo& spawnInfo) {
+    if (spawnInfo.archetype >= 1000 && spawnInfo.archetype < 2000) return false;
+    if (!ChallengeRuntimeManager::IsInChallenge(Challenge_WildWildWorld)) return false;
+    if (!HasSpawnedInitialWaveOfEnemies) {
+        MapGenerator* map = MapGenerator::instance();
+        Region* r = map ? map->GetRegionFromRegionId(map->GetRegionIdFromGridCellId(spawnInfo.cell), false) : 0;
+        if (!r || r->state == RS_Active) return false;
+    }
+    EnemyMappings* mappings = EnemyMappings::Instance();
+    EnemyLoadout loadout;
+    if (!mappings || !mappings->TryGetEnemyLoadout(spawnInfo.archetype, loadout)) return false;
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return false;
+    Node terrains = loadout.SupportedTerrainsToSpawnIn();
+    bool waterOnly = terrains.size() == 1 && terrains.i32(0) == TT_Water;
+    float chance = waterOnly ? ws->ChanceToReplaceWaterOnlyEnemyWithBoss : ws->ChanceToReplaceLandEnemyWithBoss;
+    if (chance <= enemyToBossGeneratorRandom().nextFloat(1.0f)) return false;
+    const std::vector<std::pair<int, AnimationCurve> >& bosses = waterOnly ? ws->WaterOnlyBossSpawnChances : ws->LandBossSpawnChances;
+    TimeManager* tm = TimeManager::instance();
+    if (bosses.empty() || !tm) return false;
+    float progress = tm->NormalizedProgress();
+    std::vector<int> candidates;
+    std::vector<float> weights;
+    for (u32 i = 0; i < bosses.size(); ++i) {
+        EnemyLoadout bossLoadout;
+        if (!mappings->TryGetEnemyLoadout(bosses[i].first, bossLoadout)) continue;
+        float w = bosses[i].second.evaluate(progress);
+        if (w <= 0) continue;
+        candidates.push_back(bosses[i].first);
+        weights.push_back(w);
+    }
+    if (candidates.empty()) return false;
+    int pick = pick_weighted(&weights[0], (int)weights.size(), enemyToBossGeneratorRandom());
+    spawnInfo = EnemySpawnInfo(spawnInfo.cell, pick >= 0 ? candidates[pick] : 0, EnemyRank_Alpha, Shiny_Regular);
+    return true;
 }
 
 int EnemyDirector::DetermineWhichBossWillSpawn(const std::vector<int>& possibleList) {

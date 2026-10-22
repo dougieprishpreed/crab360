@@ -32,6 +32,37 @@ class SpawnRandomBoss_Event;
 
 enum EEnemyRank { EnemyRank_Basic = 0, EnemyRank_Alpha = 2 };
 enum EEnemyShinyState { Shiny_Regular = 0, Shiny_Shiny = 1 };
+// EEnemyArchetype values the code names
+enum { EnemyArchetype_Mimic = 60, EnemyArchetype_Mimic_Mid = 61, EnemyArchetype_Mimic_Late = 62 };
+// EEnemyArchetypeExt.IsAllowedToSpawnDuringInitialTutorial: the tutorial's first archetypes
+inline bool IsAllowedToSpawnDuringInitialTutorial(int archetype) {
+    return archetype == 1 || archetype == 2 || archetype == 20 || archetype == 21;
+}
+
+// World.MapGeneration.EnemyLoadouts.EnemyLoadout: an archetype's prefabs by rank and shininess, and the terrains it
+// spawns on
+class EnemyLoadout {
+public:
+    EnemyLoadout() {}
+    explicit EnemyLoadout(const Node& data) : m_data(data) {}
+    Node SupportedTerrainsToSpawnIn() const;
+    // never the invalid terrain; a blank list means every terrain
+    bool CanSpawnInTerrain(int terrainType) const;
+    // the rank's prefab (its shiny one when preferred and set), else the lower rank's; null when none is set
+    ObjRef GetOfRankOrLower(int rank, int shinyStateToPrefer) const;
+    bool TryGetRank(int rank, int shinyStateToPrefer, ObjRef& enemyCharacter) const;
+private:
+    Node m_data;
+};
+
+// World.MapGeneration.EnemyLoadouts.EnemyMappings (GlobalGameData._enemyMappings)
+class EnemyMappings {
+public:
+    static EnemyMappings* Instance();
+    bool TryGetEnemyLoadout(int archetype, EnemyLoadout& loadout) const;
+private:
+    SerializedDict _enemyMappings;
+};
 enum EMovementState { Move_Wander = 0, Move_Flee = 1, Move_Chase = 2, Move_PostAttack = 3, Move_ReturnToOwner = 4 };
 
 // IAttackableEntity helpers: any StatCharacter (player or enemy) can be a target
@@ -231,6 +262,7 @@ public:
 
     // EnemyDirector.CreateEnemy -> InitEnemy
     void InitEnemy(int archetype, int rank, int shiny);
+    // ReturnToSpawningPool (the port destroys it)
     void Despawn();
     bool IsDead() const { return m_dead; }
     int Archetype() const;
@@ -241,8 +273,9 @@ public:
     BehaviorTree* behaviourTree() const { return _behaviourTree; }
     float timeOfDeath() const { return m_deathTime; }
     float LastNormalizedTimeEnemyStatsWereUpdated() const { return _lastNormalizedTimeEnemyStatsWereUpdated; }
-    Region* region;
 private:
+    // joins the simulated region it walked into; one that is not simulated returns it
+    void OnCurrentRegionChanged(WorldMapGridCellTrackable* trackable, RegionId oldRegion, RegionId newRegion);
     void onHealthDeath(Health* h);
     void onTookHit(float damage, GameObject* instigator);
     void destroySelf();
@@ -258,7 +291,7 @@ private:
     Vec2 _regularMass, _alphaMass;
     EnemyStats m_stats;             // _enemyStatsForThisInstance
     float _lastNormalizedTimeEnemyStatsWereUpdated;
-    bool m_statsReady, m_instanceStatsGenerated, m_dead, m_registered;
+    bool m_statsReady, m_instanceStatsGenerated, m_dead, m_registered, m_regionBound;
     float m_deathTime;
 };
 
@@ -281,6 +314,7 @@ struct EnemySpawnInfo {
     GridCellId cell;
     int archetype, rank, shiny;
     EnemySpawnInfo() : archetype(0), rank(0), shiny(0) {}
+    EnemySpawnInfo(const GridCellId& c, int archetype_, int rank_, int shiny_) : cell(c), archetype(archetype_), rank(rank_), shiny(shiny_) {}
 };
 
 // EnemyDirector.OnEnemySpawnedDelegate: the enemy a queued request spawned, given to the listener that asked (only
@@ -293,7 +327,6 @@ public:
     EnemyDirector();
     void load(LoadContext& ctx, const Node& d);
     void continueAwake();
-    void start();
     void continueOnDestroy();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
@@ -311,6 +344,14 @@ public:
     bool RequestEnqueueSpawning(const EnemySpawnInfo& info, bool ignoreCap = false, bool forceSpawnImmediately = false,
                                 EnemySpawnedCallback onSpawned = 0, Component* onSpawnedListener = 0);
     int QueuedNumberOfEnemiesToSpawn() const { return (int)(m_queue.size() + m_forcedQueue.size()); }
+    int CurrentNumEnemiesSpawned() const { return ActiveEnemiesCount(); }
+    int PotentialNumberOfEnemiesStillSpawnable() const;
+    // Wild Wild World: a regular spawn may be replaced by a boss of its kind (land or water only), picked by the
+    // boss chances at the run's progress
+    bool TryConvertToSuitableBossSpawnInfo(EnemySpawnInfo& spawnInfo);
+    // the region stopped allowing enemies: its queued spawns are dropped
+    void InformOfBanningEnemySpawningInRegion(const RegionId& regionId);
+    std::map<BasicEnemyCharacter*, Region*> CurrentRegionAssociatedToEnemy;
     void RegisterEnemy(BasicEnemyCharacter* e);
     void UnregisterEnemy(BasicEnemyCharacter* e);
     void RegisterAIReadyToStart(AIDetectionController* c);
@@ -366,19 +407,15 @@ public:
     void RecalculateEndlessRankAddition();
     float EvaluateStoppingDistanceRangePointForEnemySpeed(float speed) const;
     bool TryGetEnemyCharacterPrefab(int archetype, int rank, int shiny, ObjRef& out) const;
-    bool SupportsTerrain(int archetype, int terrain) const;
-    // populate a region now (also used by tests)
-    int InitializeEnemiesInRegion(Region* r);
     Event1<BasicEnemyCharacter*> OnEnemySpawned;
     Event1<BasicEnemyCharacter*> OnEnemyDespawned;
     static float s_timeBetweenAiUpdatesOverride;
 private:
-    void onRegionInitialized(Region* r);
-    void onRegionStateChanged(Region* r, int prev);
-    int pickWeighted(const char* slot, const char* dictField, int fallback) const;
-    bool tryFindSpawnCell(Region* r, int archetype, GridCellId& out) const;
-    void repopulate();
-    int numEnemiesInRegion(Region* r) const;
+    // the forced request first, then (outside a boss arena) the closest regular one; a request that fails is dropped
+    bool TrySpawnNextQueuedEnemy();
+    bool EnableNextWaitingAIBehaviourTree();
+    // the regular requests closest to where the player is heading go first
+    void TrySortEnemySpawnRequests();
     friend class DoSpawnBossesCo;
     void KillAllOutsideOfBossArenaAndScreen(bool kill, bool includeBosses, bool includeCharmedAllies);
     void KillAllEnemies(bool kill, bool includeBosses);
@@ -413,6 +450,9 @@ private:
     std::set<int> _bannedBossGroups;       // EBossGroup
     std::vector<const SpawnRandomBoss_Event*> _bossMomentsToSpawnOffspringIn;
     SeedIndexRandom& bossGeneratorRandom();
+    SeedIndexRandom m_enemyToBossGeneratorRandomValue;
+    bool m_enemyToBossGeneratorSeeded;
+    SeedIndexRandom& enemyToBossGeneratorRandom();
     std::vector<Ref<StatCharacter> > m_bossDeathBindings;
     bool m_bossEventsBound;
     Transform* _enemyParentTransform;
@@ -420,7 +460,9 @@ private:
     float _timeBetweenAiUpdates;
     int _extinctionLevelToForceAttackPlayerOnSight;
     AnimationCurve _enemyMoveSpeedToDistanceStopperRangeCurve;
-    SerializedDict m_mappings;           // EnemyMappings._enemyMappings
+    float _playerMovementPredictionStrength;
+    Vec2 _predictedPlayerTargetLocation;
+    bool _isSpawnListDirty;
     std::vector<Ref<BasicEnemyCharacter> > m_active;
     // EnemyDirector.EnemySpawnInfoWithCallback
     struct EnemySpawnRequest {
@@ -432,8 +474,6 @@ private:
     bool TrySpawnEnemyRequest(const EnemySpawnRequest& request);
     std::vector<EnemySpawnRequest> m_queue, m_forcedQueue;
     std::vector<Ref<AIDetectionController> > m_waitingBts;
-    bool m_bound;
-    float m_nextRepopulate;
 };
 
 } // namespace crab

@@ -82,6 +82,10 @@ public:
     bool SpawnMultipleBossesOnLastRegularBossFight, SpawnOffSpringWithBosses;
     float ChanceToSpawn2OffSpringInRun;
     float WildBossLootDropMultiplier;
+    // PENDING WildWildWorld_ChallengeData sets these: the chance a land / water-only regular enemy spawns as a boss,
+    // and each boss's weight over the run's progress
+    float ChanceToReplaceWaterOnlyEnemyWithBoss, ChanceToReplaceLandEnemyWithBoss;
+    std::vector<std::pair<int, AnimationCurve> > LandBossSpawnChances, WaterOnlyBossSpawnChances;
     float EntityStatProgressionTimeMultiplier, EntityStatProgressionValueMultiplier;
     // announced through WorldEvents.CarcinisationLevelChanged (this copy is dropped with each run)
     void SetCarcinisationLevel(int v);

@@ -66,24 +66,46 @@ struct RectInt {
     bool contains(int px, int py) const { return px >= x && px <= x + w && py >= y && py <= y + h; }
 };
 
+class BasicEnemyCharacter;
+
 class Region {
 public:
     Region(const RegionId& id, const RectInt& cells) : regionId(id), cells(cells), state(RS_Inactive), highestState(RS_Inactive),
-        timeLastRepopulated(-1000.0f) {}
+        timeLastRepopulated(0) {}
     RegionId regionId;
     RectInt cells;                 // associated grid cells (inclusive bounds)
     ERegionState state;
     ERegionState highestState;
     float timeLastRepopulated;
     std::vector<Ref<GameObject> > mapElements;   // spawned elements owned by this region
+    std::vector<Ref<BasicEnemyCharacter> > enemiesInRegion;
     bool hasBeenActivated() const { return highestState != RS_Inactive; }
-    bool allowsEnemies() const { return state >= RS_HighlySimulated; }
+    bool allowsEnemies() const { return state == RS_HighlySimulated || state == RS_Active; }
+    int NumEnemiesInRegion() const { return (int)enemiesInRegion.size(); }
+    // the first simulation populates the region; every state then loads or unloads what it keeps
+    void SetRegionState(ERegionState regionState);
+    void SetRegion_Inactive(bool shouldSaveAssociatedMapElements = true);
+    // a highly simulated region tops its enemies up every 10 s
+    void UpdateRegion();
+    // the enemy now walks in this region (it leaves the one it was associated to)
+    void AssociateEnemyToRegion(BasicEnemyCharacter* enemy);
+    void UnassociateEnemyToRegion(BasicEnemyCharacter* enemy);
     // every cell of the region (outside blocking brambles, of one terrain when asked), also listed by terrain
     void PopulateEmptyGridCells(std::vector<GridCellId>& gridCells, std::map<int, std::vector<GridCellId> >* terrainTypesInRegion,
                                 int optionalTerrainTypeToCheck = 0) const;
     // the region's map elements, for the spacing checks of new ones
     void PopulateKnownElements(std::vector<Ref<GameObject> >& elements) const;
     void AssociateMapElementToRegion(GameObject* mapElement) { mapElements.push_back(Ref<GameObject>(mapElement)); }
+private:
+    void SetRegion_Active();
+    void SetRegion_HighlySimulated();
+    void SetRegion_LowlySimulated();
+    void RecreateMapElements();
+    void RepopulateEnemiesInRegion();
+    // enemies still in the region are returned (an active boss is killed); ones that walked into another simulated
+    // region move there
+    void RemoveEnemiesInRegion();
+    void CleanupFoodInRegion(bool includeMutagenPoints, bool includeBossFruit);
 };
 
 // Data mirrors of the ScriptableObjects used by the generator
@@ -186,9 +208,15 @@ public:
     // MapElementsMappings.GetMapElement: the prefab of an EMapElement (null if unmapped)
     ObjRef GetMapElementPrefab(int mapElement) const;
 
-    // --- events (EnemyDirector etc. hook in here)
+    // --- enemies of the regions
+    // tops the region up to a draw of the time bracket's enemies per region: seeded archetype and rank picks, each
+    // enemy on the last free cell (of the shuffled list) its loadout spawns on; a mimic brings up to three lesser ones
+    void InitializeEnemiesInRegion(Region* region);
+    // the regions have been created: the enemies wait for the navmesh to be rebuilt
+    bool NeedsRebuildingNavMeshAfterCreatingRegions() const { return m_needsRebuildingNavMeshAfterCreatingRegions; }
+
+    // --- events
     Event1<Region*> OnRegionInitialized;            // first time a region becomes >= HighlySimulated
-    Event2<Region*, int> OnRegionStateChanged;      // (region, previous state)
     Event0 OnMapRecreated;
     Event0 ForceRebuildNavMesh;
 
@@ -205,7 +233,11 @@ private:
     bool TryAddBorderOverlayTileInDirection(const GridCellId& c, int terrain, int dir);
     void ExpandBoxInCells(int xMin, int xMax, int yMin, int yMax, const RectInt& prev);
     bool CheckNeedsToExpandRegions(bool force);
-    void SetRegionState(Region* r, ERegionState s);
+    // before the map exists the states are set straight away, afterwards one per update
+    void SetRegionsToState(const std::vector<RegionId>& regions, ERegionState state);
+    void DoSetRegionState(const RegionId& regionId, ERegionState state);
+    void UpdateRegions();
+    friend class Region;
     void InitializeRegion(Region* r);
     void RefreshKnownGridCellsAndTerrainTypesInRegion(Region* r);
     void InitializeTileDecorationsInRegion(Region* r);
@@ -224,6 +256,9 @@ private:
     ObjRef GetFoodSpawnerPrefabAtGridCell(const GridCellId& c) const;
     GameObject* CreateFoodSpawner(const GridCellId& c, const ObjRef& prefab);
     GameObject* SpawnMapElementInstance(const ObjRef& prefab, const Vec2& pos, Transform* parent);
+    // the spawned enemy's additional map elements; a wild boss also starts as one
+    static void OnSpawnedRegularEnemy(Component* listener, BasicEnemyCharacter* enemyCharacter);
+    static void OnSpawnedWildBoss(Component* listener, BasicEnemyCharacter* enemyCharacter);
     GridCellId TargetCell() const;
     Vec2 TargetVelocityDir() const;
     void fetchRing(const RegionId& center, int ring, std::vector<RegionId>& out) const;
@@ -281,7 +316,12 @@ private:
     AkEventRef m_brambleAppearSfx, m_brambleDisappearSfx;
     ObjRef m_terrainTerraformingVfxPrefab;
     void CreateBlockingBrambleAtGridCellId(const GridCellId& c, TileBase* blockingBrambleRuleTileToUse);
-    std::vector<std::pair<RegionId, int> > m_pendingStates;
+    std::vector<std::pair<RegionId, int> > m_pendingStates;         // _remainingRegionsToSetState
+    std::vector<Region*> m_regionsNeedingUpdating;
+    bool m_needsRebuildingNavMeshAfterCreatingRegions;
+    // _resuableEnemyRankRates / _resuableAllowedEnemyTypeSpawnRates (keys and weights)
+    std::vector<int> m_reusableEnemyRanks, m_reusableEnemyTypes;
+    std::vector<float> m_reusableEnemyRankWeights, m_reusableEnemyTypeWeights;
     std::vector<GridCellId> m_reusableCells;                        // _reusableGridCells
     std::map<int, std::vector<GridCellId> > m_reusableTerrainTypesInRegion;
     std::vector<Ref<GameObject> > m_reusableSpawnedElements;        // known elements of the region and its neighbours
