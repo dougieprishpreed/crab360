@@ -103,6 +103,13 @@ void WorldStats::load(const Node& d) {
     F(WillingnessToGiveUpChaseDuringDayMultiplier, 0.75f); F(WillingnessToGiveUpChaseDuringNightMultiplier, 0.9f);
     C(_willingnessToGiveUpChasingPlayerMultiplierBasedOnSocialStatCurve);
     F(_chanceToSpawnShinyEnemy, 0.001f); F(_regularShinyDamageMultiplier, 1.25f); F(_alphaShinyDamageMultiplier, 1.15f);
+    I(_shinyItemDropMultiplier, 1);
+    {
+        Node m = d.get("_endlessLevelFoodDropAmountMultiplier");
+        _endlessLevelFoodDropAmountMultiplier.clear();
+        for (u32 i = 0; i < m.size(); ++i) _endlessLevelFoodDropAmountMultiplier.push_back(m.f32(i));
+    }
+    TrackedEnemiesFoodDropMultiplier = 1;
     F(InitialCharmChance, 0.2f); F(TerrainEnvironmentDamageModifier, 1);
     F(TerrainEnvironmentTimeBetweenBuildupPlayerModifier, 1); F(TerrainEnvironmentTimeBetweenBuildupEnemyModifier, 1);
     MinDelayBeforeInitialWeatherEvents = 60;

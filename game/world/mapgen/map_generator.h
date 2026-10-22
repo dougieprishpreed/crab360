@@ -67,11 +67,14 @@ struct RectInt {
 };
 
 class BasicEnemyCharacter;
+class EdibleItem;
 
 class Region {
 public:
     Region(const RegionId& id, const RectInt& cells) : regionId(id), cells(cells), state(RS_Inactive), highestState(RS_Inactive),
         timeLastRepopulated(0) {}
+    // the port frees regions with their map: nothing keeps pointing at a deleted one
+    ~Region();
     RegionId regionId;
     RectInt cells;                 // associated grid cells (inclusive bounds)
     ERegionState state;
@@ -79,6 +82,7 @@ public:
     float timeLastRepopulated;
     std::vector<Ref<GameObject> > mapElements;   // spawned elements owned by this region
     std::vector<Ref<BasicEnemyCharacter> > enemiesInRegion;
+    std::vector<Ref<EdibleItem> > ediblesInRegion;
     bool hasBeenActivated() const { return highestState != RS_Inactive; }
     bool allowsEnemies() const { return state == RS_HighlySimulated || state == RS_Active; }
     int NumEnemiesInRegion() const { return (int)enemiesInRegion.size(); }
@@ -90,6 +94,8 @@ public:
     // the enemy now walks in this region (it leaves the one it was associated to)
     void AssociateEnemyToRegion(BasicEnemyCharacter* enemy);
     void UnassociateEnemyToRegion(BasicEnemyCharacter* enemy);
+    void AssociateEdibleItemToRegion(EdibleItem* edibleItem);
+    void UnassociateEdibleItemToRegion(EdibleItem* edibleItem);
     // every cell of the region (outside blocking brambles, of one terrain when asked), also listed by terrain
     void PopulateEmptyGridCells(std::vector<GridCellId>& gridCells, std::map<int, std::vector<GridCellId> >* terrainTypesInRegion,
                                 int optionalTerrainTypeToCheck = 0) const;
@@ -105,6 +111,7 @@ private:
     // enemies still in the region are returned (an active boss is killed); ones that walked into another simulated
     // region move there
     void RemoveEnemiesInRegion();
+    // the region's food goes back to its pools (mutagen points and boss fruit only when asked; mimics stay)
     void CleanupFoodInRegion(bool includeMutagenPoints, bool includeBossFruit);
 };
 

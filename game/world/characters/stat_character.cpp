@@ -8,6 +8,8 @@
 #include "../statuses/status_controller.h"
 #include "../heat_and_cold/thermometer.h"
 #include "../biomes/weather.h"
+#include "../../helpers/animation_events.h"
+#include "../../feedbacks/mmf.h"
 #include <algorithm>
 
 namespace crab {
@@ -220,7 +222,8 @@ StatCharacter::StatCharacter()
       _hpRegenerator(0), _reachParentTransform(0), _rigidbody(0), _gridCellTrackable(0), _waterLevelController(0), _thermometer(0), _statusControllerParent(0),
       _hitReactionControllerParent(0), _hitReactionControllerScaleMultiplier(1), _courtedTargetControllerParent(0),
       _courtedTargetControllerScaleMultiplier(1), m_charmController(0), m_sprintMode(Sprint_None), m_timeLastSprinting(-1000),
-      m_soakCooldown(1), m_statsBound(false), m_baseRadius(0.5f), m_terrainBound(false) {}
+      m_soakCooldown(1), m_statsBound(false), m_baseRadius(0.5f), m_terrainBound(false), _animationStateChangedEventReceiver(0),
+      _disappearFromMapFeedback(0), m_animationEventsBound(false), m_deathAnimFinished(false) {}
 
 void StatCharacter::load(LoadContext& ctx, const Node& d) {
     Character::load(ctx, d);
@@ -228,7 +231,9 @@ void StatCharacter::load(LoadContext& ctx, const Node& d) {
         kPC("_physicalCollider"), kHR("_hpRegenerator"), kRPT("_reachParentTransform"), kRB("_rigidbody"),
         kGCT("_gridCellTrackable"), kWLC("_waterLevelController"), kTherm("_thermometer"), kSCP("_statusControllerParent"),
         kHRP("_hitReactionControllerParent"), kHRS("_hitReactionControllerScaleMultiplier"), kCTP("_courtedTargetControllerParent"),
-        kCTS("_courtedTargetControllerScaleMultiplier");
+        kCTS("_courtedTargetControllerScaleMultiplier"), kASR("_animationStateChangedEventReceiver"), kDis("_disappearFromMapFeedback");
+    _animationStateChangedEventReceiver = ctx.get<AnimationStateChangedEventReceiver>(d[kASR]);
+    _disappearFromMapFeedback = ctx.get<MMFeedbacks>(d[kDis]);
     _attackManager = (CharacterAttackManager*)ctx.component(d[kAM]);
     _dashManager = (CharacterDashManager*)ctx.component(d[kDM]);
     _movementController = ctx.get<AMovementController>(d[kMC]);
@@ -267,6 +272,28 @@ void StatCharacter::Initialization() {
 }
 
 void StatCharacter::OnCurrentTerrainTypeDataChanged(WorldMapGridCellTrackable*, int) { RecalculateMovementSpeed(); }
+
+void StatCharacter::OnDeath() {
+    m_deathAnimFinished = false;
+    Character::OnDeath();
+}
+
+void StatCharacter::OnStateMachineEventExited(const AnimatorStateEventInfo& stateEventInfo) {
+    if (!stateEventInfo.is("Death")) return;
+    if (CharacterHealth && CharacterHealth->IsAlive()) CRAB_LOG("[%s] completed dying animation while alive\n", name());
+    FinishDeathAnimation();
+}
+
+void StatCharacter::FinishDeathAnimation() {
+    if (m_deathAnimFinished) return;
+    m_deathAnimFinished = true;
+    OnDeathAnimFinished();
+}
+
+void StatCharacter::OnDeathAnimFinished() {
+    if (_disappearFromMapFeedback) _disappearFromMapFeedback->PlayFeedbacks(transform()->position(), 1.0f);
+    OnDeathAnimComplete.invoke(this);
+}
 
 void StatCharacter::RecalculateSoakCooldownEffect() {
     WeatherController* w = WeatherController::instance();
@@ -312,6 +339,10 @@ void StatCharacter::onStatusRemoved(int s) {
 
 void StatCharacter::onEnable() {
     Character::onEnable();
+    if (_animationStateChangedEventReceiver && !m_animationEventsBound) {
+        _animationStateChangedEventReceiver->OnStateExitEvent.add<StatCharacter, &StatCharacter::OnStateMachineEventExited>(this);
+        m_animationEventsBound = true;
+    }
     if (m_animator) m_animator->setBool("Alive", true);
     if (EnemyDirector* dir = EnemyDirector::instance()) {
         if (_statusControllerParent) m_statusController = dir->GetStatusController(this, _statusControllerParent);
@@ -322,6 +353,11 @@ void StatCharacter::onEnable() {
 
 void StatCharacter::onDisable() {
     Character::onDisable();
+    if (m_animationEventsBound) {
+        if (_animationStateChangedEventReceiver)
+            _animationStateChangedEventReceiver->OnStateExitEvent.remove<StatCharacter, &StatCharacter::OnStateMachineEventExited>(this);
+        m_animationEventsBound = false;
+    }
     EnemyDirector* dir = EnemyDirector::instance();
     if (StatusController* sc = GetStatusController()) {
         if (dir) dir->ReturnStatusController(sc);
@@ -648,12 +684,13 @@ void PlayerCharacter::OnDeath() {
         _deathAnimator->gameObject()->setActive(true);
         _deathAnimator->setTrigger("Death");
     }
-    world().invoke(this, &PlayerCharacter::OnDeathAnimFinished, 1.5f);
+    // (the port's fallback in case the "Death" state's exit event doesn't come)
+    world().invoke(static_cast<StatCharacter*>(this), &StatCharacter::FinishDeathAnimation, 1.5f);
     WorldEvents::PlayerLost.invoke(RunEndReason_Died);
 }
 
 void PlayerCharacter::OnDeathAnimFinished() {
-    OnDeathAnimComplete.invoke(this);
+    StatCharacter::OnDeathAnimFinished();
     OnPlayerDied.invoke(this);
 }
 

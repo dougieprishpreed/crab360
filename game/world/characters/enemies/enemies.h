@@ -217,18 +217,35 @@ private:
 class DropItemsOnDeath : public CharacterAbility {
     CRAB_DECLARE_COMPONENT(DropItemsOnDeath)
 public:
-    DropItemsOnDeath() : _dropChancesData(0), _dropRadius(0.1f, 3.0f), ShouldBeAffectedByWildBossLootDropMultiplier(false), m_dropped(false) {}
+    DropItemsOnDeath()
+        : _dropChancesData(0), _waitForDeathAnimationToComplete(false), _dropRadius(0.1f, 3.0f), _statCharacter(0), _dropOnDeath(true),
+          _droppedBossFruit(false), _wasTracked(false), ShouldBeAffectedByWildBossLootDropMultiplier(false), JawsNeckBiteDropMultiplier(1),
+          m_bound(false), m_dropped(false) {}
     void load(LoadContext& ctx, const Node& d);
+    void PreInitialization();
+    void onEnable();
+    void onDisable();
+    void onDestroy();
+    // on death, or once the death animation completes when the prefab waits for it
     void OnDeath();
     void OnRespawn() { m_dropped = false; }
+    // the food (more for a shiny or tracked enemy, a wild boss, a Jaws neck bite and the endless level), the mutagen
+    // points and the boss fruit; returns the food dropped
     int DropItems();
     FoodDropChancesData* _dropChancesData;
+    bool _waitForDeathAnimationToComplete;
     Vec2 _dropRadius;
     // a wild boss: the drops scale with WorldStats.WildBossLootDropMultiplier
     bool ShouldBeAffectedByWildBossLootDropMultiplier;
+    // set by Jaws' neck bite on the enemy it is killing (reset when disabled)
+    float JawsNeckBiteDropMultiplier;
     static int s_totalDropped;
 private:
-    bool m_dropped;
+    void OnDeathAnimComplete(StatCharacter* statCharacter);
+    void OnStatusAdded(int status);
+    StatCharacter* _statCharacter;
+    bool _dropOnDeath, _droppedBossFruit, _wasTracked;
+    bool m_bound, m_dropped;
 };
 
 // World.Characters.EnemyPassiveCharmController: passive charming is not ported yet;
@@ -276,9 +293,9 @@ public:
 private:
     // joins the simulated region it walked into; one that is not simulated returns it
     void OnCurrentRegionChanged(WorldMapGridCellTrackable* trackable, RegionId oldRegion, RegionId newRegion);
+    void OnDeathAnimFinished();
     void onHealthDeath(Health* h);
     void onTookHit(float damage, GameObject* instigator);
-    void destroySelf();
     void InitEnemyInstanceStatsIfNeeded();
     BasicEnemyStatsData* _basicEnemyStats;
     EnemyAttackManager* _enemyAttackManager;
@@ -286,7 +303,6 @@ private:
     NavMeshAgent* _navMeshAgent;
     NavMeshController* _navMeshController;
     BehaviorTree* _behaviourTree;
-    MMFeedbacks* _disappearFromMapFeedback;
     Ref<GameObject> _shinyVfxRoot;
     Vec2 _regularMass, _alphaMass;
     EnemyStats m_stats;             // _enemyStatsForThisInstance

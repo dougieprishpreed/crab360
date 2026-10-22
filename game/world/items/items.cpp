@@ -57,15 +57,24 @@ void EdibleItem::awake() {
     if (EdibleManager* m = EdibleManager::instance()) m->RegisterEdibleItem(this);
 }
 
+// (destroyed without going back to its pool: a scene change)
 void EdibleItem::onDestroy() {
+    if (!m_returned) LeaveRegion();
     if (EdibleManager* m = EdibleManager::instance()) m->UnregisterEdibleItem(this);
 }
 
 void EdibleItem::Initialize(Region* region) {
-    m_region = region;
     CurrentState = Edible_Uneaten;
     m_returned = false;
     SetNumBitesRemaining(_numBitesRequired);
+    if (CanBeAssociatedToRegion() && region) region->AssociateEdibleItemToRegion(this);
+    m_region = region;
+}
+
+void EdibleItem::LeaveRegion() {
+    if (!m_region) return;
+    if (CanBeAssociatedToRegion()) m_region->UnassociateEdibleItemToRegion(this);
+    m_region = 0;
 }
 
 // carried (the thief): one holder at a time, put down only by that holder
@@ -117,6 +126,8 @@ void EdibleItem::FinishedEating(EdibleItemConsumer* consumer) {
 void EdibleItem::ReturnToPool() {
     if (m_returned) return;
     m_returned = true;
+    if (!m_region) CRAB_LOG("EdibleItem: returning %s to its pool without a region\n", name());
+    LeaveRegion();
     if (EdibleManager* m = EdibleManager::instance()) m->UnregisterEdibleItem(this);
     world().destroy(gameObject());
 }
@@ -164,6 +175,12 @@ void BasicFood::onDisable() {
 void BasicFood::Initialize(Region* region) {
     EdibleItem::Initialize(region);
     KilledByCharacterType = 0;
+    // food that lands on a bramble wall can't be reached: it goes back to its pool
+    MapGenerator* mg = MapGenerator::instance();
+    if (mg && isActiveAndEnabled() && mg->IsGridCellOnBlockingBrambleTileWallCell(mg->GetGridCellIdFromWorldPos(transform()->position2()))) {
+        CRAB_LOG("BasicFood: got stuck on bramble, returning %s to its pool\n", name());
+        ReturnToPool();
+    }
 }
 
 // carried food moves with its holder; put down it is static again
@@ -428,11 +445,38 @@ BasicFood* FoodSpawningHelpers::CreateRandomFood(const FoodDropChancesData* data
     return f;
 }
 
-BossFruit* FoodSpawningHelpers::CreateBossFruit(const Vec2& worldPos) {
+// ItemMappings.GetItemPrefab
+static ObjRef item_prefab(int itemType) {
     static const Key kMap("_itemMappings"), kPrefab("Prefab");
     SerializedDict items;
     items.load(GlobalGameData::field("_itemMappings")[kMap]);
-    ObjRef prefab = items.findInt(EdibleType_BossFruit)[kPrefab].asRef();
+    return items.findInt(itemType)[kPrefab].asRef();
+}
+
+MutagenPickup* FoodSpawningHelpers::CreateMutagenPickup(const Vec2& worldPos) {
+    ObjRef prefab = item_prefab(EdibleType_MutagenPoint);
+    if (prefab.isNull()) return 0;
+    GameObject* go = world().instantiateAt(prefab, Vec3(worldPos.x, worldPos.y, 0), Quat(), 0);
+    if (!go) return 0;
+    MutagenPickup* m = go->getComponent<MutagenPickup>();
+    if (!m) { world().destroy(go); return 0; }
+    MapGenerator* mg = MapGenerator::instance();
+    if (mg) m->Initialize(mg->GetRegionFromWorldPos(worldPos));
+    return m;
+}
+
+int FoodSpawningHelpers::CalculateNumFoodItemsToDrop(int originalAmount, int min) {
+    TimeManager* tm = TimeManager::instance();
+    if (!tm || tm->ExtinctionLevel < 1) return originalAmount;
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws || ws->_endlessLevelFoodDropAmountMultiplier.empty()) return originalAmount;
+    int level = crab_min(tm->ExtinctionLevel, (int)ws->_endlessLevelFoodDropAmountMultiplier.size());
+    int amount = RoundingHelpers::RoundWithChanceToInt((float)originalAmount * ws->_endlessLevelFoodDropAmountMultiplier[level - 1]);
+    return crab_max(0, crab_max(min, amount));
+}
+
+BossFruit* FoodSpawningHelpers::CreateBossFruit(const Vec2& worldPos) {
+    ObjRef prefab = item_prefab(EdibleType_BossFruit);
     if (prefab.isNull()) return 0;
     GameObject* go = world().instantiateAt(prefab, Vec3(worldPos.x, worldPos.y, 0), Quat(), 0);
     if (!go) return 0;

@@ -67,6 +67,10 @@ public:
         return isDay ? WillingnessToGiveUpChaseDuringDayMultiplier : WillingnessToGiveUpChaseDuringNightMultiplier;
     }
     float _chanceToSpawnShinyEnemy, _regularShinyDamageMultiplier, _alphaShinyDamageMultiplier;
+    int _shinyItemDropMultiplier;
+    std::vector<float> _endlessLevelFoodDropAmountMultiplier;     // per endless level (the last one beyond)
+    // PENDING Tracker_EvoAbility raises it: food dropped by enemies the player tracked
+    float TrackedEnemiesFoodDropMultiplier;
     float InitialCharmChance;
     float TerrainEnvironmentDamageModifier;
     float TerrainEnvironmentTimeBetweenBuildupPlayerModifier, TerrainEnvironmentTimeBetweenBuildupEnemyModifier;

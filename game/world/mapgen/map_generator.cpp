@@ -4,6 +4,7 @@
 #include "../time/time_manager.h"
 #include "../world_events.h"
 #include "../characters/enemies/enemies.h"
+#include "../items/items.h"
 #include "../bosses/boss_entity.h"
 #include "../ai/ai_detection.h"
 #include "../../../engine/core/noise.h"
@@ -872,9 +873,49 @@ void Region::RemoveEnemiesInRegion() {
     enemiesInRegion.clear();
 }
 
-// PENDING edible items per region (Region.AssociateEdibleItemToRegion): food left in an unloaded region (but
-// mutagen points and boss fruit) is returned to its pool
-void Region::CleanupFoodInRegion(bool, bool) {}
+void Region::CleanupFoodInRegion(bool includeMutagenPoints, bool includeBossFruit) {
+    for (int i = (int)ediblesInRegion.size() - 1; i >= 0; --i) {
+        if (i >= (int)ediblesInRegion.size()) continue;      // returned food leaves the list
+        EdibleItem* e = ediblesInRegion[i].get();
+        if (!e) continue;
+        int type = e->EdibleType();
+        if (type == EdibleType_MimicFruit || (type == EdibleType_MutagenPoint && !includeMutagenPoints) ||
+            (type == EdibleType_BossFruit && !includeBossFruit))
+            continue;
+        e->ReturnToPool();
+    }
+    ediblesInRegion.clear();
+}
+
+void Region::AssociateEdibleItemToRegion(EdibleItem* edibleItem) {
+    if (!edibleItem) return;
+    for (u32 i = 0; i < ediblesInRegion.size(); ++i)
+        if (ediblesInRegion[i].get() == edibleItem) {
+            CRAB_LOG("Region: tried adding the same edible item to the existing list\n");
+            break;
+        }
+    ediblesInRegion.push_back(Ref<EdibleItem>(edibleItem));
+}
+
+void Region::UnassociateEdibleItemToRegion(EdibleItem* edibleItem) {
+    if (!edibleItem) return;
+    for (u32 i = 0; i < ediblesInRegion.size(); ++i)
+        if (ediblesInRegion[i].get() == edibleItem) {
+            ediblesInRegion.erase(ediblesInRegion.begin() + i);
+            return;
+        }
+}
+
+Region::~Region() {
+    for (u32 i = 0; i < ediblesInRegion.size(); ++i)
+        if (EdibleItem* e = ediblesInRegion[i].get()) e->ForgetRegion(this);
+    if (EnemyDirector* dir = EnemyDirector::instance()) {
+        std::map<BasicEnemyCharacter*, Region*>& associated = dir->CurrentRegionAssociatedToEnemy;
+        for (std::map<BasicEnemyCharacter*, Region*>::iterator it = associated.begin(); it != associated.end();)
+            if (it->second == this) associated.erase(it++);
+            else ++it;
+    }
+}
 
 void Region::AssociateEnemyToRegion(BasicEnemyCharacter* enemy) {
     if (!enemy) return;
@@ -1235,12 +1276,6 @@ GameObject* MapGenerator::CreateFoodSpawner(const GridCellId& c, const ObjRef& p
     return go;
 }
 
-// RoundingHelpers.RoundWithChanceToInt: up by the chance of the fraction
-static int round_with_chance_to_int(float value) {
-    float f = floorf(value);
-    return Random::range(0.0f, 1.0f) > value - f ? (int)f : (int)ceil((double)value);
-}
-
 // (vegetation % + 1) x the time bracket's food providers per region, from the last of the shuffled cells; until the map
 // is up, never within 3 cells of the start axes
 void MapGenerator::InitializeFoodSpawnersInRegion(Region* r) {
@@ -1248,7 +1283,7 @@ void MapGenerator::InitializeFoodSpawnersInRegion(Region* r) {
     TimeManager* tm = TimeManager::instance();
     WorldStats* ws = WorldStats::Instance();
     if (!tm || !ws) return;
-    int count = round_with_chance_to_int((ws->VegetationSpawningPercentageIncrease.floatValue() + 1.0f) * tm->CurrentSnapshot().numFoodProvidersPerRegion());
+    int count = RoundingHelpers::RoundWithChanceToInt((ws->VegetationSpawningPercentageIncrease.floatValue() + 1.0f) * tm->CurrentSnapshot().numFoodProvidersPerRegion());
     int index = (int)m_reusableCells.size() - 1;
     while (count >= 1 && index >= 0) {
         GridCellId c = m_reusableCells[index];

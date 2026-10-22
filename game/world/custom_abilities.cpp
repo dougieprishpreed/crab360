@@ -19,12 +19,6 @@ static StatCharacter* stat_character_of(Character* c) {
     return c && c->typeInfo()->isA(&StatCharacter::s_type) ? static_cast<StatCharacter*>(c) : 0;
 }
 
-// RoundingHelpers.RoundWithChanceToInt
-static int round_with_chance_to_int(float v) {
-    float f = floorf(v);
-    return (int)f + (Random::value() < (v - f) ? 1 : 0);
-}
-
 void AutoRetaliate::load(LoadContext& ctx, const Node& d) {
     CharacterAbility::load(ctx, d);
     static const Key kAnim("_optionalEnemyAnimator"), kAvoid("_triggerWhenAvoidingDamage"), kPct("DamageReturnedPercentage"),
@@ -161,7 +155,7 @@ void AutoRetaliate::ApplyAutoRetaliateDamage(float originalDamage, Health* enemy
     float poison = sc->ApplyGeneralDamageModifier(sc->EntityStats()->BaseAbilityDamage.value());
     float between = TimeBetweenPoisonDamageApplications;
     if (hiding) between /= HideSpikedEffectsMultiplier;
-    int repeats = round_with_chance_to_int(DurationOfPoisonDamage / between);
+    int repeats = RoundingHelpers::RoundWithChanceToInt(DurationOfPoisonDamage / between);
     if (DamageStatusController* dsc = enemyHealth->getComponent<DamageStatusController>())
         dsc->ApplyPoisonDamage(PoisonDamageMultiplier * poison, gameObject(), Vec3(), repeats, between, true, 0);
 }

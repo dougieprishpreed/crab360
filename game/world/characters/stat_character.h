@@ -22,6 +22,9 @@ class ACharacterThermometer;
 class HitReactionController;
 class CourtedTargetController;
 class StatCharacter;
+class AnimationStateChangedEventReceiver;
+struct AnimatorStateEventInfo;
+class MMFeedbacks;
 
 // World.Statuses.EAppliedStatus (flags)
 enum EAppliedStatus {
@@ -152,6 +155,11 @@ public:
     void onDisable();
     void onDestroy();
     void onCollisionEnter2D(const Collision2D& c);
+    void OnDeath();
+    // the animator's "Death" state ended (or the port's fallback timer ran out): once per death
+    void FinishDeathAnimation();
+    // plays the disappear-from-map feedback and announces OnDeathAnimComplete
+    virtual void OnDeathAnimFinished();
 
     virtual AEntityStats* EntityStats() = 0;
     virtual void SetupInitialStats();
@@ -214,7 +222,11 @@ protected:
     void onStatusAdded(int s);
     void onStatusRemoved(int s);
     virtual void OnCurrentTerrainTypeDataChanged(WorldMapGridCellTrackable* gridPos, int terrainType);
+    void OnStateMachineEventExited(const AnimatorStateEventInfo& stateEventInfo);
     bool m_terrainBound;
+    AnimationStateChangedEventReceiver* _animationStateChangedEventReceiver;
+    MMFeedbacks* _disappearFromMapFeedback;
+    bool m_animationEventsBound, m_deathAnimFinished;
     CharacterAttackManager* _attackManager;
     CharacterDashManager* _dashManager;
     AMovementController* _movementController;

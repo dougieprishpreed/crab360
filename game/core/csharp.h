@@ -290,6 +290,12 @@ struct HashCode {
     static int Combine(int value1, int value2);
 };
 
+// Helpers.RoundingHelpers
+struct RoundingHelpers {
+    // rounds up by the chance of the fraction
+    static int RoundWithChanceToInt(float value);
+};
+
 // Deterministic PRNG (System.Random replacement - not bit-identical to .NET)
 class SeededRandom {
 public:

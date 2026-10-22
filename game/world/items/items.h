@@ -68,8 +68,14 @@ public:
     int NumBitesRemaining() const { return m_numBitesRemaining; }
     void SetNumBitesRemaining(int n) { m_numBitesRemaining = n; NumBitesRemainingChanged(); }
     Region* region() const { return m_region; }
+    // the port frees regions with their map
+    void ForgetRegion(Region* r) { if (m_region == r) m_region = 0; }
     bool IsPickedUp() const { return m_isPickedUp; }
 protected:
+    // the region keeps track of it (to clean it up when unloaded)
+    virtual bool CanBeAssociatedToRegion() const { return true; }
+    // OnReturnedBackToSpawningPool: it leaves its region
+    void LeaveRegion();
     ObjRef _onPlayerFinishedEatingCurrentFoodVfxPrefab, _onPlayerFinishedEatingAllFoodVfxPrefab;
     int m_numBitesRemaining;
     Region* m_region;
@@ -144,6 +150,8 @@ public:
     int EdibleType() const { return EdibleType_BossFruit; }
     int Rarity() const { return ERarity_Boss; }
     void FinishedEating(EdibleItemConsumer* consumer);
+protected:
+    bool CanBeAssociatedToRegion() const { return false; }
 };
 
 class EdibleManager : public Singleton<EdibleManager> {
@@ -181,6 +189,9 @@ struct FoodSpawningHelpers {
     static BasicFood* CreateRandomFood(const FoodDropChancesData* data, const Vec2& worldPos, bool allowHpFood);
     // the BossFruit prefab of the ItemMappings (GlobalGameDataHolder._itemMappings)
     static BossFruit* CreateBossFruit(const Vec2& worldPos);
+    static MutagenPickup* CreateMutagenPickup(const Vec2& worldPos);
+    // endless levels scale the drops (WorldStats._endlessLevelFoodDropAmountMultiplier), never under min
+    static int CalculateNumFoodItemsToDrop(int originalAmount, int min);
     static int s_numUnsuccessfulHpSpawns;
 };
 

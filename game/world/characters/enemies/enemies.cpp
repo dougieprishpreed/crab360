@@ -472,33 +472,94 @@ int DropItemsOnDeath::s_totalDropped = 0;
 
 void DropItemsOnDeath::load(LoadContext& ctx, const Node& d) {
     CharacterAbility::load(ctx, d);
-    static const Key kData("_dropChancesData"), kR("_dropRadius");
+    static const Key kData("_dropChancesData"), kR("_dropRadius"), kWait("_waitForDeathAnimationToComplete");
     _dropChancesData = load_so<FoodDropChancesData>(d[kData]);
     _dropRadius = d[kR].asVec2(Vec2(0.1f, 3.0f));
+    _waitForDeathAnimationToComplete = d[kWait].asBool();
+}
+
+void DropItemsOnDeath::PreInitialization() {
+    CharacterAbility::PreInitialization();
+    _statCharacter = _character && _character->typeInfo()->isA(&StatCharacter::s_type) ? static_cast<StatCharacter*>(_character) : 0;
+    if (!_statCharacter || m_bound) return;
+    m_bound = true;
+    _dropOnDeath = !_waitForDeathAnimationToComplete || _statCharacter->IsPlayerCharacter();
+    if (!_dropOnDeath) _statCharacter->OnDeathAnimComplete.add<DropItemsOnDeath, &DropItemsOnDeath::OnDeathAnimComplete>(this);
+    _statCharacter->Status().OnStatusAdded.add<DropItemsOnDeath, &DropItemsOnDeath::OnStatusAdded>(this);
+    if (_statCharacter->Status().HasStatus(Status_Tracked)) _wasTracked = true;
+}
+
+void DropItemsOnDeath::onEnable() {
+    m_dropped = false;
+    _droppedBossFruit = false;
+}
+
+void DropItemsOnDeath::onDisable() { JawsNeckBiteDropMultiplier = 1; }
+
+void DropItemsOnDeath::onDestroy() {
+    if (_statCharacter && m_bound) {
+        _statCharacter->OnDeathAnimComplete.remove<DropItemsOnDeath, &DropItemsOnDeath::OnDeathAnimComplete>(this);
+        _statCharacter->Status().OnStatusAdded.remove<DropItemsOnDeath, &DropItemsOnDeath::OnStatusAdded>(this);
+    }
+    m_bound = false;
+    _statCharacter = 0;
+}
+
+void DropItemsOnDeath::OnStatusAdded(int status) {
+    if (status == Status_Tracked) _wasTracked = true;
 }
 
 void DropItemsOnDeath::OnDeath() {
-    if (m_dropped) return;
-    m_dropped = true;
-    DropItems();
+    if (_dropOnDeath) DropItems();
+}
+
+void DropItemsOnDeath::OnDeathAnimComplete(StatCharacter*) {
+    if (!_dropOnDeath) DropItems();
 }
 
 int DropItemsOnDeath::DropItems() {
-    if (!_dropChancesData) return 0;
+    if (m_dropped) return 0;           // (the port also calls OnDeath directly)
+    m_dropped = true;
+    if (!_dropChancesData) {
+        CRAB_LOG("DropItemsOnDeath: %s does not have a valid DropFoodOnDeathData data set\n", name());
+        return 0;
+    }
+    if (!_statCharacter) return 0;
+    WorldStats* ws = WorldStats::Instance();
     int n = _dropChancesData->NumFoodItemsToDrop();
-    if (ShouldBeAffectedByWildBossLootDropMultiplier)
-        if (WorldStats* ws = WorldStats::Instance()) n = (int)ceilf((float)n * ws->WildBossLootDropMultiplier);
-    Vec2 pos = transform()->position2();
+    if (!_statCharacter->IsPlayerCharacter()) {
+        BasicEnemyCharacter* enemy = _statCharacter->typeInfo()->isA(&BasicEnemyCharacter::s_type) ? static_cast<BasicEnemyCharacter*>(_statCharacter) : 0;
+        if (enemy && enemy->detection() && enemy->detection()->IsShiny() && ws) n *= ws->_shinyItemDropMultiplier;
+        if (_wasTracked && ws) n = RoundingHelpers::RoundWithChanceToInt((float)n * ws->TrackedEnemiesFoodDropMultiplier);
+    }
+    if (ShouldBeAffectedByWildBossLootDropMultiplier && ws) n = (int)ceil((double)((float)n * ws->WildBossLootDropMultiplier));
+    n = RoundingHelpers::RoundWithChanceToInt((float)n * JawsNeckBiteDropMultiplier);
+    n = FoodSpawningHelpers::CalculateNumFoodItemsToDrop(n, 1);
     int made = 0;
     for (int i = 0; i < n; ++i) {
         Vec2 p;
-        if (!FoodSpawningHelpers::TryCalculateDropPoint(pos, _dropRadius, p, false)) {
-            Vec2 r = Random::insideUnitCircle();
-            p = pos + r * Random::range(_dropRadius.x, _dropRadius.y);
+        if (!FoodSpawningHelpers::TryCalculateDropPoint(transform()->position2(), _dropRadius, p, true)) continue;
+        BasicFood* f = FoodSpawningHelpers::CreateRandomFood(_dropChancesData, p, true);
+        if (!f) return made;
+        ++made;
+        // meat and fish remember what kind of character made the kill
+        if (f->FoodType() == FoodType_Meat || f->FoodType() == FoodType_Fish) {
+            GameObject* instigator = _health ? _health->LastDamageInstigator.get() : 0;
+            IAttackableEntity* entity = 0;     // GetComponentInParent<IAttackableEntity>
+            for (Transform* t = instigator ? instigator->transform() : 0; t && !entity; t = t->parent())
+                entity = t->gameObject()->getInterface<IAttackableEntity>();
+            f->KilledByCharacterType = entity ? entity->EntityCharacterType() : 0;
         }
-        if (FoodSpawningHelpers::CreateRandomFood(_dropChancesData, p, true)) ++made;
     }
     s_totalDropped += made;
+    int mutagen = _dropChancesData->NumMutagenToDrop();
+    if (ShouldBeAffectedByWildBossLootDropMultiplier && ws) mutagen = (int)ceil((double)((float)mutagen * ws->WildBossLootDropMultiplier));
+    for (int i = 0; i < mutagen; ++i) {
+        Vec2 p;
+        if (FoodSpawningHelpers::TryCalculateDropPoint(transform()->position2(), _dropRadius, p, true)) FoodSpawningHelpers::CreateMutagenPickup(p);
+    }
+    if (!_droppedBossFruit && _dropChancesData->_canDropBossFruit)
+        if (EnemyDirector* dir = EnemyDirector::instance()) dir->DropBossFruit(transform()->position2());
     return made;
 }
 
@@ -523,7 +584,7 @@ CRAB_REGISTER_SCRIPT(BasicEnemyCharacter, "World.Characters.Enemies.BasicEnemyCh
 
 BasicEnemyCharacter::BasicEnemyCharacter()
     : _basicEnemyStats(0), _enemyAttackManager(0), _aiDetectionController(0), _navMeshAgent(0), _navMeshController(0),
-      _behaviourTree(0), _disappearFromMapFeedback(0), _regularMass(0.8f, 1.0f), _alphaMass(1.1f, 1.4f),
+      _behaviourTree(0), _regularMass(0.8f, 1.0f), _alphaMass(1.1f, 1.4f),
       _lastNormalizedTimeEnemyStatsWereUpdated(0), m_statsReady(false), m_instanceStatsGenerated(false), m_dead(false), m_registered(false),
       m_regionBound(false), m_deathTime(-1) {}
 
@@ -532,7 +593,7 @@ BasicEnemyCharacter::~BasicEnemyCharacter() {}
 void BasicEnemyCharacter::load(LoadContext& ctx, const Node& d) {
     StatCharacter::load(ctx, d);
     static const Key kStats("_basicEnemyStats"), kEAM("_enemyAttackManager"), kAI("_aiDetectionController"), kAgent("_navMeshAgent"),
-        kNav("_navMeshController"), kBT("_behaviourTree"), kDis("_disappearFromMapFeedback"), kShiny("_shinyVfxRoot"),
+        kNav("_navMeshController"), kBT("_behaviourTree"), kShiny("_shinyVfxRoot"),
         kRM("_regularEnemyDynamicMassVariation"), kAM("_alphaEnemyDynamicMassVariation");
     _basicEnemyStats = load_so<BasicEnemyStatsData>(d[kStats]);
     _enemyAttackManager = ctx.get<EnemyAttackManager>(d[kEAM]);
@@ -540,7 +601,6 @@ void BasicEnemyCharacter::load(LoadContext& ctx, const Node& d) {
     _navMeshAgent = ctx.get<NavMeshAgent>(d[kAgent]);
     _navMeshController = ctx.get<NavMeshController>(d[kNav]);
     _behaviourTree = ctx.get<BehaviorTree>(d[kBT]);
-    _disappearFromMapFeedback = ctx.get<MMFeedbacks>(d[kDis]);
     _shinyVfxRoot = ctx.gameObject(d[kShiny]);
     _regularMass = d[kRM].asVec2(Vec2(0.8f, 1.0f));
     _alphaMass = d[kAM].asVec2(Vec2(1.1f, 1.4f));
@@ -659,11 +719,15 @@ void BasicEnemyCharacter::OnDeath() {
         ++d->TotalEnemiesKilled;
         d->UnregisterEnemy(this);
     }
-    if (_disappearFromMapFeedback) _disappearFromMapFeedback->PlayFeedbacks(transform()->position(), 1.0f);
-    world().invoke(this, &BasicEnemyCharacter::destroySelf, 1.5f);
+    // the "Death" state's exit finishes it (the port's fallback in case that event doesn't come)
+    world().invoke(static_cast<StatCharacter*>(this), &StatCharacter::FinishDeathAnimation, 5.0f);
 }
 
-void BasicEnemyCharacter::destroySelf() { world().destroy(gameObject()); }
+// the death animation is over: back to the pool
+void BasicEnemyCharacter::OnDeathAnimFinished() {
+    StatCharacter::OnDeathAnimFinished();
+    Despawn();
+}
 
 void BasicEnemyCharacter::Despawn() {
     if (EnemyDirector* d = EnemyDirector::instance()) d->UnregisterEnemy(this);
