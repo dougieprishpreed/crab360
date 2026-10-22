@@ -483,6 +483,9 @@
     <ClCompile Include="..\..\game\world\evolutions\evolution.cpp">
       <Filter>game\world\evolutions</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\evolutions\evolution_choice_helper.cpp">
+      <Filter>game\world\evolutions</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\evolutions\passives_gen.cpp">
       <Filter>game\world\evolutions</Filter>
     </ClCompile>
@@ -840,6 +843,9 @@
       <Filter>game\world\events</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\evolutions\evolution.h">
+      <Filter>game\world\evolutions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\evolutions\evolution_choice_helper.h">
       <Filter>game\world\evolutions</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\heat_and_cold\thermometer.h">

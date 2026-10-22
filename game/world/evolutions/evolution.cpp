@@ -1,4 +1,5 @@
 #include "evolution.h"
+#include "evolution_choice_helper.h"
 #include "../characters/stat_character.h"
 #include "../time/time_manager.h"
 #include "../world_events.h"
@@ -217,7 +218,10 @@ void EvolutionAbilitiesData::load(const Node& d) {
         kHasMax("_hasMaximumXpPerLevelLimit"), kMax("_maximumXpPerLevelLimit"), kCD("_constraintData"), kCarc("_isCarcinisationAbility"),
         kUM("_evolutionUnlockMode"), kFlag("_evolutionFlag"), kHide("_hideInCodex"), kMinR("_minRarity"), kInf("_isInfinitelyUpgradeable"),
         kMaxU("_maxNumUpgrades"), kBan("_banList"), kTitle("_titleLocKey"), kDesc("_descriptionLocKey"), kTER("m_TableEntryReference"),
-        kKey("m_Key"), kIcon("_icon");
+        kKey("m_Key"), kIcon("_icon"), kForceNew("_forceTreatAsNewEvolutionEachReroll"), kShadow("_shadowBanOnReroll"),
+        kAff1("_primaryLinkedAffinity1"), kAff2("_primaryLinkedAffinity2"), kAffStr("_linkedAffinityStrengthMultiplier"),
+        kHidden("_hiddenLinkedAffinities"), kSpecial("_specialEvolutionRollChanceType"), kSpec1("_primaryAffinity1WeightedSpecialRollChance"),
+        kSpec2("_primaryAffinity2WeightedSpecialRollChance"), kSpecMul("_affinityWeightedSpecialRollChanceMultiplier");
     SerializedDict m;
     m.load(d[kMap]);
     for (u32 i = 0; i < m.size(); ++i) {
@@ -232,7 +236,17 @@ void EvolutionAbilitiesData::load(const Node& d) {
         e.minRarity = v[kMinR].asInt();
         e.isInfinitelyUpgradeable = v[kInf].asBool();
         e.maxNumUpgrades = v[kMaxU].asInt();
+        e.forceTreatAsNewEvolutionEachReroll = v[kForceNew].asBool();
+        e.shadowBanOnReroll = v[kShadow].asBool();
         for (Node::Iter it = v[kBan].iter(); it.valid(); it.next()) e.banList.push_back(it.value().asInt());
+        e.primaryLinkedAffinity1 = v[kAff1].asInt();
+        e.primaryLinkedAffinity2 = v[kAff2].asInt();
+        e.linkedAffinityStrengthMultiplier = v[kAffStr].asFloat(1);
+        for (Node::Iter it = v[kHidden].iter(); it.valid(); it.next()) e.hiddenLinkedAffinities.push_back(it.value().asInt());
+        e.specialEvolutionRollChanceType = v[kSpecial].asInt();
+        e.primaryAffinity1WeightedSpecialRollChance = v[kSpec1].asFloat();
+        e.primaryAffinity2WeightedSpecialRollChance = v[kSpec2].asFloat();
+        e.affinityWeightedSpecialRollChanceMultiplier = v[kSpecMul].asFloat(1);
         e.titleLocKey = v[kTitle][kTER][kKey].asString();
         e.descriptionLocKey = v[kDesc][kTER][kKey].asString();
         e.icon = v[kIcon].asRef();
@@ -386,14 +400,34 @@ CRAB_DEFINE_COMPONENT(EvolutionHandler, CharacterAbility)
 CRAB_REGISTER_SCRIPT(EvolutionHandler, "EvolutionHandler")
 
 EvolutionHandler::EvolutionHandler()
-    : NumEvolutionPointsInLevel(0), EvolutionLevel(0), CanAddEvoPoints(true), MinRarityAllowed(ERarity_Common), MaxRarityAllowed(ERarity_Legendary),
+    : NumEvolutionPointsInLevel(0), EvolutionLevel(0), CanAddEvoPoints(true), MinRarityAllowed(ERarity_Common), MaxRarityAllowed(ERarity_Boss),
       _levelUpFeedback(0), m_statCharacter(0), m_player(0), _excessPointsToAddAfterLevelUp(0), _excessPointsToAddAfterGameUnpauses(0),
       _roundingPointsRollover(0), _isInvulnerable(false), _invulnerabilityTimeRemaining(0), m_pendingApplyMode(0), m_collected(false) {}
 
 void EvolutionHandler::load(LoadContext& ctx, const Node& d) {
     CharacterAbility::load(ctx, d);
-    static const Key kLU("_levelUpFeedback");
+    static const Key kLU("_levelUpFeedback"), kVI("_regular_EvolutionVisualImpactData"), kPct("_visualImpactEvolutionPerLevelPercentage");
     _levelUpFeedback = ctx.get<MMFeedbacks>(d[kLU]);
+    m_visualImpactEvolutionPerLevelPercentage.clear();
+    ObjRef visualImpact = d[kVI].asRef();
+    Node pct = visualImpact.isNull() ? Node() : assets().node(visualImpact)[kPct];
+    for (u32 i = 0; i < pct.size(); ++i) m_visualImpactEvolutionPerLevelPercentage.push_back(pct.f32(i));
+}
+
+bool EvolutionHandler::TryGetRarityForAbility(int abilityId, int& rarity) const {
+    AEvolutionAbility* a = TryGetEvolutionAbility(abilityId);
+    if (!a || a->CurrentLevel() <= 0) {
+        rarity = 0;
+        return false;
+    }
+    rarity = a->CurrentRarity();
+    return true;
+}
+
+// (ForceEvolutionApplyMode, set by genetics, is not ported)
+bool EvolutionHandler::TryApplyBossFruitEaten() {
+    OnProgressChanged.invoke(NumPointsTillNextLevel() + NumEvolutionPointsInLevel, NumPointsTillNextLevel() + NumEvolutionPointsInLevel);
+    return TryStartEvolution(ApplyMode_AllowBranchingEvolutions);
 }
 
 void EvolutionHandler::PreInitialization() {
@@ -587,66 +621,29 @@ EvolutionManager::EvolutionManager() : m_applyMode(ApplyMode_AllowNormalEvolutio
 
 void EvolutionManager::load(LoadContext&, const Node&) {}
 
-bool EvolutionManager::IsAllowedEvolution(EvolutionHandler* h, int id, int applyMode) {
-    (void)applyMode;
-    AEvolutionAbility* a = h->TryGetEvolutionAbility(id);
-    if (!a) return false;
-    const EvolutionAbilityIdInformationEntry* info = a->AbilityInformation();
-    if (!info) return false;
-    if (info->evolutionUnlockMode != UnlockMode_RegularLevelUp) return false;
-    if (!info->isInfinitelyUpgradeable && info->maxNumUpgrades > 0 && a->CurrentLevel() >= info->maxNumUpgrades) return false;
-    // ban lists (both directions)
-    const std::vector<AEvolutionAbility*>& un = h->UnlockedAbilities();
-    for (u32 i = 0; i < un.size(); ++i) {
-        if (un[i] == a) continue;
-        for (u32 k = 0; k < info->banList.size(); ++k) if (info->banList[k] == un[i]->EvolutionAbilityId()) return false;
-        const EvolutionAbilityIdInformationEntry* ui = un[i]->AbilityInformation();
-        if (ui) for (u32 k = 0; k < ui->banList.size(); ++k) if (ui->banList[k] == id) return false;
-    }
-    if (info->constraintData && !info->constraintData->PassesConstraints(h->statCharacter())) return false;
-    return true;
-}
-
-void EvolutionManager::GenerateEvolutionUpgrades(EvolutionHandler* h, int applyMode, int numChoices, std::vector<EvolutionUpgradeData>& out) {
-    out.clear();
-    std::vector<AEvolutionAbility*> cand;
-    for (u32 i = 0; i < h->Abilities().size(); ++i) {
-        AEvolutionAbility* a = h->Abilities()[i];
-        if (IsAllowedEvolution(h, a->EvolutionAbilityId(), applyMode)) cand.push_back(a);
-    }
-    WorldStats* ws = WorldStats::Instance();
-    const WorldStats::EvolutionRarityData* rd = ws ? ws->GetEvolutionRarityDataForPlayerLevel(h->EvolutionLevel) : 0;
-    while ((int)out.size() < numChoices && !cand.empty()) {
-        int rarity = ERarity_Common;
-        if (rd) {
-            float total = 0;
-            for (int r = h->MinRarityAllowed; r <= h->MaxRarityAllowed && r < 5; ++r) total += rd->weights[r];
-            float x = Random::value() * total;
-            for (rarity = h->MinRarityAllowed; rarity < h->MaxRarityAllowed; ++rarity) { x -= rd->weights[rarity]; if (x < 0) break; }
-        }
-        int k = Random::range(0, (int)cand.size());
-        AEvolutionAbility* a = cand[k];
-        cand.erase(cand.begin() + k);
-        EvolutionUpgradeData up;
-        up.EvolutionAbilityId = a->EvolutionAbilityId();
-        up.Rarity = crab_max(rarity, a->AbilityInformation() ? a->AbilityInformation()->minRarity : 0);
-        up.NumLevels = 1;
-        up.IsUpgrade = a->CurrentLevel() > 0;
-        out.push_back(up);
-    }
-}
-
+// CoChooseEvolution: a regular level up may only offer the evolutions that change the crab's looks (by the level's
+// chance); the branching mode (a boss fruit) offers the boss evolutions.  Without any choice the level just goes up.
 bool EvolutionManager::TryStartEvolution(EvolutionHandler* h, int applyMode) {
     if (!h || IsLevellingUp()) return false;
     m_handler = h;
     m_applyMode = applyMode;
-    int n = 3;
-    if (h->IsPlayerCharacter()) n = crab_max(1, PlayerStats::Instance()->NumberOfStandardEvolutionChoices.value());
-    GenerateEvolutionUpgrades(h, applyMode, n, m_choices);
+    int evolutionFlag = 0;
+    const std::vector<float>& visualImpact = h->VisualImpactEvolutionPerLevelPercentage();
+    if (!visualImpact.empty() && !(applyMode & ApplyMode_AllowBranchingEvolutions) && h->EvolutionLevel < (int)visualImpact.size())
+        if (EvolutionChoiceHelper::RandomProvider().nextFloat(0.0f, 1.0f) <= visualImpact[h->EvolutionLevel]) evolutionFlag = 1;
+    PlayerStats* ps = PlayerStats::Instance();
+    int desired = (applyMode & ApplyMode_AllowBranchingEvolutions) ? ps->NumberOfBranchingEvolutionChoices.value() : ps->NumberOfStandardEvolutionChoices.value();
+    m_evolutionsAlreadyRolled.clear();
+    EvolutionChoiceHelper::CreateEvolutionChoices(h, m_choices, desired, applyMode, 0, evolutionFlag);
+    if (m_choices.empty()) {
+        h->IncreasePlayerEvolutionLevel();
+        finish();
+        return true;
+    }
+    for (u32 i = 0; i < m_choices.size(); ++i) m_evolutionsAlreadyRolled.push_back(m_choices[i].EvolutionAbilityId);
     if (!h->IsPlayerCharacter()) {
         // AI evolutions apply directly
-        if (!m_choices.empty()) { EvolutionUpgradeData up = m_choices[Random::range(0, (int)m_choices.size())]; h->ApplyEvolution(up, true); }
-        else h->ApplyEvolution(EvolutionUpgradeData(), true);
+        h->ApplyEvolution(m_choices[Random::range(0, (int)m_choices.size())], true);
         finish();
         return true;
     }
@@ -687,7 +684,12 @@ void EvolutionManager::SkipChoice() {
 void EvolutionManager::RerollChoices() {
     EvolutionHandler* h = m_handler.get();
     if (!h) return;
-    GenerateEvolutionUpgrades(h, m_applyMode, crab_max(1, (int)m_choices.size()), m_choices);
+    // EvolutionPickerUI.RerollEvolutions: the evolutions already rolled in this pick are dispreferred
+    PlayerStats* ps = PlayerStats::Instance();
+    int desired = (m_applyMode & ApplyMode_AllowBranchingEvolutions) ? ps->NumberOfBranchingEvolutionChoices.value()
+                                                                    : ps->NumberOfStandardEvolutionChoices.value();
+    EvolutionChoiceHelper::CreateEvolutionChoices(h, m_choices, desired, m_applyMode, &m_evolutionsAlreadyRolled, 0);
+    for (u32 i = 0; i < m_choices.size(); ++i) m_evolutionsAlreadyRolled.push_back(m_choices[i].EvolutionAbilityId);
     OnEvolutionChoicesReady.invoke(this);
 }
 

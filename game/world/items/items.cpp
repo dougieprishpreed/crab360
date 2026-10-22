@@ -3,6 +3,8 @@
 #include "../evolutions/evolution.h"
 #include "../mapgen/map_generator.h"
 #include "../time/time_manager.h"
+#include "../target_cursor.h"
+#include "../../meta/challenges.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/physics2d/physics2d.h"
 
@@ -307,9 +309,31 @@ void MutagenPickup::FinishedEating(EdibleItemConsumer* consumer) {
 CRAB_DEFINE_COMPONENT(BossFruit, EdibleItem)
 CRAB_REGISTER_SCRIPT(BossFruit, "World.Items.BossFruit")
 
-void BossFruit::FinishedEating(EdibleItemConsumer* consumer) {
-    // TODO(boss track): EvolutionHandler.TryApplyBossFruitEaten -> boss evolution picker
-    EdibleItem::FinishedEating(consumer);
+void BossFruit::load(LoadContext& ctx, const Node& d) {
+    EdibleItem::load(ctx, d);
+    static const Key kHeal("_percentageOfMaxHpToHeal"), kCursor("_targetCursor");
+    _percentageOfMaxHpToHeal = d[kHeal].asFloat();
+    _targetCursor = ctx.get<TargetCursor>(d[kCursor]);
+}
+
+// (PENDING endless: WorldEvents.EndlessStarted returns the fruit to its pool)
+void BossFruit::onEnable() {
+    if (_targetCursor) _targetCursor->SetTarget(transform());
+}
+
+void BossFruit::onDisable() {
+    if (_targetCursor) _targetCursor->StopTracking(true);
+}
+
+bool BossFruit::DoPartialEat(EdibleItemConsumer* consumer) {
+    Character* c = consumer ? consumer->character() : 0;
+    EvolutionHandler* evolutionHandler = c ? c->FindAbility<EvolutionHandler>() : 0;
+    if (!evolutionHandler) return false;
+    if (_targetCursor) _targetCursor->StopTracking(true);
+    // (no healing in the Wounded challenge)
+    if (_percentageOfMaxHpToHeal > 0 && !ChallengeRuntimeManager::IsInChallenge(Challenge_Wounded) && c->CharacterHealth)
+        c->CharacterHealth->ReceiveHealth(_percentageOfMaxHpToHeal * c->CharacterHealth->MaximumHealth, gameObject());
+    return evolutionHandler->TryApplyBossFruitEaten();
 }
 
 // ======================================================================= EdibleManager

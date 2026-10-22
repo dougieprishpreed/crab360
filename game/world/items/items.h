@@ -14,6 +14,7 @@ class EdibleItemConsumer;
 class StatCharacter;
 class Region;
 class SpriteRenderer;
+class TargetCursor;
 
 enum EEdibleState { Edible_Uneaten = 0, Edible_PartiallyEaten = 1, Edible_FullyEaten = 2 };
 enum EEdibleType { EdibleType_BasicFood = 0, EdibleType_HpFood = 1, EdibleType_MutagenPoint = 2, EdibleType_BossFruit = 3,
@@ -143,15 +144,23 @@ public:
     int _numMutagenPoints;
 };
 
-// Boss fruit: grants a boss evolution when fully eaten (handled by the EvolutionHandler)
+// Boss fruit: a bite heals and offers the boss evolutions (EvolutionHandler.TryApplyBossFruitEaten); a target cursor
+// points at it while it lies around
 class BossFruit : public EdibleItem {
     CRAB_DECLARE_COMPONENT(BossFruit)
 public:
+    BossFruit() : _percentageOfMaxHpToHeal(0), _targetCursor(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onEnable();
+    void onDisable();
     int EdibleType() const { return EdibleType_BossFruit; }
     int Rarity() const { return ERarity_Boss; }
-    void FinishedEating(EdibleItemConsumer* consumer);
+    bool DoPartialEat(EdibleItemConsumer* consumer);
 protected:
     bool CanBeAssociatedToRegion() const { return false; }
+private:
+    float _percentageOfMaxHpToHeal;
+    TargetCursor* _targetCursor;
 };
 
 class EdibleManager : public Singleton<EdibleManager> {

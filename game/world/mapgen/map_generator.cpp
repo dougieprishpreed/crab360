@@ -5,6 +5,7 @@
 #include "../world_events.h"
 #include "../characters/enemies/enemies.h"
 #include "../items/items.h"
+#include "../evolutions/evolution_choice_helper.h"
 #include "../bosses/boss_entity.h"
 #include "../ai/ai_detection.h"
 #include "../../../engine/core/noise.h"
@@ -252,7 +253,8 @@ void MapGenerator::initSeedDrivenRandoms() {
     m_listShuffler.init(m_seed, shuffler, 4);
     const int emptyNest[] = { 964, 2314, 542, 11, -1789, ext };
     m_emptyNestRandom.init(m_seed, emptyNest, 6);
-    // PENDING EvolutionChoiceHelper: its RandomProvider is seeded here too, from { 10, 8, 11, 9, ext }
+    const int evolutionChoices[] = { 10, 8, 11, 9, ext };
+    EvolutionChoiceHelper::RandomProvider().init(m_seed, evolutionChoices, 5);
 }
 
 // RecreateMap: the safe area around the start is grass, or (difficulties that don't force it) the start's own terrain,

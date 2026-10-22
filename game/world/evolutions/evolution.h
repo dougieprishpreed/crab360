@@ -61,8 +61,15 @@ struct EvolutionAbilityIdInformationEntry {
     bool hideInCodex;
     int minRarity;
     bool isInfinitelyUpgradeable;
+    bool forceTreatAsNewEvolutionEachReroll;
     int maxNumUpgrades;
+    bool shadowBanOnReroll;
     std::vector<int> banList;
+    int primaryLinkedAffinity1, primaryLinkedAffinity2;     // EAffinity
+    float linkedAffinityStrengthMultiplier;
+    std::vector<int> hiddenLinkedAffinities;
+    int specialEvolutionRollChanceType;                     // ESpecialEvolutionRollChanceType
+    float primaryAffinity1WeightedSpecialRollChance, primaryAffinity2WeightedSpecialRollChance, affinityWeightedSpecialRollChanceMultiplier;
     std::string titleLocKey, descriptionLocKey;
     ObjRef icon;
     Node raw;
@@ -186,6 +193,14 @@ public:
     void ApplySpecialization(int evolutionAbilityId, int specializationId);
     const std::vector<AEvolutionAbility*>& Abilities() const { return m_abilities; }
     const std::vector<AEvolutionAbility*>& UnlockedAbilities() const { return m_unlocked; }
+    // the rarity the owned evolution was last taken at
+    bool TryGetRarityForAbility(int abilityId, int& rarity) const;
+    // EvolutionHandler.RarityWeightingMultipliers (PENDING genetics set them: without a mapping every rarity counts 1)
+    float RarityWeightingMultiplier(int rarity) const { (void)rarity; return 1.0f; }
+    // a boss fruit: the bar fills up and the boss (branching) evolutions are offered
+    bool TryApplyBossFruitEaten();
+    // per evolution level, the chance a regular level up offers only the evolutions that change the crab's looks
+    const std::vector<float>& VisualImpactEvolutionPerLevelPercentage() const { return m_visualImpactEvolutionPerLevelPercentage; }
     int NumPointsTillNextLevel() const;
     float NormalizedProgress() const;
     bool IsPlayerCharacter() const;
@@ -201,6 +216,7 @@ public:
     Event2<int, int> OnProgressChanged;        // (points, needed)
 private:
     std::vector<int> m_specializations;
+    std::vector<float> m_visualImpactEvolutionPerLevelPercentage;   // _regular_EvolutionVisualImpactData
     void collectAbilities();
     MMFeedbacks* _levelUpFeedback;
     StatCharacter* m_statCharacter;
@@ -236,15 +252,12 @@ public:
     Event1<const EvolutionUpgradeData*> OnEvolutionChosen;      // 0 when skipped
     static bool s_debugAutoPick;
     static int s_debugAutoPickIndex;                             // -1 = random
-
-    // EvolutionChoiceHelper (simplified): candidates + rarity rolls
-    static void GenerateEvolutionUpgrades(EvolutionHandler* h, int applyMode, int numChoices, std::vector<EvolutionUpgradeData>& out);
-    static bool IsAllowedEvolution(EvolutionHandler* h, int abilityId, int applyMode);
 private:
     void finish();
     Ref<EvolutionHandler> m_handler;
     int m_applyMode;
     std::vector<EvolutionUpgradeData> m_choices;
+    std::vector<int> m_evolutionsAlreadyRolled;                  // EvolutionPickerUI._evolutionsAlreadyRolled
     float m_prevTimeScale;
     int m_autoPickFrames;
 };
