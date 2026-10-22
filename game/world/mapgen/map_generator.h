@@ -201,13 +201,11 @@ private:
     void SetRegionState(Region* r, ERegionState s);
     void InitializeRegion(Region* r);
     void RefreshKnownGridCells(Region* r);
-    void InitializeTerrainPatchesInRegion(Region* r);
     void InitializeTileDecorationsInRegion(Region* r);
     void InitializeFoodSpawnersInRegion(Region* r);
     void InitializeMapElementsInRegion(Region* r);
     void InitializePoisInRegion(Region* r);
     bool CanCreateTileDecorationOfSize(const GridCellId& topLeft, int w, int h) const;
-    RectInt GenerateFloodFillPatch(const RectInt& bounds, const GridCellId& start, int terrain, int maxW, int maxH) const;
     bool IsGoodTileForPatch(const GridCellId& c, const RectInt& bounds, int terrain) const;
     bool IsSurroundedByCorrectTerrainTypes(const GridCellId& c, float radius) const;
     bool IsFarEnoughAway(const Vec2& pos, float radius) const;
@@ -244,7 +242,8 @@ private:
     HeatAndHumidity m_heatHumidity;
     DeterministicNoise m_groundTileAllowSpawning, m_groundTileVariation, m_decorationsStartOffset, m_decorationsTilesToUse,
         m_borderTilesToUse, m_mapElementsNoise, m_poiNoise;
-    SeedIndexRandom m_safetyRandom, m_patchesRandom, m_listShuffler, m_elementsRandom;
+    SeedIndexRandom m_safetyRandom, m_listShuffler, m_elementsRandom;
+    SeedIndexRandom m_enemyArchetypesRandom, m_enemyRanksRandom, m_emptyNestRandom;
     int m_numSquaresOfSafety;
     int m_forcedStartingArea;
     int m_forcedTerrainType;

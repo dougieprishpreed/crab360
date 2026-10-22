@@ -113,7 +113,7 @@ void CarcinisationEffectsManager::continueOnDestroy() {
 
 void CarcinisationEffectsManager::SetupWhenGameReady() {
     static const int IDX_CARCINISATION_EFFECTS[] = { 8493, 192, 14623 };
-    _carcinisationEffects_SeedBasedRandom.initSeedIndexBased(RunSeed::current(), IDX_CARCINISATION_EFFECTS, 3);
+    _carcinisationEffects_SeedBasedRandom.init(RunSeed::current(), IDX_CARCINISATION_EFFECTS, 3);
     m_randomReady = true;
 }
 

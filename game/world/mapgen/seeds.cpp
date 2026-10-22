@@ -3,6 +3,14 @@
 
 namespace crab {
 
+static int round_half_even(double v) {
+    double f = floor(v);
+    double r = v - f;
+    if (r > 0.5) return (int)f + 1;
+    if (r < 0.5) return (int)f;
+    return ((s64)f % 2 == 0) ? (int)f : (int)f + 1;
+}
+
 // ------------------------------------------------------------------ RunSeed
 RunSeed::RunSeed() {
     for (int i = 0; i < LENGTH; ++i) values[i] = 0;
@@ -113,11 +121,7 @@ int seed_summed_positions(const RunSeed& seed, const int* idx, int count, int a,
     return sum;
 }
 
-void SeedIndexRandom::init(const RunSeed& seed, const int* indices, int count, int salt) {
-    m_rand.reset(seed_summed_positions(seed, indices, count, 3, 7) + salt);
-}
-
-void SeedIndexRandom::initSeedIndexBased(const RunSeed& seed, const int* indices, int count) {
+void SeedIndexRandom::init(const RunSeed& seed, const int* indices, int count) {
     m_rand.reset(seed_summed_positions(seed, indices, count, 5, 14));
 }
 
@@ -131,7 +135,7 @@ void DeterministicNoise::init(const Node& d, const RunSeed& seed, float mult, co
     delete m_noise;
     m_noise = new FastNoiseLite();
     int s = seed_summed_positions(seed, idx, count, 2, -4);
-    int noiseSeed = (int)floorf((float)(s << 2) * mult + 0.5f);
+    int noiseSeed = round_half_even((double)((float)(s << 2) * mult));
     m_noise->SetSeed(noiseSeed);
     m_noise->SetNoiseType((FastNoiseLite::NoiseType)d[kType].asInt());
     m_noise->SetFrequency(d[kFreq].asFloat(0.01f));
@@ -160,13 +164,6 @@ float DeterministicNoise::noiseClamp01f(float x, float y) const {
     return clamp01((m_noise->GetNoise(x + 0.0112f, y + 0.001f) + 1.0f) * 0.5f);
 }
 
-static int round_half_even(double v) {
-    double f = floor(v);
-    double r = v - f;
-    if (r > 0.5) return (int)f + 1;
-    if (r < 0.5) return (int)f;
-    return ((s64)f % 2 == 0) ? (int)f : (int)f + 1;
-}
 
 int DeterministicNoise::variationAt(int x, int y, int n) const {
     if (n <= 1) return 0;

@@ -1131,7 +1131,7 @@ void EnemyDirector::TryTriggerWin(int winReason) { (void)winReason; }
 SeedIndexRandom& EnemyDirector::bossGeneratorRandom() {
     if (!m_bossGeneratorSeeded) {
         static const int IDX_BOSSES[] = { 3, 10, 2, 4 };
-        m_bossGeneratorRandomValue.initSeedIndexBased(RunSeed::current(), IDX_BOSSES, 4);
+        m_bossGeneratorRandomValue.init(RunSeed::current(), IDX_BOSSES, 4);
         m_bossGeneratorSeeded = true;
     }
     return m_bossGeneratorRandomValue;

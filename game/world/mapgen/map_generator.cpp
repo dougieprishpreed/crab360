@@ -24,20 +24,6 @@ static Vec2 dir_offset(int dir) {
     return Vec2((float)x, (float)y);
 }
 
-// seed placement indices (the original arrays live in IL2CPP static data; any distinct
-// choice keeps generation deterministic per run seed)
-static const int IDX_GROUND_ALLOW[] = { 0, 3, 6, 9 };
-static const int IDX_GROUND_VAR[] = { 1, 4, 7, 10 };
-static const int IDX_DECO_START[] = { 2, 5, 8, 11 };
-static const int IDX_DECO_TILES[] = { 3, 7, 11, 2 };
-static const int IDX_BORDERS[] = { 4, 9, 1, 6 };
-static const int IDX_ELEMENTS[] = { 5, 10, 3, 8 };
-static const int IDX_POI[] = { 6, 0, 9, 4 };
-static const int IDX_SAFETY[] = { 7, 2, 11 };
-static const int IDX_PATCHES[] = { 8, 1, 5 };
-static const int IDX_SHUFFLE[] = { 9, 6, 3 };
-static const int IDX_ELEMRAND[] = { 10, 7, 4 };
-#define N_(a) (int)(sizeof(a) / sizeof(a[0]))
 
 // ======================================================================== MapGenerator
 MapGenerator::MapGenerator()
@@ -233,22 +219,38 @@ void MapGenerator::start() {
     // We generate as soon as a target exists (see update()).
 }
 
+// InitializeSeedDrivenRandoms: every seeded value of the map, from the run seed; most placement arrays end with the
+// extinction level, so each endless level gets its own map
 void MapGenerator::initSeedDrivenRandoms() {
     TimeManager* tm = TimeManager::instance();
     int ext = tm ? tm->ExtinctionLevel : 0;
     m_heatHumidity.init(m_seed, ext);
-    m_groundTileAllowSpawning.init(m_groundTileNoiseData, m_seed, 1.0f, IDX_GROUND_ALLOW, N_(IDX_GROUND_ALLOW));
-    m_groundTileVariation.init(m_groundTileNoiseData, m_seed, 1.7f, IDX_GROUND_VAR, N_(IDX_GROUND_VAR));
-    m_decorationsStartOffset.init(m_decorationsNoiseData, m_seed, 1.3f, IDX_DECO_START, N_(IDX_DECO_START));
-    m_decorationsTilesToUse.init(m_decorationsNoiseData, m_seed, 2.1f, IDX_DECO_TILES, N_(IDX_DECO_TILES));
-    m_borderTilesToUse.init(m_groundTerrainNoiseData, m_seed, 1.1f, IDX_BORDERS, N_(IDX_BORDERS));
-    m_mapElementsNoise.init(m_mapElementsNoiseData, m_seed, 0.9f, IDX_ELEMENTS, N_(IDX_ELEMENTS));
-    m_poiNoise.init(m_poiTypeNoiseData, m_seed, 0.7f, IDX_POI, N_(IDX_POI));
-    m_safetyRandom.init(m_seed, IDX_SAFETY, N_(IDX_SAFETY), 11);
-    m_patchesRandom.init(m_seed, IDX_PATCHES, N_(IDX_PATCHES), 23);
-    m_listShuffler.init(m_seed, IDX_SHUFFLE, N_(IDX_SHUFFLE), 37);
-    m_elementsRandom.init(m_seed, IDX_ELEMRAND, N_(IDX_ELEMRAND), 53);
+    const int safety[] = { 4, 3, 2, 1, ext };
+    m_safetyRandom.init(m_seed, safety, 5);
     m_numSquaresOfSafety = m_safetyRandom.nextInt(m_safetyMin, m_safetyMax + 1);
+    const int decoStart[] = { 1, 4, 3, ext }, decoTiles[] = { 12, 202, 42, ext }, borders[] = { 14, 1, 2, ext };
+    m_decorationsStartOffset.init(m_decorationsNoiseData, m_seed, 1234.241f, decoStart, 4);
+    m_decorationsTilesToUse.init(m_decorationsNoiseData, m_seed, 8001.2314f, decoTiles, 4);
+    m_borderTilesToUse.init(m_decorationsNoiseData, m_seed, 12.0f, borders, 4);
+    // (_patchesSeedRandom, { 2, 127, 122 }: the game never places terrain patches)
+    const int groundAllow[] = { 19, -1, 20, ext }, groundVariation[] = { 203, 1101, -2, ext };
+    m_groundTileAllowSpawning.init(m_groundTileNoiseData, m_seed, 622.892f, groundAllow, 4);
+    m_groundTileVariation.init(m_groundTileNoiseData, m_seed, 141.4012f, groundVariation, 4);
+    const int archetypes[] = { 891, 203, 46661, 9091, 303, ext }, ranks[] = { 2310, 460, 3431, 77, 2, ext };
+    m_enemyArchetypesRandom.init(m_seed, archetypes, 6);
+    m_enemyRanksRandom.init(m_seed, ranks, 6);
+    // (_baseGroundTerrainTileFastPerlinNoiseRandom, 312 x { 589, 72, 90, ext }: never sampled)
+    const int poi[] = { 2989, 678, 3, ext }, elements[] = { 128, 221, 4, ext }, shuffler[] = { 8791, 2001, -21, ext };
+    m_poiNoise.init(m_poiTypeNoiseData, m_seed, 1.3122113f, poi, 4);
+    m_mapElementsNoise.init(m_mapElementsNoiseData, m_seed, 2989.0f, elements, 4);
+    m_listShuffler.init(m_seed, shuffler, 4);
+    const int emptyNest[] = { 964, 2314, 542, 11, -1789, ext };
+    m_emptyNestRandom.init(m_seed, emptyNest, 6);
+    // PENDING region population port: the food spawner / map element / POI placement below still draws from this
+    // port-only random (the game uses the perlin providers, HashCode and UnityEngine.Random there)
+    const int elementsPending[] = { 10, 7, 4 };
+    m_elementsRandom.init(m_seed, elementsPending, 3);
+    // PENDING EvolutionChoiceHelper: its RandomProvider is seeded here too, from { 10, 8, 11, 9, ext }
 }
 
 // RecreateMap: the safe area around the start is grass, or (difficulties that don't force it) the start's own terrain,
@@ -795,72 +797,16 @@ void MapGenerator::InitializeRegion(Region* r) {
     InitializePoisInRegion(r);
     InitializeFoodSpawnersInRegion(r);
     InitializeMapElementsInRegion(r);
-    InitializeTerrainPatchesInRegion(r);
     InitializeTileDecorationsInRegion(r);
     r->highestState = r->state;
     OnRegionInitialized.invoke(r);
 }
 
-// ------------------------------------------------------------------ patches
+// ------------------------------------------------------------------ patches (never placed in the game)
 bool MapGenerator::IsGoodTileForPatch(const GridCellId& c, const RectInt& b, int terrain) const {
     if (c.X <= b.x || c.X >= b.xMax() || c.Y <= b.y || c.Y >= b.yMax()) return false;
     if (GetTerrainTypeAtGridCell(c) != terrain) return false;
     return GetNumTilesToDifferentBiome(c) > 3;
-}
-
-RectInt MapGenerator::GenerateFloodFillPatch(const RectInt& b, const GridCellId& s, int terrain, int maxW, int maxH) const {
-    // grow horizontally (left then right), then vertically (up then down) while the
-    // whole new row/column stays inside good tiles
-    int left = 0, right = 0, up = 0, down = 0;
-    for (int w = maxW; w > 0; --w) {
-        if (!IsGoodTileForPatch(GridCellId(s.X - left - 1, s.Y), b, terrain)) break;
-        ++left;
-    }
-    for (int w = maxW - left; w > 0; --w) {
-        if (!IsGoodTileForPatch(GridCellId(s.X + right + 1, s.Y), b, terrain)) break;
-        ++right;
-    }
-    for (int h = maxH; h > 0; --h) {
-        int y = s.Y + up + 1;
-        if (!IsGoodTileForPatch(GridCellId(s.X - left, y), b, terrain) || !IsGoodTileForPatch(GridCellId(s.X + right, y), b, terrain)) break;
-        ++up;
-    }
-    for (int h = maxH - up; h > 0; --h) {
-        int y = s.Y - down - 1;
-        if (!IsGoodTileForPatch(GridCellId(s.X - left, y), b, terrain) || !IsGoodTileForPatch(GridCellId(s.X + right, y), b, terrain)) break;
-        ++down;
-    }
-    return RectInt(s.X - left, s.Y - down, left + right + 1, up + down + 1);
-}
-
-void MapGenerator::InitializeTerrainPatchesInRegion(Region* r) {
-    if (m_patchesDensity <= 0) return;
-    std::set<GridCellId> avoid;
-    int budget = (int)floorf(m_reusableCells.size() * m_patchesDensity * 0.1f + 0.5f);
-    for (u32 i = 0; i < m_reusableCells.size() && budget > 0; ++i) {
-        const GridCellId& c = m_reusableCells[i];
-        if (avoid.count(c)) continue;
-        int terrain = GetTerrainTypeAtGridCell(c);
-        const TerrainTileMapData* td = GetTerrainTileData(terrain);
-        Tilemap* pm = GetAssociatedPatchesTileMap(terrain);
-        if (!td || !pm || td->patchTiles.empty()) continue;
-        if (m_patchesRandom.nextFloat() > td->patchVariationDensity) continue;
-        if (!IsGoodTileForPatch(c, r->cells, terrain)) continue;
-        int maxW = m_patchesRandom.nextInt(1, 4), maxH = m_patchesRandom.nextInt(1, 3);
-        RectInt rc = GenerateFloodFillPatch(r->cells, c, terrain, maxW, maxH);
-        if (rc.w < 2 || rc.h < 2) continue;
-        bool overlap = false;
-        for (int x = rc.x - 1; x <= rc.xMax() && !overlap; ++x)
-            for (int y = rc.y - 1; y <= rc.yMax() && !overlap; ++y)
-                if (avoid.count(GridCellId(x, y))) overlap = true;
-        if (overlap) continue;
-        TileBase* tile = td->patchTiles[m_patchesRandom.nextInt((int)td->patchTiles.size())];
-        std::vector<TileBase*> block(rc.w * rc.h, tile);
-        pm->setTilesBlock(rc.x, rc.y, rc.w, rc.h, &block[0]);
-        for (int x = rc.x; x < rc.xMax(); ++x)
-            for (int y = rc.y; y < rc.yMax(); ++y) avoid.insert(GridCellId(x, y));
-        --budget;
-    }
 }
 
 // ------------------------------------------------------------------ decorations
