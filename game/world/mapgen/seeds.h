@@ -5,6 +5,7 @@
 
 #include "../../core/csharp.h"
 #include <string>
+#include <float.h>
 
 class FastNoiseLite;
 
@@ -61,9 +62,10 @@ public:
     SeedIndexRandom() : m_rand(0) {}
     // GenerateSeedForRandom: the summed seed digits at the placement indices (variators 5 and 14)
     void init(const RunSeed& seed, const int* indices, int count);
-    float nextFloat() { return (float)m_rand.nextDouble(); }
+    // GetNextFloat(): NextDouble scaled to float.MaxValue, as in the game
+    float nextFloat() { return (float)m_rand.nextDouble() * FLT_MAX; }
     float nextFloat(float maxInclusive) { return (float)m_rand.nextDouble() * maxInclusive; }
-    float nextFloat(float lo, float hi) { return lo + (float)m_rand.nextDouble() * (hi - lo); }
+    float nextFloat(float lo, float hi) { return (float)m_rand.nextDouble() * (hi - lo) + lo; }
     int nextInt() { return m_rand.next(); }
     int nextInt(int maxExclusive) { return maxExclusive <= 0 ? 0 : m_rand.next(maxExclusive); }
     int nextInt(int lo, int hiExclusive) { return hiExclusive <= lo ? lo : m_rand.next(lo, hiExclusive); }
@@ -81,35 +83,42 @@ public:
     float noiseFullRange(int x, int y) const;
     float noiseClamp01(int x, int y) const;
     float noiseClamp01f(float x, float y) const;
+    float rawNoiseClamp01(float x, float y) const;          // FastNoiseLite.GetNoise_Clamp01 (no offsets)
     int variationAt(int x, int y, int numVariations) const;
     bool valid() const { return m_noise != 0; }
 
-    // Position-bound provider (AsRandomFloatProvider / AsRandomIntProvider): returns the
-    // same deterministic value for a given position every call.
+    // InternalPerlinNoise_IntAndFloatRandGenerator (AsRandomFloatProvider / AsRandomIntProvider): one noise sample at
+    // max(1, |baseOffset|) * (x + 0.013, y + 0.031), the same value every call
     class Provider : public IRandomFloatProvider, public IRandomIntProvider {
     public:
-        Provider(const DeterministicNoise* n, float x, float y) : m_n(n), m_x(x), m_y(y) {}
-        float nextFloat() { return m_n->noiseClamp01f(m_x + 0.0012f - 0.0112f, m_y + 0.0005f - 0.001f); }
-        int nextInt(int maxExclusive) {
-            int v = (int)floorf(nextFloat() * maxExclusive);
-            return crab_clamp(v, 0, crab_max(0, maxExclusive - 1));
-        }
+        Provider(const DeterministicNoise* n, int x, int y, float baseOffset);
+        float nextFloat() { return m_n->rawNoiseClamp01(m_x + 0.0012f, m_y + 0.0005f); }
+        float nextFloat(float maxInclusive) { return nextFloat() * maxInclusive; }
+        float nextFloat(float lo, float hi) { return nextFloat() * (hi - lo) + lo; }
+        int nextInt();
+        int nextInt(int maxExclusive);                      // rounds the sample over [0, max - 1]
+        int nextInt(int lo, int hiExclusive) { return nextInt(hiExclusive - lo) + lo; }
     private:
         const DeterministicNoise* m_n;
         float m_x, m_y;
     };
-    Provider provider(int x, int y, float offset = 0) const { return Provider(this, x + offset, y + offset); }
+    Provider provider(int x, int y, float baseOffset = 0) const { return Provider(this, x, y, baseOffset); }
 private:
     FastNoiseLite* m_noise;
 };
 
-// Helpers.ChanceHelpers.PickFromFloatWeightedChances: returns index or -1
+// Math.Round / Mathf.RoundToInt: halves to even
+int round_half_even(double v);
+
+// Helpers.ChanceHelpers.PickFromFloatWeightedChances: a draw over [0, total of the positive weights], the first positive
+// weight whose running total reaches it; -1 when no weight is positive
 int pick_weighted(const float* weights, int count, IRandomFloatProvider& rnd);
-// SeededRandom.ShuffleHelper.ShuffleDeterministic (Fisher-Yates)
+// SeededRandom.ShuffleHelper.ShuffleDeterministic: every index swaps with a draw over the whole list
 template <class T> void shuffle_deterministic(std::vector<T>& v, IRandomIntProvider& rnd) {
-    for (int i = (int)v.size() - 1; i > 0; --i) {
-        int j = rnd.nextInt(i + 1);
-        crab_swap(v[i], v[j]);
+    int n = (int)v.size();
+    for (int i = 0; i < n; ++i) {
+        int j = rnd.nextInt(n);
+        if (j != i) crab_swap(v[i], v[j]);
     }
 }
 

@@ -6,6 +6,7 @@
 #include "../../tde/tde.h"
 #include "../stats/world_stats.h"
 #include "../characters/attackable.h"
+#include "../mapgen/map_elements.h"
 
 namespace crab {
 
@@ -183,11 +184,13 @@ struct FoodSpawningHelpers {
     static int s_numUnsuccessfulHpSpawns;
 };
 
-class FoodSpawner : public Component {
+class FoodSpawner : public AMapElement {
     CRAB_DECLARE_COMPONENT(FoodSpawner)
 public:
     FoodSpawner();
     void load(LoadContext& ctx, const Node& d);
+    float RadiusOfSpaceToNextObjectNeeded() const { return _dropRadius.y * 1.2f; }
+    bool CanBeRemovedByBramble() const { return true; }
     void onEnable();
     void onDestroy();
     void update();

@@ -3,7 +3,7 @@
 
 namespace crab {
 
-static int round_half_even(double v) {
+int round_half_even(double v) {
     double f = floor(v);
     double r = v - f;
     if (r > 0.5) return (int)f + 1;
@@ -159,6 +159,26 @@ float DeterministicNoise::noiseClamp01(int x, int y) const {
     return clamp01((m_noise->GetNoise((float)x + 0.0112f, (float)y + 0.001f) + 1.0f) * 0.5f);
 }
 
+float DeterministicNoise::rawNoiseClamp01(float x, float y) const {
+    if (!m_noise) return 0;
+    return clamp01((m_noise->GetNoise(x, y) + 1.0f) * 0.5f);
+}
+
+static float wrap_provider_pos(float p) {
+    if (fabsf(p) < 10000.0f) return p;
+    return fmodf(p, 10000.0f) + (p - floorf(p));
+}
+
+DeterministicNoise::Provider::Provider(const DeterministicNoise* n, int x, int y, float baseOffset) : m_n(n) {
+    float scale = crab_max(1.0f, fabsf(baseOffset));
+    m_x = wrap_provider_pos(scale * ((float)x + 0.013f));
+    m_y = wrap_provider_pos(scale * ((float)y + 0.031f));
+}
+
+int DeterministicNoise::Provider::nextInt() { return round_half_even((double)(nextFloat() * 2.1474836e+09f)); }
+
+int DeterministicNoise::Provider::nextInt(int maxExclusive) { return round_half_even((double)(nextFloat() * (float)(maxExclusive - 1))); }
+
 float DeterministicNoise::noiseClamp01f(float x, float y) const {
     if (!m_noise) return 0;
     return clamp01((m_noise->GetNoise(x + 0.0112f, y + 0.001f) + 1.0f) * 0.5f);
@@ -175,12 +195,12 @@ int pick_weighted(const float* w, int n, IRandomFloatProvider& rnd) {
     float total = 0;
     for (int i = 0; i < n; ++i) total += crab_max(0.0f, w[i]);
     if (total <= 0) return -1;
-    float r = rnd.nextFloat(total);
+    float r = rnd.nextFloat(0.0f, total);
     float acc = 0;
     for (int i = 0; i < n; ++i) {
         if (w[i] <= 0) continue;
         acc += w[i];
-        if (r < acc) return i;
+        if (acc >= r) return i;
     }
     for (int i = n - 1; i >= 0; --i)
         if (w[i] > 0) return i;

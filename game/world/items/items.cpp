@@ -444,7 +444,7 @@ BossFruit* FoodSpawningHelpers::CreateBossFruit(const Vec2& worldPos) {
 }
 
 // ======================================================================= FoodSpawner
-CRAB_DEFINE_COMPONENT(FoodSpawner, Component)
+CRAB_DEFINE_COMPONENT(FoodSpawner, AMapElement)
 CRAB_REGISTER_SCRIPT(FoodSpawner, "World.Items.FoodSpawner")
 
 FoodSpawner::FoodSpawner()
@@ -453,6 +453,7 @@ FoodSpawner::FoodSpawner()
       _foodThatTreeCanSpawnInLifetime(1) {}
 
 void FoodSpawner::load(LoadContext& ctx, const Node& d) {
+    AMapElement::load(ctx, d);
     static const Key kAn("_animator"), kDT("_dropTypesData"), kType("_foodSpawnerType"), kL1("_atLeast1LeftVisualParent"),
         kL33("_atLeast33PercentLeftVisualParent"), kL66("_atLeast66PercentLeftVisualParent"), kDR("_dropRadius"), kDO("_dropOffset"),
         kUnl("_providesUnlimitedFood"), kCan("_canSpawnFood"), kX("x"), kY("y");

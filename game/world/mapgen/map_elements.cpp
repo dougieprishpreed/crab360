@@ -1,14 +1,18 @@
 #include "map_elements.h"
+#include "../../../engine/data/assets.h"
 #include "../biomes/weather.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/anim/animator.h"
 #include <algorithm>
+#include <string.h>
 
 namespace crab {
 
 CRAB_DEFINE_COMPONENT(AMapElement, Component)
 CRAB_DEFINE_SO(DecorativeMapElementColourPalette, ScriptableObject)
 CRAB_REGISTER_SCRIPTABLE(DecorativeMapElementColourPalette, "World.MapGeneration.MapElements.DecorativeMapElementColourPalette")
+CRAB_DEFINE_COMPONENT(EmptyMapElement, AMapElement)
+CRAB_REGISTER_SCRIPT(EmptyMapElement, "World.MapGeneration.MapElements.EmptyMapElement")
 CRAB_DEFINE_COMPONENT(DecorativeMapElement, AMapElement)
 CRAB_REGISTER_SCRIPT(DecorativeMapElement, "World.MapGeneration.MapElements.DecorativeMapElement")
 CRAB_DEFINE_COMPONENT(AnimateWhenCharacterMovedThrough, Component)
@@ -26,6 +30,28 @@ void AMapElement::NotifyPulledFromSpawningPool(GameObject* go) {
     std::vector<AMapElement*> els;
     go->getComponentsInChildren<AMapElement>(els, true);
     for (u32 i = 0; i < els.size(); ++i) els[i]->OnPulledFromSpawningPool();
+}
+
+float AMapElement::PrefabRadiusOfSpaceToNextObjectNeeded(const ObjRef& prefab) {
+    const CobObject* o = assets().object(prefab);
+    if (!o) return 0;
+    static const Key kDrop("_dropRadius"), kRadius("_radiusOfObject"), kY("y");
+    const char* s = o->script;
+    if (!strcmp(s, "World.Items.FoodSpawner")) return o->root[kDrop][kY].asFloat(1) * 1.2f;
+    if (!strcmp(s, "World.MapGeneration.MapElements.DecorativeMapElement") || !strcmp(s, "World.MapGeneration.MapElements.ThrowableStone"))
+        return o->root[kRadius].asFloat(1);
+    if (!strcmp(s, "World.MapGeneration.MapElements.EmptyMapElement") || !strcmp(s, "World.Burrows.Burrow")) return 3.0f;
+    // PENDING POIs / EdibleMushroom: their getters (the POI's own radius, the mushroom's circle collider)
+    if (strncmp(s, "World.POIs.", 11) && strncmp(s, "World.Mushrooms.", 16))
+        CRAB_LOG("AMapElement: no spawning clear radius known for %s\n", s);
+    return 0;
+}
+
+// ---------------------------------------------------------------- EmptyMapElement
+void EmptyMapElement::load(LoadContext& ctx, const Node& d) {
+    AMapElement::load(ctx, d);
+    static const Key kType("_mapElementType");
+    _mapElementType = d[kType].asInt();
 }
 
 // ---------------------------------------------------------------- DecorativeMapElement

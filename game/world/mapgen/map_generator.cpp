@@ -31,7 +31,7 @@ MapGenerator::MapGenerator()
       m_halfRegionWidth(7), m_halfRegionHeight(5), m_foodSpawnerParent(0), m_poiParent(0), m_decorationsDensity(0.075f),
       m_heatScale(73), m_humidityScale(43), m_heatPower(1), m_humidityPower(1), m_safetyMin(11), m_safetyMax(20),
       m_numSquaresOfSafety(0), m_forcedStartingArea(0), m_forcedTerrainType(0), m_isMapInitialized(false), m_haveLastRegion(false), m_numBlockingBrambles(0),
-      m_lastUsedBlockingBrambleId(0), m_blockingBrambleBossVariants(0) {
+      m_lastUsedBlockingBrambleId(0), m_blockingBrambleBossVariants(0), m_poiPityTimerSpawnChanceBuff(0) {
     memset(m_groundMaps, 0, sizeof(m_groundMaps));
     memset(m_patchMaps, 0, sizeof(m_patchMaps));
     memset(m_overlayMaps, 0, sizeof(m_overlayMaps));
@@ -112,9 +112,10 @@ void MapGenerator::loadTerrainData(const Node& mappings, LoadContext& ctx) {
                 WeightedTile w;
                 w.weight = it.value()[kW].asFloat(1);
                 w.tile = load_tile(it.value()[kRT]);
-                if (w.tile) dc.tiles.push_back(w);
+                dc.tiles.push_back(w);
             }
-            t.decorations.push_back(dc);
+            // AvailableDecorationsGridSizes: the sizes that have weighted tiles
+            if (!dc.tiles.empty()) t.decorations.push_back(dc);
         }
         for (Node::Iter it = v[kFood].iter(); it.valid(); it.next()) t.foodSpawners.push_back(it.value().asRef());
     }
@@ -246,10 +247,6 @@ void MapGenerator::initSeedDrivenRandoms() {
     m_listShuffler.init(m_seed, shuffler, 4);
     const int emptyNest[] = { 964, 2314, 542, 11, -1789, ext };
     m_emptyNestRandom.init(m_seed, emptyNest, 6);
-    // PENDING region population port: the food spawner / map element / POI placement below still draws from this
-    // port-only random (the game uses the perlin providers, HashCode and UnityEngine.Random there)
-    const int elementsPending[] = { 10, 7, 4 };
-    m_elementsRandom.init(m_seed, elementsPending, 3);
     // PENDING EvolutionChoiceHelper: its RandomProvider is seeded here too, from { 10, 8, 11, 9, ext }
 }
 
@@ -323,6 +320,13 @@ Vec2 MapGenerator::GetWorldPosFromGridCellId(const GridCellId& c) const {
     Tilemap* g = m_groundMaps[TT_Grass];
     if (!g) return Vec2(c.X * 4.0f + 2, c.Y * 4.0f + 2);
     return g->cellCenterWorld(c.X, c.Y).xy();
+}
+
+Vec2 MapGenerator::GetWorldPosFromGridCellId(const GridCellId& c, bool getCenterOfGridCell) const {
+    if (getCenterOfGridCell) return GetWorldPosFromGridCellId(c);
+    Tilemap* g = m_groundMaps[TT_Grass];
+    if (!g) return Vec2(c.X * 4.0f, c.Y * 4.0f);
+    return g->cellToWorld(c.X, c.Y).xy();
 }
 
 RegionId MapGenerator::GetRegionIdFromGridCellId(const GridCellId& c) const {
@@ -769,37 +773,51 @@ void MapGenerator::SetRegionState(Region* r, ERegionState s) {
     OnRegionStateChanged.invoke(r, (int)prev);
 }
 
-void MapGenerator::RefreshKnownGridCells(Region* r) {
-    m_reusableCells.clear();
-    const RectInt& b = r->cells;
-    for (int x = b.x; x <= b.xMax(); ++x)
-        for (int y = b.y; y <= b.yMax(); ++y) m_reusableCells.push_back(GridCellId(x, y));
-    shuffle_deterministic(m_reusableCells, m_listShuffler);
-    // positions of existing elements in this and neighbouring regions
-    m_spawnedPositions.clear();
-    m_spawnedRadii.clear();
-    for (int dx = -1; dx <= 1; ++dx)
-        for (int dy = -1; dy <= 1; ++dy) {
-            Region* n = GetRegionFromRegionId(RegionId(r->regionId.X + dx, r->regionId.Y + dy), false);
-            if (!n) continue;
-            for (u32 i = 0; i < n->mapElements.size(); ++i) {
-                GameObject* go = n->mapElements[i].get();
-                if (!go) continue;
-                m_spawnedPositions.push_back(go->transform()->position2());
-                m_spawnedRadii.push_back(3.0f);
-            }
+// ------------------------------------------------------------------ region population
+void Region::PopulateEmptyGridCells(std::vector<GridCellId>& gridCells, std::map<int, std::vector<GridCellId> >* terrainTypesInRegion,
+                                    int optionalTerrainTypeToCheck) const {
+    MapGenerator* map = MapGenerator::instance();
+    if (!map) return;
+    bool anyBramble = map->IsBlockingBrambleInPlay();
+    for (int x = cells.x; x <= cells.xMax(); ++x)
+        for (int y = cells.y; y <= cells.yMax(); ++y) {
+            GridCellId c(x, y);
+            if (anyBramble && map->IsGridCellInBlockingBrambleArea(c)) continue;
+            int terrain = map->GetTerrainTypeAtGridCell(c);
+            if (optionalTerrainTypeToCheck != TT_Invalid && terrain != optionalTerrainTypeToCheck) continue;
+            gridCells.push_back(c);
+            if (terrain != TT_Invalid && terrainTypesInRegion) (*terrainTypesInRegion)[terrain].push_back(c);
         }
 }
 
+void Region::PopulateKnownElements(std::vector<Ref<GameObject> >& elements) const {
+    for (u32 i = 0; i < mapElements.size(); ++i) elements.push_back(mapElements[i]);
+}
+
+// the cells of the region, shuffled by the run seed, and the elements already around it
+void MapGenerator::RefreshKnownGridCellsAndTerrainTypesInRegion(Region* r) {
+    m_reusableSpawnedElements.clear();
+    for (int x = r->regionId.X - 1; x <= r->regionId.X + 1; ++x)
+        for (int y = r->regionId.Y - 1; y <= r->regionId.Y + 1; ++y)
+            if (Region* n = GetRegionFromRegionId(RegionId(x, y), false)) n->PopulateKnownElements(m_reusableSpawnedElements);
+    m_reusableCells.clear();
+    for (int t = TT_Grass; t <= TT_Snow; ++t) m_reusableTerrainTypesInRegion[t].clear();
+    r->PopulateEmptyGridCells(m_reusableCells, &m_reusableTerrainTypesInRegion);
+    shuffle_deterministic(m_reusableCells, m_listShuffler);
+}
+
+// the first time the region is simulated: POIs, food spawners, map elements and the ground decorations
 void MapGenerator::InitializeRegion(Region* r) {
     if (r->state < RS_HighlySimulated || r->highestState >= RS_HighlySimulated) return;
-    RefreshKnownGridCells(r);
+    RefreshKnownGridCellsAndTerrainTypesInRegion(r);
     InitializePoisInRegion(r);
     InitializeFoodSpawnersInRegion(r);
     InitializeMapElementsInRegion(r);
+    // PENDING MushroomManager: InitializeMushroomsInRegion
     InitializeTileDecorationsInRegion(r);
     r->highestState = r->state;
     OnRegionInitialized.invoke(r);
+    m_reusableSpawnedElements.clear();
 }
 
 // ------------------------------------------------------------------ patches (never placed in the game)
@@ -810,99 +828,137 @@ bool MapGenerator::IsGoodTileForPatch(const GridCellId& c, const RectInt& b, int
 }
 
 // ------------------------------------------------------------------ decorations
-bool MapGenerator::CanCreateTileDecorationOfSize(const GridCellId& c, int w, int h) const {
-    int own = GetTerrainTypeAtGridCell(c);
-    for (int x = c.X; x < c.X + w; ++x)
-        for (int y = c.Y - h + 1; y <= c.Y; ++y) {
+// the whole block (topLeft and the rows below it) is one terrain without decorations yet
+bool MapGenerator::CanCreateTileDecorationOfOverlaySizeAtGridCell(const GridCellId& topLeft, int width, int height) const {
+    int own = GetTerrainTypeAtGridCell(topLeft);
+    for (int x = topLeft.X; x <= topLeft.X + width - 1; ++x)
+        for (int y = topLeft.Y - height + 1; y <= topLeft.Y; ++y) {
             GridCellId g(x, y);
             if (GetTerrainTypeAtGridCell(g) != own) return false;
             if (m_noDecorations.count(g)) return false;
-            const TerrainTileMapData* td = GetTerrainTileData(own);
-            if (td && td->decorationsTilemap && td->decorationsTilemap->hasTile(x, y)) return false;
         }
     return true;
 }
 
+// the block of rule tiles, then its cells and a one-cell ring around it take no more decorations
+void MapGenerator::CreateTileDecorationAtGridCell(Tilemap* tilemap, const GridCellId& topLeft, int width, int height, TileBase* ruleTile) {
+    if (!tilemap) return;
+    int bottom = topLeft.Y - height + 1;
+    std::vector<TileBase*> block(width * height, ruleTile);
+    tilemap->setTilesBlock(topLeft.X, bottom, width, height, &block[0]);
+    int right = topLeft.X + width;
+    for (int x = topLeft.X; x <= right - 1; ++x)
+        for (int y = bottom; y <= topLeft.Y; ++y) m_noDecorations.insert(GridCellId(x, y));
+    for (int x = topLeft.X - 1; x <= right; ++x) {
+        m_noDecorations.insert(GridCellId(x, bottom - 1));
+        m_noDecorations.insert(GridCellId(x, topLeft.Y + 1));
+    }
+    for (int y = bottom - 1; y <= topLeft.Y + 1; ++y) {
+        m_noDecorations.insert(GridCellId(topLeft.X - 1, y));
+        m_noDecorations.insert(GridCellId(right, y));
+    }
+}
+
+// density x the region's cells worth of decoration tiles; each cell tries the terrain's sizes from a seeded start, the
+// rule tile picked from the region's sample
 void MapGenerator::InitializeTileDecorationsInRegion(Region* r) {
     if (m_decorationsDensity <= 0) return;
-    int budget = (int)floorf(m_reusableCells.size() * m_decorationsDensity + 0.5f);
-    for (u32 i = 0; i < m_reusableCells.size() && budget > 0; ++i) {
-        const GridCellId& c = m_reusableCells[i];
+    int numCells = (int)m_reusableCells.size();
+    int budget = round_half_even((double)((float)numCells * m_decorationsDensity));
+    for (int i = 0; i < numCells; ++i) {
+        if (budget < 1) return;
+        GridCellId c = m_reusableCells[i];
         if (m_noDecorations.count(c)) continue;
         int terrain = GetTerrainTypeAtGridCell(c);
+        if (terrain == TT_Invalid) continue;
         const TerrainTileMapData* td = GetTerrainTileData(terrain);
-        if (!td || !td->decorationsTilemap || td->decorations.empty()) continue;
+        if (!td) continue;
         int n = (int)td->decorations.size();
-        int start = (int)floorf(m_decorationsStartOffset.noiseClamp01(c.X, c.Y) * n + 0.5f);
+        if (n == 0) continue;
+        int start = round_half_even((double)(m_decorationsStartOffset.noiseClamp01(c.X, c.Y) * (float)n));
         for (int k = 0; k < n; ++k) {
-            const TerrainTileMapData::Deco& d = td->decorations[(start + k) % n];
-            if (d.tiles.empty() || !CanCreateTileDecorationOfSize(c, d.w, d.h)) continue;
-            DeterministicNoise::Provider rnd = m_decorationsTilesToUse.provider(r->regionId.X * 31 + c.X, r->regionId.Y * 17 + c.Y);
-            float w[64];
-            int nt = (int)crab_min((size_t)64, d.tiles.size());
-            for (int q = 0; q < nt; ++q) w[q] = d.tiles[q].weight;
-            int pick = pick_weighted(w, nt, rnd);
-            if (pick < 0) break;
-            std::vector<TileBase*> block(d.w * d.h, d.tiles[pick].tile);
-            td->decorationsTilemap->setTilesBlock(c.X, c.Y - d.h + 1, d.w, d.h, &block[0]);
-            budget -= d.w * d.h;
-            break;
+            int idx = start + k;
+            if (idx >= n) idx -= n;
+            const TerrainTileMapData::Deco& d = td->decorations[idx];
+            if (!CanCreateTileDecorationOfOverlaySizeAtGridCell(c, d.w, d.h)) continue;
+            DeterministicNoise::Provider rnd = m_decorationsTilesToUse.provider(r->regionId.X, r->regionId.Y, 0.0f);
+            std::vector<float> w(d.tiles.size());
+            for (u32 q = 0; q < d.tiles.size(); ++q) w[q] = d.tiles[q].weight;
+            int pick = pick_weighted(&w[0], (int)w.size(), rnd);
+            if (pick < 0 || !d.tiles[pick].tile) {
+                CRAB_LOG("[MapGenerator] decoration data for %dx%d on terrain %d does not have a rule tile\n", d.w, d.h, terrain);
+                continue;
+            }
+            CreateTileDecorationAtGridCell(td->decorationsTilemap, c, d.w, d.h, d.tiles[pick].tile);
+            budget -= d.h * d.w;
         }
     }
 }
 
 // ------------------------------------------------------------------ element spawning
-bool MapGenerator::IsSurroundedByCorrectTerrainTypes(const GridCellId& c, float radius) const {
-    float cs = GridCellSize();
-    int rc = (int)ceilf(radius / cs);
+// the cells under the square of the given radius around the cell's corner
+void MapGenerator::CellRangeAround(const GridCellId& origin, float radius, GridCellId& mn, GridCellId& mx) const {
+    Vec2 p = GetWorldPosFromGridCellId(origin, false);
+    mn = GetGridCellIdFromWorldPos(Vec2(p.x - radius, p.y - radius));
+    mx = GetGridCellIdFromWorldPos(Vec2(p.x + radius, p.y + radius));
+}
+
+bool MapGenerator::IsSurroundedByCorrectTerrainTypes(const GridCellId& c, float radiusSurrounding) const {
+    GridCellId mn, mx;
+    CellRangeAround(c, radiusSurrounding, mn, mx);
     int own = GetTerrainTypeAtGridCell(c);
-    for (int x = c.X - rc; x <= c.X + rc; ++x)
-        for (int y = c.Y - rc; y <= c.Y + rc; ++y)
+    for (int x = mn.X; x <= mx.X; ++x)
+        for (int y = mn.Y; y <= mx.Y; ++y)
             if (GetTerrainTypeAtGridCell(x, y) != own) return false;
     return true;
 }
 
-bool MapGenerator::IsFarEnoughAway(const Vec2& p, float radius) const {
-    for (u32 i = 0; i < m_spawnedPositions.size(); ++i) {
-        float need = crab_max(radius, m_spawnedRadii[i]);
-        if ((m_spawnedPositions[i] - p).sqrLength() < need * need) return false;
+// no known element closer than the two radii together
+bool MapGenerator::IsFarEnoughAwayFromOtherSpawnedElementsInRegion(const GridCellId& c, const std::vector<Ref<GameObject> >& otherSpawnedElements,
+                                                                   float spaceNeeded) {
+    MapGenerator* map = MapGenerator::instance();
+    if (!map) return true;
+    Vec2 p = map->GetWorldPosFromGridCellId(c, false);
+    for (u32 i = 0; i < otherSpawnedElements.size(); ++i) {
+        GameObject* go = otherSpawnedElements[i].get();
+        if (!go) continue;
+        AMapElement* e = go->getComponent<AMapElement>();
+        float radius = e ? e->RadiusOfSpaceToNextObjectNeeded() : 0.0f;
+        if ((go->transform()->position2() - p).length() < radius + spaceNeeded) return false;
     }
     return true;
 }
 
-void MapGenerator::ClearRadius(const GridCellId& c, float radius) {
-    float cs = GridCellSize();
-    int rc = (int)ceilf(radius / cs);
-    for (u32 i = 0; i < m_reusableCells.size();) {
-        const GridCellId& g = m_reusableCells[i];
-        if (abs(g.X - c.X) <= rc && abs(g.Y - c.Y) <= rc) m_reusableCells.erase(m_reusableCells.begin() + i);
-        else ++i;
+void MapGenerator::ClearPotentialRadiusOfGridSquares(const GridCellId& origin, std::vector<GridCellId>& gridCells, float radiusSurrounding) const {
+    GridCellId mn, mx;
+    CellRangeAround(origin, radiusSurrounding, mn, mx);
+    for (int x = mn.X; x <= mx.X; ++x)
+        for (int y = mn.Y; y <= mx.Y; ++y) {
+            std::vector<GridCellId>::iterator it = std::find(gridCells.begin(), gridCells.end(), GridCellId(x, y));
+            if (it != gridCells.end()) gridCells.erase(it);
+        }
+}
+
+// any supported terrain present in the region
+bool MapGenerator::IsSupportedTerrainType(const Node& supportedTerrains) const {
+    for (u32 i = 0; i < supportedTerrains.size(); ++i) {
+        int t = supportedTerrains.i32(i);
+        if (t == TT_Invalid) continue;
+        std::map<int, std::vector<GridCellId> >::const_iterator it = m_reusableTerrainTypesInRegion.find(t);
+        if (it != m_reusableTerrainTypesInRegion.end() && !it->second.empty()) return true;
     }
+    return false;
 }
 
-static float element_radius(const ObjRef& prefab) {
-    Node d = assets().node(prefab);
-    static const Key kDrop("_dropRadius"), kR("_radiusOfObject");
-    if (d.has(kDrop)) return d[kDrop]["y"].asFloat(5) * 1.2f;
-    if (d.has(kR)) return d[kR].asFloat(3);
-    return 3.0f;
-}
-
-GameObject* MapGenerator::SpawnElement(const ObjRef& prefab, const GridCellId& c, Transform* parent, Region* r, float radius) {
-    Vec2 p = GetWorldPosFromGridCellId(c);
-    GameObject* go = world().instantiateAt(prefab, Vec3(p.x, p.y, 0), Quat(), parent);
-    if (!go) return 0;
-    AMapElement::NotifyPulledFromSpawningPool(go);
-    r->mapElements.push_back(Ref<GameObject>(go));
-    m_spawnedPositions.push_back(p);
-    m_spawnedRadii.push_back(radius);
-    ClearRadius(c, radius);
+GameObject* MapGenerator::SpawnMapElementInstance(const ObjRef& prefab, const Vec2& pos, Transform* parent) {
+    GameObject* go = world().instantiateAt(prefab, Vec3(pos.x, pos.y, 0), Quat(), parent);
+    if (go) AMapElement::NotifyPulledFromSpawningPool(go);
     return go;
 }
 
 void MapGenerator::AssociateMapElementToRegion(GameObject* go, const Vec2& pos) {
     Region* r = GetRegionFromRegionId(GetRegionIdFromWorldPos(pos), true);
-    r->mapElements.push_back(Ref<GameObject>(go));
+    r->AssociateMapElementToRegion(go);
 }
 
 ObjRef MapGenerator::GetMapElementPrefab(int mapElement) const {
@@ -914,108 +970,193 @@ ObjRef MapGenerator::GetMapElementPrefab(int mapElement) const {
     return mapping.valid() ? mapping[kPrefab].asRef() : ObjRef();
 }
 
-static int round_with_chance(float v, IRandomFloatProvider& rnd) {
-    int i = (int)floorf(v);
-    if (rnd.nextFloat() < v - i) ++i;
-    return i;
+// the terrain's food spawners, picked by HashCode.Combine(x, y) (which changes from one launch to the next)
+ObjRef MapGenerator::GetFoodSpawnerPrefabAtGridCell(const GridCellId& c) const {
+    const TerrainTileMapData* td = GetTerrainTileData(GetTerrainTypeAtGridCell(c));
+    if (!td || td->foodSpawners.empty()) return ObjRef();
+    int h = HashCode::Combine(c.X, c.Y);
+    int idx = (h < 0 ? -h : h) % (int)td->foodSpawners.size();
+    if (idx < 0) return ObjRef();       // int.MinValue: the game's index would be out of range
+    return td->foodSpawners[idx];
 }
 
+GameObject* MapGenerator::CreateFoodSpawner(const GridCellId& c, const ObjRef& prefab) {
+    Region* r = GetRegionFromRegionId(GetRegionIdFromGridCellId(c), false);
+    GameObject* go = SpawnMapElementInstance(prefab, GetWorldPosFromGridCellId(c, false), m_foodSpawnerParent);
+    if (go && r) r->AssociateMapElementToRegion(go);
+    return go;
+}
+
+// RoundingHelpers.RoundWithChanceToInt: up by the chance of the fraction
+static int round_with_chance_to_int(float value) {
+    float f = floorf(value);
+    return Random::range(0.0f, 1.0f) > value - f ? (int)f : (int)ceil((double)value);
+}
+
+// (vegetation % + 1) x the time bracket's food providers per region, from the last of the shuffled cells; until the map
+// is up, never within 3 cells of the start axes
 void MapGenerator::InitializeFoodSpawnersInRegion(Region* r) {
+    (void)r;
     TimeManager* tm = TimeManager::instance();
-    float n = tm ? tm->CurrentSnapshot().numFoodProvidersPerRegion() : 2.5f;
-    int count = round_with_chance(n, m_elementsRandom);
-    for (int i = (int)m_reusableCells.size() - 1; i >= 0 && count > 0; --i) {
-        if (i >= (int)m_reusableCells.size()) continue;
-        GridCellId c = m_reusableCells[i];
-        if (crab_min(abs(c.X), abs(c.Y)) <= 3) continue;
-        const TerrainTileMapData* td = GetTerrainTileData(GetTerrainTypeAtGridCell(c));
-        if (!td || td->foodSpawners.empty()) continue;
-        ObjRef prefab = td->foodSpawners[m_mapElementsNoise.variationAt(c.X, c.Y, (int)td->foodSpawners.size())];
-        float radius = element_radius(prefab);
-        if (!IsSurroundedByCorrectTerrainTypes(c, radius)) continue;
-        if (!IsFarEnoughAway(GetWorldPosFromGridCellId(c), radius)) continue;
-        if (SpawnElement(prefab, c, m_foodSpawnerParent, r, radius)) --count;
+    WorldStats* ws = WorldStats::Instance();
+    if (!tm || !ws) return;
+    int count = round_with_chance_to_int((ws->VegetationSpawningPercentageIncrease.floatValue() + 1.0f) * tm->CurrentSnapshot().numFoodProvidersPerRegion());
+    int index = (int)m_reusableCells.size() - 1;
+    while (count >= 1 && index >= 0) {
+        GridCellId c = m_reusableCells[index];
+        int next = index - 1;
+        bool allowed = m_isMapInitialized || crab_min(abs(c.X), abs(c.Y)) > 3;
+        if (allowed) {
+            ObjRef prefab = GetFoodSpawnerPrefabAtGridCell(c);
+            if (prefab.isNull()) return;
+            float radius = AMapElement::PrefabRadiusOfSpaceToNextObjectNeeded(prefab);
+            if (IsSurroundedByCorrectTerrainTypes(c, radius) &&
+                IsFarEnoughAwayFromOtherSpawnedElementsInRegion(c, m_reusableSpawnedElements, radius)) {
+                if (GameObject* go = CreateFoodSpawner(c, prefab)) {
+                    m_reusableSpawnedElements.push_back(Ref<GameObject>(go));
+                    AMapElement* e = go->getComponent<AMapElement>();
+                    ClearPotentialRadiusOfGridSquares(c, m_reusableCells, e ? e->RadiusOfSpaceToNextObjectNeeded() : radius);
+                    int size = (int)m_reusableCells.size();
+                    if (size - 1 <= next) index = size;
+                    --count;
+                    next = index - 1;
+                }
+            }
+        }
+        index = next;
     }
 }
 
+// the time bracket's map elements: a count from the region's sample, then a type per pick (from the first cell's sample)
+// placed in the first cell that takes it; a type no cell takes leaves the pool
 void MapGenerator::InitializeMapElementsInRegion(Region* r) {
-    if (!m_mapElementsMappings.valid()) return;
+    shuffle_deterministic(m_reusableCells, m_listShuffler);
     TimeManager* tm = TimeManager::instance();
-    if (!tm) return;
+    if (!tm || !m_mapElementsMappings.valid()) return;
     static const Key kMappings("_mapElementsMappings"), kPrefab("_prefab"), kTerr("_supportedTerrainsToSpawnIn"), kME("MapElement"),
         kRates("_weightedMapElementTypeSpawnRates");
-    MinMaxFloat range = tm->CurrentSnapshot().numMapElementsPerRegion();
-    int count = m_elementsRandom.nextInt((int)range.min, (int)range.max + 1);
     SerializedDict rates;
     rates.load(tm->CurrentSnapshot().get("MapElementsTypeSpawnRates")[kRates]);
     SerializedDict maps;
     maps.load(m_mapElementsMappings[kMappings]);
-    if (!rates.size() || !maps.size()) return;
-    std::vector<float> w(rates.size());
-    std::vector<int> ids(rates.size());
+    std::vector<int> ids;
+    std::vector<float> weights;
     for (u32 i = 0; i < rates.size(); ++i) {
-        ids[i] = rates.keys.at(i)[kME].asInt();
-        w[i] = rates.values.f32(i);
+        float w = rates.values.f32(i);
+        if (!(w > 0.0f)) continue;
+        int id = rates.keys.at(i)[kME].asInt();
+        Node mapping = maps.findInt(id);
+        if (!mapping.valid() || mapping[kPrefab].asRef().isNull()) {
+            CRAB_LOG("[MapGenerator] Unable to find valid MapElementsMappingData defined for %d\n", id);
+            continue;
+        }
+        if (!IsSupportedTerrainType(mapping[kTerr])) continue;
+        ids.push_back(id);
+        weights.push_back(w);
     }
-    int guard = 0;
-    while (count > 0 && guard++ < count * 6 + 10 && !m_reusableCells.empty()) {
-        int k = pick_weighted(&w[0], (int)w.size(), m_elementsRandom);
-        if (k < 0) break;
-        Node mapping = maps.findInt(ids[k]);
-        if (!mapping.valid()) { w[k] = 0; continue; }
+    if (ids.empty()) return;
+    MinMaxFloat range = tm->CurrentSnapshot().numMapElementsPerRegion();
+    DeterministicNoise::Provider countRnd = m_mapElementsNoise.provider(r->regionId.X, r->regionId.Y, 1298.312f);
+    int count = countRnd.nextInt((int)range.min, (int)range.max);
+    Tilemap* grass = m_groundMaps[TT_Grass];
+    Vec2 cellSize = grass ? grass->cellStep() : Vec2(4, 4);
+    while (!m_reusableCells.empty() && count >= 1 && !ids.empty()) {
+        DeterministicNoise::Provider rnd = m_mapElementsNoise.provider(m_reusableCells[0].X, m_reusableCells[0].Y,
+                                                                      (float)ids.size() * 123.123f * (float)count * (float)m_reusableCells.size());
+        int picked = pick_weighted(&weights[0], (int)weights.size(), rnd);
+        if (picked < 0) return;
+        Node mapping = maps.findInt(ids[picked]);
         ObjRef prefab = mapping[kPrefab].asRef();
         Node terrains = mapping[kTerr];
-        float radius = element_radius(prefab);
-        // first matching cell
         bool spawned = false;
-        for (int i = (int)m_reusableCells.size() - 1; i >= 0; --i) {
+        int numCells = (int)m_reusableCells.size();
+        for (int i = 0; i < numCells; ++i) {
             GridCellId c = m_reusableCells[i];
-            int tt = GetTerrainTypeAtGridCell(c);
-            bool ok = false;
-            for (u32 q = 0; q < terrains.size(); ++q)
-                if (terrains.i32(q) == tt) ok = true;
-            if (!ok || crab_max(abs(c.X), abs(c.Y)) <= 2) continue;
-            if (!IsFarEnoughAway(GetWorldPosFromGridCellId(c), radius)) continue;
-            spawned = SpawnElement(prefab, c, m_foodSpawnerParent, r, radius) != 0;
+            int terrain = GetTerrainTypeAtGridCell(c);
+            // MapElementsMappingData.CanSpawnInTerrain: no list means every terrain
+            bool canSpawn = terrains.size() == 0;
+            for (u32 q = 0; q < terrains.size() && !canSpawn; ++q) canSpawn = terrains.i32(q) == terrain;
+            if (!canSpawn) continue;
+            float radius = AMapElement::PrefabRadiusOfSpaceToNextObjectNeeded(prefab);
+            if (!IsSurroundedByCorrectTerrainTypes(c, radius)) continue;
+            if (!IsFarEnoughAwayFromOtherSpawnedElementsInRegion(c, m_reusableSpawnedElements, radius)) continue;
+            Vec2 p = GetWorldPosFromGridCellId(c, false);
+            p.x += Random::range(-cellSize.x * 0.25f, cellSize.x * 0.25f);
+            p.y += Random::range(-cellSize.y * 0.25f, cellSize.y * 0.25f);
+            GameObject* go = SpawnMapElementInstance(prefab, p, 0);
+            if (!go) continue;
+            m_reusableSpawnedElements.push_back(Ref<GameObject>(go));
+            m_reusableCells.erase(m_reusableCells.begin() + i);
+            r->AssociateMapElementToRegion(go);
+            --count;
+            AMapElement* e = go->getComponent<AMapElement>();
+            ClearPotentialRadiusOfGridSquares(c, m_reusableCells, e ? e->RadiusOfSpaceToNextObjectNeeded() : radius);
+            spawned = true;
             break;
         }
-        if (spawned) --count;
+        if (!spawned) {
+            ids.erase(ids.begin() + picked);
+            weights.erase(weights.begin() + picked);
+        }
     }
 }
 
+// a POI by the region's sample against the time bracket's chance (plus a pity buff that grows each region without one);
+// never in the 3x3 regions around the start
 void MapGenerator::InitializePoisInRegion(Region* r) {
     if (!m_poiMappings.valid()) return;
+    if (abs(r->regionId.X) < 2 && abs(r->regionId.Y) < 2) return;
     TimeManager* tm = TimeManager::instance();
-    if (!tm) return;
-    if (abs(r->regionId.X) <= 0 && abs(r->regionId.Y) <= 0) return;   // never in the starting region
-    float chance = tm->CurrentSnapshot().poiSpawnChancePerRegion();
-    if (m_elementsRandom.nextFloat() >= chance) return;
+    WorldStats* ws = WorldStats::Instance();
+    if (!tm || !ws) return;
     static const Key kMappings("_poiMappings"), kPrefab("_prefab"), kTerr("_supportedTerrainsToSpawnIn"),
-        kRates("_weightedPoiTypeSpawnRates");
+        kRates("_weightedPoiTypeSpawnRates"), kPity("_poiPityTimerSpawnChanceIncrease");
+    float pityIncrease = m_poiMappings[kPity].asFloat();
+    float chance = tm->CurrentSnapshot().poiSpawnChancePerRegion() * ws->PointOfInterestSpawnChancePerRegionMultiplier + m_poiPityTimerSpawnChanceBuff;
+    if (chance < m_poiNoise.noiseClamp01(r->regionId.X, r->regionId.Y)) {
+        m_poiPityTimerSpawnChanceBuff = pityIncrease + m_poiPityTimerSpawnChanceBuff;
+        return;
+    }
+    // PENDING POIs: PoiMappingData (validity, banned POIs, biome depth checks, the weights scaled by how much of the
+    // region their terrains cover, CreatePointOfInterest); the type pick and the placement below follow the game
     SerializedDict rates;
     rates.load(tm->CurrentSnapshot().get("PointOfInterestTypeSpawnRates")[kRates]);
     SerializedDict maps;
     maps.load(m_poiMappings[kMappings]);
-    if (!rates.size()) return;
-    std::vector<float> w(rates.size());
-    for (u32 i = 0; i < rates.size(); ++i) w[i] = rates.values.f32(i);
-    DeterministicNoise::Provider rnd = m_poiNoise.provider(r->regionId.X, r->regionId.Y);
-    int k = pick_weighted(&w[0], (int)w.size(), rnd);
-    if (k < 0) return;
-    Node mapping = maps.findInt(rates.keys.i32(k));
-    if (!mapping.valid()) return;
+    std::vector<int> ids;
+    std::vector<float> weights;
+    for (u32 i = 0; i < rates.size(); ++i) {
+        Node mapping = maps.findInt(rates.keys.i32(i));
+        if (!mapping.valid() || mapping[kPrefab].asRef().isNull() || !IsSupportedTerrainType(mapping[kTerr])) continue;
+        float w = rates.values.f32(i);
+        if (!(w > 0.0f)) continue;
+        ids.push_back(rates.keys.i32(i));
+        weights.push_back(w);
+    }
+    if (ids.empty() || m_reusableCells.empty()) return;
+    int numToSpawn = 1;
+    DeterministicNoise::Provider rnd = m_poiNoise.provider(m_reusableCells[0].X, m_reusableCells[0].Y,
+                                                          (float)(numToSpawn * (int)ids.size()) + (float)m_reusableCells.size() / 124.2671f);
+    int picked = pick_weighted(&weights[0], (int)weights.size(), rnd);
+    if (picked < 0) return;
+    Node mapping = maps.findInt(ids[picked]);
     ObjRef prefab = mapping[kPrefab].asRef();
     Node terrains = mapping[kTerr];
-    float radius = 6.0f;
-    for (int i = (int)m_reusableCells.size() - 1; i >= 0; --i) {
+    float radius = AMapElement::PrefabRadiusOfSpaceToNextObjectNeeded(prefab);
+    for (u32 i = 0; i < m_reusableCells.size(); ++i) {
         GridCellId c = m_reusableCells[i];
-        int tt = GetTerrainTypeAtGridCell(c);
-        bool ok = false;
-        for (u32 q = 0; q < terrains.size(); ++q)
-            if (terrains.i32(q) == tt) ok = true;
-        if (!ok || !IsSurroundedByCorrectTerrainTypes(c, radius * 0.5f)) continue;
-        if (!IsFarEnoughAway(GetWorldPosFromGridCellId(c), radius)) continue;
-        SpawnElement(prefab, c, m_poiParent, r, radius);
+        int terrain = GetTerrainTypeAtGridCell(c);
+        bool canSpawn = false;
+        for (u32 q = 0; q < terrains.size() && !canSpawn; ++q) canSpawn = terrains.i32(q) == terrain;
+        if (!canSpawn) continue;
+        if (!IsFarEnoughAwayFromOtherSpawnedElementsInRegion(c, m_reusableSpawnedElements, radius)) continue;
+        if (!IsSurroundedByCorrectTerrainTypes(c, radius)) continue;
+        GameObject* go = SpawnMapElementInstance(prefab, GetWorldPosFromGridCellId(c, false), m_poiParent);
+        if (!go) continue;
+        r->AssociateMapElementToRegion(go);
+        m_reusableSpawnedElements.push_back(Ref<GameObject>(go));
+        ClearPotentialRadiusOfGridSquares(c, m_reusableCells, radius);
+        m_poiPityTimerSpawnChanceBuff = 0;
         return;
     }
 }

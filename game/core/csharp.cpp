@@ -261,4 +261,32 @@ Color Gradient::evaluate(float t) const {
     return c;
 }
 
+// ------------------------------------------------------------------ System.HashCode
+static u32 hashcode_rotl(u32 v, int n) { return (v << n) | (v >> (32 - n)); }
+
+static u32 hashcode_seed() {
+    static bool s_ready = false;
+    static u32 s_seed = 0;
+    if (!s_ready) {
+        s_seed = Random::next();
+        s_ready = true;
+    }
+    return s_seed;
+}
+
+static u32 hashcode_queue_round(u32 hash, u32 value) { return hashcode_rotl(hash + value * 3266489917u, 17) * 668265263u; }
+
+int HashCode::Combine(int value1, int value2) {
+    u32 hash = hashcode_seed() + 374761393u;        // MixEmptyState: seed + Prime5
+    hash += 8;
+    hash = hashcode_queue_round(hash, (u32)value1);
+    hash = hashcode_queue_round(hash, (u32)value2);
+    hash ^= hash >> 15;
+    hash *= 2246822519u;
+    hash ^= hash >> 13;
+    hash *= 3266489917u;
+    hash ^= hash >> 16;
+    return (int)hash;
+}
+
 } // namespace crab

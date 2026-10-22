@@ -108,6 +108,7 @@ void WorldStats::load(const Node& d) {
     MinDelayBeforeInitialWeatherEvents = 60;
     CritterToBossDamageMultiplier = 1;
     NormalizedMaxNumEnemiesAllowed = 1;
+    F(PointOfInterestSpawnChancePerRegionMultiplier, 1);
     LastStandChanceDifficultyMultiplier = 1;
     CooldownsBetweenLastStand = 20;
     HealthMultiplierOfMainBossOnLastRegularBossFight = 1;

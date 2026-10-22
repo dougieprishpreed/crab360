@@ -285,6 +285,11 @@ struct Random {
     static u32 next();
 };
 
+// System.HashCode (xxHash32).  Its seed is random per process, so the values change from one launch to the next
+struct HashCode {
+    static int Combine(int value1, int value2);
+};
+
 // Deterministic PRNG (System.Random replacement - not bit-identical to .NET)
 class SeededRandom {
 public:

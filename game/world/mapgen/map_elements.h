@@ -24,9 +24,23 @@ public:
     virtual void OnReturnedBackToSpawningPool() {}
     // the map generator placed this object: tell its map elements
     static void NotifyPulledFromSpawningPool(GameObject* go);
+    // RadiusOfSpaceToNextObjectNeeded of a not yet spawned prefab (the getter of its class, from its serialized data)
+    static float PrefabRadiusOfSpaceToNextObjectNeeded(const ObjRef& prefab);
     Region* AssociatedRegion;
 protected:
     bool _isConsideredATree;
+};
+
+// World.MapGeneration.MapElements.EmptyMapElement: only keeps the space around it free
+class EmptyMapElement : public AMapElement {
+    CRAB_DECLARE_COMPONENT(EmptyMapElement)
+public:
+    EmptyMapElement() : _mapElementType(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    float RadiusOfSpaceToNextObjectNeeded() const { return 3.0f; }
+    bool CanBeRemovedByBramble() const { return false; }
+private:
+    int _mapElementType;
 };
 
 // World.MapGeneration.MapElements.DecorativeMapElementColourPalette

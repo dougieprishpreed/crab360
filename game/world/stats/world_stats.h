@@ -74,6 +74,7 @@ public:
     float MinDelayBeforeInitialWeatherEvents, TimeBetweenWeatherEventsMultiplier;
     float CritterToBossDamageMultiplier;
     float NormalizedMaxNumEnemiesAllowed;  // scales the time bracket's enemy cap
+    float PointOfInterestSpawnChancePerRegionMultiplier;
     float LastStandChanceDifficultyMultiplier, CooldownsBetweenLastStand;
     // boss fights (set by difficulties and challenges)
     float HealthMultiplierOfMainBossOnLastRegularBossFight, HealthMultiplierOfExtraBossesOnLastRegularBossFight;

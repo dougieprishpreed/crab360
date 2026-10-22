@@ -78,6 +78,12 @@ public:
     std::vector<Ref<GameObject> > mapElements;   // spawned elements owned by this region
     bool hasBeenActivated() const { return highestState != RS_Inactive; }
     bool allowsEnemies() const { return state >= RS_HighlySimulated; }
+    // every cell of the region (outside blocking brambles, of one terrain when asked), also listed by terrain
+    void PopulateEmptyGridCells(std::vector<GridCellId>& gridCells, std::map<int, std::vector<GridCellId> >* terrainTypesInRegion,
+                                int optionalTerrainTypeToCheck = 0) const;
+    // the region's map elements, for the spacing checks of new ones
+    void PopulateKnownElements(std::vector<Ref<GameObject> >& elements) const;
+    void AssociateMapElementToRegion(GameObject* mapElement) { mapElements.push_back(Ref<GameObject>(mapElement)); }
 };
 
 // Data mirrors of the ScriptableObjects used by the generator
@@ -138,7 +144,8 @@ public:
     bool TryGetExistingTerrainTypeAtCell(const GridCellId& c, int& terrain, TileBase** tile) const;
     const TerrainTileMapData* GetTerrainTileData(int terrainType) const;
     GridCellId GetGridCellIdFromWorldPos(const Vec2& p) const;
-    Vec2 GetWorldPosFromGridCellId(const GridCellId& c) const;     // cell centre
+    Vec2 GetWorldPosFromGridCellId(const GridCellId& c) const;           // the centre of the cell
+    Vec2 GetWorldPosFromGridCellId(const GridCellId& c, bool getCenterOfGridCell) const;   // the game's default: its corner
     float GridCellSize() const;
     RegionId GetRegionIdFromGridCellId(const GridCellId& c) const;
     RegionId GetRegionIdFromWorldPos(const Vec2& p) const { return GetRegionIdFromGridCellId(GetGridCellIdFromWorldPos(p)); }
@@ -200,17 +207,23 @@ private:
     bool CheckNeedsToExpandRegions(bool force);
     void SetRegionState(Region* r, ERegionState s);
     void InitializeRegion(Region* r);
-    void RefreshKnownGridCells(Region* r);
+    void RefreshKnownGridCellsAndTerrainTypesInRegion(Region* r);
     void InitializeTileDecorationsInRegion(Region* r);
     void InitializeFoodSpawnersInRegion(Region* r);
     void InitializeMapElementsInRegion(Region* r);
     void InitializePoisInRegion(Region* r);
-    bool CanCreateTileDecorationOfSize(const GridCellId& topLeft, int w, int h) const;
+    bool CanCreateTileDecorationOfOverlaySizeAtGridCell(const GridCellId& topLeft, int width, int height) const;
+    void CreateTileDecorationAtGridCell(Tilemap* tilemap, const GridCellId& topLeft, int width, int height, TileBase* ruleTile);
     bool IsGoodTileForPatch(const GridCellId& c, const RectInt& bounds, int terrain) const;
-    bool IsSurroundedByCorrectTerrainTypes(const GridCellId& c, float radius) const;
-    bool IsFarEnoughAway(const Vec2& pos, float radius) const;
-    void ClearRadius(const GridCellId& c, float radius);
-    GameObject* SpawnElement(const ObjRef& prefab, const GridCellId& c, Transform* parent, Region* r, float radius);
+    bool IsSupportedTerrainType(const Node& supportedTerrains) const;
+    bool IsSurroundedByCorrectTerrainTypes(const GridCellId& c, float radiusSurrounding) const;
+    static bool IsFarEnoughAwayFromOtherSpawnedElementsInRegion(const GridCellId& c, const std::vector<Ref<GameObject> >& otherSpawnedElements,
+                                                                float spaceNeeded);
+    void ClearPotentialRadiusOfGridSquares(const GridCellId& origin, std::vector<GridCellId>& gridCells, float radiusSurrounding) const;
+    void CellRangeAround(const GridCellId& origin, float radius, GridCellId& min, GridCellId& max) const;
+    ObjRef GetFoodSpawnerPrefabAtGridCell(const GridCellId& c) const;
+    GameObject* CreateFoodSpawner(const GridCellId& c, const ObjRef& prefab);
+    GameObject* SpawnMapElementInstance(const ObjRef& prefab, const Vec2& pos, Transform* parent);
     GridCellId TargetCell() const;
     Vec2 TargetVelocityDir() const;
     void fetchRing(const RegionId& center, int ring, std::vector<RegionId>& out) const;
@@ -242,7 +255,7 @@ private:
     HeatAndHumidity m_heatHumidity;
     DeterministicNoise m_groundTileAllowSpawning, m_groundTileVariation, m_decorationsStartOffset, m_decorationsTilesToUse,
         m_borderTilesToUse, m_mapElementsNoise, m_poiNoise;
-    SeedIndexRandom m_safetyRandom, m_listShuffler, m_elementsRandom;
+    SeedIndexRandom m_safetyRandom, m_listShuffler;
     SeedIndexRandom m_enemyArchetypesRandom, m_enemyRanksRandom, m_emptyNestRandom;
     int m_numSquaresOfSafety;
     int m_forcedStartingArea;
@@ -269,9 +282,10 @@ private:
     ObjRef m_terrainTerraformingVfxPrefab;
     void CreateBlockingBrambleAtGridCellId(const GridCellId& c, TileBase* blockingBrambleRuleTileToUse);
     std::vector<std::pair<RegionId, int> > m_pendingStates;
-    std::vector<GridCellId> m_reusableCells;
-    std::vector<Vec2> m_spawnedPositions;
-    std::vector<float> m_spawnedRadii;
+    std::vector<GridCellId> m_reusableCells;                        // _reusableGridCells
+    std::map<int, std::vector<GridCellId> > m_reusableTerrainTypesInRegion;
+    std::vector<Ref<GameObject> > m_reusableSpawnedElements;        // known elements of the region and its neighbours
+    float m_poiPityTimerSpawnChanceBuff;
     Ref<Transform> m_target;
     mutable HashMap<u64, int> m_depthCache;
     Node m_mapElementsMappings, m_poiMappings;
