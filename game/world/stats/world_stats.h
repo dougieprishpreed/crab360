@@ -82,8 +82,8 @@ public:
     float ChanceToSpawn2OffSpringInRun;
     float WildBossLootDropMultiplier;
     float EntityStatProgressionTimeMultiplier, EntityStatProgressionValueMultiplier;
-    Event1<int> OnCarcinisationLevelChanged;
-    void SetCarcinisationLevel(int v) { if (v != CarcinisationLevel) { CarcinisationLevel = v; OnCarcinisationLevelChanged.invoke(v); } }
+    // announced through WorldEvents.CarcinisationLevelChanged (this copy is dropped with each run)
+    void SetCarcinisationLevel(int v);
     void AddMutagenPoints(int n) { CurrentNumMutagenPoints += n; }
 };
 

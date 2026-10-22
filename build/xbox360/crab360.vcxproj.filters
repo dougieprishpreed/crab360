@@ -103,6 +103,9 @@
     <Filter Include="game\world\camera">
       <UniqueIdentifier>{3391C450-7894-5BB6-AA0A-AAEB1D7990CE}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\world\carcinisation">
+      <UniqueIdentifier>{FE6D40FF-545E-5F48-BEDD-AB4E507D4F9B}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\world\characters">
       <UniqueIdentifier>{2258411E-D400-5AC1-B465-A4C49FAAC731}</UniqueIdentifier>
     </Filter>
@@ -377,6 +380,9 @@
     </ClCompile>
     <ClCompile Include="..\..\game\world\camera\combat_camera.cpp">
       <Filter>game\world\camera</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\game\world\carcinisation\carcinisation_effects.cpp">
+      <Filter>game\world\carcinisation</Filter>
     </ClCompile>
     <ClCompile Include="..\..\game\world\characters\ammo_handler.cpp">
       <Filter>game\world\characters</Filter>
@@ -736,6 +742,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\world\camera\combat_camera.h">
       <Filter>game\world\camera</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\carcinisation\carcinisation_effects.h">
+      <Filter>game\world\carcinisation</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\characters\ammo_handler.h">
       <Filter>game\world\characters</Filter>

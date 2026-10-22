@@ -233,6 +233,7 @@
     <ClCompile Include="..\..\game\world\bosses\spider_crabette.cpp" />
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp" />
     <ClCompile Include="..\..\game\world\camera\combat_camera.cpp" />
+    <ClCompile Include="..\..\game\world\carcinisation\carcinisation_effects.cpp" />
     <ClCompile Include="..\..\game\world\characters\ammo_handler.cpp" />
     <ClCompile Include="..\..\game\world\characters\attackable.cpp" />
     <ClCompile Include="..\..\game\world\characters\charm.cpp" />
@@ -354,6 +355,7 @@
     <ClInclude Include="..\..\game\world\bosses\spider_crabette.h" />
     <ClInclude Include="..\..\game\world\camera\cinemachine.h" />
     <ClInclude Include="..\..\game\world\camera\combat_camera.h" />
+    <ClInclude Include="..\..\game\world\carcinisation\carcinisation_effects.h" />
     <ClInclude Include="..\..\game\world\characters\ammo_handler.h" />
     <ClInclude Include="..\..\game\world\characters\attackable.h" />
     <ClInclude Include="..\..\game\world\characters\charm.h" />

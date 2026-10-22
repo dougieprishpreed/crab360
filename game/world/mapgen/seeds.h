@@ -60,6 +60,8 @@ class SeedIndexRandom : public IRandomFloatProvider, public IRandomIntProvider {
 public:
     SeedIndexRandom() : m_rand(0) {}
     void init(const RunSeed& seed, const int* indices, int count, int salt = 0);
+    // exactly SeedIndexBased_SeedDrivenRandomValue.GenerateSeedForRandom: the summed digits with variators 5 and 14
+    void initSeedIndexBased(const RunSeed& seed, const int* indices, int count);
     float nextFloat() { return (float)m_rand.nextDouble(); }
     float nextFloat(float maxInclusive) { return (float)m_rand.nextDouble() * maxInclusive; }
     float nextFloat(float lo, float hi) { return lo + (float)m_rand.nextDouble() * (hi - lo); }

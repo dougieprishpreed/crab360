@@ -1,5 +1,6 @@
 #include "difficulties.h"
 #include "../world/ai/ai_detection.h"
+#include "../world/carcinisation/carcinisation_effects.h"
 #include "../world/characters/enemies/enemies.h"
 #include "../world/events/run_events.h"
 #include "../world/mapgen/map_generator.h"
@@ -336,8 +337,8 @@ void DifficultyRuntimeLogic::TriggerOnBeforePlayerSpawned() {
 
 void DifficultyRuntimeLogic::TriggerOnGameReady() {
     if (!_data || _data->_numAdditionalBossCarcinisationEffectsToApplyAtTheStart < 1) return;
-    // PENDING CarcinisationEffectsManager: the run starts with this many random boss carcinisation effects
-    // (AddRandomEffect into its two startup slots)
+    if (CarcinisationEffectsManager* carcinisation = CarcinisationEffectsManager::instance())
+        carcinisation->SetNumAdditionalEffectsFromStartup(_data->_numAdditionalBossCarcinisationEffectsToApplyAtTheStart);
 }
 
 // ======================================================================= DifficultiesRuntimeManager

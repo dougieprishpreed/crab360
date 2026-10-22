@@ -62,6 +62,8 @@ struct WorldEvents {
     static Event1<AIDetectionController*> EnemyStartedTargettingPlayer;
     // an enemy's stats were brought up to the run's progression (when it spawns)
     static Event1<BasicEnemyCharacter*> EnemyRunProgressionStatsAdjusted;
+    // WorldStats.CarcinisationLevel changed (the new level)
+    static Event1<int> CarcinisationLevelChanged;
     // something changed the walkable area (traps, nests, webs): rebuild the navmesh
     static Event0 RequestRebuildNavMesh;
     // boss fights (EnemyDirector)

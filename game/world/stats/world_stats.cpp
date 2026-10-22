@@ -1,4 +1,5 @@
 #include "world_stats.h"
+#include "../world_events.h"
 
 namespace crab {
 
@@ -123,6 +124,13 @@ void WorldStats::load(const Node& d) {
 #undef F
 #undef I
 #undef C
+
+void WorldStats::SetCarcinisationLevel(int v) {
+    if (v == CarcinisationLevel) return;
+    CarcinisationLevel = v;
+    // (the level 4 / 7 / 10 achievements are not ported)
+    WorldEvents::CarcinisationLevelChanged.invoke(v);
+}
 
 const WorldStats::EvolutionRarityData* WorldStats::GetEvolutionRarityDataForPlayerLevel(int level) const {
     for (u32 i = 0; i < _evolutionRarityDatas.size(); ++i)

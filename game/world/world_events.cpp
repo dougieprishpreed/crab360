@@ -31,5 +31,6 @@ Event0 WorldEvents::PauseAndCharacterAndCodexScreensClosed;
 Event1<int> WorldEvents::OnGameDeviceChanged;
 Event1<AIDetectionController*> WorldEvents::EnemyStartedTargettingPlayer;
 Event1<BasicEnemyCharacter*> WorldEvents::EnemyRunProgressionStatsAdjusted;
+Event1<int> WorldEvents::CarcinisationLevelChanged;
 
 } // namespace crab

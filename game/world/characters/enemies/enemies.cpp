@@ -1130,8 +1130,8 @@ void EnemyDirector::TryTriggerWin(int winReason) { (void)winReason; }
 // SeedIndexBased_SeedDrivenRandomValue over the run seed (seed digits like the map generator's)
 SeedIndexRandom& EnemyDirector::bossGeneratorRandom() {
     if (!m_bossGeneratorSeeded) {
-        static const int IDX_BOSSES[] = { 8, 1, 10, 5 };
-        if (MapGenerator* map = MapGenerator::instance()) m_bossGeneratorRandomValue.init(map->Seed(), IDX_BOSSES, 4, 71);
+        static const int IDX_BOSSES[] = { 3, 10, 2, 4 };
+        m_bossGeneratorRandomValue.initSeedIndexBased(RunSeed::current(), IDX_BOSSES, 4);
         m_bossGeneratorSeeded = true;
     }
     return m_bossGeneratorRandomValue;

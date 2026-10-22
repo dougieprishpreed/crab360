@@ -6,6 +6,7 @@
 #include "../mapgen/map_generator.h"
 #include "../mapgen/seeds.h"
 #include "../mapgen/throwable_stone.h"
+#include "../carcinisation/carcinisation_effects.h"
 #include "../../audio/audio_manager.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/physics2d/physics2d.h"
@@ -48,6 +49,8 @@ void EggSpit_EnemySpawnChances::load(const Node& d) {
 // ======================================================================= EggSpitProjectile_Krabken
 CRAB_DEFINE_COMPONENT(EggSpitProjectile_Krabken, SplineBasedProjectile)
 CRAB_REGISTER_SCRIPT(EggSpitProjectile_Krabken, "World.Evolutions.Abilities.Attacks.EggSpitProjectile_Krabken")
+
+float EggSpitProjectile_Krabken::_timeSinceLastSpawningABoss = 0;
 
 void EggSpitProjectile_Krabken::load(LoadContext& ctx, const Node& d) {
     SplineBasedProjectile::load(ctx, d);
@@ -106,19 +109,42 @@ void EggSpitProjectile_Krabken::TriggerImpact() {
     Component* ownerComponent = owner ? owner->EntityComponent() : 0;
     if (!ownerComponent) return;
     AIDetectionController* finalBoss = ownerComponent->getComponentInParent<AIDetectionController>();
-    // PENDING CarcinisationEffectsManager: with EggsHaveBoss one egg per cooldown hatches an alpha boss picked from the
-    // effect's weights, with EggsHaveAlphas each hatchling becomes an alpha by the effect's chance
+    // carcinisation: with EggsHaveBoss the first hatchling of an egg is an alpha boss once per cooldown (shared by all
+    // eggs), with EggsHaveAlphas the others become alphas by the effect's chance
+    CarcinisationEffectsManager* carcinisation = CarcinisationEffectsManager::instance();
+    const EggsHaveBoss_CarcinisationEffectData* bossEggs = 0;
+    bool spawnBoss = false;
+    if (carcinisation && carcinisation->IsEffectActive(CarcinisationEffect_EggsHaveBoss)) {
+        bossEggs = carcinisation->GetData<EggsHaveBoss_CarcinisationEffectData>(CarcinisationEffect_EggsHaveBoss);
+        spawnBoss = bossEggs && _timeSinceLastSpawningABoss + bossEggs->MinTimeBetweenBossSpawns() <= Time::time;
+    }
+    bool alphaEggs = carcinisation && carcinisation->IsEffectActive(CarcinisationEffect_EggsHaveAlphas);
+    const EggsHaveAlphas_CarcinisationEffectData* alphaData =
+        alphaEggs ? carcinisation->GetData<EggsHaveAlphas_CarcinisationEffectData>(CarcinisationEffect_EggsHaveAlphas) : 0;
+    float chanceToSpawnAlpha = alphaData ? alphaData->ChanceToSpawnAlpha() : 0.0f;
     PureRandomFloats rnd;
     for (int i = 0; i < numEnemies; ++i) {
-        if (!director || !_eggSpitEnemySpawnChances) return;
+        if (!director) return;
         EnemySpawnInfo info;
         info.cell = cell;
         info.shiny = director->GetRandomShinyState();
-        const std::vector<float>& chances = _eggSpitEnemySpawnChances->_enemySpawnChances;
-        int k = chances.empty() ? -1 : pick_weighted(&chances[0], (int)chances.size(), rnd);
-        if (k < 0) continue;
-        info.archetype = _eggSpitEnemySpawnChances->_enemySpawnArchetypes[k];
-        info.rank = EnemyRank_Basic;
+        if (spawnBoss) {
+            const std::vector<float>& weights = bossEggs->BossSpawnChanceWeights();
+            int k = weights.empty() ? -1 : pick_weighted(&weights[0], (int)weights.size(), rnd);
+            spawnBoss = false;
+            _timeSinceLastSpawningABoss = Time::time;
+            if (k < 0) continue;
+            info.archetype = bossEggs->BossSpawnChanceBosses()[k];
+            info.rank = EnemyRank_Alpha;
+        } else {
+            if (!_eggSpitEnemySpawnChances) return;
+            const std::vector<float>& chances = _eggSpitEnemySpawnChances->_enemySpawnChances;
+            int k = chances.empty() ? -1 : pick_weighted(&chances[0], (int)chances.size(), rnd);
+            if (k < 0) continue;
+            info.archetype = _eggSpitEnemySpawnChances->_enemySpawnArchetypes[k];
+            info.rank = EnemyRank_Basic;
+            if (alphaEggs && Random::range(0.0f, 1.0f) < chanceToSpawnAlpha) info.rank = EnemyRank_Alpha;
+        }
         BasicEnemyCharacter* ally = director->CreateEnemy(info, true);
         if (ally) start_coroutine(new EggSpitCharmAfterInitialising(finalBoss, ally));
     }

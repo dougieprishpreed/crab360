@@ -35,6 +35,7 @@ public:
 protected:
     void TriggerImpact();
 private:
+    static float _timeSinceLastSpawningABoss;     // EggsHaveBoss cooldown, shared by every egg
     EggSpit_EnemySpawnChances* _eggSpitEnemySpawnChances;
     int _numEnemiesToSpawnMin, _numEnemiesToSpawnMax;
     int _numRocksToSpawnMin, _numRocksToSpawnMax;

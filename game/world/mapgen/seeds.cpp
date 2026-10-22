@@ -117,6 +117,10 @@ void SeedIndexRandom::init(const RunSeed& seed, const int* indices, int count, i
     m_rand.reset(seed_summed_positions(seed, indices, count, 3, 7) + salt);
 }
 
+void SeedIndexRandom::initSeedIndexBased(const RunSeed& seed, const int* indices, int count) {
+    m_rand.reset(seed_summed_positions(seed, indices, count, 5, 14));
+}
+
 DeterministicNoise::DeterministicNoise() : m_noise(0) {}
 DeterministicNoise::~DeterministicNoise() { delete m_noise; }
 
