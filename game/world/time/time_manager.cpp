@@ -113,9 +113,15 @@ void TimeManager::load(LoadContext& ctx, const Node& d) {
 void TimeManager::continueAwake() {
     recalcSnapshot(true);
     WorldEvents::TriggerWhenGameReady.TriggerWhenReady<TimeManager, &TimeManager::InitializeEvents>(this);
+    WorldEvents::PlayerWon.add<TimeManager, &TimeManager::OnPlayerWon>(this);
 }
 
-void TimeManager::continueOnDestroy() { WorldEvents::TriggerWhenGameReady.Unsubscribe<TimeManager, &TimeManager::InitializeEvents>(this); }
+void TimeManager::continueOnDestroy() {
+    WorldEvents::TriggerWhenGameReady.Unsubscribe<TimeManager, &TimeManager::InitializeEvents>(this);
+    WorldEvents::PlayerWon.remove<TimeManager, &TimeManager::OnPlayerWon>(this);
+}
+
+void TimeManager::OnPlayerWon(int) { GameIsRunning = false; }
 
 // (the conference-mode moments and the debug overrides don't apply on the console)
 const std::vector<EventMomentData>* TimeManager::EventMomentDatas() const {

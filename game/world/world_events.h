@@ -51,6 +51,8 @@ struct WorldEvents {
     static Event0 AvailableWeatherCoversChanged;
     // the player's death was registered (ERunEndReason)
     static Event1<int> PlayerLost;
+    // the run was won (ERunEndReason: by killing the final boss or by surviving)
+    static Event1<int> PlayerWon;
     // leaving a run (restart, end screen continue / main menu)
     static Event0 GameplayEnded;
     // WorldGuiManager: pause (or character / codex) screen opened; all of them closed

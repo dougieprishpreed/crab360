@@ -77,6 +77,7 @@ public:
 private:
     void recalcSnapshot(bool force);
     void InitializeEvents();
+    void OnPlayerWon(int runEndReason);
     bool TryTriggerCurrentEvent();
     EventMomentsData* m_defaultEventMoments;
     std::vector<EventMomentsData*> m_endlessEventMoments;

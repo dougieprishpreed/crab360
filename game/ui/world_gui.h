@@ -31,6 +31,8 @@ public:
     bool IsEvolutionPickerShown() const;
     bool IsEndScreenShown() const { return m_endScreen.valid(); }
     void ShowEndScreen(bool won);
+    // the living player wins while the run is going: PlayerWon, then the win screen (ERunEndReason)
+    bool TryStartWinFlow(int winReason);
     void RecordRunEnd(bool won);    // meta progression (TrackRunData -> SaveManager)
     void onMapRecreated();
     void onPlayerDied(PlayerCharacter* p);

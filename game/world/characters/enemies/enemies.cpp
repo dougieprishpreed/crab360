@@ -21,6 +21,7 @@
 #include "../../../../engine/anim/animator.h"
 #include "../../events/run_events.h"
 #include "../../bosses/boss_tier_data.h"
+#include "../../../ui/world_gui.h"
 #include <algorithm>
 
 namespace crab {
@@ -1184,8 +1185,10 @@ bool EnemyDirector::ShouldTriggerWinOnDeath() const {
 
 bool EnemyDirector::ShouldTriggerWinOnTimeout() const { return _autoTimeoutOrDeathResult == BossResult_Win; }
 
-// PENDING run win flow (EnemyDirector.TryTriggerWin: the end screen after the final boss / a winning timeout)
-void EnemyDirector::TryTriggerWin(int winReason) { (void)winReason; }
+void EnemyDirector::TryTriggerWin(int winReason) {
+    if (_autoTimeoutOrDeathResult == BossResult_Nothing) return;
+    if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->TryStartWinFlow(winReason);
+}
 
 // SeedIndexBased_SeedDrivenRandomValue over the run seed (seed digits like the map generator's)
 SeedIndexRandom& EnemyDirector::bossGeneratorRandom() {

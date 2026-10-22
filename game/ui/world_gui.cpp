@@ -158,6 +158,18 @@ void WorldGuiManager::ShowEndScreen(bool won) {
     ui_show(HUD, false);
 }
 
+// (RunIDTracker.MarkRunEnded is analytics.)  PENDING the end results screen's win reason (EndResultsScreenUI.Show) and
+// the unlocks a win gives (DifficultiesRuntimeManager / ChallengeRuntimeManager.OnPlayerWon: the unlockables save data)
+bool WorldGuiManager::TryStartWinFlow(int winReason) {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    if (!p || !p->health() || p->health()->CurrentHealth <= 0) return false;
+    TimeManager* tm = TimeManager::instance();
+    if (!tm || !tm->GameIsRunning) return false;
+    WorldEvents::PlayerWon.invoke(winReason);
+    ShowEndScreen(true);
+    return true;
+}
+
 void WorldGuiManager::RecordRunEnd(bool won) {
     if (m_runRecorded) return;
     m_runRecorded = true;

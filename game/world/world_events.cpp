@@ -25,6 +25,7 @@ Event0 WorldEvents::PlayerRecoveredFromSeeingMirages;
 Event3<int, Health*, float> WorldEvents::DamageCausedByTerrain;
 Event0 WorldEvents::AvailableWeatherCoversChanged;
 Event1<int> WorldEvents::PlayerLost;
+Event1<int> WorldEvents::PlayerWon;
 Event0 WorldEvents::GameplayEnded;
 Event0 WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened;
 Event0 WorldEvents::PauseAndCharacterAndCodexScreensClosed;
