@@ -14,6 +14,7 @@ class Health;
 class BossEntity;
 class BasicEnemyCharacter;
 struct BossSpawnInfo;
+struct EvolutionUpgradeData;
 
 // ERunEndReason (WorldEvents.PlayerLost argument)
 enum ERunEndReason {
@@ -47,6 +48,8 @@ struct WorldEvents {
     static void ResetTriggerWhenReadyEventsRelatedToRun();
     // the run is restarted (after GameplayEnded, before the scene reloads)
     static Event0 BeforeLevelRestarted;
+    // the evolution picker shows its choices
+    static Event1<const std::vector<EvolutionUpgradeData>*> EvolutionScreenShown;
     static Event1<PlayerThermometer*> PlayerThermometerStateChanged;
     static Event1<PlayerThermometer*> PlayerSoakStateChanged;
     // (player, EDashAbilityId, equipped dash ability)

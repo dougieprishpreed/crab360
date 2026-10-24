@@ -687,49 +687,41 @@ private:
 BD_DEFINE_TASK(MakeAttack, Action, "World.AI.Custom_BT_Support.MakeAttack")
 
 // ======================================================================= eating
+// lets the enemy's EdibleItemConsumer eat (the food touching its feeding collider) while its food target stays the same
 class Eat_BTAction : public Action {
     BD_TASK(Eat_BTAction, Action)
 public:
-    Eat_BTAction() : m_det(0), m_nav(0) {}
+    Eat_BTAction() : _associatedConsumer(0), _associatedAIDetectionController(0), _currentEdible(0) {}
     void OnAwake() {
-        m_det = GetComponent<AIDetectionController>();
-        m_nav = GetComponent<NavMeshController>();
+        // C#-ok: owner (gameObject)
+        _associatedConsumer = gameObject->getComponentInChildren<EdibleItemConsumer>();
+        _associatedAIDetectionController = GetComponent<AIDetectionController>();
+    }
+    void OnBehaviorRestart() {
+        // C#-ok: owner (OnAwake)
+        OnAwake();
     }
     void OnStart() {
-        ISeeminglyEdibleItem* f = m_det ? m_det->CurrentFoodTarget() : 0;
-        m_food = f ? f->EdibleGameObject() : 0;
-        m_started = false;
-        m_start = Time::time;
-        if (m_nav) m_nav->Stop();
-        setEating(true);
+        // C#-ok: _enemyCharmController (AIDetectionController::IsCharmed)
+        if (!_associatedAIDetectionController) return;
+        if (!_associatedAIDetectionController->IsCharmed() && _associatedConsumer) _associatedConsumer->SetCanCurrentlyEat(true);
+        _currentEdible = _associatedAIDetectionController->CurrentFoodTarget();
+    }
+    void OnEnd() {
+        // C#: OnConditionalAbort (the same body; Task::abort ends the task)
+        if (_associatedConsumer) _associatedConsumer->SetCanCurrentlyEat(false);
+        _currentEdible = 0;
     }
     TaskStatus OnUpdate() {
-        GameObject* g = m_food.get();
-        EdibleItem* e = g ? g->getComponent<EdibleItem>() : 0;
-        if (!e || e->isDestroyed() || !g->activeInHierarchy() || e->CurrentState == Edible_FullyEaten) {
-            return m_started ? Success : Failure;
-        }
-        EdibleItemConsumer* c = m_det ? m_det->consumer() : 0;
-        if (!c) return Failure;
-        if (!m_started) {
-            if (!c->TryStartConsumingEdible(e)) return Failure;
-            m_started = true;
-            if (AIDetectionController::s_log) CRAB_LOG("[ai] %s#%u eats %s\n", gameObject->name().c_str(), gameObject->instanceId(), g->name().c_str());
-        }
-        if (Time::time - m_start > 20.0f) return Failure;
-        return Running;
+        // C#-ok: _enemyCharmController (AIDetectionController::IsCharmed)
+        if (!_associatedAIDetectionController || _associatedAIDetectionController->IsCharmed()) return Failure;
+        if (!_currentEdible) return Success;
+        return _currentEdible == _associatedAIDetectionController->CurrentFoodTarget() ? Running : Success;
     }
-    void OnEnd() { setEating(false); }
 private:
-    void setEating(bool b) {
-        BasicEnemyCharacter* ch = GetComponent<BasicEnemyCharacter>();
-        if (ch && ch->animator()) ch->animator()->setBool("IsEating", b);
-    }
-    AIDetectionController* m_det;
-    NavMeshController* m_nav;
-    Ref<GameObject> m_food;
-    bool m_started;
-    float m_start;
+    EdibleItemConsumer* _associatedConsumer;
+    AIDetectionController* _associatedAIDetectionController;
+    ISeeminglyEdibleItem* _currentEdible;     // compared only
 };
 BD_DEFINE_TASK(Eat_BTAction, Action, "World.AI.Custom_BT_Support.Eat_BTAction")
 

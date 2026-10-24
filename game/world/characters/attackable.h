@@ -77,6 +77,7 @@ public:
     virtual int Rarity() const = 0;
     virtual bool CanBeEatenByAi() const = 0;
     virtual IAttackableEntity* PickedUpBy() const = 0;
+    bool IsOnGround() const { return PickedUpBy() == 0; }
     virtual bool IsMimicFruit() const { return false; }
     // TryEat / TryPickup / TryPutdown
     virtual bool EdibleTryEat(EdibleItemConsumer* consumer) = 0;

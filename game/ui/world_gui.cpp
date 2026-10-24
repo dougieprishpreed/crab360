@@ -355,6 +355,7 @@ void EvolutionPickerUI::Show(EvolutionManager* m) {
     if (AudioManager* am = AudioManager::instance()) am->StartEvolutionPickerMusic(best);
     static const float revealTime[4] = { 0.452f, 0.452f + 0.89f, 0.452f + 0.89f + 1.78f, 0.452f + 0.89f + 1.78f + 2.67f };
     m_revealTimer = revealTime[crab_clamp(best, 0, 3)];
+    WorldEvents::EvolutionScreenShown.invoke(&choices);
 }
 
 void EvolutionPickerUI::fillCard(GameObject* card, int index) {

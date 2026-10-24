@@ -17,6 +17,8 @@ class StatCharacter;
 class Region;
 class SpriteRenderer;
 class TargetCursor;
+class EvolutionHandler;
+struct EvolutionUpgradeData;
 class MapGenerator;
 class Animator;
 class Rigidbody2D;
@@ -315,8 +317,9 @@ private:
     std::vector<Ref<BasicFood> > _spawnedFood;
 };
 
-// World.Items.EdibleItemConsumer: eats edibles touching the feeding collider, one bite per
-// consumption interval (WorldStats first/subsequent bite times / FeedingSpeed).
+// World.Items.EdibleItemConsumer: eats the edibles touching the feeding collider, one bite per consumption
+// interval (WorldStats first/subsequent bite times / FeedingSpeed).  The player eats while the game runs and it is
+// out of burrows; enemies only while their Eat_BTAction turns CanCurrentlyEat on, and not in inactive regions.
 class EdibleItemConsumer : public CharacterAbility {
     CRAB_DECLARE_COMPONENT(EdibleItemConsumer)
 public:
@@ -325,38 +328,63 @@ public:
     void PreInitialization();
     void Initialization();
     void onDestroy();
+    void onEnable();
+    void onDisable();
+    void OnDeath();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
     void onTriggerEnter2D(Collider2D* other);
     void onTriggerExit2D(Collider2D* other);
-    bool TryStartConsumingEdible(EdibleItem* e);
-    bool CanConsumeTypeOfFood(EdibleItem* e) const;
-    float GetConsumptionTime(EdibleItem* e) const;
-    void StopConsumingEdibleItem(EdibleItem* e, bool removedFromCoyote);
+    bool TryStartConsumingEdible(ISeeminglyEdibleItem* edible);
+    bool CanConsumeTypeOfFood(ISeeminglyEdibleItem* edible) const;
+    float GetConsumptionTime(ISeeminglyEdibleItem* edible) const;
+    void StopConsumingEdibleItem(ISeeminglyEdibleItem* edible, bool removedFromCoyoteEdibles);
     void OnFeedingDistanceChanged();
     void OnPlayerSizeChanged();
+    // C#: get_CanCurrentlyEat, set_CanCurrentlyEat
+    bool CanCurrentlyEat() const { return _canCurrentlyEat; }
+    void SetCanCurrentlyEat(bool value);
+    // C#: get_StatCharacter
     StatCharacter* statCharacter() const { return m_statCharacter; }
-    int RemainingFoodBeingConsumed() const { return (int)m_consuming.size(); }
-    // the edibles being eaten (and the coyote ones, when allowed)
-    int NumEdiblesBeingConsumed() const { return (int)m_consuming.size() + (_allowCoyoteEatingEffect ? (int)m_coyote.size() : 0); }
-    bool CanCurrentlyEat;
-    Event1<EdibleItem*> OnEdibleEaten;
+    // C#: get_RemainingFoodBeingConsumed (the edibles being eaten, and the coyote ones when allowed)
+    int RemainingFoodBeingConsumed() const;
+    Event1<ISeeminglyEdibleItem*> OnEdibleEaten;
 private:
+    // an edible being tracked (null once its component is destroyed)
+    struct EdibleRef {
+        ISeeminglyEdibleItem* p;
+        Ref<Component> c;
+        float t;
+        EdibleRef() : p(0), t(0) {}
+        EdibleRef(ISeeminglyEdibleItem* e, float time) : p(e), c(e ? e->EdibleComponent() : 0), t(time) {}
+        ISeeminglyEdibleItem* get() const { return c.valid() ? p : 0; }
+    };
+    static int find(const std::vector<EdibleRef>& v, ISeeminglyEdibleItem* e);
+    static bool remove(std::vector<EdibleRef>& v, ISeeminglyEdibleItem* e);
     void UpdateConsumptionTimes();
-    void UpdateConsumptionTimeForEdible(EdibleItem* e, float now, bool coyote);
-    void TryConsumeEdible(EdibleItem* e, bool coyote);
-    void RemoveFromCoyoteEdibles(EdibleItem* e);
-    void SetEatingAnim(bool b);
+    void UpdateConsumptionTimeForEdible(ISeeminglyEdibleItem* currentEdible, float currentTime, bool isCoyoteEdible);
+    void TryConsumeEdible(ISeeminglyEdibleItem* edible, bool isCoyoteEdible);
+    bool RemoveFromCoyoteEdibles(ISeeminglyEdibleItem* edible);
+    void TryStopEatingSfx();
+    void SetIsPlayingEatingSFX(bool isEating);
+    void OnPaused();
+    void OnEvolutionScreenShown(const std::vector<EvolutionUpgradeData>*);
+    void OnMMEvent(int eventType, Character* originCharacter);
+    void SetConsumptionTime(ISeeminglyEdibleItem* edible, float time);
+    EvolutionHandler* evolutionHandler() const;
     CircleCollider2D* _feedingCollider;
-    bool _canConsumeSpecialEdibles, _allowCoyoteEatingEffect, _canConsumeMushrooms;
+    bool _canConsumeSpecialEdibles, _canCurrentlyEat;
+    AkEventRef _startEatingSfx, _stopEatingSfx;
+    bool _isPlayingEatingSfx;
+    bool _allowCoyoteEatingEffect;
     float _coyoteEatingEffectDuration;
+    std::vector<EdibleRef> _coyoteEffectEdiblesBeingConsumed;      // (edible, time the coyote bite window ends)
     StatCharacter* m_statCharacter;
-    struct Timed { Ref<EdibleItem> e; float t; };
-    std::vector<Ref<EdibleItem> > m_consuming;
-    std::vector<Timed> m_times;          // next bite time per edible
-    std::vector<Timed> m_coyote;
+    std::vector<EdibleRef> _ediblesBeingConsumed;
+    std::vector<EdibleRef> _ediblesBeingStoredInCheekPouch;
+    std::vector<EdibleRef> _edibleConsumptionTimes;                // (edible, time of its next bite)
+    bool _canConsumeMushrooms;
     bool m_bound;
-    float* findTime(EdibleItem* e);
 };
 
 } // namespace crab

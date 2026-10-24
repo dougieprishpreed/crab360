@@ -24,6 +24,7 @@ void WorldEvents::ResetTriggerWhenReadyEventsRelatedToRun() {
     TriggerWhenPlayerBecameVegan.FullCleanse();
 }
 Event0 WorldEvents::BeforeLevelRestarted;
+Event1<const std::vector<EvolutionUpgradeData>*> WorldEvents::EvolutionScreenShown;
 Event1<PlayerThermometer*> WorldEvents::PlayerThermometerStateChanged;
 Event1<PlayerThermometer*> WorldEvents::PlayerSoakStateChanged;
 Event2<int, int> WorldEvents::PlayerChoseSpecializationLogic;

@@ -120,9 +120,9 @@ bool EdibleItem::TryEat(EdibleItemConsumer* consumer) {
 }
 
 void EdibleItem::TriggerFinishedEatingVFX(EdibleItemConsumer* consumer) {
-    // C#-ok: _coyoteEffectEdiblesBeingConsumed, _ediblesBeingConsumed (EdibleItemConsumer::NumEdiblesBeingConsumed)
+    // C#-ok: _coyoteEffectEdiblesBeingConsumed, _ediblesBeingConsumed (EdibleItemConsumer::RemainingFoodBeingConsumed)
     if (!consumer || !consumer->character() || !consumer->character()->IsPlayer()) return;
-    const ObjRef& prefab = consumer->NumEdiblesBeingConsumed() < 2 ? _onPlayerFinishedEatingAllFoodVfxPrefab
+    const ObjRef& prefab = consumer->RemainingFoodBeingConsumed() < 2 ? _onPlayerFinishedEatingAllFoodVfxPrefab
                                                                     : _onPlayerFinishedEatingCurrentFoodVfxPrefab;
     SpawningPoolManager* pool = SpawningPoolManager::instance();
     if (!pool) return;
@@ -907,19 +907,56 @@ void FoodSpawner::InitializeFromMapElementData(const PersistentData& data) {
 CRAB_DEFINE_COMPONENT(EdibleItemConsumer, CharacterAbility)
 CRAB_REGISTER_SCRIPT(EdibleItemConsumer, "World.Items.EdibleItemConsumer")
 
+enum { EvolutionAbility_Passive_CheekPouch = 771, EvolutionAbility_Passive_Vegan = 784 };
+
 EdibleItemConsumer::EdibleItemConsumer()
-    : CanCurrentlyEat(true), _feedingCollider(0), _canConsumeSpecialEdibles(false), _allowCoyoteEatingEffect(false), _canConsumeMushrooms(false),
-      _coyoteEatingEffectDuration(0.5f), m_statCharacter(0), m_bound(false) {}
+    : _feedingCollider(0), _canConsumeSpecialEdibles(false), _canCurrentlyEat(false), _isPlayingEatingSfx(false), _allowCoyoteEatingEffect(false),
+      _coyoteEatingEffectDuration(0.5f), m_statCharacter(0), _canConsumeMushrooms(false), m_bound(false) {}
 
 void EdibleItemConsumer::load(LoadContext& ctx, const Node& d) {
     CharacterAbility::load(ctx, d);
-    static const Key kFC("_feedingCollider"), kSp("_canConsumeSpecialEdibles"), kCo("_allowCoyoteEatingEffect"),
-        kCoD("_coyoteEatingEffectDuration"), kMu("_canConsumeMushrooms");
+    static const Key kFC("_feedingCollider"), kSp("_canConsumeSpecialEdibles"), kStart("_startEatingSfx"), kStop("_stopEatingSfx"),
+        kCo("_allowCoyoteEatingEffect"), kCoD("_coyoteEatingEffectDuration"), kMu("_canConsumeMushrooms");
     _feedingCollider = ctx.get<CircleCollider2D>(d[kFC]);
     _canConsumeSpecialEdibles = d[kSp].asBool();
+    _startEatingSfx.load(d[kStart]);
+    _stopEatingSfx.load(d[kStop]);
     _allowCoyoteEatingEffect = d[kCo].asBool();
     _coyoteEatingEffectDuration = d[kCoD].asFloat(0.5f);
     _canConsumeMushrooms = d[kMu].asBool();
+}
+
+int EdibleItemConsumer::find(const std::vector<EdibleRef>& v, ISeeminglyEdibleItem* e) {
+    for (u32 i = 0; i < v.size(); ++i) if (e && v[i].get() == e) return (int)i;
+    return -1;
+}
+
+bool EdibleItemConsumer::remove(std::vector<EdibleRef>& v, ISeeminglyEdibleItem* e) {
+    int i = find(v, e);
+    if (i < 0) return false;
+    v.erase(v.begin() + i);
+    return true;
+}
+
+void EdibleItemConsumer::SetConsumptionTime(ISeeminglyEdibleItem* edible, float time) {
+    int i = find(_edibleConsumptionTimes, edible);
+    if (i >= 0) _edibleConsumptionTimes[i].t = time;
+    else _edibleConsumptionTimes.push_back(EdibleRef(edible, time));
+}
+
+// the player's evolutions (the enemies' SimulatedEvolutionHandler isn't ported)
+EvolutionHandler* EdibleItemConsumer::evolutionHandler() const {
+    return m_statCharacter && m_statCharacter->IsPlayerCharacter() ? static_cast<PlayerCharacter*>(m_statCharacter)->evolutionHandler() : 0;
+}
+
+void EdibleItemConsumer::SetCanCurrentlyEat(bool value) {
+    _canCurrentlyEat = value;
+    // enemies show the eating animation while their Eat_BTAction runs
+    if (m_statCharacter && !m_statCharacter->IsPlayerCharacter() && _animator) _animator->setBool(IS_EATING_PARAM, value);
+}
+
+int EdibleItemConsumer::RemainingFoodBeingConsumed() const {
+    return (int)_ediblesBeingConsumed.size() + (_allowCoyoteEatingEffect ? (int)_coyoteEffectEdiblesBeingConsumed.size() : 0);
 }
 
 void EdibleItemConsumer::PreInitialization() {
@@ -930,23 +967,65 @@ void EdibleItemConsumer::PreInitialization() {
 void EdibleItemConsumer::Initialization() {
     CharacterAbility::Initialization();
     if (!m_statCharacter) PreInitialization();
-    if (m_statCharacter && !m_bound) {
-        AEntityStats* st = m_statCharacter->EntityStats();
-        st->FeedingDistance.OnChanged.add<EdibleItemConsumer, &EdibleItemConsumer::OnFeedingDistanceChanged>(this);
-        st->Size.OnChanged.add<EdibleItemConsumer, &EdibleItemConsumer::OnPlayerSizeChanged>(this);
-        m_bound = true;
-        OnFeedingDistanceChanged();
-        if (m_statCharacter->IsPlayerCharacter()) OnPlayerSizeChanged();
-    }
+    if (!m_statCharacter || m_bound) return;
+    // C#: BindToStatChange (listen, then apply at once)
+    AEntityStats* st = m_statCharacter->EntityStats();
+    st->FeedingDistance.OnChanged.add<EdibleItemConsumer, &EdibleItemConsumer::OnFeedingDistanceChanged>(this);
+    m_bound = true;
+    OnFeedingDistanceChanged();
+    if (!m_statCharacter->IsPlayerCharacter()) return;
+    st->Size.OnChanged.add<EdibleItemConsumer, &EdibleItemConsumer::OnPlayerSizeChanged>(this);
+    OnPlayerSizeChanged();
 }
 
 void EdibleItemConsumer::onDestroy() {
+    // C#-ok: CharacterAbility.OnDestroy, _subscribersList (TopDownEngineEvent::Listeners.remove)
     if (m_bound && m_statCharacter && PlayerStats::IsSpawned()) {
         AEntityStats* st = m_statCharacter->EntityStats();
         st->FeedingDistance.OnChanged.remove<EdibleItemConsumer, &EdibleItemConsumer::OnFeedingDistanceChanged>(this);
-        st->Size.OnChanged.remove<EdibleItemConsumer, &EdibleItemConsumer::OnPlayerSizeChanged>(this);
+        if (m_statCharacter->IsPlayerCharacter()) st->Size.OnChanged.remove<EdibleItemConsumer, &EdibleItemConsumer::OnPlayerSizeChanged>(this);
     }
     m_bound = false;
+    SetIsPlayingEatingSFX(false);
+    TopDownEngineEvent::Listeners.remove<EdibleItemConsumer, &EdibleItemConsumer::OnMMEvent>(this);
+}
+
+void EdibleItemConsumer::onEnable() {
+    CharacterAbility::onEnable();
+    TopDownEngineEvent::Listeners.add<EdibleItemConsumer, &EdibleItemConsumer::OnMMEvent>(this);
+    WorldEvents::EvolutionScreenShown.add<EdibleItemConsumer, &EdibleItemConsumer::OnEvolutionScreenShown>(this);
+    if (!m_statCharacter) PreInitialization();
+    // the player always eats, enemies when their Eat_BTAction says so
+    _canCurrentlyEat = m_statCharacter && m_statCharacter->IsPlayerCharacter();
+}
+
+void EdibleItemConsumer::onDisable() {
+    TopDownEngineEvent::Listeners.remove<EdibleItemConsumer, &EdibleItemConsumer::OnMMEvent>(this);
+    SetIsPlayingEatingSFX(false);
+    WorldEvents::EvolutionScreenShown.remove<EdibleItemConsumer, &EdibleItemConsumer::OnEvolutionScreenShown>(this);
+}
+
+void EdibleItemConsumer::OnDeath() {
+    // C#-ok: _stopEatingSfx, IS_EATING_PARAM (SetIsPlayingEatingSFX)
+    CharacterAbility::OnDeath();
+    _ediblesBeingConsumed.clear();
+    _edibleConsumptionTimes.clear();
+    _ediblesBeingStoredInCheekPouch.clear();
+    _coyoteEffectEdiblesBeingConsumed.clear();
+    if (_isPlayingEatingSfx) SetIsPlayingEatingSFX(false);
+}
+
+void EdibleItemConsumer::OnPaused() {
+    // C#-ok: _stopEatingSfx, IS_EATING_PARAM (SetIsPlayingEatingSFX)
+    if (_isPlayingEatingSfx) SetIsPlayingEatingSFX(false);
+}
+
+// WorldEvents.EvolutionScreenShown -> OnPaused
+void EdibleItemConsumer::OnEvolutionScreenShown(const std::vector<EvolutionUpgradeData>*) { OnPaused(); }
+
+void EdibleItemConsumer::OnMMEvent(int eventType, Character*) {
+    // C#-ok: _isPlayingEatingSfx, _stopEatingSfx, IS_EATING_PARAM (OnPaused)
+    if (eventType == TopDownEngineEvent::Pause) OnPaused();
 }
 
 void EdibleItemConsumer::OnFeedingDistanceChanged() {
@@ -962,149 +1041,197 @@ void EdibleItemConsumer::OnPlayerSizeChanged() {
     transform()->setLocalScale(Vec3(f, f, f));
 }
 
-float* EdibleItemConsumer::findTime(EdibleItem* e) {
-    for (u32 i = 0; i < m_times.size(); ++i) if (m_times[i].e.get() == e) return &m_times[i].t;
-    return 0;
-}
-
 void EdibleItemConsumer::update() {
-    if (CanCurrentlyEat && AbilityAuthorized()) UpdateConsumptionTimes();
+    if (!_canCurrentlyEat || !AbilityAuthorized()) return;
+    UpdateConsumptionTimes();
+    // PENDING mushrooms (MushroomManager): UpdateMushroomConsumptionTimes inlined here; nothing calls
+    // StartConsumingMushroom until EdibleMushroom is ported
 }
 
 void EdibleItemConsumer::UpdateConsumptionTimes() {
-    if (m_consuming.empty() && m_coyote.empty()) return;
+    // C#-ok: LogWarning (levelling up mid-loop just stops), CurrentRegion, RegionState (GetRegionFromRegionId, Region::state)
+    int numCoyote = _allowCoyoteEatingEffect ? (int)_coyoteEffectEdiblesBeingConsumed.size() : 0;
+    int num = (int)_ediblesBeingConsumed.size();
+    if (num + numCoyote == 0) return;
     EvolutionManager* em = EvolutionManager::instance();
     if (em && em->IsLevellingUp()) return;
-    if (m_statCharacter && m_statCharacter->IsPlayerCharacter()) {
-        TimeManager* tm = TimeManager::instance();
-        if (tm && !tm->GameIsRunning) return;
-    }
-    float now = Time::time;
-    for (int i = (int)m_consuming.size() - 1; i >= 0; --i) {
-        if (i >= (int)m_consuming.size()) continue;
-        EdibleItem* e = m_consuming[i].get();
-        if (!e) { m_consuming.erase(m_consuming.begin() + i); continue; }
-        if (em && em->IsLevellingUp()) return;
-        UpdateConsumptionTimeForEdible(e, now, false);
-    }
-    for (int i = (int)m_coyote.size() - 1; i >= 0; --i) {
-        if (i >= (int)m_coyote.size()) continue;
-        EdibleItem* e = m_coyote[i].e.get();
-        if (!e) { m_coyote.erase(m_coyote.begin() + i); continue; }
-        if (m_coyote[i].t < now) StopConsumingEdibleItem(e, true);
-        else UpdateConsumptionTimeForEdible(e, now, true);
-    }
-}
-
-void EdibleItemConsumer::UpdateConsumptionTimeForEdible(EdibleItem* e, float now, bool coyote) {
-    if (e->CurrentState == Edible_FullyEaten) { StopConsumingEdibleItem(e, coyote); return; }
-    float* t = findTime(e);
-    if (!t || *t <= now) TryConsumeEdible(e, coyote);
-}
-
-void EdibleItemConsumer::TryConsumeEdible(EdibleItem* e, bool coyote) {
-    Ref<EdibleItem> keep(e);
-    if (!e->TryEat(this)) return;
-    OnEdibleEaten.invoke(e);
-    if (!keep.valid()) { StopConsumingEdibleItem(0, coyote); return; }
-    if (e->CurrentState != Edible_FullyEaten) {
-        float next = Time::time + GetConsumptionTime(e);
-        if (float* t = findTime(e)) *t = next;
-        else { Timed tt; tt.e = e; tt.t = next; m_times.push_back(tt); }
-        SetEatingAnim(true);
+    float currentTime = Time::time;
+    if (!m_statCharacter) return;
+    if (!m_statCharacter->IsPlayerCharacter()) {
+        // enemies don't eat in inactive regions
+        WorldMapGridCellTrackable* cell = m_statCharacter->GridCellTrackable();
+        MapGenerator* map = MapGenerator::instance();
+        Region* region = cell && map ? map->GetRegionFromRegionId(cell->CurrentRegionId(), false) : 0;
+        if (!region || region->state == RS_Inactive) return;
     } else {
-        StopConsumingEdibleItem(e, coyote);
+        TimeManager* tm = TimeManager::instance();
+        if (!tm || !tm->GameIsRunning) return;
+        PlayerCharacter* p = PlayerCharacter::Instance();
+        if (!p || p->IsInBurrow()) return;
+    }
+    for (int i = num - 1; i >= 0; --i) {
+        if (i >= (int)_ediblesBeingConsumed.size()) continue;
+        ISeeminglyEdibleItem* e = _ediblesBeingConsumed[i].get();
+        if (!e) { _ediblesBeingConsumed.erase(_ediblesBeingConsumed.begin() + i); continue; }
+        if (em && em->IsLevellingUp()) return;
+        UpdateConsumptionTimeForEdible(e, currentTime, false);
+    }
+    for (int i = numCoyote - 1; i >= 0; --i) {
+        if (i >= (int)_coyoteEffectEdiblesBeingConsumed.size()) continue;
+        EdibleRef coyote = _coyoteEffectEdiblesBeingConsumed[i];
+        ISeeminglyEdibleItem* e = coyote.get();
+        if (!e) { _coyoteEffectEdiblesBeingConsumed.erase(_coyoteEffectEdiblesBeingConsumed.begin() + i); continue; }
+        if (em && em->IsLevellingUp()) return;
+        if (coyote.t < currentTime) StopConsumingEdibleItem(e, true);
+        else UpdateConsumptionTimeForEdible(e, currentTime, true);
     }
 }
 
-void EdibleItemConsumer::SetEatingAnim(bool b) {
-    if (_animator) _animator->setBool(IS_EATING_PARAM, b);
+void EdibleItemConsumer::UpdateConsumptionTimeForEdible(ISeeminglyEdibleItem* currentEdible, float currentTime, bool isCoyoteEdible) {
+    // C#-ok: GetValueOrDefault (find, 0 when unknown)
+    if (!currentEdible) return;
+    // an edible being carried keeps postponing its next bite
+    if (!currentEdible->IsOnGround()) SetConsumptionTime(currentEdible, currentTime + GetConsumptionTime(currentEdible));
+    if (currentEdible->EdibleCurrentState() == Edible_FullyEaten) {
+        StopConsumingEdibleItem(currentEdible, isCoyoteEdible);
+        return;
+    }
+    int i = find(_edibleConsumptionTimes, currentEdible);
+    if ((i >= 0 ? _edibleConsumptionTimes[i].t : 0) <= currentTime) TryConsumeEdible(currentEdible, isCoyoteEdible);
+}
+
+void EdibleItemConsumer::TryConsumeEdible(ISeeminglyEdibleItem* edible, bool isCoyoteEdible) {
+    // C#-ok: key (StopConsumingEdibleItem inlined)
+    if (!edible) return;
+    Ref<Component> keep(edible->EdibleComponent());
+    if (!edible->EdibleTryEat(this)) return;
+    SetIsPlayingEatingSFX(true);
+    OnEdibleEaten.invoke(edible);
+    // (port: a bite that destroyed the edible leaves nothing to look at)
+    if (!keep.valid()) {
+        StopConsumingEdibleItem(0, isCoyoteEdible);
+        return;
+    }
+    if (edible->EdibleCurrentState() != Edible_FullyEaten) {
+        SetConsumptionTime(edible, Time::time + GetConsumptionTime(edible));
+        if (_animator) _animator->setBool(IS_EATING_PARAM, true);
+        return;
+    }
+    StopConsumingEdibleItem(edible, isCoyoteEdible);
 }
 
 void EdibleItemConsumer::onTriggerEnter2D(Collider2D* other) {
     if (!m_statCharacter || !other) return;
     Health* h = m_statCharacter->health();
-    if (h && h->CurrentHealth <= 0) return;
-    EdibleItem* e = other->getComponent<EdibleItem>();
-    if (!e || e->CurrentState == Edible_FullyEaten) return;
-    if (!e->_canBeEatenByAi && !m_statCharacter->IsPlayerCharacter()) return;
-    if (!_canConsumeSpecialEdibles && (e->EdibleType() == EdibleType_MutagenPoint || e->EdibleType() == EdibleType_BossFruit)) {
-        if (!m_statCharacter->IsPlayerCharacter()) return;
-    }
-    TryStartConsumingEdible(e);
+    if (!h || h->CurrentHealth <= 0) return;
+    ISeeminglyEdibleItem* edible = get_edible(other->gameObject());
+    if (!edible || edible->EdibleCurrentState() == Edible_FullyEaten) return;
+    if (!edible->CanBeEatenByAi() && !m_statCharacter->IsPlayerCharacter()) return;
+    if (!_canConsumeSpecialEdibles && (edible->EdibleType() == EdibleType_MutagenPoint || edible->EdibleType() == EdibleType_BossFruit)) return;
+    TryStartConsumingEdible(edible);
 }
 
 void EdibleItemConsumer::onTriggerExit2D(Collider2D* other) {
-    if (!other) return;
+    // C#-ok: EdibleLayerIndex (layer_by_name)
+    if (!other || !other->gameObject()) return;
+    static const int edibleLayer = layer_by_name("Edible");
+    if (edibleLayer >= 0 && other->gameObject()->layer() != edibleLayer) return;
+    // (EdibleItem only: a mimic fruit keeps being chewed on)
     EdibleItem* e = other->getComponent<EdibleItem>();
-    if (e) StopConsumingEdibleItem(e, false);
+    if (e && find(_ediblesBeingStoredInCheekPouch, e) < 0) StopConsumingEdibleItem(e, false);
 }
 
-bool EdibleItemConsumer::CanConsumeTypeOfFood(EdibleItem* e) const {
-    if (!e) return false;
-    if (e->EdibleType() != EdibleType_BasicFood && e->EdibleType() != EdibleType_HpFood) return false;
-    // (Herbivore/carnivore-only evolutions restrict the food type - EvolutionHandler flag, not ported)
+bool EdibleItemConsumer::CanConsumeTypeOfFood(ISeeminglyEdibleItem* edible) const {
+    if (!edible) return false;
+    if (edible->EdibleType() != EdibleType_BasicFood && edible->EdibleType() != EdibleType_HpFood) return false;
+    Component* c = edible->EdibleComponent();
+    BasicFood* food = c && c->typeInfo()->isA(&BasicFood::s_type) ? static_cast<BasicFood*>(c) : 0;
+    if (!food) return false;
+    // Vegan: vegetation only
+    EvolutionHandler* evolutions = evolutionHandler();
+    return !(evolutions && evolutions->HasEvolution(EvolutionAbility_Passive_Vegan) && food->FoodType() != FoodType_Vegetation);
+}
+
+bool EdibleItemConsumer::TryStartConsumingEdible(ISeeminglyEdibleItem* edible) {
+    if (!edible || edible->EdibleCurrentState() == Edible_FullyEaten || !m_statCharacter) return false;
+    if (evolutionHandler() && (edible->EdibleType() == EdibleType_BasicFood || edible->EdibleType() == EdibleType_HpFood)) {
+        if (!CanConsumeTypeOfFood(edible)) return false;
+        // PENDING CheekPouch_EvoAbility: food lying on the ground (IsOnGround) goes into the cheek pouch
+        // (TryGetCheekPouchAbility, TryStoreFood, then _ediblesBeingStoredInCheekPouch)
+    }
+    if (find(_ediblesBeingConsumed, edible) < 0) _ediblesBeingConsumed.push_back(EdibleRef(edible, 0));
+    // back in range before its coyote window ended: carry on with the bite schedule it had
+    if (RemoveFromCoyoteEdibles(edible)) return true;
+    SetConsumptionTime(edible, Time::time + GetConsumptionTime(edible));
     return true;
 }
 
-bool EdibleItemConsumer::TryStartConsumingEdible(EdibleItem* e) {
-    if (!e || e->CurrentState == Edible_FullyEaten) return false;
-    if ((e->EdibleType() == EdibleType_BasicFood || e->EdibleType() == EdibleType_HpFood) && !CanConsumeTypeOfFood(e)) return false;
-    bool found = false;
-    for (u32 i = 0; i < m_consuming.size(); ++i) if (m_consuming[i].get() == e) found = true;
-    if (!found) m_consuming.push_back(Ref<EdibleItem>(e));
-    for (u32 i = 0; i < m_coyote.size(); ++i)
-        if (m_coyote[i].e.get() == e) { m_coyote.erase(m_coyote.begin() + i); return true; }
-    float t = Time::time + GetConsumptionTime(e);
-    if (float* pt = findTime(e)) *pt = t;
-    else { Timed tt; tt.e = e; tt.t = t; m_times.push_back(tt); }
-    return true;
-}
-
-float EdibleItemConsumer::GetConsumptionTime(EdibleItem* e) const {
-    if (!e) return 1;
-    if (e->EdibleType() == EdibleType_MutagenPoint || e->EdibleType() == EdibleType_MimicFruit) return 0.01f;
+float EdibleItemConsumer::GetConsumptionTime(ISeeminglyEdibleItem* edible) const {
+    if (!edible) return 1;
+    if (edible->EdibleType() == EdibleType_MutagenPoint || edible->EdibleType() == EdibleType_MimicFruit) return 0.01f;
     WorldStats* ws = WorldStats::Instance();
-    float t = 0.7f;
-    if (!m_statCharacter || !m_statCharacter->IsPlayerCharacter()) t = ws ? ws->_edibleConsumptionTimeEnemies : 0.75f;
-    else {
-        bool subsequent = false;
-        if (e->CurrentState != Edible_Uneaten) {
-            for (u32 i = 0; i < m_times.size(); ++i)
-                if (m_times[i].e.get() == e && Time::time <= m_times[i].t + (ws ? ws->_subsequentPlayerBitesEdibleConsumptionTime : 0.7f))
-                    subsequent = true;
-        }
-        t = subsequent ? (ws ? ws->_subsequentPlayerBitesEdibleConsumptionTime : 0.7f) : (ws ? ws->_1stBitePlayerEdibleConsumptionTime : 0.01f);
+    if (!ws || !m_statCharacter) return 1;
+    float time;
+    if (!m_statCharacter->IsPlayerCharacter()) {
+        time = ws->_edibleConsumptionTimeEnemies;
+    } else {
+        // the player's next bite of an edible it bit recently comes at the subsequent-bite pace
+        int i = edible->EdibleCurrentState() != Edible_Uneaten ? find(_edibleConsumptionTimes, edible) : -1;
+        bool subsequent = i >= 0 && Time::time <= _edibleConsumptionTimes[i].t + ws->_subsequentPlayerBitesEdibleConsumptionTime;
+        time = subsequent ? ws->_subsequentPlayerBitesEdibleConsumptionTime : ws->_1stBitePlayerEdibleConsumptionTime;
     }
-    if (m_statCharacter) {
-        float speed = crab_max(0.1f, m_statCharacter->EntityStats()->FeedingSpeed.value());
-        t = crab_max(0.05f, t / speed);
-    }
-    return t;
+    float speed = crab_max(0.1f, m_statCharacter->EntityStats()->FeedingSpeed.value());
+    return crab_max(0.05f, time / speed);
 }
 
-void EdibleItemConsumer::RemoveFromCoyoteEdibles(EdibleItem* e) {
-    for (u32 i = 0; i < m_coyote.size(); ++i)
-        if (m_coyote[i].e.get() == e) { m_coyote.erase(m_coyote.begin() + i); return; }
-}
-
-void EdibleItemConsumer::StopConsumingEdibleItem(EdibleItem* e, bool removedFromCoyote) {
-    if (e) {
-        for (u32 i = 0; i < m_consuming.size(); ++i)
-            if (m_consuming[i].get() == e) { m_consuming.erase(m_consuming.begin() + i); break; }
-        if (e->CurrentState == Edible_FullyEaten) {
-            for (u32 i = 0; i < m_times.size(); ++i)
-                if (m_times[i].e.get() == e) { m_times.erase(m_times.begin() + i); break; }
-        } else if (_allowCoyoteEatingEffect && !removedFromCoyote && CanConsumeTypeOfFood(e)) {
-            Timed tt; tt.e = e; tt.t = Time::time + _coyoteEatingEffectDuration;
-            m_coyote.push_back(tt);
+void EdibleItemConsumer::StopConsumingEdibleItem(ISeeminglyEdibleItem* edible, bool removedFromCoyoteEdibles) {
+    // C#-ok: key (EdibleRef)
+    if (edible) {
+        remove(_ediblesBeingConsumed, edible);
+        if (edible->EdibleCurrentState() == Edible_FullyEaten) {
+            remove(_edibleConsumptionTimes, edible);
+        } else if (_allowCoyoteEatingEffect && !removedFromCoyoteEdibles && CanConsumeTypeOfFood(edible)) {
+            // Darwin keeps eating it for a moment after it left the feeding range
+            _coyoteEffectEdiblesBeingConsumed.push_back(EdibleRef(edible, Time::time + _coyoteEatingEffectDuration));
             return;
         }
-        RemoveFromCoyoteEdibles(e);
+        RemoveFromCoyoteEdibles(edible);
+        // PENDING CheekPouch_EvoAbility (TryGetCheekPouchAbility): a stored edible is released (ReleaseStoredFood),
+        // a fully eaten one reported (FullyEatenFood)
+        remove(_ediblesBeingStoredInCheekPouch, edible);
     }
-    for (u32 i = 0; i < m_consuming.size(); ++i) if (!m_consuming[i].valid()) { m_consuming.erase(m_consuming.begin() + i); --i; }
-    for (u32 i = 0; i < m_times.size(); ++i) if (!m_times[i].e.valid()) { m_times.erase(m_times.begin() + i); --i; }
-    if (m_consuming.empty() && (!_allowCoyoteEatingEffect || m_coyote.empty())) SetEatingAnim(false);
+    // (port: forget the edibles whose component was destroyed)
+    for (int i = (int)_ediblesBeingConsumed.size() - 1; i >= 0; --i)
+        if (!_ediblesBeingConsumed[i].get()) _ediblesBeingConsumed.erase(_ediblesBeingConsumed.begin() + i);
+    for (int i = (int)_edibleConsumptionTimes.size() - 1; i >= 0; --i)
+        if (!_edibleConsumptionTimes[i].get()) _edibleConsumptionTimes.erase(_edibleConsumptionTimes.begin() + i);
+    if (_ediblesBeingConsumed.empty() && (!_allowCoyoteEatingEffect || _coyoteEffectEdiblesBeingConsumed.empty())) TryStopEatingSfx();
+}
+
+bool EdibleItemConsumer::RemoveFromCoyoteEdibles(ISeeminglyEdibleItem* edible) {
+    if (!_allowCoyoteEatingEffect) return false;
+    for (int i = (int)_coyoteEffectEdiblesBeingConsumed.size() - 1; i >= 0; --i)
+        if (_coyoteEffectEdiblesBeingConsumed[i].get() == edible) {
+            _coyoteEffectEdiblesBeingConsumed.erase(_coyoteEffectEdiblesBeingConsumed.begin() + i);
+            return true;
+        }
+    return false;
+}
+
+void EdibleItemConsumer::TryStopEatingSfx() {
+    if (!_isPlayingEatingSfx) return;
+    // PENDING mushrooms: also waits for _remainingMushroomsToConsume to empty
+    bool noCoyoteEdibles = !_allowCoyoteEatingEffect || _coyoteEffectEdiblesBeingConsumed.empty();
+    if (_ediblesBeingConsumed.empty() && noCoyoteEdibles) SetIsPlayingEatingSFX(false);
+}
+
+void EdibleItemConsumer::SetIsPlayingEatingSFX(bool isEating) {
+    if (isEating == _isPlayingEatingSfx) return;
+    _isPlayingEatingSfx = isEating;
+    if (!m_statCharacter) return;
+    AkEventRef& sfx = isEating ? _startEatingSfx : _stopEatingSfx;
+    if (sfx.valid()) sfx.post(m_statCharacter->gameObject());
+    if (_animator) _animator->setBool(IS_EATING_PARAM, isEating);
 }
 
 } // namespace crab
