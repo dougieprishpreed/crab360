@@ -14,6 +14,13 @@ struct GlobalGameData {
     static ObjRef ref(const char* name);
 };
 
+// World.RegionStateModifiers
+struct RegionStateModifiers {
+    float _enemyFoodConsumptionSpeedModifier, _foodSpawnerDropSpeedModifier;
+    RegionStateModifiers() : _enemyFoodConsumptionSpeedModifier(1), _foodSpawnerDropSpeedModifier(1) {}
+    void load(const Node& d);
+};
+
 class WorldStats : public ScriptableObject {
     CRAB_DECLARE_SO(WorldStats)
 public:
@@ -52,6 +59,10 @@ public:
     float MushroomIdentificationChanceMultiplier, MushroomDamageLethalityMultiplier, MushroomHealingPotencyMultiplier;
     float MaxHpGainPerLevel;
     float ChanceToUpgradeFoodRarityDropsIncreasePerCarcinisationPoint;
+    float GetChanceToUpgradeFoodRarityDrops() const { return (float)CarcinisationLevel * ChanceToUpgradeFoodRarityDropsIncreasePerCarcinisationPoint; }
+    // the highly / lowly simulated regions' food spawning and enemy eating pace (none for active regions)
+    RegionStateModifiers _highlySimulatedRegionModifiers, _lowlySimulatedRegionModifiers;
+    const RegionStateModifiers* TryGetRegionStateModifiers(int regionState) const;
     float CarcinisationEvolutionsBonus;
     float _enemyDamageIncreasePerCarcinisationPoint, _bossDamageIncreasePerCarcinisationPoint;
     int CarcinisationLevel;

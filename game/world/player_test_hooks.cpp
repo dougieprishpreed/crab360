@@ -58,7 +58,7 @@ void player_test_run(PlayerCharacter* p, const char* outDir, ShotFn shot, Frames
     if (!eh) return;
     std::vector<FoodSpawner*> sp;
     world().findObjectsOfType<FoodSpawner>(sp);
-    CRAB_LOG("  food spawners in world: %u, edibles: %d\n", (u32)sp.size(), EdibleManager::instance() ? EdibleManager::instance()->NumValidEdibles() : -1);
+    CRAB_LOG("  food spawners in world: %u, edibles: %d\n", (u32)sp.size(), EdibleManager::instance() ? (int)EdibleManager::instance()->ValidEdibles().size() : -1);
     CRAB_LOG("  evolution abilities on player: %u, points needed for level 1: %d\n", (u32)eh->Abilities().size(), eh->NumPointsTillNextLevel());
 
     // one food item: bite by bite

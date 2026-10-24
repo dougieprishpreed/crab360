@@ -118,6 +118,8 @@ void WorldStats::load(const Node& d) {
         for (u32 i = 0; i < e.size(); ++i) _entityStatProgressMultiplierWhenHittingEndlessLevels.push_back(e.f32(i));
     }
     TrackedEnemiesFoodDropMultiplier = 1;
+    _highlySimulatedRegionModifiers.load(d.get("_highlySimulatedRegionModifiers"));
+    _lowlySimulatedRegionModifiers.load(d.get("_lowlySimulatedRegionModifiers"));
     F(InitialCharmChance, 0.2f); F(TerrainEnvironmentDamageModifier, 1);
     F(TerrainEnvironmentTimeBetweenBuildupPlayerModifier, 1); F(TerrainEnvironmentTimeBetweenBuildupEnemyModifier, 1);
     MinDelayBeforeInitialWeatherEvents = 60;
@@ -155,6 +157,19 @@ const WorldStats::EvolutionRarityData* WorldStats::GetEvolutionRarityDataForPlay
     for (u32 i = 0; i < _evolutionRarityDatas.size(); ++i)
         if (level >= _evolutionRarityDatas[i].minLevel && level <= _evolutionRarityDatas[i].maxLevel) return &_evolutionRarityDatas[i];
     return _evolutionRarityDatas.empty() ? 0 : &_evolutionRarityDatas.back();
+}
+
+void RegionStateModifiers::load(const Node& d) {
+    static const Key kEat("_enemyFoodConsumptionSpeedModifier"), kDrop("_foodSpawnerDropSpeedModifier");
+    _enemyFoodConsumptionSpeedModifier = d[kEat].asFloat(1);
+    _foodSpawnerDropSpeedModifier = d[kDrop].asFloat(1);
+}
+
+const RegionStateModifiers* WorldStats::TryGetRegionStateModifiers(int regionState) const {
+    if (regionState == 1) return &_lowlySimulatedRegionModifiers;
+    if (regionState == 2) return &_highlySimulatedRegionModifiers;
+    if (regionState != 3) CRAB_LOG("[WorldStats] Unsupported region state %d\n", regionState);
+    return 0;
 }
 
 } // namespace crab

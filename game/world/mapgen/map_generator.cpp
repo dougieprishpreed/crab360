@@ -209,7 +209,7 @@ void MapGenerator::continueAwake() {
 // WorldEvents.ResetTriggerWhenReadyEventsRelatedToRun
 void MapGenerator::continueOnDestroy() {
     WorldEvents::BeforeLevelRestarted.remove<MapGenerator, &MapGenerator::OnBeforeLevelRestarted>(this);
-    WorldEvents::TriggerWhenGameReady.FullCleanse();
+    WorldEvents::ResetTriggerWhenReadyEventsRelatedToRun();
     WorldStats::NukeExistingStats();
 }
 
@@ -884,7 +884,7 @@ void Region::CleanupFoodInRegion(bool includeMutagenPoints, bool includeBossFrui
         if (type == EdibleType_MimicFruit || (type == EdibleType_MutagenPoint && !includeMutagenPoints) ||
             (type == EdibleType_BossFruit && !includeBossFruit))
             continue;
-        e->ReturnToPool();
+        e->ReturnToSpawningPool();
     }
     ediblesInRegion.clear();
 }

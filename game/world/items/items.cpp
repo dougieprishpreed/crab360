@@ -5,6 +5,12 @@
 #include "../time/time_manager.h"
 #include "../target_cursor.h"
 #include "../../meta/challenges.h"
+#include "../world_events.h"
+#include "../mapgen/seeds.h"
+#include "../navigation/nav_grid.h"
+#include "../../helpers/auto_return_to_pool.h"
+#include "../../helpers/animation_events.h"
+#include "../../../engine/anim/animator.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/physics2d/physics2d.h"
 
@@ -33,15 +39,22 @@ FoodData FoodData::ForRarity(int rarity) {
     return f;
 }
 
+// ChanceHelpers.PureRandom
+struct PureRandomFloats : public IRandomFloatProvider {
+    float nextFloat() { return Random::value(); }
+};
+
 // UnityEngine.Random.Range(int, int): max exclusive, but returns min when min == max
 static int random_range_int(int lo, int hi) { return hi <= lo ? lo : Random::range(lo, hi); }
 
 // ======================================================================= EdibleItem
 CRAB_DEFINE_COMPONENT(EdibleItem, Component)
 
+static const u32 IDLE_STATE_PARAM = crc32_str("Idle");
+
 EdibleItem::EdibleItem()
-    : CurrentState(Edible_Uneaten), _canBeEatenByAi(true), _onPartiallyEatenFeedback(0), _onFullyEatenFeedback(0), _numBitesRequired(1),
-      m_numBitesRemaining(1), m_region(0), m_isPickedUp(false), m_returned(false) {}
+    : CurrentState(Edible_Uneaten), _canBeEatenByAi(true), _onPartiallyEatenFeedback(0), _onFullyEatenFeedback(0), _numBitesRequired(4),
+      m_numBitesRemaining(4), m_region(0), m_isPickedUp(false) {}
 
 void EdibleItem::load(LoadContext& ctx, const Node& d) {
     static const Key kAi("_canBeEatenByAi"), kPE("_onPartiallyEatenFeedback"), kFE("_onFullyEatenFeedback"), kNB("_numBitesRequired"),
@@ -49,34 +62,35 @@ void EdibleItem::load(LoadContext& ctx, const Node& d) {
     _canBeEatenByAi = d[kAi].asBool(true);
     _onPartiallyEatenFeedback = ctx.get<MMFeedbacks>(d[kPE]);
     _onFullyEatenFeedback = ctx.get<MMFeedbacks>(d[kFE]);
-    _numBitesRequired = crab_max(1, d[kNB].asInt(1));
+    _numBitesRequired = d[kNB].asInt(4);
     m_numBitesRemaining = _numBitesRequired;
     _onPlayerFinishedEatingCurrentFoodVfxPrefab = d[kV1].asRef();
     _onPlayerFinishedEatingAllFoodVfxPrefab = d[kV2].asRef();
 }
 
 void EdibleItem::awake() {
-    if (EdibleManager* m = EdibleManager::instance()) m->RegisterEdibleItem(this);
+    if (_onPartiallyEatenFeedback) _onPartiallyEatenFeedback->Initialization();
+    if (_onFullyEatenFeedback) _onFullyEatenFeedback->Initialization();
 }
 
-// (destroyed without going back to its pool: a scene change)
+// (port: the map frees its regions; an item destroyed with its scene leaves its region first)
 void EdibleItem::onDestroy() {
-    if (!m_returned) LeaveRegion();
-    if (EdibleManager* m = EdibleManager::instance()) m->UnregisterEdibleItem(this);
+    // C#-ok: (port lifetime safety, no game counterpart)
+    if (m_region && CanBeAssociatedToRegion()) m_region->UnassociateEdibleItemToRegion(this);
+    m_region = 0;
 }
 
 void EdibleItem::Initialize(Region* region) {
-    CurrentState = Edible_Uneaten;
-    m_returned = false;
     SetNumBitesRemaining(_numBitesRequired);
+    CurrentState = Edible_Uneaten;
     if (CanBeAssociatedToRegion() && region) region->AssociateEdibleItemToRegion(this);
     m_region = region;
 }
 
-void EdibleItem::LeaveRegion() {
-    if (!m_region) return;
-    if (CanBeAssociatedToRegion()) m_region->UnassociateEdibleItemToRegion(this);
-    m_region = 0;
+void EdibleItem::SetNumBitesRemaining(int value) {
+    m_numBitesRemaining = value;
+    CurrentState = value < 1 ? Edible_FullyEaten : (value != _numBitesRequired ? Edible_PartiallyEaten : Edible_Uneaten);
+    NumBitesRemainingChanged();
 }
 
 // carried (the thief): one holder at a time, put down only by that holder
@@ -98,41 +112,48 @@ bool EdibleItem::TryPutdown(IAttackableEntity* entity) {
 
 bool EdibleItem::TryEat(EdibleItemConsumer* consumer) {
     if (CurrentState == Edible_FullyEaten || m_isPickedUp) return false;
-    if (!CanBeEaten(consumer)) return false;
-    m_numBitesRemaining -= 1;
-    CurrentState = m_numBitesRemaining < 1 ? Edible_FullyEaten
-                   : (m_numBitesRemaining != _numBitesRequired ? Edible_PartiallyEaten : Edible_Uneaten);
-    NumBitesRemainingChanged();
-    DoPartialEat(consumer);
-    if (CurrentState == Edible_FullyEaten) {
-        FinishedEating(consumer);
-    } else if (_onPartiallyEatenFeedback) {
-        _onPartiallyEatenFeedback->PlayFeedbacks(transform()->position(), 1.0f);
-    }
+    if (!DoPartialEat(consumer)) return false;
+    SetNumBitesRemaining(m_numBitesRemaining - 1);
+    if (CurrentState == Edible_FullyEaten) FinishedEating(consumer);
+    else if (_onPartiallyEatenFeedback) _onPartiallyEatenFeedback->PlayFeedbacks(transform()->position(), 1.0f);
     return true;
 }
 
 void EdibleItem::TriggerFinishedEatingVFX(EdibleItemConsumer* consumer) {
-    if (!consumer || !consumer->statCharacter() || !consumer->statCharacter()->IsPlayerCharacter()) return;
-    const ObjRef& r = CurrentState == Edible_FullyEaten ? _onPlayerFinishedEatingAllFoodVfxPrefab : _onPlayerFinishedEatingCurrentFoodVfxPrefab;
-    if (r.isNull()) return;
-    world().instantiateAt(r, transform()->position(), Quat());
+    // C#-ok: _coyoteEffectEdiblesBeingConsumed, _ediblesBeingConsumed (EdibleItemConsumer::NumEdiblesBeingConsumed)
+    if (!consumer || !consumer->character() || !consumer->character()->IsPlayer()) return;
+    const ObjRef& prefab = consumer->NumEdiblesBeingConsumed() < 2 ? _onPlayerFinishedEatingAllFoodVfxPrefab
+                                                                    : _onPlayerFinishedEatingCurrentFoodVfxPrefab;
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    if (!pool) return;
+    Vec3 p = transform()->position();
+    pool->GetInstance<AutoReturnToPoolAtEndOfAnimation>(prefab, 0, &p);
 }
 
 void EdibleItem::FinishedEating(EdibleItemConsumer* consumer) {
     if (_onFullyEatenFeedback) _onFullyEatenFeedback->PlayFeedbacks(transform()->position(), 1.0f);
     TriggerFinishedEatingVFX(consumer);
-    ReturnToPool();
+    ReturnToSpawningPool();
 }
 
-void EdibleItem::ReturnToPool() {
-    if (m_returned) return;
-    m_returned = true;
-    if (!m_region) CRAB_LOG("EdibleItem: returning %s to its pool without a region\n", name());
-    LeaveRegion();
-    if (EdibleManager* m = EdibleManager::instance()) m->UnregisterEdibleItem(this);
-    world().destroy(gameObject());
+void EdibleItem::ReturnToSpawningPool() { return_to_spawning_pool(this); }
+
+void EdibleItem::LeaveRegionAndReset() {
+    if (!m_region) {
+        CRAB_LOG("[%s] Unable to return EdibleItem to pool as Region is missing: %s\n", typeInfo()->name, name());
+    } else {
+        if (CanBeAssociatedToRegion()) m_region->UnassociateEdibleItemToRegion(this);
+        m_region = 0;
+    }
+    if (m_isPickedUp) {
+        m_isPickedUp = false;
+        m_pickedUpBy = EntityRef();
+        OnPutdown();
+    }
+    transform()->setPosition(Vec3(0, 0, 0));
 }
+
+void EdibleItem::OnReturnedBackToSpawningPool() { LeaveRegionAndReset(); }
 
 // ======================================================================= BasicFood
 CRAB_DEFINE_COMPONENT(BasicFood, EdibleItem)
@@ -140,60 +161,92 @@ CRAB_REGISTER_SCRIPT(BasicFood, "World.Items.BasicFood")
 int BasicFood::FoodExisting = 0;
 
 BasicFood::BasicFood()
-    : KilledByCharacterType(0), _animator(0), _rigidbody(0), _collider(0), _nonEdibleOpacity(0.5f), _foodType(FoodType_Vegetation),
-      _rarity(ERarity_Common) {}
+    : KilledByCharacterType(0), _animator(0), _rigidbody(0), _collider(0), _animationStateChangedEventReceiver(0), _nonEdibleOpacity(0.5f),
+      _foodType(0), _rarity(0), m_bound(false) {}
 
 void BasicFood::load(LoadContext& ctx, const Node& d) {
     EdibleItem::load(ctx, d);
-    static const Key kAn("_animator"), kRb("_rigidbody"), kCol("_collider"), kNEO("_nonEdibleOpacity"), kFT("_foodType"), kR("_rarity"),
-        kES("_eatenStatesSpriteRenderers"), kVis("_visibilitySpritesGo");
+    static const Key kAn("_animator"), kRb("_rigidbody"), kCol("_collider"), kOp("_nonEdibleOpacity"), kFT("_foodType"), kR("_rarity"),
+        kEaten("_eatenStatesSpriteRenderers"), kVis("_visibilitySpritesGo"), kRecv("_animationStateChangedEventReceiver");
     _animator = ctx.get<Animator>(d[kAn]);
     _rigidbody = ctx.get<Rigidbody2D>(d[kRb]);
     _collider = ctx.get<Collider2D>(d[kCol]);
-    _nonEdibleOpacity = d[kNEO].asFloat(0.5f);
-    _foodType = d[kFT].asInt(FoodType_Vegetation);
+    _nonEdibleOpacity = d[kOp].asFloat(0.5f);
+    _foodType = d[kFT].asInt();
     _rarity = d[kR].asInt();
-    load_component_list(ctx, d[kES], _eatenStatesSpriteRenderers);
+    _eatenStatesSpriteRenderers.clear();
+    for (Node::Iter it = d[kEaten].iter(); it.valid(); it.next()) _eatenStatesSpriteRenderers.push_back(ctx.get<SpriteRenderer>(it.value()));
     _visibilitySpritesGo = ctx.gameObject(d[kVis]);
+    _animationStateChangedEventReceiver = ctx.get<AnimationStateChangedEventReceiver>(d[kRecv]);
 }
 
 void BasicFood::start() {
-    if (!m_region) {
-        MapGenerator* mg = MapGenerator::instance();
-        Initialize(mg ? mg->GetRegionFromWorldPos(transform()->position2()) : 0);
+    if (_foodType == FoodType_Meat || _foodType == FoodType_Fish)
+        WorldEvents::TriggerWhenPlayerBecameVegan.TriggerWhenReady<BasicFood, &BasicFood::ShowFoodAsNonEdible>(this);
+    if (m_bound) return;
+    if (MapGenerator* mg = MapGenerator::instance()) {
+        mg->BlockingBrambleCreated.add<BasicFood, &BasicFood::OnBlockingBrambleCreated>(this);
+        m_brambleSource = mg;
     }
+    if (_animationStateChangedEventReceiver)
+        _animationStateChangedEventReceiver->OnStateExitEvent.add<BasicFood, &BasicFood::OnStateMachineEventExited>(this);
+    m_bound = true;
 }
 
-void BasicFood::onEnable() {
-    ++FoodExisting;
-    if (EdibleManager* m = EdibleManager::instance()) ++m->BasicFoodStillExisting;
+void BasicFood::onDestroy() {
+    if (m_bound) {
+        if (MapGenerator* mg = m_brambleSource.get()) mg->BlockingBrambleCreated.remove<BasicFood, &BasicFood::OnBlockingBrambleCreated>(this);
+        if (_animationStateChangedEventReceiver && !_animationStateChangedEventReceiver->isDestroyed())
+            _animationStateChangedEventReceiver->OnStateExitEvent.remove<BasicFood, &BasicFood::OnStateMachineEventExited>(this);
+        m_bound = false;
+    }
+    EdibleItem::onDestroy();
+    if (_foodType != FoodType_Meat && _foodType != FoodType_Fish) return;
+    WorldEvents::TriggerWhenPlayerBecameVegan.Unsubscribe<BasicFood, &BasicFood::ShowFoodAsNonEdible>(this);
+    ShowFoodAsEdible();
 }
+
+void BasicFood::onEnable() { ++FoodExisting; }
 
 void BasicFood::onDisable() {
     --FoodExisting;
-    if (EdibleManager* m = EdibleManager::instance()) --m->BasicFoodStillExisting;
+    ResetCollidersState();
+}
+
+// static and colliding again
+void BasicFood::ResetCollidersState() {
+    if (_rigidbody) _rigidbody->bodyType = Rigidbody2D::STATIC;
+    if (_collider) _collider->setEnabled(true);
 }
 
 void BasicFood::Initialize(Region* region) {
+    // C#-ok: CurrentState, AssociateEdibleItemToRegion (EdibleItem::Initialize)
     EdibleItem::Initialize(region);
-    KilledByCharacterType = 0;
-    // food that lands on a bramble wall can't be reached: it goes back to its pool
-    MapGenerator* mg = MapGenerator::instance();
-    if (mg && isActiveAndEnabled() && mg->IsGridCellOnBlockingBrambleTileWallCell(mg->GetGridCellIdFromWorldPos(transform()->position2()))) {
-        CRAB_LOG("BasicFood: got stuck on bramble, returning %s to its pool\n", name());
-        ReturnToPool();
-    }
+    if (_numBitesRequired > (int)_eatenStatesSpriteRenderers.size())
+        CRAB_LOG("[%s] Is set to have %d bites but only has %u renderers assigned\n", name(), _numBitesRequired,
+                 (u32)_eatenStatesSpriteRenderers.size());
+    CheckIfIsStuckOnBramble();
 }
 
-// carried food moves with its holder; put down it is static again
-void BasicFood::OnPickedUp() { if (_rigidbody) _rigidbody->bodyType = Rigidbody2D::KINEMATIC; }
-
-void BasicFood::OnPutdown() { if (_rigidbody) _rigidbody->bodyType = Rigidbody2D::STATIC; }
+// food that lands on a bramble wall can't be reached: it goes back to its pool
+void BasicFood::CheckIfIsStuckOnBramble() {
+    if (!isActiveAndEnabled()) return;
+    MapGenerator* mg = MapGenerator::instance();
+    if (!mg || !mg->IsGridCellOnBlockingBrambleTileWallCell(mg->GetGridCellIdFromWorldPos(transform()->position2()))) return;
+    CRAB_LOG("[%d] Got stuck on Bramble, Returning to Spawning Pool: %s\n", EdibleType(), name());
+    ReturnToSpawningPool();
+}
 
 void BasicFood::NumBitesRemainingChanged() {
     int stage = _numBitesRequired - m_numBitesRemaining;
     for (u32 i = 0; i < _eatenStatesSpriteRenderers.size(); ++i)
         if (_eatenStatesSpriteRenderers[i]) _eatenStatesSpriteRenderers[i]->gameObject()->setActive((int)i == stage);
+}
+
+void BasicFood::OnStateMachineEventExited(const AnimatorStateEventInfo&) {
+    if (CurrentState != Edible_FullyEaten) return;
+    OnFoodFullyConsumed.invoke(this);
+    ReturnToSpawningPool();
 }
 
 bool BasicFood::DoPartialEat(EdibleItemConsumer* consumer) {
@@ -203,6 +256,7 @@ bool BasicFood::DoPartialEat(EdibleItemConsumer* consumer) {
     return true;
 }
 
+// the food stays for its eaten animation (OnStateMachineEventExited sends it back)
 void BasicFood::FinishedEating(EdibleItemConsumer* consumer) {
     if (EdibleType() == EdibleType_BasicFood) {
         FoodData fd = FoodData::ForRarity(Rarity());
@@ -210,34 +264,79 @@ void BasicFood::FinishedEating(EdibleItemConsumer* consumer) {
     }
     TriggerFinishedEatingVFX(consumer);
     if (_onFullyEatenFeedback) _onFullyEatenFeedback->PlayFeedbacks(transform()->position(), 1.0f);
-    OnFoodFullyConsumed.invoke(this);
-    ReturnToPool();
 }
 
-void BasicFood::AwardPoints(EdibleItemConsumer* consumer, const int range[2]) {
+void BasicFood::AwardPoints(EdibleItemConsumer* consumer, const int numPointsRange[2]) {
     if (!consumer || !consumer->character()) return;
     EvolutionHandler* eh = consumer->character()->FindAbility<EvolutionHandler>();
     if (!eh) return;
-    int pts = random_range_int(range[0], range[1]);
+    int pts = random_range_int(numPointsRange[0], numPointsRange[1]);
     if (pts < 1) return;
-    if (!eh->IsPlayerCharacter()) { eh->AddEvolutionPoints((float)pts, true); return; }
+    eh->AddEvolutionPoints(CalculateNumPointsGiven(pts, _foodType, eh->IsPlayerCharacter()), true);
+}
+
+float BasicFood::CalculateNumPointsGiven(int numPoints, int foodType, bool isPlayerCharacter) const {
+    if (!isPlayerCharacter) return (float)numPoints;
     PlayerStats* ps = PlayerStats::Instance();
     WorldStats* ws = WorldStats::Instance();
-    if (!ps || !ws) return;
+    if (!ps || !ws) return (float)numPoints;
     float base = ps->FoodContributionMultiplier.value();
     float typeMult = 0;
-    switch (_foodType) {
+    switch (foodType) {
     case FoodType_Vegetation: typeMult = ps->VegetationFoodContributionMultiplier.value(); break;
     case FoodType_Meat: typeMult = ps->MeatFoodContributionMultiplier.value(); break;
     case FoodType_Fish: typeMult = ps->FishFoodContributionMultiplier.value(); break;
     default: break;
     }
     // KilledByCharacterType 1 = AI kill: carrion bonus only applies to food the player made
-    if (KilledByCharacterType != 1 && (_foodType == FoodType_Meat || _foodType == FoodType_Fish))
+    if (KilledByCharacterType != 1 && (foodType == FoodType_Meat || foodType == FoodType_Fish))
         typeMult += ps->CarrionContributionMultiplier.value();
-    float curve = ws->_foodContributionMultiplierForDiminishingReturnsCurve.empty() ? typeMult + base
-                  : ws->_foodContributionMultiplierForDiminishingReturnsCurve.evaluate(typeMult + base);
-    eh->AddEvolutionPoints((float)pts * ws->_globalFoodContributionMultiplier * curve, true);
+    return ws->_foodContributionMultiplierForDiminishingReturnsCurve.evaluate(typeMult + base) * (float)numPoints *
+           ws->_globalFoodContributionMultiplier;
+}
+
+void BasicFood::ShowFoodAsNonEdible() {
+    for (u32 i = 0; i < _eatenStatesSpriteRenderers.size(); ++i) {
+        SpriteRenderer* r = _eatenStatesSpriteRenderers[i];
+        if (!r) continue;
+        Color c = r->color();
+        c.a = _nonEdibleOpacity;
+        r->setColor(c);
+    }
+}
+
+void BasicFood::ShowFoodAsEdible() {
+    for (u32 i = 0; i < _eatenStatesSpriteRenderers.size(); ++i) {
+        SpriteRenderer* r = _eatenStatesSpriteRenderers[i];
+        if (!r) continue;
+        Color c = r->color();
+        c.a = 1.0f;
+        r->setColor(c);
+    }
+}
+
+// carried food moves with its holder; put down it is static again
+void BasicFood::OnPickedUp() { if (_rigidbody) _rigidbody->bodyType = Rigidbody2D::KINEMATIC; }
+
+void BasicFood::OnPutdown() { if (_rigidbody) _rigidbody->bodyType = Rigidbody2D::STATIC; }
+
+void BasicFood::MarkPickedUpByPlayerCheekPouch() {
+    if (_rigidbody) _rigidbody->bodyType = Rigidbody2D::KINEMATIC;
+    if (_collider) _collider->setEnabled(false);
+}
+
+void BasicFood::OnReturnedBackToSpawningPool() {
+    // C#-ok: RemoveAllListeners (OnFoodFullyConsumed.clear)
+    LeaveRegionAndReset();
+    if (_animator) _animator->resetTrigger(IS_EATING_PARAM);
+    if (EdibleManager* m = EdibleManager::instance()) m->UnregisterEdibleItem(this);
+    OnFoodFullyConsumed.clear();
+    KilledByCharacterType = 0;
+}
+
+void BasicFood::OnPulledFromSpawningPool() {
+    if (EdibleManager* m = EdibleManager::instance()) m->RegisterEdibleItem(this);
+    if (_animator) _animator->play(IDLE_STATE_PARAM, -1, -1e30f);
 }
 
 // ======================================================================= HpFood
@@ -259,53 +358,113 @@ void HpFood::load(LoadContext& ctx, const Node& d) {
     _flatHpToHealWithFinalBite = d[kEF].asFloat();
 }
 
+void HpFood::onEnable() { ++HpFoodExisting; }
+
+void HpFood::onDisable() {
+    --HpFoodExisting;
+    ResetCollidersState();
+}
+
 bool HpFood::DoPartialEat(EdibleItemConsumer* consumer) {
     BasicFood::DoPartialEat(consumer);
     AwardHp(consumer, _flatHpToHealWithEachBite, _percentageOfMaxHpToHealWithEachBite);
     return true;
 }
 
+// eaten at full health it raises max health (MaxHpIncreaseFromHpFood); stays for its eaten animation
 void HpFood::FinishedEating(EdibleItemConsumer* consumer) {
+    // C#-ok: _currentFlatValue (flatValue)
     Health* h = consumer && consumer->character() ? consumer->character()->CharacterHealth : 0;
     StatCharacter* sc = consumer ? consumer->statCharacter() : 0;
-    // eating HP food at full health raises max HP (Hump etc. feed MaxHpIncreaseFromHpFood)
     if (h && sc && h->CurrentHealth >= h->MaximumHealth) {
         float inc = sc->EntityStats()->MaxHpIncreaseFromHpFood.value();
         if (inc > 0) sc->EntityStats()->MaxHp.setFlatValue(sc->EntityStats()->MaxHp.flatValue() + inc);
     }
     AwardHp(consumer, _flatHpToHealWithFinalBite, _extraPercentageOfMaxHpToHealWithFinalBite);
+    if (EdibleType() == EdibleType_BasicFood) {
+        FoodData fd = FoodData::ForRarity(Rarity());
+        AwardPoints(consumer, fd.ExtraBaseEvolutionPointsGivenWithFinalBite);
+    }
     TriggerFinishedEatingVFX(consumer);
     if (_onFullyEatenFeedback) _onFullyEatenFeedback->PlayFeedbacks(transform()->position(), 1.0f);
-    OnFoodFullyConsumed.invoke(this);
-    ReturnToPool();
 }
 
-void HpFood::AwardHp(EdibleItemConsumer* consumer, float flat, float pct) {
+// a player heals by HpFoodPlayerHealingModifier, and not at all in the Wounded challenge
+void HpFood::AwardHp(EdibleItemConsumer* consumer, float flatAmount, float deltaPercentage) {
     if (!consumer || !consumer->character()) return;
     Health* h = consumer->character()->CharacterHealth;
     if (!h || !h->IsAlive()) return;
-    float amount = pct * h->MaximumHealth + flat;
+    float amount = deltaPercentage * h->MaximumHealth + flatAmount;
     if (consumer->character()->IsPlayer()) {
+        if (ChallengeRuntimeManager::IsInChallenge(Challenge_Wounded)) return;
         if (WorldStats* ws = WorldStats::Instance()) amount *= ws->HpFoodPlayerHealingModifier;
     }
     h->ReceiveHealth(amount, gameObject());
 }
 
-// ======================================================================= MutagenPickup / BossFruit
+// ======================================================================= MutagenPickup
 CRAB_DEFINE_COMPONENT(MutagenPickup, EdibleItem)
 CRAB_REGISTER_SCRIPT(MutagenPickup, "World.Items.MutagenPickup")
+int MutagenPickup::MutagenPointsExisting = 0;
 
 void MutagenPickup::load(LoadContext& ctx, const Node& d) {
     EdibleItem::load(ctx, d);
-    static const Key kN("_numMutagenPoints");
-    _numMutagenPoints = d[kN].asInt(1);
+    static const Key kPts("_pointsGained"), kX("x"), kY("y"), kSfx("_onCollectedSfx"), kAn("_animator"),
+        kRecv("_animationStateChangedEventReceiver");
+    _pointsGainedMin = d[kPts][kX].asInt(1);
+    _pointsGainedMax = d[kPts][kY].asInt(1);
+    _onCollectedSfx.load(d[kSfx]);
+    _animator = ctx.get<Animator>(d[kAn]);
+    _animationStateChangedEventReceiver = ctx.get<AnimationStateChangedEventReceiver>(d[kRecv]);
 }
 
-void MutagenPickup::FinishedEating(EdibleItemConsumer* consumer) {
-    if (WorldStats* ws = WorldStats::Instance()) ws->AddMutagenPoints(_numMutagenPoints);
-    EdibleItem::FinishedEating(consumer);
+void MutagenPickup::start() {
+    if (m_bound || !_animationStateChangedEventReceiver) return;
+    _animationStateChangedEventReceiver->OnStateExitEvent.add<MutagenPickup, &MutagenPickup::OnStateMachineEventExited>(this);
+    m_bound = true;
 }
 
+void MutagenPickup::onDestroy() {
+    if (m_bound && _animationStateChangedEventReceiver && !_animationStateChangedEventReceiver->isDestroyed())
+        _animationStateChangedEventReceiver->OnStateExitEvent.remove<MutagenPickup, &MutagenPickup::OnStateMachineEventExited>(this);
+    m_bound = false;
+    EdibleItem::onDestroy();
+}
+
+void MutagenPickup::onEnable() { ++MutagenPointsExisting; }
+void MutagenPickup::onDisable() { --MutagenPointsExisting; }
+
+bool MutagenPickup::DoPartialEat(EdibleItemConsumer*) {
+    // C#-ok: GetRandomValueInRange, _pointsGained (_pointsGainedMin/Max, inclusive)
+    int points = Random::range(_pointsGainedMin, _pointsGainedMax + 1);
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return false;
+    ws->AddMutagenPoints(points);
+    if (_animator) _animator->setTrigger(IS_EATING_PARAM);
+    if (_onCollectedSfx.valid()) _onCollectedSfx.post(gameObject());
+    return true;
+}
+
+// stays for its collected animation (OnStateMachineEventExited sends it back)
+void MutagenPickup::FinishedEating(EdibleItemConsumer*) {
+    if (_onFullyEatenFeedback) _onFullyEatenFeedback->PlayFeedbacks(transform()->position(), 1.0f);
+}
+
+void MutagenPickup::OnStateMachineEventExited(const AnimatorStateEventInfo&) {
+    if (CurrentState == Edible_FullyEaten) ReturnToSpawningPool();
+}
+
+void MutagenPickup::OnReturnedBackToSpawningPool() {
+    EdibleItem::OnReturnedBackToSpawningPool();
+    if (_animator) _animator->resetTrigger(IS_EATING_PARAM);
+}
+
+void MutagenPickup::OnPulledFromSpawningPool() {
+    EdibleItem::OnPulledFromSpawningPool();
+    if (_animator) _animator->play(IDLE_STATE_PARAM, -1, -1e30f);
+}
+
+// ======================================================================= BossFruit
 CRAB_DEFINE_COMPONENT(BossFruit, EdibleItem)
 CRAB_REGISTER_SCRIPT(BossFruit, "World.Items.BossFruit")
 
@@ -316,38 +475,75 @@ void BossFruit::load(LoadContext& ctx, const Node& d) {
     _targetCursor = ctx.get<TargetCursor>(d[kCursor]);
 }
 
-// (PENDING endless: WorldEvents.EndlessStarted returns the fruit to its pool)
+// an endless start clears it; the cursor points at it
 void BossFruit::onEnable() {
+    // C#-ok: DoStartTracking, Mode, _directionOfTargetObject, _positionMarker, _targetPosition, _targetTransform (TargetCursor::SetTarget)
+    if (m_endlessBound) WorldEvents::EndlessStarted.remove<BossFruit, &BossFruit::ClearBossFruitOnEndless>(this);
+    WorldEvents::EndlessStarted.add<BossFruit, &BossFruit::ClearBossFruitOnEndless>(this);
+    m_endlessBound = true;
     if (_targetCursor) _targetCursor->SetTarget(transform());
 }
 
 void BossFruit::onDisable() {
+    if (m_endlessBound) WorldEvents::EndlessStarted.remove<BossFruit, &BossFruit::ClearBossFruitOnEndless>(this);
+    m_endlessBound = false;
     if (_targetCursor) _targetCursor->StopTracking(true);
 }
 
+// heals (not in the Wounded challenge), then the boss evolution pick: the bite counts only if that starts
 bool BossFruit::DoPartialEat(EdibleItemConsumer* consumer) {
     Character* c = consumer ? consumer->character() : 0;
     EvolutionHandler* evolutionHandler = c ? c->FindAbility<EvolutionHandler>() : 0;
     if (!evolutionHandler) return false;
     if (_targetCursor) _targetCursor->StopTracking(true);
-    // (no healing in the Wounded challenge)
-    if (_percentageOfMaxHpToHeal > 0 && !ChallengeRuntimeManager::IsInChallenge(Challenge_Wounded) && c->CharacterHealth)
-        c->CharacterHealth->ReceiveHealth(_percentageOfMaxHpToHeal * c->CharacterHealth->MaximumHealth, gameObject());
+    AwardHp(consumer, _percentageOfMaxHpToHeal);
     return evolutionHandler->TryApplyBossFruitEaten();
 }
+
+void BossFruit::AwardHp(EdibleItemConsumer* consumer, float deltaPercentage) {
+    if (deltaPercentage <= 0 || ChallengeRuntimeManager::IsInChallenge(Challenge_Wounded)) return;
+    Health* h = consumer && consumer->character() ? consumer->character()->CharacterHealth : 0;
+    if (h) h->ReceiveHealth(deltaPercentage * h->MaximumHealth, gameObject());
+}
+
+void BossFruit::ClearBossFruitOnEndless() { ReturnToSpawningPool(); }
 
 // ======================================================================= EdibleManager
 CRAB_DEFINE_COMPONENT(EdibleManager, Component)
 CRAB_REGISTER_SCRIPT(EdibleManager, "World.Items.EdibleManager")
 
-void EdibleManager::RegisterEdibleItem(EdibleItem* e) {
-    for (u32 i = 0; i < m_valid.size(); ++i) if (m_valid[i].get() == e) return;
-    m_valid.push_back(Ref<EdibleItem>(e));
+void EdibleManager::RegisterEdibleItem(EdibleItem* edibleItem) {
+    if (!edibleItem) return;
+    _validEdibles.push_back(Ref<EdibleItem>(edibleItem));
+    if (edibleItem->EdibleType() == EdibleType_BasicFood) ++BasicFoodStillExisting;
+    else if (edibleItem->EdibleType() == EdibleType_HpFood) ++HpFoodStillExisting;
 }
 
-void EdibleManager::UnregisterEdibleItem(EdibleItem* e) {
-    for (u32 i = 0; i < m_valid.size(); ++i)
-        if (m_valid[i].get() == e || !m_valid[i].valid()) { m_valid.erase(m_valid.begin() + i); --i; }
+void EdibleManager::UnregisterEdibleItem(EdibleItem* edibleItem) {
+    if (!edibleItem) return;
+    for (u32 i = 0; i < _validEdibles.size(); ++i) {
+        if (_validEdibles[i].get() != edibleItem) continue;
+        _validEdibles.erase(_validEdibles.begin() + i);
+        if (edibleItem->EdibleType() == EdibleType_BasicFood) --BasicFoodStillExisting;
+        else if (edibleItem->EdibleType() == EdibleType_HpFood) --HpFoodStillExisting;
+        return;
+    }
+}
+
+bool EdibleManager::TryFindClosestEdibleItem(const Vec2& startingPosition, EdibleItem*& edibleItem, float maxRadius, int edibleTypeFilter) const {
+    edibleItem = 0;
+    float best = 3.4028235e38f;
+    for (u32 i = 0; i < _validEdibles.size(); ++i) {
+        EdibleItem* e = _validEdibles[i].get();
+        if (!e || e->CurrentState == Edible_FullyEaten) continue;
+        if (edibleTypeFilter >= 0 && e->EdibleType() != edibleTypeFilter) continue;
+        float dist = (e->transform()->position2() - startingPosition).length();
+        if (dist <= maxRadius && dist < best) {
+            edibleItem = e;
+            best = dist;
+        }
+    }
+    return edibleItem != 0;
 }
 
 // ======================================================================= FoodDropChancesData
@@ -386,6 +582,7 @@ static int pick_int_weighted(const SerializedDict& dict) {
 int FoodDropChancesData::NumFoodItemsToDrop() const { return pick_int_weighted(_howMuchFoodToDropWeights); }
 int FoodDropChancesData::NumMutagenToDrop() const { return pick_int_weighted(_howManyMutagenToDropWeights); }
 
+// boss rarity never drops; rarities above the player's evolution level weigh nothing
 void FoodDropChancesData::PopulateRarityDropChances(float weights[5]) const {
     TimeManager* tm = TimeManager::instance();
     Node timeMult = tm ? tm->GetCurrentFoodRarityDropWeights() : Node();
@@ -402,72 +599,91 @@ void FoodDropChancesData::PopulateRarityDropChances(float weights[5]) const {
 }
 
 // ======================================================================= FoodSpawningHelpers
-int FoodSpawningHelpers::s_numUnsuccessfulHpSpawns = 0;
+int FoodSpawningHelpers::_numUnsuccesfulHpSpawns = 0;
 
-bool FoodSpawningHelpers::TryCalculateDropPoint(const Vec2& pos, const Vec2& dropRadius, Vec2& out, bool sameRegion) {
-    out = pos;
+// FoodSpawningHelpers._foodParent: a "Food" object made on first use
+static Transform* food_parent() {
+    static Ref<GameObject> parent;
+    if (!parent.valid()) parent = world().createGameObject("Food");
+    return parent.valid() ? parent->transform() : 0;
+}
+
+bool FoodSpawningHelpers::TryCalculateDropPoint(const Vec2& currentPosition, const Vec2& dropRadius, Vec2& dropPoint, bool ensureItStaysInSameRegion) {
+    // C#-ok: m_Distance (unused hit distance)
+    dropPoint = currentPosition;
     MapGenerator* mg = MapGenerator::instance();
     if (!mg) return false;
-    RegionId rid = mg->GetRegionIdFromWorldPos(pos);
-    // obstacles: anything solid on the default/obstacle layers
-    u32 blockMask = (1u << 0) | (1u << 8);
+    RegionId region = mg->GetRegionIdFromWorldPos(currentPosition);
+    NavGrid& nav = NavGrid::get();
     for (int tries = 4; tries > 0; --tries) {
-        Vec2 u = Random::insideUnitCircle();
-        Vec2 p(pos.x + u.x * dropRadius.x, pos.y + u.y * dropRadius.y);
-        if (sameRegion && mg->GetRegionIdFromWorldPos(p) != rid) continue;
-        std::vector<Collider2D*> hits;
-        physics2d().overlapCircle(p, 0.3f, blockMask, hits);
-        bool blocked = false;
-        for (u32 i = 0; i < hits.size(); ++i) if (!hits[i]->isTrigger) blocked = true;
-        if (blocked) continue;
-        out = p;
+        Vec2 dir = Random::insideUnitCircle().normalized();
+        float dist = Random::range(dropRadius.x, dropRadius.y);
+        Vec2 p = currentPosition + dir * dist;
+        // the last try searches further for the navmesh
+        NavHit hit;
+        if (!nav.samplePosition(p, tries - 1 < 1 ? 4.0f : 1.0f, 0xFFFFFFFFu, hit)) continue;
+        Vec2 found(hit.position.x, hit.position.y);
+        if (ensureItStaysInSameRegion && mg->GetRegionIdFromWorldPos(found) != region) continue;
+        dropPoint = found;
         return true;
     }
     return false;
 }
 
-BasicFood* FoodSpawningHelpers::CreateRandomFood(const FoodDropChancesData* data, const Vec2& worldPos, bool allowHpFood) {
-    if (!data) return 0;
+// a pooled instance of prefab under the "Food" object at worldPos, set up in its region
+template <class T> static T* create_edible(const ObjRef& prefab, const Vec2& worldPos) {
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    if (!pool || prefab.isNull()) return 0;
+    T* item = pool->GetInstance<T>(prefab, food_parent());
+    if (!item) return 0;
+    item->transform()->setRotation(Quat());
+    item->transform()->setPosition(Vec3(worldPos.x, worldPos.y, 0));
+    MapGenerator* mg = MapGenerator::instance();
+    item->Initialize(mg ? mg->GetRegionFromWorldPos(worldPos) : 0);
+    return item;
+}
+
+// PENDING tutorial: no HP food during the gameplay tutorial (TutorialManager.IsInGameplayTutorial)
+BasicFood* FoodSpawningHelpers::CreateRandomFood(const FoodDropChancesData* dropChancesData, const Vec2& worldPos, bool allowHpFood) {
+    // C#-ok: GetNextFloat, _foodParent, _reusabeFoodRarityList (rnd.nextFloat, food_parent, the w array)
+    if (!dropChancesData) return 0;
     float w[5];
-    data->PopulateRarityDropChances(w);
-    float total = 0;
-    for (int i = 0; i < 5; ++i) total += w[i];
-    int rarity = 0;
-    if (total > 0) {
-        float r = Random::value() * total;
-        for (rarity = 0; rarity < 4; ++rarity) { r -= w[rarity]; if (r < 0) break; }
+    dropChancesData->PopulateRarityDropChances(w);
+    PureRandomFloats rnd;
+    int rarity = crab_max(0, pick_weighted(w, 5, rnd));
+    // carcinisation: a chance to drop the next rarity up (not past legendary)
+    WorldStats* ws = WorldStats::Instance();
+    if (rarity < ERarity_Legendary && ws) {
+        float upgrade = ws->GetChanceToUpgradeFoodRarityDrops();
+        if (upgrade > 0 && rnd.nextFloat() < upgrade) ++rarity;
     }
-    // (ChanceToUpgradeFoodRarityDrops: carcinisation / time based upgrade - not ported)
-    const FoodDropChancesData::Entry& e = data->_foodRarityDropMappings[rarity];
+    const FoodDropChancesData::Entry& e = dropChancesData->_foodRarityDropMappings[rarity];
     ObjRef prefab = e.prefab;
     bool hp = false;
-    if (allowHpFood && e.canBecomeHp && !data->_hpFoodPrefab.isNull()) {
-        WorldStats* ws = WorldStats::Instance();
+    if (allowHpFood && e.canBecomeHp) {
         float chance = FoodData::ForRarity(rarity).ChanceToBecomeHp + (ws ? ws->FoodChanceToBecomeHpModifier.value() : 0);
         TimeManager* tm = TimeManager::instance();
-        if (s_numUnsuccessfulHpSpawns > 0 && tm) {
-            float inc = tm->GetHpFoodPityTimerChanceIncrease();
-            float cap = tm->GetHpFoodPityTimerCap();
-            chance += crab_min(s_numUnsuccessfulHpSpawns * inc, cap);
-        }
-        hp = Random::value() <= clamp01(chance);
-        if (hp) prefab = data->_hpFoodPrefab;
+        if (_numUnsuccesfulHpSpawns > 0 && tm)
+            chance += crab_min((float)_numUnsuccesfulHpSpawns * tm->GetHpFoodPityTimerChanceIncrease(), tm->GetHpFoodPityTimerCap());
+        hp = Random::range(0.0f, 1.0f) <= clamp01(chance);
+        if (hp) prefab = dropChancesData->_hpFoodPrefab;
     }
-    if (prefab.isNull()) return 0;
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    if (!pool || prefab.isNull()) return 0;
+    BasicFood* f = pool->GetInstance<BasicFood>(prefab, food_parent(), 0);
+    if (!f) return 0;
+    f->transform()->setPosition(Vec3(worldPos.x, worldPos.y, 0));
+    f->transform()->setRotation(Quat());
     MapGenerator* mg = MapGenerator::instance();
     Region* region = mg ? mg->GetRegionFromWorldPos(worldPos) : 0;
-    if (mg && !region) return 0;
-    Transform* parent = 0;
-    GameObject* go = world().instantiateAt(prefab, Vec3(worldPos.x, worldPos.y, 0), Quat(), parent);
-    if (!go) return 0;
-    BasicFood* f = go->getComponent<BasicFood>();
-    if (!f) { world().destroy(go); return 0; }
-    s_numUnsuccessfulHpSpawns = hp ? 0 : s_numUnsuccessfulHpSpawns + 1;
+    // (outside the regions the game hands back nothing and leaves the instance out)
+    if (!region) return 0;
+    _numUnsuccesfulHpSpawns = hp ? 0 : _numUnsuccesfulHpSpawns + 1;
     f->Initialize(region);
     return f;
 }
 
-// ItemMappings.GetItemPrefab
+// ItemMappings.GetItemPrefab (EItem: 2 mutagen, 3 boss fruit)
 static ObjRef item_prefab(int itemType) {
     static const Key kMap("_itemMappings"), kPrefab("Prefab");
     SerializedDict items;
@@ -475,16 +691,47 @@ static ObjRef item_prefab(int itemType) {
     return items.findInt(itemType)[kPrefab].asRef();
 }
 
+// ItemMappings.GetBasicFoodPrefab / GetHpFoodPrefab
+static ObjRef basic_food_prefab(int foodType, int rarity) {
+    static const Key kFruit("_fruitFoodItemRarityMappings"), kMeat("_meatFoodItemRarityMappings"), kFish("_fishFoodItemRarityMappings");
+    static const char* names[5] = { "_common", "_rare", "_epic", "_legendary", "_boss" };
+    Node m = GlobalGameData::field("_itemMappings");
+    Node mappings = foodType == FoodType_Vegetation ? m[kFruit] : foodType == FoodType_Meat ? m[kMeat] : foodType == FoodType_Fish ? m[kFish] : Node();
+    if (!mappings.valid() || rarity < 0 || rarity > 4) {
+        CRAB_LOG("[ItemMappings] food type %d / rarity %d not supported\n", foodType, rarity);
+        return ObjRef();
+    }
+    return mappings[names[rarity]].asRef();
+}
+
+static ObjRef hp_food_prefab(int foodType) {
+    static const Key kFruit("_fruitHpFood"), kMeat("_meatHpFood"), kFish("_fishHpFood");
+    Node m = GlobalGameData::field("_itemMappings");
+    if (foodType == FoodType_Vegetation) return m[kFruit].asRef();
+    if (foodType == FoodType_Meat) return m[kMeat].asRef();
+    if (foodType == FoodType_Fish) return m[kFish].asRef();
+    CRAB_LOG("[ItemMappings] food type %d not supported\n", foodType);
+    return ObjRef();
+}
+
+BasicFood* FoodSpawningHelpers::CreateBasicFood(const Vec2& worldPos, int foodType, int rarity) {
+    // C#-ok: GetBasicFoodPrefab, Instance, GetRegionFromWorldPos, _foodParent (basic_food_prefab, create_edible)
+    return create_edible<BasicFood>(basic_food_prefab(foodType, rarity), worldPos);
+}
+
+HpFood* FoodSpawningHelpers::CreateHpFood(const Vec2& worldPos, int foodType) {
+    // C#-ok: GetHpFoodPrefab, Instance, GetRegionFromWorldPos, _foodParent (hp_food_prefab, create_edible)
+    return create_edible<HpFood>(hp_food_prefab(foodType), worldPos);
+}
+
 MutagenPickup* FoodSpawningHelpers::CreateMutagenPickup(const Vec2& worldPos) {
-    ObjRef prefab = item_prefab(EdibleType_MutagenPoint);
-    if (prefab.isNull()) return 0;
-    GameObject* go = world().instantiateAt(prefab, Vec3(worldPos.x, worldPos.y, 0), Quat(), 0);
-    if (!go) return 0;
-    MutagenPickup* m = go->getComponent<MutagenPickup>();
-    if (!m) { world().destroy(go); return 0; }
-    MapGenerator* mg = MapGenerator::instance();
-    if (mg) m->Initialize(mg->GetRegionFromWorldPos(worldPos));
-    return m;
+    // C#-ok: Instance, GetRegionFromWorldPos, _foodParent (item_prefab, create_edible)
+    return create_edible<MutagenPickup>(item_prefab(EdibleType_MutagenPoint), worldPos);
+}
+
+BossFruit* FoodSpawningHelpers::CreateBossFruit(const Vec2& worldPos) {
+    // C#-ok: Instance, GetRegionFromWorldPos, _foodParent (item_prefab, create_edible)
+    return create_edible<BossFruit>(item_prefab(EdibleType_BossFruit), worldPos);
 }
 
 int FoodSpawningHelpers::CalculateNumFoodItemsToDrop(int originalAmount, int min) {
@@ -497,26 +744,16 @@ int FoodSpawningHelpers::CalculateNumFoodItemsToDrop(int originalAmount, int min
     return crab_max(0, crab_max(min, amount));
 }
 
-BossFruit* FoodSpawningHelpers::CreateBossFruit(const Vec2& worldPos) {
-    ObjRef prefab = item_prefab(EdibleType_BossFruit);
-    if (prefab.isNull()) return 0;
-    GameObject* go = world().instantiateAt(prefab, Vec3(worldPos.x, worldPos.y, 0), Quat(), 0);
-    if (!go) return 0;
-    BossFruit* f = go->getComponent<BossFruit>();
-    if (!f) { world().destroy(go); return 0; }
-    MapGenerator* mg = MapGenerator::instance();
-    f->Initialize(mg ? mg->GetRegionFromWorldPos(worldPos) : 0);
-    return f;
-}
-
 // ======================================================================= FoodSpawner
 CRAB_DEFINE_COMPONENT(FoodSpawner, AMapElement)
 CRAB_REGISTER_SCRIPT(FoodSpawner, "World.Items.FoodSpawner")
 
+static const u32 SPAWN_FOOD_ANIM_HASH = crc32_str("SpawnFood");
+
 FoodSpawner::FoodSpawner()
     : FoodRemainingToSpawn(0), _providesUnlimitedFood(false), _canSpawnFood(true), _animator(0), _dropTypesData(0), _foodSpawnerType(0),
-      _dropRadius(1, 1), _foodSpawningTime(5), _maxPossibleChargeTime(5), _timePassedSinceLastSpawningFood(0), _numFoodToSpawnConcurrently(1),
-      _foodThatTreeCanSpawnInLifetime(1) {}
+      _dropRadius(0.3f, 3.0f), _dropOffset(0, 0.5f), _foodSpawningTime(0), _maxPossibleChargeTime(0), _timePassedSinceLastSpawningFood(0),
+      _numFoodToSpawnConcurrently(0), _foodThatTreeCanSpawnInLifetime(0) {}
 
 void FoodSpawner::load(LoadContext& ctx, const Node& d) {
     AMapElement::load(ctx, d);
@@ -529,22 +766,22 @@ void FoodSpawner::load(LoadContext& ctx, const Node& d) {
     _atLeast1LeftVisualParent = ctx.gameObject(d[kL1]);
     _atLeast33PercentLeftVisualParent = ctx.gameObject(d[kL33]);
     _atLeast66PercentLeftVisualParent = ctx.gameObject(d[kL66]);
-    _dropRadius = Vec2(d[kDR][kX].asFloat(1), d[kDR][kY].asFloat(1));
-    _dropOffset = Vec2(d[kDO][kX].asFloat(), d[kDO][kY].asFloat());
+    _dropRadius = Vec2(d[kDR][kX].asFloat(0.3f), d[kDR][kY].asFloat(3.0f));
+    _dropOffset = Vec2(d[kDO][kX].asFloat(), d[kDO][kY].asFloat(0.5f));
     _providesUnlimitedFood = d[kUnl].asBool();
     _canSpawnFood = d[kCan].asBool(true);
 }
 
+// a fresh supply for the current time bracket
 void FoodSpawner::onEnable() {
     TimeManager* tm = TimeManager::instance();
     if (!tm) return;
     _foodSpawningTime = tm->GetCurrentTimeBetweenFoodProviderSpawns().random();
     MinMaxInt maxAtOnce = tm->GetCurrentMaxFoodAtOneTimePerSpawner();
-    int mn = maxAtOnce.min, mx = maxAtOnce.max;
     if (_providesUnlimitedFood) _numFoodToSpawnConcurrently = 1;
     else {
-        int n = _dropTypesData ? _dropTypesData->NumFoodItemsToDrop() : mn;
-        _numFoodToSpawnConcurrently = crab_clamp(n, mn, mx);
+        int n = _dropTypesData ? _dropTypesData->NumFoodItemsToDrop() : maxAtOnce.min;
+        _numFoodToSpawnConcurrently = maxAtOnce.min <= n && n <= maxAtOnce.max ? n : maxAtOnce.min;
     }
     _foodThatTreeCanSpawnInLifetime = _canSpawnFood ? tm->GetCurrentMaxLifetimeFoodPerSpawner().random() : 0;
     FoodRemainingToSpawn = _foodThatTreeCanSpawnInLifetime;
@@ -553,9 +790,18 @@ void FoodSpawner::onEnable() {
     RefreshRemainingVisualIndicators();
 }
 
-void FoodSpawner::onDestroy() {
-    for (u32 i = 0; i < m_spawnedFood.size(); ++i)
-        if (BasicFood* f = m_spawnedFood[i].get()) f->OnFoodFullyConsumed.remove<FoodSpawner, &FoodSpawner::OnFoodFullyConsumed>(this);
+void FoodSpawner::UnbindSpawnedFood() {
+    for (u32 i = 0; i < _spawnedFood.size(); ++i)
+        if (BasicFood* f = _spawnedFood[i].get()) f->OnFoodFullyConsumed.remove<FoodSpawner, &FoodSpawner::OnFoodFullyConsumed>(this);
+}
+
+void FoodSpawner::onDestroy() { UnbindSpawnedFood(); }
+
+void FoodSpawner::OnPulledFromSpawningPool() {}
+
+void FoodSpawner::OnReturnedBackToSpawningPool() {
+    UnbindSpawnedFood();
+    _spawnedFood.clear();
 }
 
 int FoodSpawner::RegionState() const {
@@ -564,61 +810,97 @@ int FoodSpawner::RegionState() const {
     return r ? r->state : RS_Active;
 }
 
+// charges while its region is simulated (faster or slower by the region state), drops food while highly simulated
 void FoodSpawner::update() {
-    if (FoodRemainingToSpawn <= 0 && !_providesUnlimitedFood) return;
+    if (FoodRemainingToSpawn <= 0) return;
     int rs = RegionState();
     if (rs == RS_Inactive) return;
     if (_timePassedSinceLastSpawningFood < _maxPossibleChargeTime) {
-        // (RegionStateModifiers._foodSpawnerDropSpeedModifier: 1 for the regular states)
-        _timePassedSinceLastSpawningFood += Time::deltaTime;
+        float dt = Time::deltaTime;
+        WorldStats* ws = WorldStats::Instance();
+        const RegionStateModifiers* modifiers = ws ? ws->TryGetRegionStateModifiers(rs) : 0;
+        if (modifiers) dt *= modifiers->_foodSpawnerDropSpeedModifier;
+        _timePassedSinceLastSpawningFood += dt;
     }
-    for (u32 i = 0; i < m_spawnedFood.size(); ++i) if (!m_spawnedFood[i].valid()) { m_spawnedFood.erase(m_spawnedFood.begin() + i); --i; }
-    if (rs > RS_LowlySimulated && (int)m_spawnedFood.size() < _numFoodToSpawnConcurrently &&
-        _foodSpawningTime <= _timePassedSinceLastSpawningFood)
+    if (rs > RS_LowlySimulated && (int)_spawnedFood.size() < _numFoodToSpawnConcurrently && _foodSpawningTime <= _timePassedSinceLastSpawningFood)
         SpawnFood();
 }
 
 bool FoodSpawner::TrySpawnFood() {
     if (!_providesUnlimitedFood && FoodRemainingToSpawn < 1) {
-        if (_animator) _animator->setTrigger("SpawnFood");
+        TriggerSpawnFoodAnimation();
         return false;
     }
     return SpawnFood();
 }
 
+// no more than 200 basic foods around
 bool FoodSpawner::SpawnFood() {
     EdibleManager* em = EdibleManager::instance();
-    if ((em && em->NumValidEdibles() > 199) || (!_providesUnlimitedFood && FoodRemainingToSpawn < 1) || !_canSpawnFood) return false;
+    if (!em || em->BasicFoodStillExisting > 199 || (!_providesUnlimitedFood && FoodRemainingToSpawn < 1) || !_canSpawnFood) return false;
     _timePassedSinceLastSpawningFood -= _foodSpawningTime;
     Vec2 p = transform()->position2() + _dropOffset;
     Vec2 drop;
     if (!FoodSpawningHelpers::TryCalculateDropPoint(p, _dropRadius, drop, true)) return false;
-    if (_animator) _animator->setTrigger("SpawnFood");
+    TriggerSpawnFoodAnimation();
     TimeManager* tm = TimeManager::instance();
-    bool allowHp = tm && tm->ProgressTime_TimePassedSoFar > 1.0f;
-    BasicFood* f = FoodSpawningHelpers::CreateRandomFood(_dropTypesData, drop, allowHp);
-    if (!f) return false;
-    m_spawnedFood.push_back(Ref<BasicFood>(f));
+    if (!tm) return false;
+    BasicFood* f = FoodSpawningHelpers::CreateRandomFood(_dropTypesData, drop, 1.0f < (float)tm->ProgressTime_TotalSecondsPassedSoFar(false));
+    if (!f || !f->isActiveAndEnabled()) return false;
+    _spawnedFood.push_back(Ref<BasicFood>(f));
     f->OnFoodFullyConsumed.add<FoodSpawner, &FoodSpawner::OnFoodFullyConsumed>(this);
     if (!_providesUnlimitedFood) --FoodRemainingToSpawn;
     RefreshRemainingVisualIndicators();
-    if (tm) _foodSpawningTime = tm->GetCurrentTimeBetweenFoodProviderSpawns().random();
+    _foodSpawningTime = tm->GetCurrentTimeBetweenFoodProviderSpawns().random();
     _maxPossibleChargeTime = FoodRemainingToSpawn * _foodSpawningTime;
     _timePassedSinceLastSpawningFood = crab_min(_timePassedSinceLastSpawningFood, _maxPossibleChargeTime);
     return true;
 }
 
+bool FoodSpawner::TryReduceFoodCooldown(float timeToReduceBy) {
+    if (_providesUnlimitedFood || FoodRemainingToSpawn <= 0) return false;
+    _timePassedSinceLastSpawningFood += timeToReduceBy;
+    bool ready = _foodSpawningTime <= _timePassedSinceLastSpawningFood;
+    if (ready) SpawnFood();
+    else TriggerSpawnFoodAnimation();
+    return ready;
+}
+
+void FoodSpawner::TriggerSpawnFoodAnimation() {
+    if (_animator) _animator->setTrigger(SPAWN_FOOD_ANIM_HASH);
+}
+
 void FoodSpawner::RefreshRemainingVisualIndicators() {
-    float f = _foodThatTreeCanSpawnInLifetime > 0 ? clamp01((float)FoodRemainingToSpawn / (float)_foodThatTreeCanSpawnInLifetime) : 0;
+    float f = clamp01((float)FoodRemainingToSpawn / (float)_foodThatTreeCanSpawnInLifetime);
     if (_atLeast1LeftVisualParent.valid()) _atLeast1LeftVisualParent->setActive(f > 0);
     if (_atLeast33PercentLeftVisualParent.valid()) _atLeast33PercentLeftVisualParent->setActive(f >= 0.34f);
     if (_atLeast66PercentLeftVisualParent.valid()) _atLeast66PercentLeftVisualParent->setActive(f > 0.67f);
 }
 
-void FoodSpawner::OnFoodFullyConsumed(BasicFood* f) {
-    for (u32 i = 0; i < m_spawnedFood.size(); ++i)
-        if (m_spawnedFood[i].get() == f) { m_spawnedFood.erase(m_spawnedFood.begin() + i); break; }
+void FoodSpawner::OnFoodFullyConsumed(BasicFood* food) {
+    for (u32 i = 0; i < _spawnedFood.size(); ++i)
+        if (_spawnedFood[i].get() == food) { _spawnedFood.erase(_spawnedFood.begin() + i); break; }
     _timePassedSinceLastSpawningFood = 0;
+}
+
+FoodSpawner::PersistentData FoodSpawner::GenerateMapElementData() const {
+    PersistentData data;
+    data.FoodSpawnerType = _foodSpawnerType;
+    data.FoodRemainingToSpawn = FoodRemainingToSpawn;
+    data.NumFoodToSpawnConcurrently = _numFoodToSpawnConcurrently;
+    data.FoodThatTreeCanSpawnInLifetime = _foodThatTreeCanSpawnInLifetime;
+    data.FoodSpawningTime = _foodSpawningTime;
+    data.MaxPossibleChargeTime = _maxPossibleChargeTime;
+    return data;
+}
+
+void FoodSpawner::InitializeFromMapElementData(const PersistentData& data) {
+    FoodRemainingToSpawn = data.FoodRemainingToSpawn;
+    _numFoodToSpawnConcurrently = data.NumFoodToSpawnConcurrently;
+    _foodThatTreeCanSpawnInLifetime = data.FoodThatTreeCanSpawnInLifetime;
+    _foodSpawningTime = data.FoodSpawningTime;
+    _maxPossibleChargeTime = data.MaxPossibleChargeTime;
+    RefreshRemainingVisualIndicators();
 }
 
 // ======================================================================= EdibleItemConsumer

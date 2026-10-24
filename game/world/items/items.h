@@ -7,6 +7,8 @@
 #include "../stats/world_stats.h"
 #include "../characters/attackable.h"
 #include "../mapgen/map_elements.h"
+#include "../../core/spawning_pool.h"
+#include "../../../engine/audio/ak_components.h"
 
 namespace crab {
 
@@ -15,6 +17,11 @@ class StatCharacter;
 class Region;
 class SpriteRenderer;
 class TargetCursor;
+class MapGenerator;
+class Animator;
+class Rigidbody2D;
+class AnimationStateChangedEventReceiver;
+struct AnimatorStateEventInfo;
 
 enum EEdibleState { Edible_Uneaten = 0, Edible_PartiallyEaten = 1, Edible_FullyEaten = 2 };
 enum EEdibleType { EdibleType_BasicFood = 0, EdibleType_HpFood = 1, EdibleType_MutagenPoint = 2, EdibleType_BossFruit = 3,
@@ -30,8 +37,8 @@ struct FoodData {
     static FoodData ForRarity(int rarity);
 };
 
-// ISeeminglyEdibleItem / AItem / EdibleItem
-class EdibleItem : public Component, public ISeeminglyEdibleItem {
+// ISeeminglyEdibleItem / AItem / EdibleItem.  Edible items come from the SpawningPoolManager and go back to it.
+class EdibleItem : public Component, public ISeeminglyEdibleItem, public ISpawningPoolBehaviour {
     CRAB_DECLARE_COMPONENT(EdibleItem)
 public:
     EdibleItem();
@@ -49,17 +56,16 @@ public:
     void onDestroy();
     virtual int EdibleType() const = 0;
     virtual int Rarity() const = 0;
+    // new in its region: every bite left
     virtual void Initialize(Region* region);
-    virtual bool CanBeEaten(EdibleItemConsumer* consumer) const { (void)consumer; return true; }
-    // one bite; returns true when the bite was taken
+    // one bite, if DoPartialEat takes it
     bool TryEat(EdibleItemConsumer* consumer);
-    virtual bool DoPartialEat(EdibleItemConsumer* consumer) { (void)consumer; return true; }
-    virtual void FinishedEating(EdibleItemConsumer* consumer);
-    virtual void NumBitesRemainingChanged() {}
-    virtual void OnPickedUp() {}
-    virtual void OnPutdown() {}
-    void TriggerFinishedEatingVFX(EdibleItemConsumer* consumer);
-    void ReturnToPool();
+    void SetNumBitesRemaining(int value);
+    // --- ISpawningPoolBehaviour
+    virtual void OnReturnedBackToSpawningPool();
+    virtual void OnPulledFromSpawningPool() {}
+    // ISpawningPoolBehaviourExt.ReturnToSpawningPool
+    void ReturnToSpawningPool();
 
     int CurrentState;
     bool _canBeEatenByAi;
@@ -67,21 +73,28 @@ public:
     MMFeedbacks* _onFullyEatenFeedback;
     int _numBitesRequired;
     int NumBitesRemaining() const { return m_numBitesRemaining; }
-    void SetNumBitesRemaining(int n) { m_numBitesRemaining = n; NumBitesRemainingChanged(); }
     Region* region() const { return m_region; }
     // the port frees regions with their map
     void ForgetRegion(Region* r) { if (m_region == r) m_region = 0; }
     bool IsPickedUp() const { return m_isPickedUp; }
 protected:
+    // the bite: true when it was taken
+    virtual bool DoPartialEat(EdibleItemConsumer* consumer) = 0;
+    // the last bite: the fully eaten feedback and effect, then back to the pool
+    virtual void FinishedEating(EdibleItemConsumer* consumer);
+    virtual void NumBitesRemainingChanged() = 0;
+    virtual void OnPickedUp() {}
+    virtual void OnPutdown() {}
     // the region keeps track of it (to clean it up when unloaded)
     virtual bool CanBeAssociatedToRegion() const { return true; }
-    // OnReturnedBackToSpawningPool: it leaves its region
-    void LeaveRegion();
+    // the player's "finished eating" effect: the all-food one when it was the last thing being eaten
+    void TriggerFinishedEatingVFX(EdibleItemConsumer* consumer);
+    // OnReturnedBackToSpawningPool's common part: out of its region, put down, back to the origin
+    void LeaveRegionAndReset();
     ObjRef _onPlayerFinishedEatingCurrentFoodVfxPrefab, _onPlayerFinishedEatingAllFoodVfxPrefab;
     int m_numBitesRemaining;
     Region* m_region;
     bool m_isPickedUp;
-    bool m_returned;
     EntityRef m_pickedUpBy;
 };
 
@@ -93,28 +106,48 @@ public:
     void start();
     void onEnable();
     void onDisable();
+    void onDestroy();
     int EdibleType() const { return EdibleType_BasicFood; }
     int Rarity() const { return _rarity; }
     int FoodType() const { return _foodType; }
+    GameObject* VisibilitySpritesGo() const { return _visibilitySpritesGo.get(); }
     void Initialize(Region* region);
-    void NumBitesRemainingChanged();
-    bool DoPartialEat(EdibleItemConsumer* consumer);
-    void FinishedEating(EdibleItemConsumer* consumer);
-    void AwardPoints(EdibleItemConsumer* consumer, const int range[2]);
-    void OnPickedUp();
-    void OnPutdown();
+    void OnReturnedBackToSpawningPool();
+    void OnPulledFromSpawningPool();
+    // the cheek pouch carries it: it no longer collides
+    void MarkPickedUpByPlayerCheekPouch();
+    // the evolution points a bite of numPoints is worth to a player (with the food type and carrion bonuses)
+    float CalculateNumPointsGiven(int numPoints, int foodType, bool isPlayerCharacter) const;
     int KilledByCharacterType;
     Event1<BasicFood*> OnFoodFullyConsumed;
     static int FoodExisting;
 protected:
+    bool DoPartialEat(EdibleItemConsumer* consumer);
+    void FinishedEating(EdibleItemConsumer* consumer);
+    void NumBitesRemainingChanged();
+    void OnPickedUp();
+    void OnPutdown();
+    void AwardPoints(EdibleItemConsumer* consumer, const int numPointsRange[2]);
+    void ResetCollidersState();
     Animator* _animator;
     Rigidbody2D* _rigidbody;
     Collider2D* _collider;
+private:
+    // the eaten animation is over: the fully eaten food leaves
+    void OnStateMachineEventExited(const AnimatorStateEventInfo& stateEventInfo);
+    // vegan players see meat and fish faded out
+    void ShowFoodAsNonEdible();
+    void ShowFoodAsEdible();
+    void CheckIfIsStuckOnBramble();
+    void OnBlockingBrambleCreated(u32) { CheckIfIsStuckOnBramble(); }
+    AnimationStateChangedEventReceiver* _animationStateChangedEventReceiver;
     float _nonEdibleOpacity;
     int _foodType;
     int _rarity;
     std::vector<SpriteRenderer*> _eatenStatesSpriteRenderers;
     Ref<GameObject> _visibilitySpritesGo;
+    Ref<MapGenerator> m_brambleSource;
+    bool m_bound;
 };
 
 class HpFood : public BasicFood {
@@ -122,58 +155,85 @@ class HpFood : public BasicFood {
 public:
     HpFood();
     void load(LoadContext& ctx, const Node& d);
+    // (HpFood's own counter: these hide BasicFood's)
+    void onEnable();
+    void onDisable();
     int EdibleType() const { return EdibleType_HpFood; }
+    static int HpFoodExisting;
+protected:
     bool DoPartialEat(EdibleItemConsumer* consumer);
     void FinishedEating(EdibleItemConsumer* consumer);
-    void AwardHp(EdibleItemConsumer* consumer, float flat, float pctOfMax);
-    static int HpFoodExisting;
 private:
+    void AwardHp(EdibleItemConsumer* consumer, float flatAmount, float deltaPercentage);
     float _percentageOfMaxHpToHealWithEachBite, _flatHpToHealWithEachBite;
     float _extraPercentageOfMaxHpToHealWithFinalBite, _flatHpToHealWithFinalBite;
 };
 
-// Mutagen points (meta currency) dropped by bosses/alphas
+// Mutagen points (meta currency) dropped by bosses and alphas: each bite awards some
 class MutagenPickup : public EdibleItem {
     CRAB_DECLARE_COMPONENT(MutagenPickup)
 public:
-    MutagenPickup() : _numMutagenPoints(1) {}
+    MutagenPickup() : _pointsGainedMin(1), _pointsGainedMax(1), _animator(0), _animationStateChangedEventReceiver(0), m_bound(false) {}
     void load(LoadContext& ctx, const Node& d);
+    void start();
+    void onEnable();
+    void onDisable();
+    void onDestroy();
     int EdibleType() const { return EdibleType_MutagenPoint; }
     int Rarity() const { return ERarity_Common; }
+    void OnReturnedBackToSpawningPool();
+    void OnPulledFromSpawningPool();
+    static int MutagenPointsExisting;
+protected:
+    bool DoPartialEat(EdibleItemConsumer* consumer);
     void FinishedEating(EdibleItemConsumer* consumer);
-    int _numMutagenPoints;
+    void NumBitesRemainingChanged() {}
+private:
+    void OnStateMachineEventExited(const AnimatorStateEventInfo& stateEventInfo);
+    int _pointsGainedMin, _pointsGainedMax;    // Vector2Int (inclusive)
+    AkEventRef _onCollectedSfx;
+    Animator* _animator;
+    AnimationStateChangedEventReceiver* _animationStateChangedEventReceiver;
+    bool m_bound;
 };
 
 // Boss fruit: a bite heals and offers the boss evolutions (EvolutionHandler.TryApplyBossFruitEaten); a target cursor
-// points at it while it lies around
+// points at it while it lies around; an endless start clears it
 class BossFruit : public EdibleItem {
     CRAB_DECLARE_COMPONENT(BossFruit)
 public:
-    BossFruit() : _percentageOfMaxHpToHeal(0), _targetCursor(0) {}
+    BossFruit() : _percentageOfMaxHpToHeal(0), _targetCursor(0), m_endlessBound(false) {}
     void load(LoadContext& ctx, const Node& d);
     void onEnable();
     void onDisable();
     int EdibleType() const { return EdibleType_BossFruit; }
     int Rarity() const { return ERarity_Boss; }
-    bool DoPartialEat(EdibleItemConsumer* consumer);
 protected:
+    bool DoPartialEat(EdibleItemConsumer* consumer);
+    void NumBitesRemainingChanged() {}
     bool CanBeAssociatedToRegion() const { return false; }
 private:
+    void AwardHp(EdibleItemConsumer* consumer, float deltaPercentage);
+    void ClearBossFruitOnEndless();
     float _percentageOfMaxHpToHeal;
     TargetCursor* _targetCursor;
+    bool m_endlessBound;
 };
 
+// The food the AIs can go for (basic and HP food), and how much of each exists
 class EdibleManager : public Singleton<EdibleManager> {
     CRAB_DECLARE_COMPONENT(EdibleManager)
 public:
     EdibleManager() : BasicFoodStillExisting(0), HpFoodStillExisting(0) {}
-    void RegisterEdibleItem(EdibleItem* e);
-    void UnregisterEdibleItem(EdibleItem* e);
-    int NumValidEdibles() const { return (int)m_valid.size(); }
-    const std::vector<Ref<EdibleItem> >& ValidEdibles() const { return m_valid; }
+    void RegisterEdibleItem(EdibleItem* edibleItem);
+    void UnregisterEdibleItem(EdibleItem* edibleItem);
+    // the closest uneaten edible within maxRadius (of that type when edibleTypeFilter >= 0)
+    bool TryFindClosestEdibleItem(const Vec2& startingPosition, EdibleItem*& edibleItem, float maxRadius = 3.4028235e38f,
+                                  int edibleTypeFilter = -1) const;
+    const std::vector<Ref<EdibleItem> >& ValidEdibles() const { return _validEdibles; }
     int BasicFoodStillExisting, HpFoodStillExisting;
 private:
-    std::vector<Ref<EdibleItem> > m_valid;
+    std::vector<Ref<EdibleItem> > _validEdibles;
 };
 
 // World.Items.FoodDropChancesData (ScriptableObject)
@@ -192,18 +252,23 @@ public:
     void PopulateRarityDropChances(float weights[5]) const;
 };
 
-// World.Items.FoodSpawningHelpers
+// World.Items.FoodSpawningHelpers.  Everything comes from the SpawningPoolManager under the "Food" object.
 struct FoodSpawningHelpers {
-    static bool TryCalculateDropPoint(const Vec2& pos, const Vec2& dropRadius, Vec2& out, bool sameRegion);
-    static BasicFood* CreateRandomFood(const FoodDropChancesData* data, const Vec2& worldPos, bool allowHpFood);
-    // the BossFruit prefab of the ItemMappings (GlobalGameDataHolder._itemMappings)
+    // a random spot within dropRadius (x..y) that the navmesh can reach, optionally in the same region; 4 tries
+    static bool TryCalculateDropPoint(const Vec2& currentPosition, const Vec2& dropRadius, Vec2& dropPoint, bool ensureItStaysInSameRegion);
+    static BasicFood* CreateRandomFood(const FoodDropChancesData* dropChancesData, const Vec2& worldPos, bool allowHpFood);
+    static BasicFood* CreateBasicFood(const Vec2& worldPos, int foodType, int rarity);
+    static HpFood* CreateHpFood(const Vec2& worldPos, int foodType);
+    // the BossFruit / MutagenPickup prefabs of the ItemMappings (GlobalGameDataHolder._itemMappings)
     static BossFruit* CreateBossFruit(const Vec2& worldPos);
     static MutagenPickup* CreateMutagenPickup(const Vec2& worldPos);
     // endless levels scale the drops (WorldStats._endlessLevelFoodDropAmountMultiplier), never under min
     static int CalculateNumFoodItemsToDrop(int originalAmount, int min);
-    static int s_numUnsuccessfulHpSpawns;
+    static void ResetHpFoodPityTimer() { _numUnsuccesfulHpSpawns = 0; }
+    static int _numUnsuccesfulHpSpawns;
 };
 
+// A food provider (tree, bush, ...): drops food around it while its region is simulated, with a lifetime supply
 class FoodSpawner : public AMapElement {
     CRAB_DECLARE_COMPONENT(FoodSpawner)
 public:
@@ -211,20 +276,35 @@ public:
     void load(LoadContext& ctx, const Node& d);
     float RadiusOfSpaceToNextObjectNeeded() const { return _dropRadius.y * 1.2f; }
     bool CanBeRemovedByBramble() const { return true; }
+    bool IsAttackableToReduceFood() const { return !_providesUnlimitedFood && _canSpawnFood && FoodRemainingToSpawn > 0; }
     void onEnable();
     void onDestroy();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
+    void OnReturnedBackToSpawningPool();
+    void OnPulledFromSpawningPool();
     bool TrySpawnFood();
     bool SpawnFood();
+    // attacks shake food loose sooner
+    bool TryReduceFoodCooldown(float timeToReduceBy);
     void RefreshRemainingVisualIndicators();
-    void OnFoodFullyConsumed(BasicFood* f);
+    void OnFoodFullyConsumed(BasicFood* food);
     int RegionState() const;
+    // FoodSpawner.PersistentData: a region coming back keeps its trees' food (PENDING mapgen: MapGenerator's map element
+    // persistence hands these over)
+    struct PersistentData {
+        int FoodSpawnerType, FoodRemainingToSpawn, NumFoodToSpawnConcurrently, FoodThatTreeCanSpawnInLifetime;
+        float FoodSpawningTime, MaxPossibleChargeTime;
+    };
+    PersistentData GenerateMapElementData() const;
+    void InitializeFromMapElementData(const PersistentData& data);
     int FoodRemainingToSpawn;
-    int NumFoodItemsAssociated() const { return (int)m_spawnedFood.size(); }
+    int NumFoodItemsAssociated() const { return (int)_spawnedFood.size(); }
     bool _providesUnlimitedFood, _canSpawnFood;
     const FoodDropChancesData* dropTypesData() const { return _dropTypesData; }
 private:
+    void TriggerSpawnFoodAnimation();
+    void UnbindSpawnedFood();
     Animator* _animator;
     FoodDropChancesData* _dropTypesData;
     int _foodSpawnerType;
@@ -232,7 +312,7 @@ private:
     Vec2 _dropRadius, _dropOffset;
     float _foodSpawningTime, _maxPossibleChargeTime, _timePassedSinceLastSpawningFood;
     int _numFoodToSpawnConcurrently, _foodThatTreeCanSpawnInLifetime;
-    std::vector<Ref<BasicFood> > m_spawnedFood;
+    std::vector<Ref<BasicFood> > _spawnedFood;
 };
 
 // World.Items.EdibleItemConsumer: eats edibles touching the feeding collider, one bite per
@@ -257,6 +337,8 @@ public:
     void OnPlayerSizeChanged();
     StatCharacter* statCharacter() const { return m_statCharacter; }
     int RemainingFoodBeingConsumed() const { return (int)m_consuming.size(); }
+    // the edibles being eaten (and the coyote ones, when allowed)
+    int NumEdiblesBeingConsumed() const { return (int)m_consuming.size() + (_allowCoyoteEatingEffect ? (int)m_coyote.size() : 0); }
     bool CanCurrentlyEat;
     Event1<EdibleItem*> OnEdibleEaten;
 private:

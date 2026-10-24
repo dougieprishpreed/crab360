@@ -799,7 +799,27 @@ def main():
             if gm.type.full in live:
                 reach(gm, 'animevent')
     pending_virtual = set()
-    while work:
+    # whole classes: every method of a class the content uses (or reachable code creates) counts as reachable.  The
+    # decompile loses many dispatch targets (raw vtable offsets, interface slots, delegates built through folded
+    # constructors), and a completeness audit must not miss code; --calls-only keeps the bare call graph.
+    whole_classes = '--calls-only' not in a
+    nested = collections.defaultdict(list)
+    for t in types:
+        if t.outer:
+            nested[t.full[:len(t.full) - (len(t.name) - len(t.outer))]].append(t)
+    classes_done = set()
+    while True:
+        if whole_classes:
+            for full in [f for f in live if f not in classes_done]:
+                classes_done.add(full)
+                t = by_full.get(full)
+                if not t:
+                    continue
+                for tt in [t] + nested.get(full, []):
+                    for x in tt.methods:
+                        reach(x, 'class:' + t.short)
+        if not work:
+            break
         gm = work.pop()
         for sym in gm.callees:
             rva = sym_to_rva.get(sym)
@@ -935,6 +955,11 @@ def main():
             frontier = nxt
         return toks
 
+    # game helpers the port replaces wholesale: EventBinder/BaseEvent (direct Event listeners), PureRandom (crab::Random),
+    # scene-path log text and the editor play-mode exit check
+    diff_ignore_types = {'EventBinder', 'BaseEvent', 'GameObjectExtensions', 'ApplicationQuitHelper', 'PureRandom_NonSeeded'}
+    diff_ignore_fields = {'_eventBinder', 'm_Listeners', 'PureRandom', 'm_SingleCallListeners', 'm_CachedListeners'}
+
     diff_rows = []
     for gm in methods:
         if not (gm.reach and gm.present and gm.size >= 10 and gm in port_fn):
@@ -946,12 +971,14 @@ def main():
         toks = expanded(pcls, pmeth)
         missing = []
         for c in callee_methods(gm):
-            if c is gm or c.name.startswith(('.', '<', 'System.')) or area(c.type) == 'not360':
+            if c is gm or c.name.startswith(('.', '<', 'System.')) or area(c.type) == 'not360' or c.type.short in diff_ignore_types:
                 continue
             nm = c.owner[1] if c.owner else c.name
             if not any(v in toks for v in port_names_for(nm)):
                 missing.append('%s.%s()' % (c.type.short, nm))
         for fname in field_tokens(gm):
+            if fname in diff_ignore_fields or fname.endswith('EventBinder'):
+                continue
             if not (variants(fname) & toks):
                 missing.append(fname)
         missing = sorted(set(missing))

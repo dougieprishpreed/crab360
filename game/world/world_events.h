@@ -39,6 +39,12 @@ struct WorldEvents {
     static Event0 BeforeMapSetupStarted;
     // the map of the run is ready (MapGenerator.CheckCanStartMap); reset when the level restarts
     static TriggerWhenReadyEvent TriggerWhenGameReady;
+    // the player evolved Vegan (PENDING Vegan_EvoAbility marks it); meat and fish fade out
+    static TriggerWhenReadyEvent TriggerWhenPlayerBecameVegan;
+    // the run went on into endless mode (WorldGuiManager.StartEndless)
+    static Event0 EndlessStarted;
+    // the run's ready events start over (PENDING TriggerWhenPlayerExistsEvent / InitialNavMeshCreated: not used by the port)
+    static void ResetTriggerWhenReadyEventsRelatedToRun();
     // the run is restarted (after GameplayEnded, before the scene reloads)
     static Event0 BeforeLevelRestarted;
     static Event1<PlayerThermometer*> PlayerThermometerStateChanged;

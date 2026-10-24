@@ -16,6 +16,13 @@ Event3<int, int, int> WorldEvents::PlayerGainedEvolution;
 Event0 WorldEvents::BeforePlayerSpawned;
 Event0 WorldEvents::BeforeMapSetupStarted;
 TriggerWhenReadyEvent WorldEvents::TriggerWhenGameReady;
+TriggerWhenReadyEvent WorldEvents::TriggerWhenPlayerBecameVegan;
+Event0 WorldEvents::EndlessStarted;
+
+void WorldEvents::ResetTriggerWhenReadyEventsRelatedToRun() {
+    TriggerWhenGameReady.FullCleanse();
+    TriggerWhenPlayerBecameVegan.FullCleanse();
+}
 Event0 WorldEvents::BeforeLevelRestarted;
 Event1<PlayerThermometer*> WorldEvents::PlayerThermometerStateChanged;
 Event1<PlayerThermometer*> WorldEvents::PlayerSoakStateChanged;
