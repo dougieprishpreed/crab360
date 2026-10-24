@@ -372,6 +372,9 @@
     <ClCompile Include="..\..\game\world\bosses\boss_tier_data.cpp">
       <Filter>game\world\bosses</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\bosses\final_boss_cataclysm.cpp">
+      <Filter>game\world\bosses</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\bosses\spider_crabette.cpp">
       <Filter>game\world\bosses</Filter>
     </ClCompile>
@@ -735,6 +738,9 @@
       <Filter>game\world\bosses</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\bosses\boss_tier_data.h">
+      <Filter>game\world\bosses</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\bosses\final_boss_cataclysm.h">
       <Filter>game\world\bosses</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\bosses\spider_crabette.h">

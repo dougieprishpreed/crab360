@@ -1,5 +1,6 @@
 #include "boss_entity.h"
 #include "boss_tier_data.h"
+#include "final_boss_cataclysm.h"
 #include "../characters/stat_character.h"
 #include "../characters/enemies/enemies.h"
 #include "../ai/ai_detection.h"
@@ -118,8 +119,16 @@ void IncreaseStat_EnragementEffect::Trigger(BossEntity* bossEntity) {
     }
 }
 
-// PENDING final boss: starts the CataclysmManager meteors (Krabken's FinalBossCataclysm) once ported
-void StartCataclysmEvent_EnragementEffect::Trigger(BossEntity* bossEntity) { (void)bossEntity; }
+// Krabken's last enragement: the meteor shower starts
+void StartCataclysmEvent_EnragementEffect::Trigger(BossEntity* bossEntity) {
+    if (!bossEntity) return;
+    FinalBossCataclysm* cataclysm = bossEntity->getComponentInChildren<FinalBossCataclysm>();
+    if (!cataclysm) {
+        CRAB_LOG("StartCataclysmEvent_EnragementEffect: missing FinalBossCataclysm script to trigger from Enragement event\n");
+        return;
+    }
+    cataclysm->StartCataclysm();
+}
 
 // ======================================================================= BossData
 CRAB_DEFINE_SO(BossData, ScriptableObject)

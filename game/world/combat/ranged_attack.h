@@ -53,6 +53,7 @@ protected:
     }
     virtual void TriggerImpact();
     void TriggerImpactAnimationAndAudio();
+    void ClearAttackableEntityOwner() { m_attackableEntityOwner = EntityRef(); }
     Collider2D* _collider;
     DamageOnTouch* _damageOnTouch;
     Rigidbody2D* _rigidbody;

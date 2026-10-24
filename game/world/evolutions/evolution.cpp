@@ -1,6 +1,7 @@
 #include "evolution.h"
 #include "evolution_choice_helper.h"
 #include "../characters/stat_character.h"
+#include "../characters/enemies/enemies.h"
 #include "../time/time_manager.h"
 #include "../world_events.h"
 
@@ -113,6 +114,14 @@ struct CheckConstraint_Constraint : AConstraint {
     bool IsGatedByAbility(int a, int& g) const { return data ? data->IsGatedByAbility(a, g) : false; }
 };
 
+// passes outside a run (no EnemyDirector)
+struct IsInFinalBossFight_Constraint : AConstraint {
+    bool PassesConstraint(StatCharacter*) const {
+        EnemyDirector* dir = EnemyDirector::instance();
+        return !dir || dir->IsInFinalBossFight;
+    }
+};
+
 // Meta-progression / modes not simulated by the port: fixed answer
 struct Fixed_Constraint : AConstraint {
     bool value;
@@ -169,10 +178,11 @@ AConstraint* AConstraint::Create(const char* cls, const Node& d, const Node& roo
         c->data = load_so<ConstraintData>(d[kC]);
         return c;
     }
+    if (n == "IsInFinalBossFight_Constraint") return new IsInFinalBossFight_Constraint();
     Fixed_Constraint* f = new Fixed_Constraint();
     // tutorial: passes when "requires tutorial" matches (no tutorial run in the port)
     if (n == "IsPlayingTutorialRun_Constraint") f->value = !d[kReq].asBool();
-    else f->value = false;   // achievements, cosmetics, specialisations, endless, final boss, genetics, FactDB...
+    else f->value = false;   // achievements, cosmetics, specialisations, endless, genetics, FactDB...
     return f;
 }
 

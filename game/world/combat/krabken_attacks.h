@@ -1,9 +1,11 @@
-// World.Evolutions.Abilities.Attacks: Krabken's (the final boss) egg spit and fungal breath.
+// World.Evolutions.Abilities.Attacks: Krabken's (the final boss) egg spit and fungal breath, and the cataclysm meteors.
 //
 //   EggSpitAttack_Krabken     -> lobs an egg at its target (pushed out to a minimum distance when the target is close)
 //   EggSpitProjectile_Krabken -> the egg: where it lands it hatches enemies that Krabken charms and sends at the player
 //   EggSpit_EnemySpawnChances -> the hatchlings' archetype weights
 //   FungalBreath_Krabken      -> breathes a spore cone a random angle off its aim, then seeds mushrooms around it
+//   Cataclysm_MeteorProjectile -> one meteor of the CataclysmManager's shower: falls onto its landing spot, whose warning
+//                                area grows under it, and hurts whatever is there when it lands (Krabken too)
 #ifndef CRAB_KRABKEN_ATTACKS_H
 #define CRAB_KRABKEN_ATTACKS_H
 
@@ -110,6 +112,34 @@ private:
     float _mushroomSpawningMaxAngleFromEpicenter;
     Vec2 _mushroomSpawningDistanceRangeEpicenter;
     int _maxAllowedActiveMushroomsOnMap;
+};
+
+// ------------------------------------------------------------------ Cataclysm_MeteorProjectile
+class Cataclysm_MeteorProjectile : public SpitProjectile {
+    CRAB_DECLARE_COMPONENT(Cataclysm_MeteorProjectile)
+public:
+    Cataclysm_MeteorProjectile()
+        : _showPoisonousVisuals(false), _warningAreaTransformRoot(0), _warningAreaVisuals(0), _dangerAreaVisuals(0), _progressToEnableDamageArea(0.8f),
+          _hasEnabledDamageArea(false), _timeToLand(0), _timeFallenSoFar(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void fixedUpdate();
+protected:
+    bool ShowPoisonState(IAttackableEntity* owner);
+    void DoInitialize(IAttackableEntity* owner, const Vec2& landingPosition, const Vec2& direction, const Vec2* damage, float sizeModifier,
+                      float maxDistance);
+    void TriggerImpact();
+private:
+    AkEventRef _appearSfx;
+    AnimationCurve _dropletTransparency;    // alpha over the normalized fall
+    bool _showPoisonousVisuals;
+    Transform* _warningAreaTransformRoot;
+    SpriteRenderer* _warningAreaVisuals;
+    SpriteRenderer* _dangerAreaVisuals;
+    AnimationCurve _warningAreaScale;       // warning area size over the normalized fall
+    float _progressToEnableDamageArea;
+    bool _hasEnabledDamageArea;
+    float _timeToLand, _timeFallenSoFar;
+    Vec3 _landingSpot;
 };
 
 } // namespace crab

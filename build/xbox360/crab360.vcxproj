@@ -230,6 +230,7 @@
     <ClCompile Include="..\..\game\world\biomes\weather_cover.cpp" />
     <ClCompile Include="..\..\game\world\bosses\boss_entity.cpp" />
     <ClCompile Include="..\..\game\world\bosses\boss_tier_data.cpp" />
+    <ClCompile Include="..\..\game\world\bosses\final_boss_cataclysm.cpp" />
     <ClCompile Include="..\..\game\world\bosses\spider_crabette.cpp" />
     <ClCompile Include="..\..\game\world\camera\cinemachine.cpp" />
     <ClCompile Include="..\..\game\world\camera\combat_camera.cpp" />
@@ -353,6 +354,7 @@
     <ClInclude Include="..\..\game\world\biomes\weather_cover.h" />
     <ClInclude Include="..\..\game\world\bosses\boss_entity.h" />
     <ClInclude Include="..\..\game\world\bosses\boss_tier_data.h" />
+    <ClInclude Include="..\..\game\world\bosses\final_boss_cataclysm.h" />
     <ClInclude Include="..\..\game\world\bosses\spider_crabette.h" />
     <ClInclude Include="..\..\game\world\camera\cinemachine.h" />
     <ClInclude Include="..\..\game\world\camera\combat_camera.h" />

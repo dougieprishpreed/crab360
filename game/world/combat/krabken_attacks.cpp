@@ -7,6 +7,7 @@
 #include "../mapgen/seeds.h"
 #include "../mapgen/throwable_stone.h"
 #include "../carcinisation/carcinisation_effects.h"
+#include "../bosses/final_boss_cataclysm.h"
 #include "../../audio/audio_manager.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/physics2d/physics2d.h"
@@ -467,5 +468,88 @@ public:
 };
 
 Task* FungalBreath_Krabken::CoLaunchAttack() { return new FungalBreathLaunchAttackCo(this); }
+
+// ======================================================================= Cataclysm_MeteorProjectile
+CRAB_DEFINE_COMPONENT(Cataclysm_MeteorProjectile, SpitProjectile)
+CRAB_REGISTER_SCRIPT(Cataclysm_MeteorProjectile, "World.Evolutions.Abilities.Attacks.Cataclysm_MeteorProjectile")
+
+void Cataclysm_MeteorProjectile::load(LoadContext& ctx, const Node& d) {
+    SpitProjectile::load(ctx, d);
+    static const Key kSfx("_appearSfx"), kAlpha("_dropletTransparency"), kPoison("_showPoisonousVisuals"), kRoot("_warningAreaTransformRoot"),
+        kWarn("_warningAreaVisuals"), kDanger("_dangerAreaVisuals"), kScale("_warningAreaScale"), kEnable("_progressToEnableDamageArea");
+    _appearSfx.load(d[kSfx]);
+    if (d[kAlpha].valid()) _dropletTransparency.load(d[kAlpha]);
+    else _dropletTransparency = AnimationCurve::linear(0, 0, 1, 1);
+    _showPoisonousVisuals = d[kPoison].asBool();
+    _warningAreaTransformRoot = ctx.get<Transform>(d[kRoot]);
+    _warningAreaVisuals = ctx.get<SpriteRenderer>(d[kWarn]);
+    _dangerAreaVisuals = ctx.get<SpriteRenderer>(d[kDanger]);
+    if (d[kScale].valid()) _warningAreaScale.load(d[kScale]);
+    else _warningAreaScale = AnimationCurve::linear(0, 0, 1, 1);
+    _progressToEnableDamageArea = d[kEnable].asFloat(0.8f);
+}
+
+bool Cataclysm_MeteorProjectile::ShowPoisonState(IAttackableEntity*) { return _showPoisonousVisuals; }
+
+// The meteor starts maxDistance back along its falling direction and comes down onto landingPosition, where its
+// warning area waits.  It belongs to nobody: it hurts every character under it, the final boss included, and the
+// damage comes from the CataclysmManager (so the final boss knows when a meteor killed it).
+void Cataclysm_MeteorProjectile::DoInitialize(IAttackableEntity* owner, const Vec2& landingPosition, const Vec2& direction, const Vec2* damage,
+                                              float sizeModifier, float maxDistance) {
+    SpitProjectile::DoInitialize(owner, landingPosition, direction, damage, sizeModifier, maxDistance);
+    if (!_damageOnTouch) return;
+    _damageOnTouch->ClearIgnoreList();
+    ClearAttackableEntityOwner();
+    _remainingDistance = maxDistance;
+    if (!_warningAreaVisuals || !_dangerAreaVisuals) return;
+    _warningAreaVisuals->setEnabled(true);
+    _dangerAreaVisuals->setEnabled(false);
+    _landingSpot = Vec3(landingPosition.x, landingPosition.y, 0);
+    Vec2 start = landingPosition - direction.normalized() * _remainingDistance;
+    transform()->setPosition(Vec3(start.x, start.y, 0));
+    _timeFallenSoFar = 0;
+    _timeToLand = _remainingDistance / _projectileSpeed;
+    if (!_collider) return;
+    _collider->setEnabled(false);
+    _hasEnabledDamageArea = false;
+    CataclysmManager* manager = CataclysmManager::instance();
+    if (!manager) return;
+    _damageOnTouch->SetDamageOwner(manager->gameObject());
+    _damageOnTouch->setEnabled(false);
+    if (_appearSfx.valid()) _appearSfx.post(gameObject());
+}
+
+// the damage turns on at the very end of the fall; the meteor fades in and its warning area grows on the landing spot
+void Cataclysm_MeteorProjectile::fixedUpdate() {
+    if (!_isMoving) return;
+    SpitProjectile::fixedUpdate();
+    _timeFallenSoFar += Time::fixedDeltaTime;
+    float t = clamp01(_timeFallenSoFar / _timeToLand);
+    if (!_hasEnabledDamageArea && _progressToEnableDamageArea <= t) {
+        if (!_damageOnTouch || !_collider) return;
+        _damageOnTouch->setEnabled(true);
+        _collider->setEnabled(true);
+        _hasEnabledDamageArea = true;
+        if (!_dangerAreaVisuals || !_warningAreaVisuals) return;
+        _dangerAreaVisuals->setEnabled(true);
+        _warningAreaVisuals->setEnabled(false);
+    }
+    if (!_visualsRegular) return;
+    Color c = _visualsRegular->color();
+    c.a = _dropletTransparency.evaluate(t);
+    _visualsRegular->setColor(c);
+    if (!_visualsPoison) return;
+    _visualsPoison->setColor(c);
+    if (!_warningAreaTransformRoot) return;
+    _warningAreaTransformRoot->setPosition(_landingSpot);
+    float s = _warningAreaScale.evaluate(t);
+    _warningAreaTransformRoot->setLocalScale(Vec3(s, s, s));
+}
+
+void Cataclysm_MeteorProjectile::TriggerImpact() {
+    AEICProjectile::TriggerImpact();
+    if (_dangerAreaVisuals) _dangerAreaVisuals->setEnabled(false);
+    if (_warningAreaVisuals) _warningAreaVisuals->setEnabled(false);
+}
 
 } // namespace crab
