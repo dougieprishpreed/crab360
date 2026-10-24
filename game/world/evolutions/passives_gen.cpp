@@ -1,70 +1,87 @@
 // Generated from the decompiled OnAddedLevel bodies of World.Evolutions.Abilities.Passive.*_EvoAbility
 // (stat delta per level, data field -> stat).  "partial" = the passive also has behaviour beyond its
 // stat changes (timers, spawns, conditional modifiers) that is not ported yet.
+// The "// C#:" lines mark passives whose game OnAddedLevel was checked to be stat changes only (tools/dev/audit.py);
+// "partial" alone is not reliable: the generator only read OnAddedLevel.
 #include "evolution.h"
 
 namespace crab {
 
+// C#: Agile_EvoAbility.OnAddedLevel, Agile_EvoAbility.get_EvolutionAbilityId, Agile_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Agile[] = {
     { "_movementAttackPenaltyReductionPerLevel", "MovementAttackPenaltyReduction", 'p', false },
     { "_dodgeChancePerLevel", "DodgeChance", 'p', true },
 };
+// C#: Alpha_EvoAbility.OnAddedLevel, Alpha_EvoAbility.get_EvolutionAbilityId, Alpha_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Alpha[] = {
     { "_sizeIncreasePerLevel", "Size", 'p', true },
     { "_socialIncreasePerLevel", "Social", 'f', true },
     { "_maxHpIncreasePerLevel", "MaxHp", 'f', true },
     { "_basePhysicalDamageIncreasePerLevel", "BasePhysicalDamage", 'f', true },
 };
+// C#: Antennae_EvoAbility.OnAddedLevel, Antennae_EvoAbility.get_EvolutionAbilityId, Antennae_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Antennae[] = {
     { "_socialIncreasePerLevel", "Social", 'f', true },
     { "_sensesIncreasePerLevel", "Senses", 'p', true },
 };
+// C#: Arms_EvoAbility.OnAddedLevel, Arms_EvoAbility.get_EvolutionAbilityId, Arms_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Arms[] = {
     { "_feedingDistanceIncreasePerLevel", "FeedingDistance", 'f', true },
     { "_baseAbilityDamageIncreasePerLevel", "BaseAbilityDamage", 'f', true },
     { "_basePhysicalDamageIncreasePerLevel", "BasePhysicalDamage", 'f', true },
 };
+// C#: Carapace_EvoAbility.OnAddedLevel, Carapace_EvoAbility.get_EvolutionAbilityId, Carapace_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Carapace[] = {
     { "_damageReductionPerLevel", "DamageReductionPercentage", 'p', true },
     { "_additionalPlatingPerLevel", "MaxPlating", 'f', true },
 };
+// C#: Carnivore_EvoAbility.OnAddedLevel, Carnivore_EvoAbility.get_EvolutionAbilityId, Carnivore_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Carnivore[] = {
     { "_meatFoodContributionMultiplierPerLevel", "MeatFoodContributionMultiplier", 'p', true },
 };
+// C#: Carrion_EvoAbility.OnAddedLevel, Carrion_EvoAbility.get_EvolutionAbilityId, Carrion_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Carrion[] = {
     { "_carrionContributionMultiplierPerLevel", "CarrionContributionMultiplier", 'p', true },
 };
 static const PassiveStatEntry k_CheekPouch[] = {
     { "_feedingSpeedIncreasePerLevel", "FeedingSpeed", 'p', true },
 };
+// C#: Chonky_EvoAbility.OnAddedLevel, Chonky_EvoAbility.get_EvolutionAbilityId, Chonky_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Chonky[] = {
     { "_sizeIncreasePerLevel", "Size", 'p', true },
     { "_basePhysicalDamageIncreasePerLevel", "BasePhysicalDamage", 'f', true },
 };
+// C#: Cortex_EvoAbility.OnAddedLevel, Cortex_EvoAbility.get_EvolutionAbilityId, Cortex_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Cortex[] = {
     { "_baseAbilityDamageIncreasePerLevel", "BaseAbilityDamage", 'f', true },
 };
+// C#: Dexterous_EvoAbility.OnAddedLevel, Dexterous_EvoAbility.get_EvolutionAbilityId, Dexterous_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Dexterous[] = {
     { "_movementAttackPenaltyReductionPerLevel", "MovementAttackPenaltyReduction", 'p', false },
     { "_cooldownReductionPerLevel", "CooldownModifier", 'p', false },
     { "_baseAbilityDamageIncreasePerLevel", "BaseAbilityDamage", 'f', true },
 };
+// C#: Elusive_EvoAbility.OnAddedLevel, Elusive_EvoAbility.get_EvolutionAbilityId, Elusive_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Elusive[] = {
     { "_sizeDecreasePerLevel", "Size", 'p', false },
     { "_dodgeChancePerLevel", "DodgeChance", 'p', true },
 };
+// C#: Exoskeleton_EvoAbility.OnAddedLevel, Exoskeleton_EvoAbility.get_EvolutionAbilityId, Exoskeleton_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Exoskeleton[] = {
     { "_platingPerLevel", "MaxPlating", 'f', true },
     { "_socialIncreasePerLevel", "Social", 'f', true },
 };
+// C#: Fat_EvoAbility.OnAddedLevel, Fat_EvoAbility.get_EvolutionAbilityId, Fat_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Fat[] = {
     { "_maxHpIncreasePerLevel", "MaxHp", 'f', true },
     { "_coldAdaptationPerLevel", "ColdAdaptation", 'p', true },
     { "_heatAdaptationPerLevel", "HeatAdaptation", 'p', true },
 };
+// C#: Fin_EvoAbility.OnAddedLevel, Fin_EvoAbility.get_EvolutionAbilityId, Fin_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Fin[] = {
     { "_waterTerrainAdaptationPerLevel", "WaterTerrainAdaptation", 'p', true },
 };
+// C#: Forager_EvoAbility.OnAddedLevel, Forager_EvoAbility.get_EvolutionAbilityId, Forager_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Forager[] = {
     { "_foodChanceToBecomeHpModifierPerLevel", "FoodChanceToBecomeHpModifier", 'p', true },
     { "_poisonResistanceIncreasePerLevel", "PoisonReductionPercentage", 'p', true },
@@ -74,61 +91,76 @@ static const PassiveStatEntry k_Fur[] = {
     { "_coldAdaptationPerLevel", "ColdAdaptation", 'p', true },
     { "_snowTerrainAdaptationPerLevel", "SnowTerrainAdaptation", 'p', true },
 };
+// C#: Herbivore_EvoAbility.OnAddedLevel, Herbivore_EvoAbility.get_EvolutionAbilityId, Herbivore_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Herbivore[] = {
     { "_vegetationFoodContributionMultiplierPerLevel", "VegetationFoodContributionMultiplier", 'p', true },
 };
+// C#: HollowBones_EvoAbility.OnAddedLevel, HollowBones_EvoAbility.get_EvolutionAbilityId, HollowBones_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_HollowBones[] = {
     { "_movementSpeedIncreasePerLevel", "MovementSpeed", 'f', true },
     { "_damageReductionPerLevel", "DamageReductionPercentage", 'p', false },
 };
+// C#: Hump_EvoAbility.OnAddedLevel, Hump_EvoAbility.get_EvolutionAbilityId, Hump_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Hump[] = {
     { "_maxHpIncreasePerEvolutionLevel", "MaxHpIncreaseFromHpFood", 'f', true },
 };
 static const PassiveStatEntry k_Impervious[] = {
     { "_maxHpIncreasePerLevel", "MaxHp", 'f', true },
 };
+// C#: Legs_EvoAbility.OnAddedLevel, Legs_EvoAbility.get_EvolutionAbilityId
 static const PassiveStatEntry k_Legs[] = {
     { "_movementSpeedPerLevel", "MovementSpeed", 'f', true },
 };
+// C#: MoreEyes_EvoAbility.OnAddedLevel, MoreEyes_EvoAbility.get_EvolutionAbilityId, MoreEyes_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_MoreEyes[] = {
     { "_dodgeChancePerLevel", "DodgeChance", 'p', true },
     { "_sensesIncreasePerLevel", "Senses", 'p', true },
 };
+// C#: MoreLegs_EvoAbility.OnAddedLevel, MoreLegs_EvoAbility.get_EvolutionAbilityId, MoreLegs_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_MoreLegs[] = {
     { "_movementSpeedIncreasePerLevel", "MovementSpeed", 'f', true },
 };
+// C#: MoreMass_EvoAbility.OnAddedLevel, MoreMass_EvoAbility.get_EvolutionAbilityId, MoreMass_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_MoreMass[] = {
     { "_basePhysicalDamageIncreasePerLevel", "BasePhysicalDamage", 'f', true },
     { "_sizeIncreasePerLevel", "Size", 'p', true },
     { "_maxHpIncreasePerLevel", "MaxHp", 'f', true },
 };
+// C#: MuscularTissue_EvoAbility.OnAddedLevel, MuscularTissue_EvoAbility.get_EvolutionAbilityId, MuscularTissue_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_MuscularTissue[] = {
     { "_basePhysicalDamageIncreasePerLevel", "BasePhysicalDamage", 'f', true },
 };
 static const PassiveStatEntry k_Nocturnal[] = {
     { "_sensesIncreasePerLevel", "Senses", 'p', true },
 };
+// C#: Omnivore_EvoAbility.OnAddedLevel, Omnivore_EvoAbility.get_EvolutionAbilityId, Omnivore_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Omnivore[] = {
     { "_foodContributionMultiplierPerLevel", "FoodContributionMultiplier", 'p', true },
 };
+// C#: Piscivore_EvoAbility.OnAddedLevel, Piscivore_EvoAbility.get_EvolutionAbilityId, Piscivore_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Piscivore[] = {
     { "_fishFoodContributionMultiplierPerLevel", "FishFoodContributionMultiplier", 'p', true },
 };
+// C#: Plated_EvoAbility.OnAddedLevel, Plated_EvoAbility.get_EvolutionAbilityId, Plated_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Plated[] = {
     { "_additionalPlatingPerLevel", "MaxPlating", 'f', true },
 };
 static const PassiveStatEntry k_PrehensileTail[] = {
     { "_feedingDistanceIncreasePerLevel", "FeedingDistance", 'f', true },
 };
+// C#: Reach_EvoAbility.OnAddedLevel, Reach_EvoAbility.get_EvolutionAbilityId, Reach_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Reach[] = {
     { "_attackAreaIncreasePerLevel", "AttackAreaModifier", 'p', true },
 };
+// C#: RegenerativeTissue_EvoAbility.OnAddedLevel, RegenerativeTissue_EvoAbility.get_EvolutionAbilityId, RegenerativeTissue_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_RegenerativeTissue[] = {
     { "_hpRegenerationPerLevel", "HpRegeneration", 'f', true },
 };
+// C#: Resistant_EvoAbility.OnAddedLevel, Resistant_EvoAbility.get_EvolutionAbilityId, Resistant_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Resistant[] = {
     { "_poisonResistanceIncreasePerLevel", "PoisonReductionPercentage", 'p', true },
 };
+// C#: Saliva_EvoAbility.OnAddedLevel, Saliva_EvoAbility.get_EvolutionAbilityId, Saliva_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Saliva[] = {
     { "_feedingSpeedIncreasePerLevel", "FeedingSpeed", 'p', true },
     { "_hpRegenerationPerLevel", "HpRegeneration", 'f', true },
@@ -138,17 +170,21 @@ static const PassiveStatEntry k_Scales[] = {
     { "_heatAdaptationPerLevel", "HeatAdaptation", 'p', true },
     { "_sandTerrainAdaptationPerLevel", "SandTerrainAdaptation", 'p', true },
 };
+// C#: Shell_EvoAbility.OnAddedLevel, Shell_EvoAbility.get_EvolutionAbilityId, Shell_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Shell[] = {
     { "_damageReductionPerLevel", "DamageReductionPercentage", 'p', true },
 };
+// C#: Slithery_EvoAbility.OnAddedLevel, Slithery_EvoAbility.get_EvolutionAbilityId, Slithery_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Slithery[] = {
     { "_movementSpeedIncreasePerLevel", "MovementSpeed", 'f', true },
     { "_terrainAdaptationIncreasePerLevel", "TerrainAdaptation", 'p', true },
 };
+// C#: SlowMetabolism_EvoAbility.OnAddedLevel, SlowMetabolism_EvoAbility.get_EvolutionAbilityId, SlowMetabolism_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_SlowMetabolism[] = {
     { "_movementSpeedDecreasePerLevel", "MovementSpeed", 'm', false },
     { "_progressToNextLevelReductionPercentagePerLevel", "ProgressToNextLevelReductionPercentage", 'p', true },
 };
+// C#: Smol_EvoAbility.OnAddedLevel, Smol_EvoAbility.get_EvolutionAbilityId, Smol_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Smol[] = {
     { "_sizeDecreasePerLevel", "Size", 'p', false },
     { "_movementSpeedIncreasePerLevel", "MovementSpeed", 'f', true },
@@ -156,19 +192,23 @@ static const PassiveStatEntry k_Smol[] = {
 static const PassiveStatEntry k_Snout[] = {
     { "_sensesIncreasePerLevel", "Senses", 'p', true },
 };
+// C#: Stomach_EvoAbility.OnAddedLevel, Stomach_EvoAbility.get_EvolutionAbilityId, Stomach_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Stomach[] = {
     { "_feedingSpeedIncreasePerLevel", "FeedingSpeed", 'p', true },
 };
+// C#: Synapse_EvoAbility.OnAddedLevel, Synapse_EvoAbility.get_EvolutionAbilityId, Synapse_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Synapse[] = {
     { "_cooldownReductionPerLevel", "CooldownModifier", 'p', false },
 };
 static const PassiveStatEntry k_TailWag[] = {
     { "_effectAreaIncreasePerLevel", "EffectAreaSize", 'p', true },
 };
+// C#: Tail_EvoAbility.OnAddedLevel, Tail_EvoAbility.get_EvolutionAbilityId, Tail_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Tail[] = {
     { "_socialIncreasePerLevel", "Social", 'f', true },
     { "_baseAbilityDamageIncreasePerLevel", "BaseAbilityDamage", 'f', true },
 };
+// C#: Tentacles_EvoAbility.OnAddedLevel, Tentacles_EvoAbility.get_EvolutionAbilityId, Tentacles_EvoAbility.DoResetToInitialLevel
 static const PassiveStatEntry k_Tentacles[] = {
     { "_baseAbilityDamageIncreasePerLevel", "BaseAbilityDamage", 'f', true },
     { "_movementSpeedIncreasePerLevel", "MovementSpeed", 'f', true },

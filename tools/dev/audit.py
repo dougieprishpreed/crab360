@@ -530,10 +530,11 @@ def scan_port():
                     if not mm:
                         continue
                     inner = [r for r in ranges if r[0] <= pos < r[1]]
-                    if not inner:
-                        continue
-                    fn_r = [r for r in inner if r[3]]
-                    host = min(fn_r, key=lambda r: r[1] - r[0]) if fn_r else min(inner, key=lambda r: r[1] - r[0])
+                    if inner:
+                        fn_r = [r for r in inner if r[3]]
+                        host = min(fn_r, key=lambda r: r[1] - r[0]) if fn_r else min(inner, key=lambda r: r[1] - r[0])
+                    else:
+                        host = (0, 0, rel, None)       # file scope (data tables): only qualified Class.Member entries count
                     for e in re.split(r'[,\s]+', mm.group(1).strip()):
                         e = e.strip().rstrip('.;()')
                         if not e:
