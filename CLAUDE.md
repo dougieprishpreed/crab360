@@ -67,9 +67,11 @@ desktop focus: ask the user first.
 
 ## Port coverage
 Goal: port everything that applies to the Xbox 360 (skip online services, Steam/Twitch/analytics, PC tooling).
-`py -3 tools/dev/coverage.py out/GameData` lists the MonoBehaviours, ScriptableObjects, MMF feedbacks and
-BehaviorDesigner tasks the data uses that the port doesn't register yet, most used first (`--all` also lists
-the ported ones). Its output is derived from the game: keep it in `out/`, never commit it.
+`py -3 tools/dev/audit.py out/GameData ../crab360-re/re` is the authority (see `docs/AUDIT.md`): reachable game
+methods ported/waived/missing, a per-content view (each enemy, boss, evolution, POI prefab), a behaviour diff of
+ported methods, unread fields and unhandled data classes. Drive work from it, annotate renames with `// C#:` and
+reviewed diffs with `// C#-ok:`, and re-run it before committing. `py -3 tools/dev/coverage.py out/GameData` is the
+older class-registration count. Their output is derived from the game: keep it in `out/`, never commit it.
 
 ## PC/Linux build (regression tests)
 The CMake build (SDL2/OpenGL, GCC/Clang) runs the automated tests; it does not build with MSVC.

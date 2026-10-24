@@ -1,0 +1,29 @@
+# Game code the port deliberately does not port, read by tools/dev/audit.py.
+# One entry per line: <Class or Class.Member or Namespace.>  <two or more spaces>  <reason>
+# Class may be a full name, a namespace prefix (matches everything inside) or a short class name.
+# Keep this list short and reviewed: anything that affects what the player sees, hears or plays does not belong here.
+
+# --- data loading the converter (tools/crabconv) does offline
+BinaryDeserialization                          behaviour trees are converted offline by crabconv (tools/crabconv/bd.py)
+BehaviorDesigner.Runtime.JSONDeserialization   behaviour trees are converted offline by crabconv
+BehaviorDesigner.Runtime.TaskUtility           reflection helpers for tree deserialization (converted offline)
+BehaviorDesigner.Runtime.MiniJSON              JSON for tree deserialization (converted offline)
+
+# --- Unity / platform plumbing the port replaces with its own layer
+UnityEngine.InputSystem.                       Unity Input System bindings; the port reads the pad through its own input layer
+MoreMountains.TopDownEngine.InputManager       Unity input axes/buttons; the port's PlayerInputBridge feeds the same inputs
+MemoryManager                                  managed GC scheduling (no GC in C++)
+General.MemoryProfiler                         development profiling
+BetterPrefs                                    PlayerPrefs wrapper; the port's save/settings storage replaces it
+Config                                         PC config.ini and launch arguments
+PlatformSupport.                               Steam/launcher login, DRM and platform popups
+TamperDetection.                               anti-tamper checks
+MoreMountains.Tools.MMDebug                    debug drawing and console logging
+MoreMountains.Tools.MMFPSCounter               FPS counter overlay
+
+# --- serialized fields with no effect in this game (TopDownEngine options the game never uses, editor/mobile switches)
+*.AutoIK                                       weapon IK (no weapon models)
+*.CanPickupWeapons                             TopDownEngine weapon pickups (unused by the game)
+*.OptimizeForMobile                            mobile switch
+*.DisableAnimatorLogs                          editor logging switch
+*.AutoDestroyWhenEmptyDelay                    only used with AutoDestroyWhenEmpty, which no game data sets

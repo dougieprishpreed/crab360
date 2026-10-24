@@ -1,5 +1,7 @@
 #include "world.h"
 #include <map>
+#include <set>
+#include <string>
 
 namespace crab {
 
@@ -315,6 +317,9 @@ Component* ComponentRegistry::create(int classId, const char* sc) {
     if (classId == CID_MonoBehaviour) {
         ScriptMap::iterator it = script_map().find(sc);
         if (it != script_map().end()) return it->second();
+        // content that uses a script the port doesn't implement: say so once per script (tools/dev/audit.py lists them all)
+        static std::set<std::string> reported;
+        if (sc && reported.insert(sc).second) CRAB_LOG("[unported] script %s (loaded as a stub)\n", sc);
         return new ScriptStub();
     }
     std::map<int, ComponentFactory>::iterator it = builtin_map().find(classId);

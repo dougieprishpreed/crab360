@@ -4,6 +4,8 @@
 #include "../characters/enemies/enemies.h"
 #include "../time/time_manager.h"
 #include "../world_events.h"
+#include <set>
+#include <string>
 
 namespace crab {
 
@@ -182,7 +184,11 @@ AConstraint* AConstraint::Create(const char* cls, const Node& d, const Node& roo
     Fixed_Constraint* f = new Fixed_Constraint();
     // tutorial: passes when "requires tutorial" matches (no tutorial run in the port)
     if (n == "IsPlayingTutorialRun_Constraint") f->value = !d[kReq].asBool();
-    else f->value = false;   // achievements, cosmetics, specialisations, endless, genetics, FactDB...
+    else {
+        f->value = false;   // achievements, cosmetics, specialisations, endless, genetics, FactDB...
+        static std::set<std::string> reported;
+        if (reported.insert(n).second) CRAB_LOG("[unported] constraint %s (always fails)\n", n.c_str());
+    }
     return f;
 }
 
