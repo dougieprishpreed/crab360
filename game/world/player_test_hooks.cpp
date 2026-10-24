@@ -28,8 +28,7 @@ static int count_active_parts(PlayerCharacter* p) {
 }
 
 // Picker: prefer an evolution that changes the body (size or gated body part), else the first card
-static void on_choices(EvolutionManager* m) {
-    const std::vector<EvolutionUpgradeData>& c = m->CurrentChoices();
+static int on_choices(const std::vector<EvolutionUpgradeData>& c) {
     int pick = 0;
     for (u32 i = 0; i < c.size(); ++i) {
         CRAB_LOG("  card %u: ability %d rarity %d%s\n", i, c[i].EvolutionAbilityId, c[i].Rarity, c[i].IsUpgrade ? " (upgrade)" : "");
@@ -37,7 +36,7 @@ static void on_choices(EvolutionManager* m) {
         if (id == 900 || id == 903 || id == 904 || id == 700 || id == 705) pick = (int)i;   // Chonky/MoreMass/Alpha/MoreLegs/Legs
     }
     CRAB_LOG("  picking card %d\n", pick);
-    m->ApplyChoice(pick);
+    return pick;
 }
 
 static BasicFood* drop_food_at(const Vec2& pos) {
@@ -78,7 +77,7 @@ void player_test_run(PlayerCharacter* p, const char* outDir, ShotFn shot, Frames
     // keep feeding until the first evolution happens; the picker applies Chonky/legs when offered
     EvolutionManager* em = EvolutionManager::instance();
     CHECK(em != 0, "EvolutionManager present");
-    if (em) em->OnEvolutionChoicesReady.addFn(&on_choices);
+    EvolutionManager::s_debugPicker = &on_choices;
     float size0 = p->Stats()->Size.value(), dmg0 = p->Stats()->BasePhysicalDamage.value(), spd0 = p->Stats()->MovementSpeed.value();
     float maxHp0 = p->health()->MaximumHealth;
     int parts0 = count_active_parts(p);
@@ -103,7 +102,7 @@ void player_test_run(PlayerCharacter* p, const char* outDir, ShotFn shot, Frames
     shot(path, p->transform()->position2(), 4);
 
     // a few more levels with the auto picker (random cards)
-    if (em) em->OnEvolutionChoicesReady.removeFn(&on_choices);
+    EvolutionManager::s_debugPicker = 0;
     int target = eh->EvolutionLevel + 3;
     for (int k = 0; k < 200 && eh->EvolutionLevel < target; ++k) {
         Ref<BasicFood> g(drop_food_at(p->transform()->position2() + Vec2(0.5f, 0.2f)));

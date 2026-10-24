@@ -28,7 +28,10 @@ public:
     void update();
     int updateFlags() const { return WANT_UPDATE; }
     bool IsPaused() const;
-    bool IsEvolutionPickerShown() const;
+    // C#: get_IsShowingEvolutionPickerScreen
+    bool IsShowingEvolutionPickerScreen() const;
+    EvolutionPickerUI* evolutionPickerUI() const { return EvolutionPicker; }
+    void ClosePauseScreen();
     bool IsEndScreenShown() const { return m_endScreen.valid(); }
     void ShowEndScreen(bool won);
     // the living player wins while the run is going: PlayerWon, then the win screen (ERunEndReason)
@@ -36,7 +39,6 @@ public:
     void RecordRunEnd(bool won);    // meta progression (TrackRunData -> SaveManager)
     void onMapRecreated();
     void onPlayerDied(PlayerCharacter* p);
-    void onEvolutionChoicesReady(EvolutionManager* m);
 private:
     void updateHud();
     GameObject* HUD;
@@ -59,7 +61,7 @@ private:
     Component* _secondText;
     Image* m_timeFill;
     Ref<GameObject> m_endScreen;
-    bool m_mapHooked, m_evoHooked, m_runStarted, m_runRecorded;
+    bool m_mapHooked, m_runStarted, m_runRecorded;
     float m_deathTimer;
     Component* m_fpsCounter;
 };
@@ -90,12 +92,16 @@ private:
 class EvolutionPickerUI : public Component {
     CRAB_DECLARE_COMPONENT(EvolutionPickerUI)
 public:
-    EvolutionPickerUI() : _evolutionCardParent(0), _rerollButton(0), _skipButton(0), m_shown(false), m_rerollsLeft(0), m_openFrame(0),
-                          m_revealTimer(0) {}
+    EvolutionPickerUI() : _evolutionCardParent(0), _rerollButton(0), _skipButton(0), m_choices(0), m_evolutionMode(0), m_shown(false),
+                          m_rerollsLeft(0), m_openFrame(0), m_revealTimer(0) {}
     void load(LoadContext& ctx, const Node& d);
-    void Show(EvolutionManager* m);
+    // EvolutionManager.CoChooseEvolution shows the choices (the manager's list: a reroll refills it)
+    void Show(int evolutionMode, PlayerCharacter* player, std::vector<EvolutionUpgradeData>* evolutions, bool isLastEvolutions);
+    void ShowAsChosenEvolution(int evolutionMode, PlayerCharacter* player, const EvolutionUpgradeData& evolution);
+    void ConfirmClosePicker();
     void Hide();
     bool IsShown() const { return m_shown; }
+    const std::vector<EvolutionUpgradeData>* CachedEvolutionUpgradesToChooseFrom() const { return m_choices; }
     void update();
     int updateFlags() const { return WANT_UPDATE; }
     void onCard0() { choose(0); }
@@ -111,6 +117,11 @@ private:
     Button* _rerollButton;
     Button* _skipButton;
     std::vector<Ref<GameObject> > m_cards;
+    std::vector<EvolutionUpgradeData>* m_choices;
+    std::vector<EvolutionUpgradeData> m_forcedChoice;
+    std::vector<int> m_evolutionsAlreadyRolled;
+    int m_evolutionMode;
+    Ref<PlayerCharacter> m_player;
     bool m_shown;
     int m_rerollsLeft;
     u32 m_openFrame;

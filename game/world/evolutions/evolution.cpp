@@ -4,6 +4,9 @@
 #include "../characters/enemies/enemies.h"
 #include "../time/time_manager.h"
 #include "../world_events.h"
+#include "../../ui/world_gui.h"
+#include "../../save/save_manager.h"
+#include "../../meta/difficulties.h"
 #include <set>
 #include <string>
 
@@ -418,7 +421,8 @@ CRAB_REGISTER_SCRIPT(EvolutionHandler, "EvolutionHandler")
 EvolutionHandler::EvolutionHandler()
     : NumEvolutionPointsInLevel(0), EvolutionLevel(0), CanAddEvoPoints(true), MinRarityAllowed(ERarity_Common), MaxRarityAllowed(ERarity_Boss),
       _levelUpFeedback(0), m_statCharacter(0), m_player(0), _excessPointsToAddAfterLevelUp(0), _excessPointsToAddAfterGameUnpauses(0),
-      _roundingPointsRollover(0), _isInvulnerable(false), _invulnerabilityTimeRemaining(0), m_pendingApplyMode(0), m_collected(false) {}
+      _roundingPointsRollover(0), _isInvulnerable(false), _invulnerabilityTimeRemaining(0), m_pendingApplyMode(0), m_hasVisualImpactData(false),
+      m_collected(false) {}
 
 void EvolutionHandler::load(LoadContext& ctx, const Node& d) {
     CharacterAbility::load(ctx, d);
@@ -426,6 +430,7 @@ void EvolutionHandler::load(LoadContext& ctx, const Node& d) {
     _levelUpFeedback = ctx.get<MMFeedbacks>(d[kLU]);
     m_visualImpactEvolutionPerLevelPercentage.clear();
     ObjRef visualImpact = d[kVI].asRef();
+    m_hasVisualImpactData = !visualImpact.isNull();
     Node pct = visualImpact.isNull() ? Node() : assets().node(visualImpact)[kPct];
     for (u32 i = 0; i < pct.size(); ++i) m_visualImpactEvolutionPerLevelPercentage.push_back(pct.f32(i));
 }
@@ -551,7 +556,20 @@ bool EvolutionHandler::TryStartEvolution(int mode) {
     if (em->IsLevellingUp()) { CRAB_LOG("EvolutionHandler: tried levelling up while another evolution was taking place\n"); return false; }
     if (_character && _character->IsPlayer()) WorldEvents::PlayerEvolutionStarted.invoke(EvolutionLevel, m_player, mode);
     m_pendingApplyMode = 0;
-    return em->TryStartEvolution(this, mode);
+    return em->TryStartEvolution(this, mode, &EvolutionHandler::FinishEvolution);
+}
+
+void EvolutionHandler::GenerateEvolutionUpgrades(std::vector<EvolutionUpgradeData>& out) const {
+    out.clear();
+    for (u32 i = 0; i < m_unlocked.size(); ++i) {
+        AEvolutionAbility* a = m_unlocked[i];
+        if (a->CurrentLevel() <= 0) continue;
+        EvolutionUpgradeData up;
+        up.EvolutionAbilityId = a->EvolutionAbilityId();
+        up.Rarity = a->CurrentRarity();
+        up.NumLevels = a->CurrentLevel();
+        out.push_back(up);
+    }
 }
 
 void EvolutionHandler::FinishEvolution() {
@@ -626,103 +644,290 @@ void EvolutionHandler::ResetToDefaultState() {
     _excessPointsToAddAfterLevelUp = _excessPointsToAddAfterGameUnpauses = _roundingPointsRollover = 0;
 }
 
+// ======================================================================= DeincentivisedEvolutionsData
+CRAB_DEFINE_SO(DeincentivisedEvolutionsData, ScriptableObject)
+
+DeincentivisedEvolutionsData::DeincentivisedEvolutionsData()
+    : _minProgressTimeNeededInARunToCount(0), _minLevelReachedInARunToCount(0), _maxNumberOfLifetimeRunsBeforeSystemIsDisabled(0),
+      _maxLevelInCurrentRunBeforeSystemIsDisabled(0), _maxPressureBeforeDisabling(0), _startingDeincentivityFactorValue(0), _maxRecentRunsToTrack(0) {}
+
+void DeincentivisedEvolutionsData::load(const Node& d) {
+    static const Key kMinT("_minProgressTimeNeededInARunToCount"), kMinL("_minLevelReachedInARunToCount"),
+        kMaxRuns("_maxNumberOfLifetimeRunsBeforeSystemIsDisabled"), kMaxL("_maxLevelInCurrentRunBeforeSystemIsDisabled"),
+        kMaxP("_maxPressureBeforeDisabling"), kStart("_startingDeincentivityFactorValue"), kRecent("_maxRecentRunsToTrack"),
+        kWin("_recentRunVictoryToDeincentivityFactorIncreaseCurve"), kLoss("_recentRunLossToDeincentivityFactorIncreaseCurve"),
+        kLife("_numRunsPlayedLifetimeDFMultiplierCurve"), kLvl("_numLevelsInCurrentRunDFMultiplierCurve"),
+        kTot("_totalNumberOfEvolutionsDFMultiplierCurve");
+    _minProgressTimeNeededInARunToCount = d[kMinT].asFloat();
+    _minLevelReachedInARunToCount = d[kMinL].asInt();
+    _maxNumberOfLifetimeRunsBeforeSystemIsDisabled = d[kMaxRuns].asInt();
+    _maxLevelInCurrentRunBeforeSystemIsDisabled = d[kMaxL].asInt();
+    _maxPressureBeforeDisabling = d[kMaxP].asInt();
+    _startingDeincentivityFactorValue = d[kStart].asFloat();
+    _maxRecentRunsToTrack = d[kRecent].asInt();
+    _recentRunVictoryToDeincentivityFactorIncreaseCurve.load(d[kWin]);
+    _recentRunLossToDeincentivityFactorIncreaseCurve.load(d[kLoss]);
+    _numRunsPlayedLifetimeDFMultiplierCurve.load(d[kLife]);
+    _numLevelsInCurrentRunDFMultiplierCurve.load(d[kLvl]);
+    _totalNumberOfEvolutionsDFMultiplierCurve.load(d[kTot]);
+}
+
 // ======================================================================= EvolutionManager
 CRAB_DEFINE_COMPONENT(EvolutionManager, Component)
 CRAB_REGISTER_SCRIPT(EvolutionManager, "World.Evolutions.EvolutionManager")
 
+int (*EvolutionManager::s_debugPicker)(const std::vector<EvolutionUpgradeData>&) = 0;
 bool EvolutionManager::s_debugAutoPick = false;
-int EvolutionManager::s_debugAutoPickIndex = -1;
+std::vector<EvolutionDeincentivisationRunData> EvolutionManager::_recentRunsDeincentivisationData;
 
-EvolutionManager::EvolutionManager() : m_applyMode(ApplyMode_AllowNormalEvolutions), m_prevTimeScale(1), m_autoPickFrames(0) {}
+EvolutionManager::EvolutionManager()
+    : _handlingLevelUpCoroutine(0), _onFinishedEvolvingDelegate(0), _deincentivisedEvolutionsData(0), m_isEvolutionDeincentivisationEnabled(true),
+      m_numUniqueEvolutionsAcrossTrackedDeincentivisationRuns(0), m_hasChosen(false), m_hasSkipped(false), m_choiceEventsBound(false),
+      m_specializationEventBound(false), m_runEndReason(0) {}
 
-void EvolutionManager::load(LoadContext&, const Node&) {}
+void EvolutionManager::load(LoadContext&, const Node& d) {
+    static const Key kDe("_deincentivisedEvolutionsData");
+    _deincentivisedEvolutionsData = load_so<DeincentivisedEvolutionsData>(d[kDe]);
+}
 
-// CoChooseEvolution: a regular level up may only offer the evolutions that change the crab's looks (by the level's
-// chance); the branching mode (a boss fruit) offers the boss evolutions.  Without any choice the level just goes up.
-bool EvolutionManager::TryStartEvolution(EvolutionHandler* h, int applyMode) {
-    if (!h || IsLevellingUp()) return false;
-    m_handler = h;
-    m_applyMode = applyMode;
-    int evolutionFlag = 0;
-    const std::vector<float>& visualImpact = h->VisualImpactEvolutionPerLevelPercentage();
-    if (!visualImpact.empty() && !(applyMode & ApplyMode_AllowBranchingEvolutions) && h->EvolutionLevel < (int)visualImpact.size())
-        if (EvolutionChoiceHelper::RandomProvider().nextFloat(0.0f, 1.0f) <= visualImpact[h->EvolutionLevel]) evolutionFlag = 1;
-    PlayerStats* ps = PlayerStats::Instance();
-    int desired = (applyMode & ApplyMode_AllowBranchingEvolutions) ? ps->NumberOfBranchingEvolutionChoices.value() : ps->NumberOfStandardEvolutionChoices.value();
-    m_evolutionsAlreadyRolled.clear();
-    EvolutionChoiceHelper::CreateEvolutionChoices(h, m_choices, desired, applyMode, 0, evolutionFlag);
-    if (m_choices.empty()) {
-        h->IncreasePlayerEvolutionLevel();
-        finish();
-        return true;
+void EvolutionManager::continueAwake() {
+    // PENDING EvolutionChoiceHelper.PopulateBlockedEvolutionsAndSpecisalisations (the remote config / achievement locks)
+    WorldEvents::GameplayEnded.add<EvolutionManager, &EvolutionManager::OnGameplayEnded_TrackDeincentivisationData>(this);
+    WorldEvents::PlayerLost.add<EvolutionManager, &EvolutionManager::OnRunEnded>(this);
+    WorldEvents::PlayerWon.add<EvolutionManager, &EvolutionManager::OnRunEnded>(this);
+    RecalculateDeincentivisationState();
+}
+
+void EvolutionManager::continueOnDestroy() {
+    // C#-ok: m_Listeners (the event binder)
+    WorldEvents::GameplayEnded.remove<EvolutionManager, &EvolutionManager::OnGameplayEnded_TrackDeincentivisationData>(this);
+    WorldEvents::PlayerLost.remove<EvolutionManager, &EvolutionManager::OnRunEnded>(this);
+    WorldEvents::PlayerWon.remove<EvolutionManager, &EvolutionManager::OnRunEnded>(this);
+    UnbindChoiceEvents();
+}
+
+void EvolutionManager::BindChoiceEvents() {
+    UnbindChoiceEvents();
+    WorldEvents::PlayerChoseEvolution.add<EvolutionManager, &EvolutionManager::OnPlayerChoseEvolution>(this);
+    WorldEvents::PlayerChoseSpecializationUI.add<EvolutionManager, &EvolutionManager::OnPlayerPickedSpecialization>(this);
+    WorldEvents::PlayerSkippedEvolution.add<EvolutionManager, &EvolutionManager::OnPlayerSkippedEvolution>(this);
+    m_choiceEventsBound = m_specializationEventBound = true;
+}
+
+void EvolutionManager::UnbindChoiceEvents() {
+    if (m_choiceEventsBound) {
+        WorldEvents::PlayerChoseEvolution.remove<EvolutionManager, &EvolutionManager::OnPlayerChoseEvolution>(this);
+        WorldEvents::PlayerSkippedEvolution.remove<EvolutionManager, &EvolutionManager::OnPlayerSkippedEvolution>(this);
+        m_choiceEventsBound = false;
     }
-    for (u32 i = 0; i < m_choices.size(); ++i) m_evolutionsAlreadyRolled.push_back(m_choices[i].EvolutionAbilityId);
-    if (!h->IsPlayerCharacter()) {
-        // AI evolutions apply directly
-        h->ApplyEvolution(m_choices[Random::range(0, (int)m_choices.size())], true);
-        finish();
-        return true;
+    if (m_specializationEventBound) {
+        WorldEvents::PlayerChoseSpecializationUI.remove<EvolutionManager, &EvolutionManager::OnPlayerPickedSpecialization>(this);
+        m_specializationEventBound = false;
     }
-    m_prevTimeScale = Time::timeScale;
-    Time::timeScale = 0;      // the picker pauses gameplay
-    m_autoPickFrames = 2;
-    OnEvolutionChoicesReady.invoke(this);
+}
+
+// CoChooseEvolution: a regular level up may offer only the evolutions that change the crab's looks (by the level's chance);
+// a boss fruit (branching mode) offers the boss evolutions.  Without any choice the level just goes up.
+class EvolutionManager::CoChooseEvolution : public Coroutine<EvolutionManager> {
+public:
+    CoChooseEvolution(EvolutionManager* owner, EvolutionHandler* handler, int applyMode)
+        : Coroutine<EvolutionManager>(owner, true), evolutionHandler(handler), evolutionApplyMode(applyMode) {}
+    bool resume(EvolutionManager* m) {
+        // C#-ok: DoShow, _isForcingASingleEvolutionToAutoGain, _currentNumLevelsUpsInCurrentRun, _timeLastActivatedLevelUp, _maxTimeBetweenLevelUpsToCount (EvolutionPickerUI::Show), playerId (OnPlayerChoseEvolution)
+        if (state == 0) {
+            TimeManager* tm = TimeManager::instance();
+            EvolutionHandler* h = evolutionHandler.get();
+            if (!tm || !tm->GameIsRunning || !h) {
+                CRAB_LOG("[EvolutionManager] Exited CoChooseEvolution due to Game has finished running\n");
+                m->_handlingLevelUpCoroutine = 0;
+                return false;
+            }
+            int evolutionFlag = 0;
+            const std::vector<float>& visualImpact = h->VisualImpactEvolutionPerLevelPercentage();
+            if (h->HasEvolutionVisualImpactData() && !(evolutionApplyMode & ApplyMode_AllowBranchingEvolutions) &&
+                h->EvolutionLevel < (int)visualImpact.size())
+                if (EvolutionChoiceHelper::RandomProvider().nextFloat(0.0f, 1.0f) <= visualImpact[h->EvolutionLevel]) evolutionFlag = 1;
+            m->_cachedEvolutionUpgradesToChooseFrom.clear();
+            PlayerStats* ps = PlayerStats::Instance();
+            int desiredNumber = (evolutionApplyMode & ApplyMode_AllowBranchingEvolutions) ? ps->NumberOfBranchingEvolutionChoices.value()
+                                                                                          : ps->NumberOfStandardEvolutionChoices.value();
+            EvolutionChoiceHelper::CreateEvolutionChoices(h, m->_cachedEvolutionUpgradesToChooseFrom, desiredNumber, evolutionApplyMode, 0, evolutionFlag);
+            if (m->_cachedEvolutionUpgradesToChooseFrom.empty()) {
+                if (EvolutionHandler* requesting = m->_currentRequestingPlayerCharacterEvolutionHandler.get()) requesting->IncreasePlayerEvolutionLevel();
+                CRAB_LOG("[EvolutionManager] No valid evolutions to pick from. Skipping level up!\n");
+                m->EndLevelUp();
+                return false;
+            }
+            m->m_hasChosen = m->m_hasSkipped = false;
+            m->BindChoiceEvents();
+            bool isLastEvolutions = EvolutionChoiceHelper::AreLastPossibleEvolutions;
+            int evolutionMode = evolutionApplyMode == ApplyMode_AllowBranchingEvolutions ? EvolutionMode_Branching : EvolutionMode_Standard;
+            WorldGuiManager* gui = WorldGuiManager::instance();
+            EvolutionPickerUI* picker = gui ? gui->evolutionPickerUI() : 0;
+            if (picker && !s_debugPicker) {
+                picker->Show(evolutionMode, h->playerCharacter(), &m->_cachedEvolutionUpgradesToChooseFrom, isLastEvolutions);
+            } else {
+                // (tests pick for the player)
+                const std::vector<EvolutionUpgradeData>& choices = m->_cachedEvolutionUpgradesToChooseFrom;
+                int pick = s_debugPicker ? s_debugPicker(choices) : s_debugAutoPick ? Random::range(0, (int)choices.size()) : -2;
+                PlayerCharacter* player = h->playerCharacter();
+                if (pick >= 0 && pick < (int)choices.size())
+                    WorldEvents::PlayerChoseEvolution.invoke(evolutionMode, choices[pick], player ? player->PlayerID.c_str() : "");
+                else if (pick == -1)
+                    WorldEvents::PlayerSkippedEvolution.invoke();
+            }
+            state = 1;
+        }
+        if (state == 1) {
+            if (!m->m_hasChosen && !m->m_hasSkipped) { waitFrame(); return true; }
+            WorldEvents::PlayerChoseEvolution.remove<EvolutionManager, &EvolutionManager::OnPlayerChoseEvolution>(m);
+            WorldEvents::PlayerSkippedEvolution.remove<EvolutionManager, &EvolutionManager::OnPlayerSkippedEvolution>(m);
+            m->m_choiceEventsBound = false;
+            state = 2;
+        }
+        // the picker stays up for the specialisation and the loadout
+        WorldGuiManager* gui = WorldGuiManager::instance();
+        if (gui && gui->IsShowingEvolutionPickerScreen()) { waitFrame(); return true; }
+        WorldEvents::PlayerChoseSpecializationUI.remove<EvolutionManager, &EvolutionManager::OnPlayerPickedSpecialization>(m);
+        m->m_specializationEventBound = false;
+        m->EndLevelUp();
+        return false;
+    }
+private:
+    Ref<EvolutionHandler> evolutionHandler;
+    int evolutionApplyMode;
+};
+
+bool EvolutionManager::TryStartEvolution(EvolutionHandler* playerCharacter, int evolutionApplyMode, OnFinishedEvolvingDelegate onFinishedEvolving) {
+    if (_handlingLevelUpCoroutine) {
+        CRAB_LOG("[EvolutionManager] Tried levelling up while another evolution was taking place\n");
+        return false;
+    }
+    _currentRequestingPlayerCharacterEvolutionHandler = playerCharacter;
+    _onFinishedEvolvingDelegate = onFinishedEvolving;
+    // (the coroutine clears it when it ends, even within its first step)
+    Task* routine = new CoChooseEvolution(this, playerCharacter, evolutionApplyMode);
+    _handlingLevelUpCoroutine = routine;
+    start_coroutine(routine);
     return true;
 }
 
-void EvolutionManager::update() {
-    if (!IsLevellingUp() || !s_debugAutoPick) return;
-    if (!OnEvolutionChoicesReady.empty()) return;   // a UI is handling it
-    if (--m_autoPickFrames > 0) return;
-    if (m_choices.empty()) { SkipChoice(); return; }
-    int i = s_debugAutoPickIndex >= 0 ? crab_min(s_debugAutoPickIndex, (int)m_choices.size() - 1) : Random::range(0, (int)m_choices.size());
-    ApplyChoice(i);
+void EvolutionManager::EndLevelUp() {
+    Ref<EvolutionHandler> handler = _currentRequestingPlayerCharacterEvolutionHandler;
+    OnFinishedEvolvingDelegate onFinished = _onFinishedEvolvingDelegate;
+    _onFinishedEvolvingDelegate = 0;
+    _currentRequestingPlayerCharacterEvolutionHandler.reset();
+    _handlingLevelUpCoroutine = 0;
+    if (onFinished && handler.valid()) (handler.get()->*onFinished)();
 }
 
-bool EvolutionManager::ApplyChoice(int i) {
-    EvolutionHandler* h = m_handler.get();
-    if (!h || i < 0 || i >= (int)m_choices.size()) return false;
-    EvolutionUpgradeData up = m_choices[i];
-    h->ApplyEvolution(up, true);
-    OnEvolutionChosen.invoke(&up);
-    finish();
-    return true;
+void EvolutionManager::OnPlayerChoseEvolution(int, EvolutionUpgradeData evolution, const char* playerId2) {
+    // C#-ok: playerId (playerId2)
+    m_hasChosen = true;
+    EvolutionHandler* h = _currentRequestingPlayerCharacterEvolutionHandler.get();
+    PlayerCharacter* player = h ? h->playerCharacter() : 0;
+    if (player && playerId2 && player->PlayerID == playerId2) h->ApplyEvolution(evolution, true);
 }
 
-void EvolutionManager::SkipChoice() {
-    EvolutionHandler* h = m_handler.get();
-    if (!h) return;
-    h->ApplyEvolution(EvolutionUpgradeData(), true);
-    OnEvolutionChosen.invoke(0);
-    finish();
+void EvolutionManager::OnPlayerSkippedEvolution() {
+    if (EvolutionHandler* h = _currentRequestingPlayerCharacterEvolutionHandler.get()) h->IncreasePlayerEvolutionLevel();
+    m_hasSkipped = true;
 }
 
-void EvolutionManager::RerollChoices() {
-    EvolutionHandler* h = m_handler.get();
-    if (!h) return;
-    // EvolutionPickerUI.RerollEvolutions: the evolutions already rolled in this pick are dispreferred
-    PlayerStats* ps = PlayerStats::Instance();
-    int desired = (m_applyMode & ApplyMode_AllowBranchingEvolutions) ? ps->NumberOfBranchingEvolutionChoices.value()
-                                                                    : ps->NumberOfStandardEvolutionChoices.value();
-    EvolutionChoiceHelper::CreateEvolutionChoices(h, m_choices, desired, m_applyMode, &m_evolutionsAlreadyRolled, 0);
-    for (u32 i = 0; i < m_choices.size(); ++i) m_evolutionsAlreadyRolled.push_back(m_choices[i].EvolutionAbilityId);
-    OnEvolutionChoicesReady.invoke(this);
+void EvolutionManager::OnPlayerPickedSpecialization(int evolutionAbilityId, int specializationAbilityId) {
+    if (EvolutionHandler* h = _currentRequestingPlayerCharacterEvolutionHandler.get()) h->ApplySpecialization(evolutionAbilityId, specializationAbilityId);
+    m_hasChosen = true;
 }
 
 void EvolutionManager::KillOngoingEvolution() {
-    if (!IsLevellingUp()) return;
-    m_handler.reset();
-    m_choices.clear();
-    Time::timeScale = m_prevTimeScale;
+    // C#-ok: _chosenCard, _currentPlayer, _onChosenFeedback, _onRevealFeedback, Hide, PrintAudioStateDebugValues (EvolutionPickerUI::ConfirmClosePicker)
+    if (!_handlingLevelUpCoroutine) return;
+    StopAllCoroutines();
+    _handlingLevelUpCoroutine = 0;
+    WorldGuiManager* gui = WorldGuiManager::instance();
+    if (!gui || !gui->IsShowingEvolutionPickerScreen()) return;
+    if (EvolutionPickerUI* picker = gui->evolutionPickerUI()) picker->ConfirmClosePicker();
 }
 
-void EvolutionManager::finish() {
-    Ref<EvolutionHandler> h = m_handler;
-    bool player = h.valid() && h->IsPlayerCharacter();
-    m_handler.reset();
-    m_choices.clear();
-    if (player) Time::timeScale = m_prevTimeScale;
-    if (h.valid()) h->FinishEvolution();
+void EvolutionManager::ShowGainedEvolution(EvolutionHandler* evolutionHandler, const EvolutionUpgradeData& evolutionUpgradeData) {
+    WorldGuiManager* gui = WorldGuiManager::instance();
+    EvolutionPickerUI* picker = gui ? gui->evolutionPickerUI() : 0;
+    if (!evolutionHandler || !picker) return;
+    picker->ShowAsChosenEvolution(EvolutionMode_Standard, evolutionHandler->playerCharacter(), evolutionUpgradeData);
+}
+
+// the evolutions a finished run used count against them in the next runs (not an endless run, nor a run too short)
+void EvolutionManager::OnGameplayEnded_TrackDeincentivisationData() {
+    // C#-ok: RunEndReason (TrackRunData: the PlayerLost / PlayerWon reason), IsSpawned (Instance)
+    TimeManager* tm = TimeManager::instance();
+    PlayerCharacter* player = PlayerCharacter::Instance();
+    if (!player) {
+        if (tm && tm->TotalRunTime_TotalSecondsPassedSoFar() >= 1)
+            CRAB_LOG("[EvolutionManager] Unable to apply CurrentRunEvolutionDeincentivisationData as the player is not spawned\n");
+        return;
+    }
+    if (tm && tm->IsInEndlessMode()) return;
+    if (!_deincentivisedEvolutionsData) return;
+    EvolutionDeincentivisationRunData data;
+    if (player->EvolutionLevel() >= _deincentivisedEvolutionsData->_minLevelReachedInARunToCount && tm &&
+        tm->ProgressTime_TimePassedSoFar >= _deincentivisedEvolutionsData->_minProgressTimeNeededInARunToCount) {
+        data = m_currentRunEvolutionDeincentivisationData;
+        if (EvolutionHandler* h = player->evolutionHandler()) {
+            std::vector<EvolutionUpgradeData> evolutions;
+            h->GenerateEvolutionUpgrades(evolutions);
+            for (u32 i = 0; i < evolutions.size(); ++i)
+                if (evolutions[i].NumLevels > 0) data.MarkEvolutionUsed(evolutions[i].EvolutionAbilityId);
+        }
+    }
+    data.RunEndReason = m_runEndReason;
+    if ((int)_recentRunsDeincentivisationData.size() >= _deincentivisedEvolutionsData->_maxRecentRunsToTrack && !_recentRunsDeincentivisationData.empty())
+        _recentRunsDeincentivisationData.erase(_recentRunsDeincentivisationData.begin());
+    _recentRunsDeincentivisationData.push_back(data);
+}
+
+// on for the first lifetime runs below the pressure limit; counts the unique evolutions across the tracked runs
+void EvolutionManager::RecalculateDeincentivisationState() {
+    // C#-ok: Difficulty, _runData (DifficultiesRuntimeManager::RunDifficulty), RunIDLifetime (SaveManager Core.NumTotalRuns)
+    m_numUniqueEvolutionsAcrossTrackedDeincentivisationRuns = 0;
+    if (!_deincentivisedEvolutionsData) {
+        m_isEvolutionDeincentivisationEnabled = false;
+        return;
+    }
+    int runIdLifetime = SaveManager::Instance().Core.NumTotalRuns;
+    m_isEvolutionDeincentivisationEnabled = runIdLifetime < _deincentivisedEvolutionsData->_maxNumberOfLifetimeRunsBeforeSystemIsDisabled &&
+                                            DifficultiesRuntimeManager::RunDifficulty < _deincentivisedEvolutionsData->_maxPressureBeforeDisabling;
+    if (!m_isEvolutionDeincentivisationEnabled) return;
+    std::set<int> unique;
+    for (u32 i = 0; i < _recentRunsDeincentivisationData.size(); ++i) {
+        const std::set<int>& chosen = _recentRunsDeincentivisationData[i].ChosenEvolutionsInRun();
+        unique.insert(chosen.begin(), chosen.end());
+    }
+    m_numUniqueEvolutionsAcrossTrackedDeincentivisationRuns = (int)unique.size();
+}
+
+// the starting factor plus, for each recent run that used it, the win / loss curve at how many runs ago; times the lifetime
+// runs, current level and tracked evolutions multipliers.  0 from the level limit on.
+float EvolutionManager::CalculateDeincentivisationFactorForEvolution(int evolutionAbilityId) const {
+    // C#-ok: RunIDLifetime (SaveManager Core.NumTotalRuns)
+    if (evolutionAbilityId == 0) return 0;
+    PlayerCharacter* player = PlayerCharacter::Instance();
+    const DeincentivisedEvolutionsData* data = _deincentivisedEvolutionsData;
+    if (!player || !data) return 0;
+    int level = player->EvolutionLevel();
+    if (data->_maxLevelInCurrentRunBeforeSystemIsDisabled <= level) return 0;
+    float factor = data->_startingDeincentivityFactorValue;
+    int n = (int)_recentRunsDeincentivisationData.size();
+    for (int i = n - 1; i >= 0; --i) {
+        const EvolutionDeincentivisationRunData& run = _recentRunsDeincentivisationData[i];
+        if (!run.WasEvolutionUsedInRun(evolutionAbilityId)) continue;
+        const AnimationCurve& curve = run.IsAWin() ? data->_recentRunVictoryToDeincentivityFactorIncreaseCurve
+                                                   : data->_recentRunLossToDeincentivityFactorIncreaseCurve;
+        factor += curve.evaluate((float)(n - i - 1));
+    }
+    float lifetime = data->_numRunsPlayedLifetimeDFMultiplierCurve.evaluate((float)SaveManager::Instance().Core.NumTotalRuns);
+    float levels = data->_numLevelsInCurrentRunDFMultiplierCurve.evaluate((float)level);
+    float total = data->_totalNumberOfEvolutionsDFMultiplierCurve.evaluate((float)m_numUniqueEvolutionsAcrossTrackedDeincentivisationRuns);
+    return total * lifetime * factor * levels;
 }
 
 // ======================================================================= ActivateOnPlayerConstraint / VisualController

@@ -417,7 +417,7 @@ def match_brace(s, i):
     return n
 
 
-CLASS_RE = re.compile(r'\b(class|struct)\s+(\w+)\s*(:[^;{()]*)?\{')
+CLASS_RE = re.compile(r'\b(class|struct)\s+(?:\w+::)?(\w+)\s*(:[^;{()]*)?\{')
 OOL_RE = re.compile(r'\b(\w+)::(~?\w+)\s*\(')
 IDENT = re.compile(r'[A-Za-z_]\w*')
 KEY_RE = re.compile(r'\bKey\s+\w+\s*\(\s*"([^"]+)"')
@@ -437,6 +437,7 @@ def scan_port():
     literals = set()
     keys = set()
     stubs = []
+    coroutines = []                              # (owner class, coroutine class): a Coroutine<Owner> class ports Owner.Method
     for top in ('game', 'engine'):
         for dp, dn, fns in os.walk(os.path.join(ROOT, top)):
             for fn in fns:
@@ -493,6 +494,11 @@ def scan_port():
                         flat.append(c)
                         i += 1
                     classes[name].update(IDENT.findall(''.join(flat)))
+                    co = re.search(r'\bCoroutine<\s*(\w+)\s*>', m.group(3) or '')
+                    if co:
+                        coroutines.append((co.group(1), name))
+                        classes[co.group(1)].add(name)
+                        sizes[(co.group(1), name)] += body.count('\n') + 1
                     # alias: a comment line just above naming the C# class ("// AStatCharacter<TStats>")
                     above = src[max(0, m.start() - 300):m.start()].rstrip().split('\n')[-2:]
                     for l in above:
@@ -544,6 +550,11 @@ def scan_port():
                             mapped[(c.split('.')[-1], mth)] = (host[2], host[3])
                         else:
                             mapped[(host[2], e)] = (host[2], host[3])
+    # a coroutine class's member bodies (and their C#-ok notes) are the body of the method it ports
+    for owner, name in coroutines:
+        for (c, mth), b in list(bodies.items()):
+            if c == name and mth:
+                bodies[(owner, name)] += ' ' + b
     return dict(classes=classes, sizes=sizes, bodies=bodies, bases=bases, aliases=aliases, mapped=mapped, literals=literals,
                 keys=keys, stubs=stubs)
 

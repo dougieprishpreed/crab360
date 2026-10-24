@@ -1,18 +1,16 @@
 // World.Evolutions: evolution data, constraints, the ability base class, EvolutionHandler
 // (points / levels / applying evolutions) and EvolutionManager (choice flow + picker API).
 //
-// Picker API (used by the UI track; a debug auto-pick drives it in tests):
-//   EvolutionManager* m = EvolutionManager::instance();
-//   m->OnEvolutionChoicesReady.add<MyUI, &MyUI::show>(this);   // fired with the manager
-//   const std::vector<EvolutionUpgradeData>& c = m->CurrentChoices();
-//   m->ApplyChoice(i);   /  m->SkipChoice();  /  m->RerollChoices();
-//   EvolutionManager::s_debugAutoPick = true;   // pick automatically when nobody listens
+// A level up: EvolutionHandler -> EvolutionManager::TryStartEvolution -> EvolutionPickerUI::Show; the picker answers with
+// WorldEvents::PlayerChoseEvolution / PlayerSkippedEvolution / PlayerChoseSpecializationUI.  Without the gameplay UI (tests)
+// EvolutionManager::s_debugPicker / s_debugAutoPick pick instead.
 #ifndef CRAB_EVOLUTION_H
 #define CRAB_EVOLUTION_H
 
 #include "../../tde/tde.h"
 #include "../stats/world_stats.h"
 #include <map>
+#include <set>
 
 namespace crab {
 
@@ -25,6 +23,7 @@ enum EAbilityCategory { AbilityCategory_Attack = 0, AbilityCategory_Dash = 1, Ab
 enum { Evolution_Attack_Leech = 181 };
 enum { Specialization_Leech_Vasodilators = 150, Specialization_Leech_Anaesthetic = 151 };
 enum EEvolutionApplyMode { ApplyMode_AllowNormalEvolutions = 1, ApplyMode_AllowBranchingEvolutions = 2, ApplyMode_AllowAll = 3 };
+enum EEvolutionMode { EvolutionMode_Standard = 0, EvolutionMode_Branching = 1 };
 enum EEvolutionUnlockMode { UnlockMode_None = 0, UnlockMode_RegularLevelUp = 1, UnlockMode_BossEvolution = 2 };
 enum EOperatorComparison { Op_Equals = 0, Op_NotEquals = 1, Op_GreaterThan = 2, Op_GreaterThanOrEquals = 3, Op_LessThan = 4,
     Op_LessThanOrEqualTo = 5 };
@@ -199,8 +198,12 @@ public:
     float RarityWeightingMultiplier(int rarity) const { (void)rarity; return 1.0f; }
     // a boss fruit: the bar fills up and the boss (branching) evolutions are offered
     bool TryApplyBossFruitEaten();
-    // per evolution level, the chance a regular level up offers only the evolutions that change the crab's looks
+    // C#: get_EvolutionVisualImpactData (per evolution level, the chance a regular level up offers only the evolutions that
+    // change the crab's looks).  PENDING tutorial: tutorial runs on the first difficulty use _conferenceMode_EvolutionVisualImpactData
+    bool HasEvolutionVisualImpactData() const { return m_hasVisualImpactData; }
     const std::vector<float>& VisualImpactEvolutionPerLevelPercentage() const { return m_visualImpactEvolutionPerLevelPercentage; }
+    // the owned evolutions as upgrade data (id, rarity, level)
+    void GenerateEvolutionUpgrades(std::vector<EvolutionUpgradeData>& out) const;
     int NumPointsTillNextLevel() const;
     float NormalizedProgress() const;
     bool IsPlayerCharacter() const;
@@ -217,6 +220,7 @@ public:
 private:
     std::vector<int> m_specializations;
     std::vector<float> m_visualImpactEvolutionPerLevelPercentage;   // _regular_EvolutionVisualImpactData
+    bool m_hasVisualImpactData;
     void collectAbilities();
     MMFeedbacks* _levelUpFeedback;
     StatCharacter* m_statCharacter;
@@ -231,35 +235,88 @@ private:
     bool m_collected;
 };
 
-class EvolutionManager : public Singleton<EvolutionManager> {
+// World.Evolutions.DeincentivisedEvolutionsData: how much the evolutions of the recent runs are pushed back in the choices
+class DeincentivisedEvolutionsData : public ScriptableObject {
+    CRAB_DECLARE_SO(DeincentivisedEvolutionsData)
+public:
+    DeincentivisedEvolutionsData();
+    void load(const Node& d);
+    float _minProgressTimeNeededInARunToCount;
+    int _minLevelReachedInARunToCount, _maxNumberOfLifetimeRunsBeforeSystemIsDisabled, _maxLevelInCurrentRunBeforeSystemIsDisabled;
+    int _maxPressureBeforeDisabling;      // EDifficulty
+    float _startingDeincentivityFactorValue;
+    int _maxRecentRunsToTrack;
+    // x: how many runs ago (0 the last one), y: the factor added when the evolution was used in that run
+    AnimationCurve _recentRunVictoryToDeincentivityFactorIncreaseCurve, _recentRunLossToDeincentivityFactorIncreaseCurve;
+    // multipliers of the final factor by the lifetime runs, the current level and the evolutions across the tracked runs
+    AnimationCurve _numRunsPlayedLifetimeDFMultiplierCurve, _numLevelsInCurrentRunDFMultiplierCurve, _totalNumberOfEvolutionsDFMultiplierCurve;
+};
+
+// World.Evolutions.EvolutionDeincentivisationRunData: the evolutions a finished run used, and how it ended
+class EvolutionDeincentivisationRunData {
+public:
+    EvolutionDeincentivisationRunData() : RunEndReason(0) {}
+    int RunEndReason;      // ERunEndReason
+    bool IsAWin() const { return RunEndReason == 2 || RunEndReason == 3; }    // won by killing the boss / by surviving
+    const std::set<int>& ChosenEvolutionsInRun() const { return _chosenEvolutionsInRun; }
+    bool WasEvolutionUsedInRun(int evolutionAbility) const { return _chosenEvolutionsInRun.count(evolutionAbility) != 0; }
+    int TotalNumUniqueEvolutionsInRun() const { return (int)_chosenEvolutionsInRun.size(); }
+    void MarkEvolutionUsed(int evolutionAbilityId) { if (evolutionAbilityId != 0) _chosenEvolutionsInRun.insert(evolutionAbilityId); }
+private:
+    std::set<int> _chosenEvolutionsInRun;
+};
+
+// World.Evolutions.EvolutionManager: runs a level up (CoChooseEvolution).  The choices go to the EvolutionPickerUI, whose
+// WorldEvents (PlayerChoseEvolution / PlayerSkippedEvolution / PlayerChoseSpecializationUI) apply the pick; the level up
+// ends when the picker closes.  It also remembers the evolutions of the recent runs to push them back in the choices.
+class EvolutionManager : public Singleton<EvolutionManager>, public CoroutineHost {
     CRAB_DECLARE_COMPONENT(EvolutionManager)
 public:
+    typedef void (EvolutionHandler::*OnFinishedEvolvingDelegate)();
     EvolutionManager();
     void load(LoadContext& ctx, const Node& d);
-    void update();
-    int updateFlags() const { return WANT_UPDATE; }
-    bool IsLevellingUp() const { return m_handler.valid(); }
-    bool TryStartEvolution(EvolutionHandler* h, int applyMode);
+    void continueAwake();
+    void continueOnDestroy();
+    // C#: get_IsLevellingUp
+    bool IsLevellingUp() const { return _handlingLevelUpCoroutine != 0; }
+    bool TryStartEvolution(EvolutionHandler* playerCharacter, int evolutionApplyMode, OnFinishedEvolvingDelegate onFinishedEvolving);
     void KillOngoingEvolution();
-
-    // --- picker API
-    const std::vector<EvolutionUpgradeData>& CurrentChoices() const { return m_choices; }
-    EvolutionHandler* CurrentHandler() const { return m_handler.get(); }
-    bool ApplyChoice(int index);
-    void SkipChoice();
-    void RerollChoices();
-    Event1<EvolutionManager*> OnEvolutionChoicesReady;
-    Event1<const EvolutionUpgradeData*> OnEvolutionChosen;      // 0 when skipped
+    void ShowGainedEvolution(EvolutionHandler* evolutionHandler, const EvolutionUpgradeData& evolutionUpgradeData);
+    // C#: get_CurrentRunEvolutionDeincentivisationData, get_IsEvolutionDeincentivisationEnabled, get_NumUniqueEvolutionsAcrossTrackedDeincentivisationRuns
+    const EvolutionDeincentivisationRunData& CurrentRunEvolutionDeincentivisationData() const { return m_currentRunEvolutionDeincentivisationData; }
+    bool IsEvolutionDeincentivisationEnabled() const { return m_isEvolutionDeincentivisationEnabled; }
+    int NumUniqueEvolutionsAcrossTrackedDeincentivisationRuns() const { return m_numUniqueEvolutionsAcrossTrackedDeincentivisationRuns; }
+    float CalculateDeincentivisationFactorForEvolution(int evolutionAbilityId) const;
+    // tests: s_debugPicker picks a card index of the choices (-1 skips) instead of the picker UI; without the gameplay UI
+    // s_debugAutoPick picks a random one
+    static int (*s_debugPicker)(const std::vector<EvolutionUpgradeData>& choices);
     static bool s_debugAutoPick;
-    static int s_debugAutoPickIndex;                             // -1 = random
 private:
-    void finish();
-    Ref<EvolutionHandler> m_handler;
-    int m_applyMode;
-    std::vector<EvolutionUpgradeData> m_choices;
-    std::vector<int> m_evolutionsAlreadyRolled;                  // EvolutionPickerUI._evolutionsAlreadyRolled
-    float m_prevTimeScale;
-    int m_autoPickFrames;
+    class CoChooseEvolution;
+    friend class CoChooseEvolution;
+    void OnGameplayEnded_TrackDeincentivisationData();
+    void RecalculateDeincentivisationState();
+    void BindChoiceEvents();
+    void UnbindChoiceEvents();
+    // the display class callbacks of CoChooseEvolution
+    void OnPlayerChoseEvolution(int evolutionMode, EvolutionUpgradeData evolution, const char* playerId2);
+    void OnPlayerSkippedEvolution();
+    void OnPlayerPickedSpecialization(int evolutionAbilityId, int specializationAbilityId);
+    // (TrackRunData.RunEndReason)
+    void OnRunEnded(int reason) { m_runEndReason = reason; }
+    // clears the level up and lets the handler finish it
+    void EndLevelUp();
+    Task* _handlingLevelUpCoroutine;
+    Ref<EvolutionHandler> _currentRequestingPlayerCharacterEvolutionHandler;
+    OnFinishedEvolvingDelegate _onFinishedEvolvingDelegate;
+    std::vector<EvolutionUpgradeData> _cachedEvolutionUpgradesToChooseFrom;
+    DeincentivisedEvolutionsData* _deincentivisedEvolutionsData;
+    static std::vector<EvolutionDeincentivisationRunData> _recentRunsDeincentivisationData;
+    EvolutionDeincentivisationRunData m_currentRunEvolutionDeincentivisationData;
+    bool m_isEvolutionDeincentivisationEnabled;
+    int m_numUniqueEvolutionsAcrossTrackedDeincentivisationRuns;
+    bool m_hasChosen, m_hasSkipped, m_choiceEventsBound, m_specializationEventBound;
+    int m_runEndReason;
 };
 
 // Body part visuals shown/hidden by evolution constraints

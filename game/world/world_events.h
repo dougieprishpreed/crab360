@@ -48,8 +48,16 @@ struct WorldEvents {
     static void ResetTriggerWhenReadyEventsRelatedToRun();
     // the run is restarted (after GameplayEnded, before the scene reloads)
     static Event0 BeforeLevelRestarted;
-    // the evolution picker shows its choices
+    // the evolution picker shows its choices / closes
     static Event1<const std::vector<EvolutionUpgradeData>*> EvolutionScreenShown;
+    static Event0 EvolutionScreenClosed;
+    // the picker's answers: (EEvolutionMode, the evolution, the player id) / a skip / (evolution, specialization)
+    static Event3<int, EvolutionUpgradeData, const char*> PlayerChoseEvolution;
+    static Event0 PlayerSkippedEvolution;
+    static Event2<int, int> PlayerChoseSpecializationUI;
+    static Event1<int> PlayerSkippedSpecialization;
+    static Event1<const std::vector<EvolutionUpgradeData>*> PlayerRerolledEvolution;
+    static Event0 PlayerUpgradedAvailableEvolutions;
     static Event1<PlayerThermometer*> PlayerThermometerStateChanged;
     static Event1<PlayerThermometer*> PlayerSoakStateChanged;
     // (player, EDashAbilityId, equipped dash ability)

@@ -2,6 +2,7 @@
 #include "../flow/game_flow.h"
 #include "../world/characters/stat_character.h"
 #include "../world/evolutions/evolution.h"
+#include "../world/evolutions/evolution_choice_helper.h"
 #include "../world/combat/combat.h"
 #include "../world/mapgen/map_generator.h"
 #include "../world/time/time_manager.h"
@@ -63,7 +64,7 @@ static std::string fmt_int(const char* f, int a, int b = 0) {
 WorldGuiManager::WorldGuiManager()
     : HUD(0), _remainingHealthText(0), _remainingProgressText(0), EvolutionPicker(0), _geneticsManagerUI(0), PoiChoicePickerUI(0),
       Pause(0), PauseScreen(0), CharacterScreen(0), SettingsScreen(0), _codexScreen(0), _rebindingPanel(0), _uiCanvasRoot(0),
-      _mutagenRoot(0), _minuteText(0), _secondText(0), m_timeFill(0), m_mapHooked(false), m_evoHooked(false), m_runStarted(false),
+      _mutagenRoot(0), _minuteText(0), _secondText(0), m_timeFill(0), m_mapHooked(false), m_runStarted(false),
       m_runRecorded(false), m_deathTimer(-1), m_fpsCounter(0) {}
 
 void WorldGuiManager::load(LoadContext& ctx, const Node& d) {
@@ -128,7 +129,8 @@ void WorldGuiManager::start() {
 }
 
 bool WorldGuiManager::IsPaused() const { return Pause && Pause->IsOpen(); }
-bool WorldGuiManager::IsEvolutionPickerShown() const { return EvolutionPicker && EvolutionPicker->IsShown(); }
+bool WorldGuiManager::IsShowingEvolutionPickerScreen() const { return EvolutionPicker && EvolutionPicker->gameObject()->activeInHierarchy(); }
+void WorldGuiManager::ClosePauseScreen() { if (Pause && Pause->IsOpen()) Pause->Close(); }
 
 void WorldGuiManager::onMapRecreated() {
     // (MapGenerator.RecreateMap restarts the run clock)
@@ -137,11 +139,6 @@ void WorldGuiManager::onMapRecreated() {
 
 void WorldGuiManager::onPlayerDied(PlayerCharacter*) {
     if (m_deathTimer < 0 && !m_endScreen.valid()) m_deathTimer = 1.0f;   // after the death animation
-}
-
-void WorldGuiManager::onEvolutionChoicesReady(EvolutionManager* m) {
-    if (Pause && Pause->IsOpen()) Pause->Close();
-    if (EvolutionPicker) EvolutionPicker->Show(m);
 }
 
 void WorldGuiManager::ShowEndScreen(bool won) {
@@ -182,10 +179,6 @@ void WorldGuiManager::update() {
     if (!m_mapHooked && MapGenerator::instance()) {
         MapGenerator::instance()->OnMapRecreated.add<WorldGuiManager, &WorldGuiManager::onMapRecreated>(this);
         m_mapHooked = true;
-    }
-    if (!m_evoHooked && EvolutionManager::instance()) {
-        EvolutionManager::instance()->OnEvolutionChoicesReady.add<WorldGuiManager, &WorldGuiManager::onEvolutionChoicesReady>(this);
-        m_evoHooked = true;
     }
     // the map may have been generated before we could subscribe
     if (!m_runStarted && MapGenerator::instance() && MapGenerator::instance()->IsMapInitialized() && PlayerCharacter::Instance())
@@ -317,7 +310,13 @@ void EvolutionPickerUI::hookCards() {
     for (u32 i = 0; i < m_cards.size() && i < 3; ++i) ui_on_click(ui_button(m_cards[i].get()), this, fns[i]);
 }
 
-void EvolutionPickerUI::Show(EvolutionManager* m) {
+void EvolutionPickerUI::Show(int evolutionMode, PlayerCharacter* player, std::vector<EvolutionUpgradeData>* evolutions, bool isLastEvolutions) {
+    m_choices = evolutions;
+    m_evolutionMode = evolutionMode;
+    m_player = player;
+    m_evolutionsAlreadyRolled.clear();
+    for (u32 i = 0; evolutions && i < evolutions->size(); ++i) m_evolutionsAlreadyRolled.push_back((*evolutions)[i].EvolutionAbilityId);
+    if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->ClosePauseScreen();
     GameObject* go = gameObject();
     hookCards();
     bool wasShown = m_shown;
@@ -337,8 +336,9 @@ void EvolutionPickerUI::Show(EvolutionManager* m) {
     for (u32 i = 0; i < CRAB_ARRAY_COUNT(hidden); ++i) ui_set_active(go, hidden[i], false);
     ui_set_active(go, "CentralInfo_Evolutions", true);
     if (Animator* a = ui_find(go, "Buttons") ? ui_find(go, "Buttons")->getComponent<Animator>() : 0) a->setEnabled(false);
-    ui_show(_rerollButton, m_rerollsLeft > 0);
-    const std::vector<EvolutionUpgradeData>& choices = m->CurrentChoices();
+    ui_show(_rerollButton, m_rerollsLeft > 0 && !isLastEvolutions);
+    static const std::vector<EvolutionUpgradeData> none;
+    const std::vector<EvolutionUpgradeData>& choices = m_choices ? *m_choices : none;
     for (u32 i = 0; i < m_cards.size(); ++i) {
         GameObject* card = m_cards[i].get();
         if (!card) continue;
@@ -358,10 +358,14 @@ void EvolutionPickerUI::Show(EvolutionManager* m) {
     WorldEvents::EvolutionScreenShown.invoke(&choices);
 }
 
+void EvolutionPickerUI::ShowAsChosenEvolution(int evolutionMode, PlayerCharacter* player, const EvolutionUpgradeData& evolution) {
+    m_forcedChoice.assign(1, evolution);
+    Show(evolutionMode, player, &m_forcedChoice, true);
+}
+
 void EvolutionPickerUI::fillCard(GameObject* card, int index) {
-    EvolutionManager* m = EvolutionManager::instance();
-    if (!m || index >= (int)m->CurrentChoices().size()) return;
-    const EvolutionUpgradeData& up = m->CurrentChoices()[index];
+    if (!m_choices || index >= (int)m_choices->size()) return;
+    const EvolutionUpgradeData& up = (*m_choices)[index];
     EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
     const EvolutionAbilityIdInformationEntry* info = data ? data->TryGetEvolutionDataEntry(up.EvolutionAbilityId) : 0;
     // the card animator drives reveal/flip states we don't replicate: show the front face statically
@@ -380,7 +384,7 @@ void EvolutionPickerUI::fillCard(GameObject* card, int index) {
     }
     if (name.empty()) name = fmt_int("Evolution %d", up.EvolutionAbilityId);
     if (up.IsUpgrade) {
-        EvolutionHandler* h = m->CurrentHandler();
+        EvolutionHandler* h = m_player.valid() ? m_player->evolutionHandler() : 0;
         int lvl = h ? h->GetCurrentEvolutionAbilityLevel(up.EvolutionAbilityId) : 0;
         name += fmt_int(" (Lv %d)", lvl + up.NumLevels);
     }
@@ -428,28 +432,39 @@ static void stop_picker_music() {
     if (AudioManager* am = AudioManager::instance()) am->StopPoiPickerMusic();
 }
 
-void EvolutionPickerUI::choose(int i) {
-    EvolutionManager* m = EvolutionManager::instance();
-    if (!m_shown || !m || Time::frameCount == m_openFrame) return;
-    // hide first: applying can immediately start the next level-up (excess points) and re-show us
+void EvolutionPickerUI::ConfirmClosePicker() {
+    m_player.reset();
     Hide();
     stop_picker_music();
-    if (!m->ApplyChoice(i)) m->SkipChoice();
 }
 
+void EvolutionPickerUI::choose(int i) {
+    if (!m_shown || !m_choices || i < 0 || i >= (int)m_choices->size() || Time::frameCount == m_openFrame) return;
+    EvolutionUpgradeData up = (*m_choices)[i];
+    PlayerCharacter* p = m_player.get();
+    WorldEvents::PlayerChoseEvolution.invoke(m_evolutionMode, up, p ? p->PlayerID.c_str() : "");
+    ConfirmClosePicker();
+}
+
+// RerollEvolutions: new choices in the manager's list, the ones already rolled dispreferred
 void EvolutionPickerUI::onReroll() {
-    EvolutionManager* m = EvolutionManager::instance();
-    if (!m_shown || !m || m_rerollsLeft <= 0) return;
+    PlayerCharacter* p = m_player.get();
+    EvolutionHandler* h = p ? p->evolutionHandler() : 0;
+    if (!m_shown || !m_choices || !h || m_rerollsLeft <= 0) return;
     --m_rerollsLeft;
-    m->RerollChoices();       // re-invokes OnEvolutionChoicesReady -> Show
+    PlayerStats* ps = PlayerStats::Instance();
+    int desired = m_evolutionMode == EvolutionMode_Branching ? ps->NumberOfBranchingEvolutionChoices.value() : ps->NumberOfStandardEvolutionChoices.value();
+    EvolutionChoiceHelper::CreateEvolutionChoices(h, *m_choices, desired, m_evolutionMode + 1, &m_evolutionsAlreadyRolled, 0);
+    std::vector<int> rolled = m_evolutionsAlreadyRolled;
+    Show(m_evolutionMode, p, m_choices, false);
+    m_evolutionsAlreadyRolled.insert(m_evolutionsAlreadyRolled.begin(), rolled.begin(), rolled.end());
+    WorldEvents::PlayerRerolledEvolution.invoke(m_choices);
 }
 
 void EvolutionPickerUI::onSkip() {
-    EvolutionManager* m = EvolutionManager::instance();
-    if (!m_shown || !m) return;
-    Hide();
-    stop_picker_music();
-    m->SkipChoice();
+    if (!m_shown) return;
+    WorldEvents::PlayerSkippedEvolution.invoke();
+    ConfirmClosePicker();
 }
 
 // ------------------------------------------------------------------ EndResultsScreenUI
@@ -617,10 +632,10 @@ void HudAbilityManager::update() {
     // ForceShowAllAbilities: while the picker is open the ultimate slot appears if an ultimate is offered
     bool showingUltimate = false;
     WorldGuiManager* gui = WorldGuiManager::instance();
-    EvolutionManager* em = EvolutionManager::instance();
-    if (gui && gui->IsEvolutionPickerShown() && em)
-        for (u32 i = 0; i < em->CurrentChoices().size(); ++i)
-            if (is_ultimate_attack(em->CurrentChoices()[i].EvolutionAbilityId)) showingUltimate = true;
+    const std::vector<EvolutionUpgradeData>* choices = gui && gui->evolutionPickerUI() ? gui->evolutionPickerUI()->CachedEvolutionUpgradesToChooseFrom() : 0;
+    if (gui && gui->IsShowingEvolutionPickerScreen() && choices)
+        for (u32 i = 0; i < choices->size(); ++i)
+            if (is_ultimate_attack((*choices)[i].EvolutionAbilityId)) showingUltimate = true;
     for (u32 i = 0; i < _hudAbilities.size(); ++i) {
         HudAbilityUI* h = _hudAbilities[i];
         if (h && !h->IsDash() && h->AttackSlot() == 3) ui_show(h, ultimateEquipped || showingUltimate);

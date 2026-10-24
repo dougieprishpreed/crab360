@@ -1,4 +1,5 @@
 #include "world_events.h"
+#include "evolutions/evolution.h"
 
 namespace crab {
 
@@ -25,6 +26,13 @@ void WorldEvents::ResetTriggerWhenReadyEventsRelatedToRun() {
 }
 Event0 WorldEvents::BeforeLevelRestarted;
 Event1<const std::vector<EvolutionUpgradeData>*> WorldEvents::EvolutionScreenShown;
+Event0 WorldEvents::EvolutionScreenClosed;
+Event3<int, EvolutionUpgradeData, const char*> WorldEvents::PlayerChoseEvolution;
+Event0 WorldEvents::PlayerSkippedEvolution;
+Event2<int, int> WorldEvents::PlayerChoseSpecializationUI;
+Event1<int> WorldEvents::PlayerSkippedSpecialization;
+Event1<const std::vector<EvolutionUpgradeData>*> WorldEvents::PlayerRerolledEvolution;
+Event0 WorldEvents::PlayerUpgradedAvailableEvolutions;
 Event1<PlayerThermometer*> WorldEvents::PlayerThermometerStateChanged;
 Event1<PlayerThermometer*> WorldEvents::PlayerSoakStateChanged;
 Event2<int, int> WorldEvents::PlayerChoseSpecializationLogic;
