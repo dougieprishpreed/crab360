@@ -348,6 +348,10 @@ inline bool in_mask(u32 mask, int layer) { return (mask & (1u << layer)) != 0; }
 struct MinMaxFloat { float min, max; MinMaxFloat() : min(0), max(0) {}
     void load(const Node& n, const char* a = "x", const char* b = "y") { min = n[a].asFloat(); max = n[b].asFloat(); }
     float random() const { return Random::range(min, max); } };
+// Vector2Int range (inclusive); random() is UnityRandomExtensions.GetRandomValueInRange
+struct MinMaxInt { int min, max; MinMaxInt() : min(0), max(0) {}
+    void load(const Node& n, const char* a = "x", const char* b = "y") { min = n[a].asInt(); max = n[b].asInt(); }
+    int random() const { return Random::range(min, max + 1); } };
 
 // Odin / Unity serialized dictionary helper: { m_keys: [...], m_values: [...] }
 struct SerializedDict {

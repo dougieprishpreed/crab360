@@ -59,7 +59,7 @@ void SpawnRandomBoss_Event::Initialize() {
     EnemyDirector* dir = EnemyDirector::instance();
     if (_bossesToPickFrom.empty() || !dir) {
         TimeManager* tm = TimeManager::instance();
-        CRAB_LOG("[Event] unable to spawn a random boss at %d min: nothing to pick from\n", tm ? tm->CurrentMinute() : 0);
+        CRAB_LOG("[Event] unable to spawn a random boss at %d min: nothing to pick from\n", tm ? tm->ProgressTime_CurrentMinute(true) : 0);
         return;
     }
     WorldStats* ws = WorldStats::Instance();

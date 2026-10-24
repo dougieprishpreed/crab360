@@ -316,7 +316,7 @@ void WeatherController::UpdateSnowstormState() {
         if (_snowstormState == BiomeWeather_None && _snowstormNextReevaluationTime <= now) {
             TimeManager* tm = TimeManager::instance();
             if (!tm) return;
-            float chance = s->_appearChanceCurve.evaluate(tm->NormalizedProgress());
+            float chance = s->_appearChanceCurve.evaluate(tm->ProgressTime_NormalizedTimePassedSoFar());
             if (Random::range(0.0f, 1.0f) < chance) {
                 _snowstormState = BiomeWeather_Starting;
                 _snowstormStartTime = Time::time;
@@ -395,7 +395,7 @@ void WeatherController::UpdateHeatwaveState() {
             if (dn->IsDaytimeAndNotStartingToFadeToNight()) {
                 TimeManager* tm = TimeManager::instance();
                 if (!tm) return;
-                float chance = s->_appearChanceCurve.evaluate(tm->NormalizedProgress());
+                float chance = s->_appearChanceCurve.evaluate(tm->ProgressTime_NormalizedTimePassedSoFar());
                 if (Random::range(0.0f, 1.0f) < chance) {
                     _heatwaveState = BiomeWeather_Starting;
                     _heatwaveStartTime = Time::time;
@@ -468,7 +468,7 @@ void WeatherController::UpdateRainState() {
         if (_grassState == BiomeWeather_None && _rainNextReevaluationTime <= now) {
             TimeManager* tm = TimeManager::instance();
             if (!tm) return;
-            float chance = s->_appearChanceCurve.evaluate(tm->NormalizedProgress());
+            float chance = s->_appearChanceCurve.evaluate(tm->ProgressTime_NormalizedTimePassedSoFar());
             if (Random::range(0.0f, 1.0f) < chance) {
                 _grassState = BiomeWeather_Starting;
                 _rainStartTime = Time::time;

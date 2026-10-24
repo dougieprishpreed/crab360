@@ -186,7 +186,7 @@ void MimicAsFruit::StartHidingAsAnIndividual() {
     NavMeshController* nav = e ? e->navigation() : 0;
     if (!nav) return;
     nav->StopCurrentMovement();
-    nav->AddMovementDisabler(this);
+    nav->DisableMovement(this);
     e->RegisterVisibilityCloaker(this);
     // PENDING passive charming: EnemyPassiveCharmController.RegisterPassiveCharmingCloaker(this)
     SetPrimaryAttackPermitted(false);
@@ -226,7 +226,7 @@ void MimicAsFruit::StopHidingAsAnIndividual(IAttackableEntity* entityToDrawAtten
     }
     NavMeshController* nav = e ? e->navigation() : 0;
     if (!nav) return;
-    nav->RemoveMovementDisabler(this);
+    nav->TryEnableMovement(this);
     if (!_mimicAsFruitData) return;
     _timeToNextEvaluateHiding = Time::time + _mimicAsFruitData->_minTimeBetweenHiding;
     e->UnregisterVisibilityCloaker(this);
@@ -328,7 +328,7 @@ bool MimicAsFruit::TryPutdown(IAttackableEntity* entity) {
         BasicEnemyCharacter* e = _aiDetectionController ? _aiDetectionController->EnemyCharacter() : 0;
         NavMeshController* nav = e ? e->navigation() : 0;
         if (!nav) return false;
-        nav->RemoveMovementDisabler(this);
+        nav->TryEnableMovement(this);
         if (!_shadow) return false;
         _shadow->setLocalPosition(_defaultShadowOffset);
         putDown = true;
@@ -341,7 +341,7 @@ void MimicAsFruit::PrepareForPickup_Thief(ThrowSpineapple_Attack_Thief* pickerUp
     m_whoWillThrow = pickerUpper;
     if (!pickerUpper) return;
     BasicEnemyCharacter* e = _aiDetectionController ? _aiDetectionController->EnemyCharacter() : 0;
-    if (NavMeshController* nav = e ? e->navigation() : 0) nav->AddMovementDisabler(this);
+    if (NavMeshController* nav = e ? e->navigation() : 0) nav->DisableMovement(this);
 }
 
 void MimicAsFruit::SetPositionForThrow(const Vec2& currentBodyPos, const Vec2& currentShadowPos) {

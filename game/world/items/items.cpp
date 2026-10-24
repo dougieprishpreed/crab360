@@ -387,9 +387,8 @@ int FoodDropChancesData::NumFoodItemsToDrop() const { return pick_int_weighted(_
 int FoodDropChancesData::NumMutagenToDrop() const { return pick_int_weighted(_howManyMutagenToDropWeights); }
 
 void FoodDropChancesData::PopulateRarityDropChances(float weights[5]) const {
-    static const Key kM("_foodRarityToFloatDropMultiplier");
     TimeManager* tm = TimeManager::instance();
-    Node timeMult = tm ? tm->CurrentSnapshot().get("FoodRarityDropMultiplier")[kM] : Node();
+    Node timeMult = tm ? tm->GetCurrentFoodRarityDropWeights() : Node();
     PlayerCharacter* p = PlayerCharacter::Instance();
     int level = p ? p->EvolutionLevel() : 0;
     for (int r = 0; r < 5; ++r) {
@@ -447,9 +446,8 @@ BasicFood* FoodSpawningHelpers::CreateRandomFood(const FoodDropChancesData* data
         float chance = FoodData::ForRarity(rarity).ChanceToBecomeHp + (ws ? ws->FoodChanceToBecomeHpModifier.value() : 0);
         TimeManager* tm = TimeManager::instance();
         if (s_numUnsuccessfulHpSpawns > 0 && tm) {
-            static const Key kInc("_hpFoodChanceIncrease"), kCap("_hpFoodPityTimerCap");
-            float inc = tm->CurrentSnapshot().get("HpFoodPityTimerIncrementalIncrease")[kInc].asFloat();
-            float cap = tm->CurrentSnapshot().get("HpFoodPityTimerCap")[kCap].asFloat(1);
+            float inc = tm->GetHpFoodPityTimerChanceIncrease();
+            float cap = tm->GetHpFoodPityTimerCap();
             chance += crab_min(s_numUnsuccessfulHpSpawns * inc, cap);
         }
         hp = Random::value() <= clamp01(chance);
@@ -538,20 +536,17 @@ void FoodSpawner::load(LoadContext& ctx, const Node& d) {
 }
 
 void FoodSpawner::onEnable() {
-    static const Key kRange("_spawnDelayRange"), kMax("_maxFoodAtOneTime"), kLife("_maxLifetimeFood"), kX("x"), kY("y");
     TimeManager* tm = TimeManager::instance();
-    Node spawn = tm ? tm->CurrentSnapshot().get("FoodProviderSpawnTimesTime")[kRange] : Node();
-    if (tm && !spawn.valid()) spawn = tm->CurrentSnapshot().get("FoodProviderSpawnTimes")[kRange];
-    _foodSpawningTime = Random::range(spawn[kX].asFloat(5), spawn[kY].asFloat(8));
-    Node maxAtOnce = tm ? tm->CurrentSnapshot().get("MaxFoodAtOneTimePerSpawner")[kMax] : Node();
-    int mn = maxAtOnce[kX].asInt(1), mx = maxAtOnce[kY].asInt(2);
+    if (!tm) return;
+    _foodSpawningTime = tm->GetCurrentTimeBetweenFoodProviderSpawns().random();
+    MinMaxInt maxAtOnce = tm->GetCurrentMaxFoodAtOneTimePerSpawner();
+    int mn = maxAtOnce.min, mx = maxAtOnce.max;
     if (_providesUnlimitedFood) _numFoodToSpawnConcurrently = 1;
     else {
         int n = _dropTypesData ? _dropTypesData->NumFoodItemsToDrop() : mn;
         _numFoodToSpawnConcurrently = crab_clamp(n, mn, mx);
     }
-    Node life = tm ? tm->CurrentSnapshot().get("MaxLifetimeFoodPerSpawner")[kLife] : Node();
-    _foodThatTreeCanSpawnInLifetime = _canSpawnFood ? random_range_int(life[kX].asInt(3), life[kY].asInt(3) + 1) : 0;
+    _foodThatTreeCanSpawnInLifetime = _canSpawnFood ? tm->GetCurrentMaxLifetimeFoodPerSpawner().random() : 0;
     FoodRemainingToSpawn = _foodThatTreeCanSpawnInLifetime;
     _timePassedSinceLastSpawningFood = 0;
     _maxPossibleChargeTime = _numFoodToSpawnConcurrently * _foodSpawningTime;
@@ -607,9 +602,7 @@ bool FoodSpawner::SpawnFood() {
     f->OnFoodFullyConsumed.add<FoodSpawner, &FoodSpawner::OnFoodFullyConsumed>(this);
     if (!_providesUnlimitedFood) --FoodRemainingToSpawn;
     RefreshRemainingVisualIndicators();
-    static const Key kRange("_spawnDelayRange"), kX("x"), kY("y");
-    Node spawn = tm ? tm->CurrentSnapshot().get("FoodProviderSpawnTimesTime")[kRange] : Node();
-    _foodSpawningTime = Random::range(spawn[kX].asFloat(5), spawn[kY].asFloat(8));
+    if (tm) _foodSpawningTime = tm->GetCurrentTimeBetweenFoodProviderSpawns().random();
     _maxPossibleChargeTime = FoodRemainingToSpawn * _foodSpawningTime;
     _timePassedSinceLastSpawningFood = crab_min(_timePassedSinceLastSpawningFood, _maxPossibleChargeTime);
     return true;

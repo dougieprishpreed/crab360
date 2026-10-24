@@ -518,7 +518,7 @@ void EvolutionHandler::AddEvolutionPoints(float points, bool applyGlobalTimeMult
         points *= PlayerStats::Instance()->ProgressGainMultiplier.value();
         WorldStats* ws = WorldStats::Instance();
         if (applyGlobalTimeMultiplier && ws && tm && !ws->TimeToAllXpContributionImpact.empty())
-            points *= ws->TimeToAllXpContributionImpact.evaluate(tm->NormalizedProgress());
+            points *= ws->TimeToAllXpContributionImpact.evaluate(tm->ProgressTime_NormalizedTimePassedSoFar());
     }
     EvolutionManager* em = EvolutionManager::instance();
     if (em && em->IsLevellingUp()) _excessPointsToAddAfterGameUnpauses += points;
@@ -735,53 +735,102 @@ void ActivateOnPlayerConstraint::load(LoadContext&, const Node& d) {
     _shouldDisableVisualsOnShieldedStatusAdded = d[kSh].asBool();
 }
 
-void ActivateOnPlayerConstraint::CheckActivationState(StatCharacter* owner) {
+void ActivateOnPlayerConstraint::CheckActivationState(StatCharacter* owningCharacter) {
     bool active = true;
-    if (_constraintData) active = _constraintData->PassesConstraints(owner);
-    else if (_shouldDisableVisualsOnShieldedStatusAdded) active = !(owner && owner->Status().HasStatus(Status_Shielded));
+    if (_constraintData) active = _constraintData->PassesConstraints(owningCharacter);
+    if (active && _shouldDisableVisualsOnShieldedStatusAdded) {
+        if (!owningCharacter) return;
+        active = !owningCharacter->Status().HasStatus(Status_Shielded);
+    }
     if (gameObject()->activeSelf() != active) gameObject()->setActive(active);
+}
+
+void ActivateOnPlayerConstraint::CheckActivationStateOnShielded(StatCharacter* owningCharacter) {
+    if (_shouldDisableVisualsOnShieldedStatusAdded) CheckActivationState(owningCharacter);
 }
 
 CRAB_DEFINE_COMPONENT(VisualController, Component)
 CRAB_REGISTER_SCRIPT(VisualController, "World.Characters.VisualController")
 
 void VisualController::load(LoadContext& ctx, const Node& d) {
-    static const Key kReal("_isRealGameplayVisuals"), kAn("_animator");
+    static const Key kReal("_isRealGameplayVisuals"), kAn("_animator"), kAdd("_additionalConstraints");
     _isRealGameplayVisuals = d[kReal].asBool(true);
     _animator = ctx.get<Animator>(d[kAn]);
+    _additionalConstraints.clear();
+    for (Node::Iter it = d[kAdd].iter(); it.valid(); it.next())
+        _additionalConstraints.push_back(ctx.get<ActivateOnPlayerConstraint>(it.value()));
 }
 
+// PENDING cosmetics: CosmeticsRuntimeManager.OnCosmeticEquipped also refreshes the visuals
 void VisualController::awake() {
-    gameObject()->getComponentsInChildren<ActivateOnPlayerConstraint>(m_constraints, true);
-    m_owner = getComponentInParent<StatCharacter>();
-    WorldEvents::PlayerEvolutionFinished.add<VisualController, &VisualController::onPlayerEvolutionFinished>(this);
+    // C#-ok: _eventBinder, _owningVisualStatCharacter (one owner serves both)
+
+    gameObject()->getComponentsInChildren<ActivateOnPlayerConstraint>(_knownConstraints, true);
+    StatCharacter* owner = getComponentInParent<StatCharacter>();
+    _owningCharacter = owner;
+    if (!owner || m_bound) return;
+    WorldEvents::PlayerEvolutionFinished.add<VisualController, &VisualController::OnPlayerEvolutionFinished>(this);
+    WorldEvents::PlayerChoseSpecializationLogic.add<VisualController, &VisualController::OnPlayerChoseSpecializationLogic>(this);
+    if (EvolutionHandler* h = handler_of(owner)) {
+        h->OnEvolutionAbilityGained.add<VisualController, &VisualController::OnEvolutionAbilityGained>(this);
+        m_evolutionHandler = h;
+    }
+    owner->Status().OnStatusAdded.add<VisualController, &VisualController::OnStatusAdded>(this);
+    owner->Status().OnStatusRemoved.add<VisualController, &VisualController::OnStatusAdded>(this);
+    m_bound = true;
 }
 
 void VisualController::start() {
-    if (m_owner && !m_bound) {
-        if (EvolutionHandler* h = handler_of(m_owner)) h->OnEvolutionAbilityGained.add<VisualController, &VisualController::onAbilityGained>(this);
-        m_owner->Status().OnStatusAdded.add<VisualController, &VisualController::onStatusChanged>(this);
-        m_owner->Status().OnStatusRemoved.add<VisualController, &VisualController::onStatusChanged>(this);
-        m_bound = true;
-    }
-    RefreshVisuals();
+    // C#-ok: _owningVisualStatCharacter
+
+    if (_isRealGameplayVisuals) CheckActivationState(_owningCharacter.get());
 }
 
-void VisualController::onEnable() { if (m_owner) RefreshVisuals(); }
+void VisualController::onEnable() {
+    // C#-ok: IsSpawned (Instance())
 
-void VisualController::onDestroy() {}
+    if (!_isRealGameplayVisuals && PlayerCharacter::Instance()) CheckActivationState(PlayerCharacter::Instance());
+}
+
+void VisualController::onDestroy() {
+    // C#-ok: _eventBinder, _owningVisualStatCharacter, m_Listeners
+
+    if (!m_bound) return;
+    m_bound = false;
+    WorldEvents::PlayerEvolutionFinished.remove<VisualController, &VisualController::OnPlayerEvolutionFinished>(this);
+    WorldEvents::PlayerChoseSpecializationLogic.remove<VisualController, &VisualController::OnPlayerChoseSpecializationLogic>(this);
+    if (EvolutionHandler* h = m_evolutionHandler.get())
+        h->OnEvolutionAbilityGained.remove<VisualController, &VisualController::OnEvolutionAbilityGained>(this);
+    if (StatCharacter* owner = _owningCharacter.get()) {
+        owner->Status().OnStatusAdded.remove<VisualController, &VisualController::OnStatusAdded>(this);
+        owner->Status().OnStatusRemoved.remove<VisualController, &VisualController::OnStatusAdded>(this);
+    }
+}
 
 void VisualController::RefreshVisuals() {
-    for (u32 i = 0; i < m_constraints.size(); ++i)
-        if (m_constraints[i] && !m_constraints[i]->isDestroyed()) m_constraints[i]->CheckActivationState(m_owner);
+    // C#-ok: _owningVisualStatCharacter
+    CheckActivationState(_owningCharacter.get());
 }
 
-void VisualController::onPlayerEvolutionFinished(PlayerCharacter* p) { if (p && m_owner == p) RefreshVisuals(); }
-void VisualController::onAbilityGained(EvolutionHandler*, int, int) { RefreshVisuals(); }
+void VisualController::CheckActivationState(StatCharacter* owningPlayer) {
+    for (u32 i = 0; i < _knownConstraints.size(); ++i)
+        if (_knownConstraints[i]) _knownConstraints[i]->CheckActivationState(owningPlayer);
+    for (u32 i = 0; i < _additionalConstraints.size(); ++i)
+        if (_additionalConstraints[i]) _additionalConstraints[i]->CheckActivationState(owningPlayer);
+}
 
-void VisualController::onStatusChanged(int s) {
-    if (s != Status_Shielded) return;
-    for (u32 i = 0; i < m_constraints.size(); ++i) m_constraints[i]->CheckActivationStateOnShielded(m_owner);
+// the known parts that hide under the shield, and every additional part, look again
+void VisualController::CheckActivationStateOnShielded(StatCharacter* owningPlayer) {
+    for (u32 i = 0; i < _knownConstraints.size(); ++i)
+        if (_knownConstraints[i]) _knownConstraints[i]->CheckActivationStateOnShielded(owningPlayer);
+    for (u32 i = 0; i < _additionalConstraints.size(); ++i)
+        if (_additionalConstraints[i]) _additionalConstraints[i]->CheckActivationState(owningPlayer);
+}
+
+// (the game's OnStatusRemoved is the same method)
+void VisualController::OnStatusAdded(int status) {
+    // C#: OnStatusRemoved
+    if (status == Status_Shielded) CheckActivationStateOnShielded(_owningCharacter.get());
 }
 
 // PlayerCharacter.EvolutionLevel (defined here: needs the EvolutionHandler)

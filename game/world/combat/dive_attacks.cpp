@@ -117,7 +117,7 @@ void ADiveAttack::ResetToInitialState() {
         _ownerSortingGroup->layer = _ownerSortingLayerIndex;
         _ownerSortingGroup->order = _ownerSortingLayerOrder;
     }
-    if (navMeshController()) navMeshController()->RemoveMovementDisabler(this);
+    if (navMeshController()) navMeshController()->TryEnableMovement(this);
 }
 
 void ADiveAttack::SetOwner(Character* newOwner, CharacterHandleWeapon* handleWeapon) {
@@ -305,7 +305,7 @@ private:
         if (a->_weaponAim) a->_weaponAim->AimControlActive = false;
         NavMeshController* nav = a->navMeshController();
         if (!nav) return false;
-        nav->AddMovementDisabler(a);
+        nav->DisableMovement(a);
         if (!a->_controller) return false;
         m_wasInFreeMovement = a->_controller->FreeMovement;
         a->_controller->FreeMovement = false;
@@ -366,7 +366,7 @@ private:
         NavMeshController* nav = a->navMeshController();
         if (!nav) return false;
         nav->Warp(a->_attackLandingPosition);
-        nav->RemoveMovementDisabler(a);
+        nav->TryEnableMovement(a);
         if (a->_ownerHeadVisualSpriteRenderer) a->_ownerHeadVisualSpriteRenderer->setEnabled(true);
         a->DisableDamageArea();
         if (a->_controller) a->_controller->FreeMovement = m_wasInFreeMovement;

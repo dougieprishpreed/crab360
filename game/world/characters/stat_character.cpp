@@ -38,25 +38,43 @@ void StatusSet::recompute(int status) {
 }
 
 void StatusSet::AddStatus(int status, const void* changer) {
+    // C#: StatusController.AddStatus
+    // C#-ok: _appliedStatusChanges (m_entries), DisableMovement (stun: StatCharacter::onStatusAdded)
     if (!HasCausedStatus(status, changer)) {
         Entry e = { status, changer };
         m_entries.push_back(e);
     }
     recompute(status);
+    OnStatusApplied.invoke(status);
 }
 
 void StatusSet::RemoveStatus(int status, const void* changer) {
+    // C#: StatusController.RemoveStatus, StatusController.DoRemoveStatus
+    // C#-ok: DoRemoveStatus, TryEnableMovement, IS_STUNNED_ANIM_HASH, _appliedStatusChanges (recompute; stun: StatCharacter::onStatusRemoved)
     for (u32 i = 0; i < m_entries.size(); ++i)
         if (m_entries[i].status == status && m_entries[i].changer == changer) { m_entries.erase(m_entries.begin() + i); break; }
     recompute(status);
 }
 
-void StatusSet::ClearStatus(int status) {
+bool StatusSet::ClearStatus(int status) {
+    // C#: StatusController.ClearStatus
+    // C#-ok: DoRemoveStatus, _appliedStatusChanges (recompute, m_entries)
+    bool any = false;
     for (u32 i = 0; i < m_entries.size();) {
-        if (m_entries[i].status == status) m_entries.erase(m_entries.begin() + i);
+        if (m_entries[i].status == status) { m_entries.erase(m_entries.begin() + i); any = true; }
         else ++i;
     }
+    if (!any) return false;
     recompute(status);
+    return true;
+}
+
+void StatusSet::ResetSilently(const std::vector<int>& statuses) {
+    for (u32 i = 0; i < m_entries.size();) {
+        if (std::find(statuses.begin(), statuses.end(), m_entries[i].status) != statuses.end()) m_entries.erase(m_entries.begin() + i);
+        else ++i;
+    }
+    m_flags = 0;
 }
 
 void StatusSet::ClearAll() {
@@ -67,6 +85,8 @@ void StatusSet::ClearAll() {
 }
 
 bool StatusSet::HasCausedStatus(int status, const void* changer) const {
+    // C#: StatusController.HasCausedStatus
+    // C#-ok: CurrentStatus, _appliedStatusChanges (m_entries)
     for (u32 i = 0; i < m_entries.size(); ++i)
         if (m_entries[i].status == status && m_entries[i].changer == changer) return true;
     return false;
@@ -79,6 +99,8 @@ struct TimedStatusTask : public Task {
     const void* changer;
     float left;
     bool step(float dt) {
+        // C#: StatusController.CoRemoveStatusAfterDelay
+        // C#-ok: delay, statusChanger (left, changer)
         left -= dt;
         if (left > 0) return false;
         if (owner.valid()) set->RemoveStatus(status, changer);
@@ -87,6 +109,7 @@ struct TimedStatusTask : public Task {
 };
 
 bool StatusSet::AddStatusForTime(int status, const void* changer, float duration, StatCharacter* owner) {
+    // C#: StatusController.AddStatusForTime
     if (status == Status_Stunned && owner) {
         CharacterAttackManager* am = owner->AttackManager();
         if (!am) return false;
@@ -108,17 +131,30 @@ bool StatusSet::AddStatusForTime(int status, const void* changer, float duration
 }
 
 // ======================================================================= movement controllers
-void AMovementController::AddMovementDisabler(const void* d) {
-    if (std::find(m_disablers.begin(), m_disablers.end(), d) != m_disablers.end()) return;
+void AMovementController::onEnable() {
+    // C#: PlayerMovementController.OnEnable
+    // C#-ok: _currentMovementDisablers, data, name (m_disablers)
+    m_disablers.clear();
+    DoRefreshMovementState(true);
+}
+
+void AMovementController::DisableMovement(const void* d) {
+    // C#-ok: _currentMovementDisablers, data, name (m_disablers; the IL2CPP vtable calls)
+
+    if (!d || std::find(m_disablers.begin(), m_disablers.end(), d) != m_disablers.end()) return;
     m_disablers.push_back(d);
     if (m_disablers.size() == 1) { StopCurrentMovement(); DoRefreshMovementState(false); }
 }
 
-void AMovementController::RemoveMovementDisabler(const void* d) {
+bool AMovementController::TryEnableMovement(const void* d) {
+    // C#-ok: _currentMovementDisablers, data (m_disablers)
+
     std::vector<const void*>::iterator it = std::find(m_disablers.begin(), m_disablers.end(), d);
-    if (it == m_disablers.end()) return;
+    if (!d || it == m_disablers.end()) return false;
     m_disablers.erase(it);
-    if (m_disablers.empty()) DoRefreshMovementState(true);
+    if (!m_disablers.empty()) return false;
+    DoRefreshMovementState(true);
+    return true;
 }
 
 void PlayerMovementController::load(LoadContext& ctx, const Node& d) {
@@ -143,7 +179,10 @@ void PlayerMovementController::RecalculateMovementSpeed() {
 }
 
 void PlayerMovementController::DoRefreshMovementState(bool isEnabled) {
-    if (_characterMovement) _characterMovement->MovementForbidden = !isEnabled;
+    if (!_characterMovement) return;
+    _characterMovement->InputAuthorized = isEnabled;
+    _characterMovement->MovementForbidden = !isEnabled;
+    if (_topDownController) _topDownController->FreeMovement = isEnabled;
 }
 
 void MovementSpeedModificationController::SetModifier(const void* key, float m) {
@@ -326,15 +365,13 @@ float StatCharacter::CalculateAllowedSpeedFromMovementTile(float originalSpeed, 
 }
 
 void StatCharacter::onStatusAdded(int s) {
-    if (s == Status_Stunned && _movementController) _movementController->AddMovementDisabler(&m_status);
+    if (s == Status_Stunned && _movementController) _movementController->DisableMovement(&m_status);
     if (m_animator && s == Status_Stunned) m_animator->setBool("Stunned", true);
-    if (s == Status_ShellFullProtection && CharacterHealth) CharacterHealth->DamageDisabled();
 }
 
 void StatCharacter::onStatusRemoved(int s) {
-    if (s == Status_Stunned && _movementController) _movementController->RemoveMovementDisabler(&m_status);
+    if (s == Status_Stunned && _movementController) _movementController->TryEnableMovement(&m_status);
     if (m_animator && s == Status_Stunned) m_animator->setBool("Stunned", false);
-    if (s == Status_ShellFullProtection && CharacterHealth) CharacterHealth->DamageEnabled();
 }
 
 void StatCharacter::onEnable() {
@@ -676,7 +713,7 @@ void PlayerCharacter::OnDeath() {
     if (m_dead) return;
     m_dead = true;
     StatCharacter::OnDeath();
-    m_status.ClearAll();
+    if (StatusController* sc = GetStatusController()) sc->ResetToInitialState();
     if (m_animator) m_animator->setBool("Alive", false);
     if (_deathVisualsRoot.valid()) _deathVisualsRoot->setActive(true);
     if (_regularDeathVisuals.valid()) _regularDeathVisuals->setActive(true);

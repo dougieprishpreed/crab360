@@ -2,6 +2,7 @@
 #include "../target_cursor.h"
 #include "../characters/stat_character.h"
 #include "../ai/ai_detection.h"
+#include "../combat/combat.h"
 #include "../../feedbacks/mmf.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/anim/animator.h"
@@ -14,6 +15,10 @@ CRAB_DEFINE_COMPONENT(HitReactionController, Component)
 CRAB_REGISTER_SCRIPT(HitReactionController, "World.Characters.HitReactionController")
 CRAB_DEFINE_COMPONENT(CourtedTargetController, Component)
 CRAB_REGISTER_SCRIPT(CourtedTargetController, "World.Statuses.CourtedTargetController")
+CRAB_DEFINE_COMPONENT(AddStatusDuringMovementState, Component)
+CRAB_REGISTER_SCRIPT(AddStatusDuringMovementState, "World.Statuses.AddStatusDuringMovementState")
+CRAB_DEFINE_COMPONENT(FlickerFullShieldOnHit, Component)
+CRAB_REGISTER_SCRIPT(FlickerFullShieldOnHit, "World.Statuses.FlickerFullShieldOnHit")
 
 static const u32 COURTED_ANIM_HASH = crc32_str("IsCourted");
 static const u32 CHARMED_BY_BOSS_ANIM_HASH = crc32_str("IsCharmedByBoss");
@@ -85,12 +90,16 @@ void StatusController::load(LoadContext& ctx, const Node& d) {
 
 // remembers the charm icon tint, then hides every status icon
 void StatusController::awake() {
+    // C#-ok: CurrentStatus, _appliedStatusChanges (the character's StatusSet)
+
     std::map<int, StatusDataMappingEntry>::iterator charm = _statusEffectDataMappings.find(Status_Charmed);
     if (charm != _statusEffectDataMappings.end() && charm->second._renderer) _regularCharmedColourTint = charm->second._renderer->color();
     ResetStatuses();
 }
 
 void StatusController::onDestroy() {
+    // C#-ok: UnBind, _eventBinder (Unbind)
+
     Unbind();
     _character = 0;
 }
@@ -100,6 +109,7 @@ void StatusController::Unbind() {
     if (c && m_statusBound) {
         c->Status().OnStatusAdded.remove<StatusController, &StatusController::OnStatusAdded>(this);
         c->Status().OnStatusRemoved.remove<StatusController, &StatusController::OnStatusRemoved>(this);
+        c->Status().OnStatusApplied.remove<StatusController, &StatusController::OnStatusApplied>(this);
     }
     if (c && m_sizeBound && c->EntityStats()) c->EntityStats()->Size.OnChanged.remove<StatusController, &StatusController::ResetSize>(this);
     m_statusBound = m_sizeBound = false;
@@ -110,6 +120,8 @@ int StatusController::CurrentStatus() const {
 }
 
 void StatusController::Initialize(StatCharacter* character) {
+    // C#-ok: Bind, _eventBinder (direct listeners, removed in Unbind)
+
     Unbind();
     _character = character;
     m_characterRef = character;
@@ -119,6 +131,7 @@ void StatusController::Initialize(StatCharacter* character) {
     ResetSize();
     character->Status().OnStatusAdded.add<StatusController, &StatusController::OnStatusAdded>(this);
     character->Status().OnStatusRemoved.add<StatusController, &StatusController::OnStatusRemoved>(this);
+    character->Status().OnStatusApplied.add<StatusController, &StatusController::OnStatusApplied>(this);
     m_statusBound = true;
     // enemies resize their icons with the Size stat
     if (!character->IsPlayerCharacter() && character->EntityStats()) {
@@ -128,7 +141,7 @@ void StatusController::Initialize(StatCharacter* character) {
     // statuses the character already has
     u32 f = character->Status().flags();
     for (int b = 0; b < 32; ++b)
-        if (f & (1u << b)) OnStatusAdded(1 << b);
+        if (f & (1u << b)) { OnStatusAdded(1 << b); OnStatusApplied(1 << b); }
 }
 
 // keeps the icons the same on screen size whatever the character scale
@@ -140,13 +153,19 @@ void StatusController::ResetSize() {
     if (s != 0.0f) transform()->setLocalScale(Vec3(1.0f / s, 1.0f / s, 1.0f / s));
 }
 
+// every icon goes, and the character silently loses the statuses (no removal events, as in the game)
 void StatusController::ResetStatuses() {
+    // C#-ok: CurrentStatus, _appliedStatusChanges (StatusSet::ResetSilently)
+
+    std::vector<int> statuses;
     for (std::map<int, StatusDataMappingEntry>::iterator it = _statusEffectDataMappings.begin(); it != _statusEffectDataMappings.end(); ++it) {
         if (it->second._renderer) {
             it->second._renderer->setEnabled(false);
             set_active(it->second._associatedGameObject, false);
         }
+        statuses.push_back(it->first);
     }
+    if (m_characterRef.valid() && _character) _character->Status().ResetSilently(statuses);
     set_active(_trackerRoot, false);
     if (_charmedTracker) _charmedTracker->StopTracking(true);
 }
@@ -209,8 +228,10 @@ void StatusController::RefreshAlphaOrBossTrackerParent() {
 }
 
 // AddStatus side of the game's StatusController: icons, and the charm tracker (only while charmed by the player)
-void StatusController::OnStatusAdded(int status) {
-    UpdateStatus(status);
+void StatusController::OnStatusAdded(int status) { UpdateStatus(status); }
+
+// every charm (not only the first): the tracker follows a player charm, a boss charm hides it
+void StatusController::OnStatusApplied(int status) {
     if (status != Status_Charmed) return;
     AIDetectionController* ai = getComponentInParent<AIDetectionController>();
     bool charmedByPlayer = ai && ai->IsCharmed() && ai->IsCharmedByPlayer();
@@ -231,6 +252,8 @@ void StatusController::OnStatusRemoved(int status) {
 }
 
 void StatusController::UpdateStatus(int status) {
+    // C#-ok: image (the entry's _renderer)
+
     bool active = (CurrentStatus() & status) != 0;
     std::map<int, StatusDataMappingEntry>::iterator it = _statusEffectDataMappings.find(status);
     if (it == _statusEffectDataMappings.end()) return;
@@ -417,5 +440,75 @@ void CourtedTargetController::Initialize(float scaleMultiplier) {
     transform()->setLocalScale(Vec3(scaleMultiplier, scaleMultiplier, scaleMultiplier));
     transform()->setRotation(Quat());
 }
+
+// ======================================================================= AddStatusDuringMovementState
+void AddStatusDuringMovementState::load(LoadContext& ctx, const Node& d) {
+    static const Key kStatus("_statusToAdd"), kState("_movementStateToAddTo"), kAttack("_requiresToNotBeAttacking"),
+        kEnable("_enableCharacterAbilityWhenActive"), kAbility("_characterAbilityToEnableWhenShielded");
+    _statusToAdd = d[kStatus].asInt();
+    _movementStateToAddTo = d[kState].asInt();
+    _requiresToNotBeAttacking = d[kAttack].asBool();
+    _enableCharacterAbilityWhenActive = d[kEnable].asBool();
+    _characterAbilityToEnableWhenShielded = ctx.get<CharacterAbility>(d[kAbility]);
+}
+
+void AddStatusDuringMovementState::awake() { _character = getComponentInParent<StatCharacter>(); }
+
+void AddStatusDuringMovementState::start() {
+    // C#-ok: _eventBinder, _movementStates (the character's MovementState, direct listeners)
+
+    StatCharacter* c = _character.get();
+    if (!c) return;
+    c->MovementState.OnStateChange.add<AddStatusDuringMovementState, &AddStatusDuringMovementState::OnMovementStateChanged>(this);
+    m_stateBound = true;
+    if (!_requiresToNotBeAttacking) return;
+    CharacterAttackManager* am = c->AttackManager();
+    if (!am) return;
+    am->OnBeforeAttack.add<AddStatusDuringMovementState, &AddStatusDuringMovementState::OnAttackChanged>(this);
+    am->OnAfterAttack.add<AddStatusDuringMovementState, &AddStatusDuringMovementState::OnAttackChanged>(this);
+    m_attacksBound = true;
+}
+
+void AddStatusDuringMovementState::onDestroy() {
+    // C#-ok: UnBind, _eventBinder, _movementStates
+
+    StatCharacter* c = _character.get();
+    if (!c) return;
+    if (m_stateBound) c->MovementState.OnStateChange.remove<AddStatusDuringMovementState, &AddStatusDuringMovementState::OnMovementStateChanged>(this);
+    CharacterAttackManager* am = c->AttackManager();
+    if (m_attacksBound && am && !am->isDestroyed()) {
+        am->OnBeforeAttack.remove<AddStatusDuringMovementState, &AddStatusDuringMovementState::OnAttackChanged>(this);
+        am->OnAfterAttack.remove<AddStatusDuringMovementState, &AddStatusDuringMovementState::OnAttackChanged>(this);
+    }
+    m_stateBound = m_attacksBound = false;
+}
+
+// nothing happens while the character has no status controller
+void AddStatusDuringMovementState::RefreshCanHaveStatus() {
+    // C#-ok: _movementStates (MovementState)
+
+    StatCharacter* c = _character.get();
+    if (!c || !c->GetStatusController()) return;
+    bool canHaveStatus = true;
+    if (_requiresToNotBeAttacking) {
+        CharacterAttackManager* am = c->AttackManager();
+        if (!am) return;
+        canHaveStatus = !am->IsCurrentlyAttacking();
+    }
+    bool active = (int)c->MovementState.CurrentState == _movementStateToAddTo && canHaveStatus;
+    if (!active) c->Status().RemoveStatus(_statusToAdd, this);
+    else if (isActiveAndEnabled()) c->Status().AddStatus(_statusToAdd, this);
+    if (!_enableCharacterAbilityWhenActive || !_characterAbilityToEnableWhenShielded) return;
+    _characterAbilityToEnableWhenShielded->AbilityPermitted = active;
+}
+
+// ======================================================================= FlickerFullShieldOnHit
+void FlickerFullShieldOnHit::load(LoadContext& ctx, const Node& d) {
+    static const Key kHealth("_characterHealth"), kSfx("_triggerSfx");
+    _characterHealth = ctx.get<Health>(d[kHealth]);
+    _triggerSfx.load(d[kSfx]);
+}
+
+void FlickerFullShieldOnHit::start() { _statCharacter = getComponentInParent<StatCharacter>(); }
 
 } // namespace crab

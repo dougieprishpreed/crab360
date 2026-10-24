@@ -46,7 +46,7 @@ void ThrowSpear_Attack_Spitfish::TurnWeaponOff() {
 void ThrowSpear_Attack_Spitfish::CleanupThrow() {
     _currentProjectileInstance.reset();
     if (!navMeshController()) return;
-    navMeshController()->RemoveMovementDisabler(this);
+    navMeshController()->TryEnableMovement(this);
     if (_ownerAnimator) _ownerAnimator->setBool(_animationNameToPlayWhenThrowing.c_str(), false);
 }
 
@@ -70,7 +70,7 @@ public:
         switch (state) {
         case 0:
             if (!a->navMeshController()) return false;
-            a->navMeshController()->AddMovementDisabler(a);
+            a->navMeshController()->DisableMovement(a);
             state = 1;
             // the base coroutine is only MoveNext()ed: its own waits do not hold this one up
             if (m_base.start(a->BaseCoFireProjectile(m_direction))) {
@@ -267,7 +267,7 @@ void ThrowSpineapple_Attack_Thief::CleanupThrow() {
         _currentThrowableSpineapple.reset();
     }
     if (!navMeshController()) return;
-    navMeshController()->RemoveMovementDisabler(this);
+    navMeshController()->TryEnableMovement(this);
     if (_ownerAnimator) _ownerAnimator->setBool(_animationNameToPlayWhenThrowing.c_str(), false);
 }
 
@@ -383,7 +383,7 @@ private:
         }
         NavMeshController* nav = a->navMeshController();
         if (!nav) return false;
-        nav->AddMovementDisabler(a);
+        nav->DisableMovement(a);
         SpawningPoolManager* pool = SpawningPoolManager::instance();
         MimicAsFruit* mimic = a->_currentThrowableSpineapple.get();
         if (!pool || !mimic || !a->_landingPointVisualRoot) return false;

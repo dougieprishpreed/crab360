@@ -177,7 +177,7 @@ void SpinAttack_Shellephant::TurnWeaponOff() {
         DisableDamageArea();
         EndAttackSignalling();
     }
-    if (navMeshController()) navMeshController()->RemoveMovementDisabler(this);
+    if (navMeshController()) navMeshController()->TryEnableMovement(this);
 }
 
 void SpinAttack_Shellephant::ListenForHitHealthDamageable(CharacterHandleWeapon* listener) {
@@ -198,7 +198,7 @@ public:
         case 0:
             if (a->_attackInProgress) return false;
             if (!a->navMeshController()) return false;
-            a->navMeshController()->AddMovementDisabler(a);
+            a->navMeshController()->DisableMovement(a);
             if (a->_damageSpikesRoot) a->_damageSpikesRoot->setLocalRotation(Quat::fromZDeg(Random::range(0.0f, 360.0f)));
             a->_attackInProgress = true;
             a->_onAttackStarted.invoke();
@@ -289,7 +289,7 @@ private:
     }
     bool finish(SpinAttack_Shellephant* a) {
         a->SetOwnerAnimatorBool(is_dizzy_anim_param(), false);
-        if (a->navMeshController()) a->navMeshController()->RemoveMovementDisabler(a);
+        if (a->navMeshController()) a->navMeshController()->TryEnableMovement(a);
         a->_attackInProgress = false;
         a->_onAttackFinished.invoke();
         a->MarkAttackFinished();
@@ -476,7 +476,7 @@ void RollAttack_Shellephant::onDisable() {
     if (m_boundNavMesh) NavGrid::get().OnNavMeshUpdated.remove<RollAttack_Shellephant, &RollAttack_Shellephant::OnNavMeshUpdated>(this);
     m_boundNavMesh = false;
     _attackInProgress = false;
-    if (navMeshController()) navMeshController()->RemoveMovementDisabler(this);
+    if (navMeshController()) navMeshController()->TryEnableMovement(this);
 }
 
 void RollAttack_Shellephant::OnNavMeshUpdated() {
@@ -501,7 +501,7 @@ void RollAttack_Shellephant::OnOwnerDied(Health*) {
 void RollAttack_Shellephant::FinishAttack() {
     if (!_attackInProgress) return;
     if (!navMeshController()) return;
-    navMeshController()->RemoveMovementDisabler(this);
+    navMeshController()->TryEnableMovement(this);
     _attackInProgress = false;
     if (_attackAudioDriver) _attackAudioDriver->FinishAttackSfx();
     _onAttackFinished.invoke();
@@ -513,7 +513,7 @@ void RollAttack_Shellephant::TurnWeaponOff() {
     StopRolling();
     DisableDamageArea();
     if (!navMeshController()) return;
-    navMeshController()->RemoveMovementDisabler(this);
+    navMeshController()->TryEnableMovement(this);
     FinishAttack();
 }
 
@@ -698,7 +698,7 @@ public:
             if (a->_attackAudioDriver) a->_attackAudioDriver->StartAttackAnimationSfx();
             a->SetOwnerAnimatorBool(is_rolling_anim_param(), true);
             if (!a->navMeshController()) return false;
-            a->navMeshController()->AddMovementDisabler(a);
+            a->navMeshController()->DisableMovement(a);
             if (a->_delayBeforeStartingMovementAndDamageArea > 0) {
                 state = 1;
                 waitForSeconds(a->_delayBeforeStartingMovementAndDamageArea);

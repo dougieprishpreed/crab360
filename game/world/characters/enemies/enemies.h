@@ -400,6 +400,7 @@ public:
     // the run's boss picks (seeded by the run): a boss of the list whose group isn't banned yet
     int DetermineWhichBossWillSpawn(const std::vector<int>& possibleList);
     void BanBossByItsGroup(int boss);
+    void ClearBannedBossesOnEndless() { _bannedBossGroups.clear(); }
     // which random-boss moments of the run also spawn the boss's baby (one, or two by chance)
     void DetermineWhichBossWillSpawnOffspring(const std::vector<EventMomentData>& moments);
     bool IsBossMomentToSpawnOffspringIn(const SpawnRandomBoss_Event* moment) const;

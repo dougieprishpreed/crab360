@@ -3,8 +3,11 @@
 #include "../events/run_events.h"
 #include "../world_events.h"
 #include "../characters/enemies/enemies.h"
+#include "../characters/stat_character.h"
+#include "../stats/world_stats.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/tilemap/tilemap.h"
+#include <limits.h>
 
 namespace crab {
 
@@ -16,8 +19,6 @@ CRAB_REGISTER_SCRIPT(DayAndNightCycleManager, "World.TimeManagement.DayAndNightC
 CRAB_REGISTER_SCRIPT(ChangeSpriteToneBasedOnDayNight, "World.TimeManagement.ChangeSpriteToneBasedOnDayNight")
 
 const float TimeManager::MAX_TIME_ALLOWED_IN_SECONDS = 960.0f;
-TimeManager::Predicate TimeManager::s_playerAlive = 0;
-TimeManager::Predicate TimeManager::s_bossActive = 0;
 
 // [SerializeReference] lookup: { references: { RefIds: [ {rid, type{class,ns,asm}, data} ] } }
 static Node managed_ref(const Node& root, s64 rid, const char** cls) {
@@ -40,6 +41,7 @@ void TimeDataSnapshot::setFromStartingData(const Node& d) {
     for (Node::Iter it = d.iter(); it.valid(); it.next()) m_slots[it.key()] = it.value();
 }
 
+// ATimeDataOverride.ApplyToSnapshot: every override replaces its slot's values (the weighted tables are cleared first)
 void TimeDataSnapshot::applyOverride(const char* cls, const Node& data) {
     std::string n = cls;
     size_t p = n.find("_TimeDataOverride");
@@ -57,74 +59,60 @@ Node TimeDataSnapshot::get(const char* slot) const {
     return it != m_slots.end() ? it->second : Node();
 }
 
-float TimeDataSnapshot::numFoodProvidersPerRegion() const {
-    return get("NumFoodProvidersPerRegion")["_numFoodProvidersPerRegion"].asFloat(2.5f);
-}
-
-MinMaxFloat TimeDataSnapshot::numEnemiesPerRegion() const {
-    MinMaxFloat r;
-    r.load(get("NumEnemiesSpawned")["_numEnemiesPerRegion"]);
-    return r;
-}
-
-float TimeDataSnapshot::normalizedMaxEnemiesAllowed() const {
-    return get("NormalizedMaxEnemiesAllowed")["_normalizedMaxEnemiesAllowed"].asFloat(1.0f);
-}
-
-float TimeDataSnapshot::poiSpawnChancePerRegion() const {
-    return get("PointOfInterestSpawnChancePerRegion")["_chanceToSpawnPoiInRegion"].asFloat(0.0f);
-}
-
-MinMaxFloat TimeDataSnapshot::numMapElementsPerRegion() const {
-    MinMaxFloat r;
-    Node n = get("NumMapElementsPerRegion");
-    r.load(n["_numMapElementsPerRegion"]);
-    return r;
-}
-
-MinMaxFloat TimeDataSnapshot::numMushroomsPerRegion() const {
-    MinMaxFloat r;
-    Node n = get("NumMushroomsPerRegion");
-    Node v = n.size() ? n.at(0) : Node();
-    if (v.isObject()) r.load(v);
-    else { r.min = r.max = v.asFloat(); }
-    return r;
-}
-
 // ------------------------------------------------------------------ TimeManager
 TimeManager::TimeManager()
     : ProgressTime_TimePassedSoFar(0), TotalRunTime_TimePassedSoFar(0), SegmentRunTime_TimePassedSoFar(0), GameIsRunning(false),
       ExtinctionLevel(0), ProgressTimeMultiplier(1.0f), ManuallyExitedEndless(false), ProgressTimeBracketsStartOffset(0),
-      InitialRunEventMomentDatasOverrides(0), m_timeCanFlowWhenBossFightIsActive(false),
-      m_defaultEventMoments(0), m_lastBracket(-1), m_lastSecond(-1), m_lastMinute(-1), m_reachedMax(false) {}
+      InitialRunEventMomentDatasOverrides(0), m_defaultEventMoments(0), _timeCanFlowWhenBossFightIsActive(false),
+      _endlessLevelTimeProgressMultiplierAppliedSoFar(1.0f), _endlessLevelEntityStatProgressionMultiplierAppliedSoFar(1.0f),
+      _lastTimeIndexRecalculatedFrom(INT_MIN) {}
 
-void TimeManager::load(LoadContext& ctx, const Node& d) {
-    (void)ctx;
+void TimeManager::load(LoadContext&, const Node& d) {
     static const Key kData("_timeManagementData"), kFlow("_timeCanFlowWhenBossFightIsActive");
     m_timeData = assets().node(d[kData].asRef());
-    m_timeCanFlowWhenBossFightIsActive = d[kFlow].asBool();
+    _timeCanFlowWhenBossFightIsActive = d[kFlow].asBool();
     static const Key kDefault("_defaultEventMomentsData"), kEndless("_endlessEventMomentsData");
     m_defaultEventMoments = m_timeData.valid() ? load_so<EventMomentsData>(m_timeData[kDefault]) : 0;
     m_endlessEventMoments.clear();
     Node endless = m_timeData.valid() ? m_timeData[kEndless] : Node();
     for (u32 i = 0; i < endless.size(); ++i) m_endlessEventMoments.push_back(load_so<EventMomentsData>(endless.at(i)));
+    // (the game starts from default-constructed overrides; nothing reads them before RecreateMap restarts the timer)
+    static const Key kStart("_startingData");
+    if (m_timeData.valid()) m_currentSnapshot.setFromStartingData(m_timeData[kStart]);
 }
 
 void TimeManager::continueAwake() {
-    recalcSnapshot(true);
-    WorldEvents::TriggerWhenGameReady.TriggerWhenReady<TimeManager, &TimeManager::InitializeEvents>(this);
+    // C#-ok: IsReady, _callbacks, _eventBinder (TriggerWhenReady and EventBinder internals)
     WorldEvents::PlayerWon.add<TimeManager, &TimeManager::OnPlayerWon>(this);
+    WorldEvents::PlayerLost.add<TimeManager, &TimeManager::OnPlayerLost>(this);
+    WorldEvents::TriggerWhenGameReady.TriggerWhenReady<TimeManager, &TimeManager::InitializeEvents>(this);
 }
 
 void TimeManager::continueOnDestroy() {
+    // C#-ok: _eventBinder, m_Listeners (EventBinder internals)
     WorldEvents::TriggerWhenGameReady.Unsubscribe<TimeManager, &TimeManager::InitializeEvents>(this);
     WorldEvents::PlayerWon.remove<TimeManager, &TimeManager::OnPlayerWon>(this);
+    WorldEvents::PlayerLost.remove<TimeManager, &TimeManager::OnPlayerLost>(this);
 }
 
 void TimeManager::OnPlayerWon(int) { GameIsRunning = false; }
+void TimeManager::OnPlayerLost(int) { GameIsRunning = false; }
+
+int TimeManager::ProgressTime_TotalSecondsPassedSoFar(bool includeExtinctionProgress) const {
+    float t = includeExtinctionProgress ? ProgressTimeWithExtinction_TimePassedSoFar() : ProgressTime_TimePassedSoFar;
+    return (int)floorf(t);
+}
+
+int TimeManager::ProgressTime_CurrentMinute(bool includeExtinctionProgress) const {
+    float t = includeExtinctionProgress ? ProgressTimeWithExtinction_TimePassedSoFar() : ProgressTime_TimePassedSoFar;
+    return (int)floorf(t / 60.0f);
+}
+
+int TimeManager::ProgressTime_CurrentSecondOfCurrentMinute() const { return (int)floorf(fmodf(ProgressTime_TimePassedSoFar, 60.0f)); }
 
 // (the conference-mode moments and the debug overrides don't apply on the console)
 const std::vector<EventMomentData>* TimeManager::EventMomentDatas() const {
+    // C#-ok: IsConferenceModeEnabled, _configModeEventMoments, _timeManagementData, _defaultEventMomentsData, _endlessEventMomentsData (loaded in load())
     if (ExtinctionLevel < 1) {
         if (InitialRunEventMomentDatasOverrides) return InitialRunEventMomentDatasOverrides;
         return m_defaultEventMoments ? &m_defaultEventMoments->EventMoments() : 0;
@@ -164,46 +152,89 @@ bool TimeManager::TryTriggerCurrentEvent() {
     return triggered;
 }
 
-void TimeManager::StartRun() {
+// Each endless level scales the progress pace and the enemies' stat progression by its WorldStats multiplier (the
+// previous level's multiplier is taken back out first).
+void TimeManager::RestartTimer() {
     GameIsRunning = true;
-}
-
-void TimeManager::ResetRun() {
-    TotalRunTime_TimePassedSoFar = SegmentRunTime_TimePassedSoFar = 0;
     ProgressTime_TimePassedSoFar = ProgressTimeBracketsStartOffset;
-    m_lastSecond = m_lastMinute = -1;
-    m_reachedMax = false;
-    recalcSnapshot(true);
-}
-
-void TimeManager::recalcSnapshot(bool force) {
-    static const Key kStart("_startingData"), kBrackets("_timeBracketDatas"), kDur("_duration"), kOv("_timeDataOverrides"),
-        kRid("rid");
-    if (!m_timeData.valid()) return;
-    int t = (int)ProgressTimeWithExtinction();
-    // find the bracket index for the current time
-    Node brackets = m_timeData[kBrackets];
-    int acc = 0, idx = -1, i = 0;
-    for (Node::Iter it = brackets.iter(); it.valid(); it.next(), ++i) {
-        acc += it.value()[kDur].asInt();
-        idx = i;
-        if (t < acc) break;
-    }
-    if (!force && idx == m_lastBracket) return;
-    m_lastBracket = idx;
-    m_snapshot.setFromStartingData(m_timeData[kStart]);
-    i = 0;
-    for (Node::Iter it = brackets.iter(); it.valid() && i <= idx; it.next(), ++i) {
-        Node ov = it.value()[kOv];
-        for (Node::Iter o = ov.iter(); o.valid(); o.next()) {
-            const char* cls = "";
-            Node data = managed_ref(m_timeData, o.value()[kRid].asInt64(), &cls);
-            if (data.valid()) m_snapshot.applyOverride(cls, data);
+    SegmentRunTime_TimePassedSoFar = 0;
+    _lastTimeIndexRecalculatedFrom = INT_MIN;
+    if (ExtinctionLevel > 0) {
+        WorldStats* ws = WorldStats::Instance();
+        if (!ws) return;
+        const std::vector<float>& time = ws->_timeProgressMultiplierWhenHittingEndlessLevels;
+        if (!time.empty()) {
+            int level = crab_min(ExtinctionLevel, (int)time.size());
+            ProgressTimeMultiplier /= _endlessLevelTimeProgressMultiplierAppliedSoFar;
+            _endlessLevelTimeProgressMultiplierAppliedSoFar = time[level - 1];
+            ProgressTimeMultiplier *= _endlessLevelTimeProgressMultiplierAppliedSoFar;
+        }
+        const std::vector<float>& stats = ws->_entityStatProgressMultiplierWhenHittingEndlessLevels;
+        if (!stats.empty()) {
+            int level = crab_min(ExtinctionLevel, (int)stats.size());
+            ws->EntityStatProgressionTimeMultiplier /= _endlessLevelEntityStatProgressionMultiplierAppliedSoFar;
+            _endlessLevelEntityStatProgressionMultiplierAppliedSoFar = stats[level - 1];
+            ws->EntityStatProgressionTimeMultiplier *= _endlessLevelEntityStatProgressionMultiplierAppliedSoFar;
         }
     }
-    // TimeManagementData.RecalculateCurrentMoment hands the damage text intensity curve to Health
+    if (!m_timeData.valid()) return;
+    RecalculateCurrentMoment((int)ProgressTimeWithExtinction_TimePassedSoFar(), false);
+    SecondTicked.invoke(ProgressTime_CurrentMinute(true), ProgressTime_CurrentSecondOfCurrentMinute());
+    PlayerCharacter* player = PlayerCharacter::Instance();
+    if (player && player->health()) player->health()->ResetHealthToMaxHealth();
+}
+
+void TimeManager::StartNextEndlessRun() {
+    ++ExtinctionLevel;
+    RestartTimer();
+    EnemyDirector* dir = EnemyDirector::instance();
+    if (!dir) return;
+    dir->ClearBannedBossesOnEndless();
+    const std::vector<EventMomentData>* moments = EventMomentDatas();
+    if (!moments) return;
+    dir->DetermineWhichBossWillSpawnOffspring(*moments);
+    for (u32 i = 0; i < moments->size(); ++i)
+        if (AEvent* e = (*moments)[i].Event) e->Initialize();
+}
+
+void TimeManager::RecalculateCurrentActiveTimeBracket() {
+    if (m_timeData.valid()) RecalculateCurrentMoment((int)ProgressTimeWithExtinction_TimePassedSoFar(), false);
+}
+
+// A bracket covers its duration in seconds, counted from 1; at second 0 only the starting data applies.  Nothing
+// changes while the bracket stays the same (unless forced).
+void TimeManager::RecalculateCurrentMoment(int timePassed, bool force) {
+    // C#: TimeManagementData.RecalculateCurrentMoment
+    static const Key kStart("_startingData"), kBrackets("_timeBracketDatas"), kDur("_duration"), kOv("_timeDataOverrides"),
+        kRid("rid");
+    Node brackets = m_timeData[kBrackets];
+    int count = (int)brackets.size();
+    int index = 0;
+    if (timePassed != 0) {
+        int acc = 1;
+        while (index < count) {
+            acc += brackets.at(index)[kDur].asInt();
+            if (acc >= timePassed || index + 1 >= count) break;
+            ++index;
+        }
+        if (index > count - 1) index = count - 1;
+        if (index == _lastTimeIndexRecalculatedFrom && !force) return;
+    }
+    _lastTimeIndexRecalculatedFrom = index;
+    m_currentSnapshot.setFromStartingData(m_timeData[kStart]);
+    if (timePassed != 0) {
+        for (int i = 0; i <= _lastTimeIndexRecalculatedFrom && i < count; ++i) {
+            Node ov = brackets.at(i)[kOv];
+            for (Node::Iter o = ov.iter(); o.valid(); o.next()) {
+                const char* cls = "";
+                Node data = managed_ref(m_timeData, o.value()[kRid].asInt64(), &cls);
+                if (data.valid()) m_currentSnapshot.applyOverride(cls, data);
+            }
+        }
+    }
+    // PENDING genetics: GeneticsRuntimeManager.IsUsingGenetic(6) scales the alpha rank weight by EnemyAlphasAppearingMultiplier
     static const Key kCurve("_damageTextIntensityModifierCurve");
-    Node dti = m_snapshot.get("DamageTextIntensityModifier");
+    Node dti = m_currentSnapshot.get("DamageTextIntensityModifier");
     if (dti.valid() && dti[kCurve].valid()) {
         AnimationCurve c;
         c.load(dti[kCurve]);
@@ -211,32 +242,148 @@ void TimeManager::recalcSnapshot(bool force) {
     }
 }
 
+// Progress time only flows while the player lives and (unless allowed) no boss fight is on.  Every whole second it
+// crosses this frame recalculates the time bracket, triggers that second's events and ticks.
 void TimeManager::update() {
-    if (!GameIsRunning) return;
-    if (s_playerAlive && !s_playerAlive()) return;
+    if (!GameIsRunning || !PlayerCharacter::IsPlayerAlive()) return;
     float dt = Time::deltaTime;
     TotalRunTime_TimePassedSoFar += dt;
     SegmentRunTime_TimePassedSoFar += dt;
-    if (!m_timeCanFlowWhenBossFightIsActive && s_bossActive && s_bossActive()) return;
+    if (!_timeCanFlowWhenBossFightIsActive) {
+        EnemyDirector* dir = EnemyDirector::instance();
+        if (!dir || dir->HasCurrentActiveBossesOrWaitingForOneToSpawn()) return;
+    }
     if (ProgressTime_TimePassedSoFar >= MAX_TIME_ALLOWED_IN_SECONDS) {
         ProgressTime_TimePassedSoFar = MAX_TIME_ALLOWED_IN_SECONDS;
-        if (!m_reachedMax) { m_reachedMax = true; ReachedMaxTime.invoke(); }
         return;
     }
-    ProgressTime_TimePassedSoFar = crab_min(MAX_TIME_ALLOWED_IN_SECONDS, ProgressTime_TimePassedSoFar + dt * ProgressTimeMultiplier);
-    int sec = (int)floorf(ProgressTimeWithExtinction());
-    int minute = sec / 60;
-    if (sec != m_lastSecond) {
-        m_lastSecond = sec;
-        recalcSnapshot(false);
-        // WorldConsts.MAX_MINS_FOR_CURRENT_DEVELOPMENT: the whole 16 minutes
-        if ((int)floorf(ProgressTime_TimePassedSoFar / 60.0f) <= 16) TryTriggerCurrentEvent();
-        SecondTicked.invoke(sec, sec % 60);
+    int lastMinute = ProgressTime_CurrentMinute(true);
+    int lastSecondOfMinute = ProgressTime_CurrentSecondOfCurrentMinute();
+    int second = (int)floorf(ProgressTime_TimePassedSoFar);
+    float next = dt * ProgressTimeMultiplier + ProgressTime_TimePassedSoFar;
+    int nextSecond = (int)floorf(next);
+    if (nextSecond == second) {
+        ProgressTime_TimePassedSoFar = next;
+        return;
     }
-    if (minute != m_lastMinute) {
-        m_lastMinute = minute;
-        MinuteTicked.invoke(minute, sec % 60);
+    while (++second <= nextSecond) {
+        ProgressTime_TimePassedSoFar = (float)second;
+        int minute = ProgressTime_CurrentMinute(true);
+        int secondOfMinute = ProgressTime_CurrentSecondOfCurrentMinute();
+        if (secondOfMinute != lastSecondOfMinute) {
+            RecalculateCurrentActiveTimeBracket();
+            // WorldConsts.MAX_MINS_FOR_CURRENT_DEVELOPMENT: the whole 16 minutes
+            // C#-ok: MAX_MINS_FOR_CURRENT_DEVELOPMENT
+            if ((int)floorf(ProgressTime_TimePassedSoFar / 60.0f) <= 16) TryTriggerCurrentEvent();
+            SecondTicked.invoke(minute, secondOfMinute);
+            lastSecondOfMinute = secondOfMinute;
+        }
+        if (minute != lastMinute) {
+            lastMinute = minute;
+            MinuteTicked.invoke(minute, secondOfMinute);
+        }
     }
+    ProgressTime_TimePassedSoFar = next;
+    if (next >= MAX_TIME_ALLOWED_IN_SECONDS) {
+        ProgressTime_TimePassedSoFar = MAX_TIME_ALLOWED_IN_SECONDS;
+        ReachedMaxTime.invoke();
+    }
+}
+
+float TimeManager::GetCurrentNormalizedMaxNumEnemiesAllowedOnMap() const {
+    static const Key k("_normalizedMaxEnemiesAllowed");
+    return m_currentSnapshot.get("NormalizedMaxEnemiesAllowed")[k].asFloat();
+}
+
+MinMaxInt TimeManager::GetCurrentNumEnemiesToSpawnPerRegion() const {
+    static const Key k("_numEnemiesPerRegion");
+    MinMaxInt r;
+    r.load(m_currentSnapshot.get("NumEnemiesSpawned")[k]);
+    return r;
+}
+
+Node TimeManager::GetCurrentEnemyTypeSpawnWeights() const {
+    static const Key k("_weightedEnemyTypeSpawnRates");
+    return m_currentSnapshot.get("EnemyTypeSpawnRates")[k];
+}
+
+Node TimeManager::GetCurrentEnemyRankSpawnWeights() const {
+    static const Key k("_weightedEnemyRankSpawnRates");
+    return m_currentSnapshot.get("EnemyRankSpawnRates")[k];
+}
+
+Node TimeManager::GetCurrentFoodRarityDropWeights() const {
+    static const Key k("_foodRarityToFloatDropMultiplier");
+    return m_currentSnapshot.get("FoodRarityDropMultiplier")[k];
+}
+
+MinMaxInt TimeManager::GetCurrentMaxFoodAtOneTimePerSpawner() const {
+    static const Key k("_maxFoodAtOneTime");
+    MinMaxInt r;
+    r.load(m_currentSnapshot.get("MaxFoodAtOneTimePerSpawner")[k]);
+    return r;
+}
+
+MinMaxInt TimeManager::GetCurrentMaxLifetimeFoodPerSpawner() const {
+    static const Key k("_maxLifetimeFood");
+    MinMaxInt r;
+    r.load(m_currentSnapshot.get("MaxLifetimeFoodPerSpawner")[k]);
+    return r;
+}
+
+MinMaxFloat TimeManager::GetCurrentTimeBetweenFoodProviderSpawns() const {
+    static const Key k("_spawnDelayRange");
+    MinMaxFloat r;
+    r.load(m_currentSnapshot.get("FoodProviderSpawnTimesTime")[k]);
+    return r;
+}
+
+// (the slot's old _numFoodProvidersPerRegion float is unused by the game)
+float TimeManager::GetNumFoodProvidersPerRegion() const {
+    // C#-ok: GetRandomValueInRange (MinMaxInt::random)
+    static const Key k("_numFoodProvidersPerRegionRange");
+    MinMaxInt r;
+    r.load(m_currentSnapshot.get("NumFoodProvidersPerRegion")[k]);
+    return (float)r.random();
+}
+
+float TimeManager::GetHpFoodPityTimerChanceIncrease() const {
+    static const Key k("_hpFoodChanceIncrease");
+    return m_currentSnapshot.get("HpFoodPityTimerIncrementalIncrease")[k].asFloat();
+}
+
+float TimeManager::GetHpFoodPityTimerCap() const {
+    static const Key k("_hpFoodPityTimerCap");
+    return m_currentSnapshot.get("HpFoodPityTimerCap")[k].asFloat();
+}
+
+float TimeManager::GetCurrentPointOfInterestSpawnChancePerRegion() const {
+    static const Key k("_chanceToSpawnPoiInRegion");
+    return m_currentSnapshot.get("PointOfInterestSpawnChancePerRegion")[k].asFloat();
+}
+
+Node TimeManager::GetCurrentPointOfInterestTypeSpawnWeights() const {
+    static const Key k("_weightedPoiTypeSpawnRates");
+    return m_currentSnapshot.get("PointOfInterestTypeSpawnRates")[k];
+}
+
+MinMaxInt TimeManager::GetCurrentNumMapElementsPerRegion() const {
+    static const Key k("_numMapElementsPerRegion");
+    MinMaxInt r;
+    r.load(m_currentSnapshot.get("NumMapElementsPerRegion")[k]);
+    return r;
+}
+
+Node TimeManager::GetCurrentMapElementsTypeSpawnRates() const {
+    static const Key k("_weightedMapElementTypeSpawnRates");
+    return m_currentSnapshot.get("MapElementsTypeSpawnRates")[k];
+}
+
+MinMaxFloat TimeManager::GetCurrentNumMushroomsToSpawnPerRegion() const {
+    static const Key k("_numMushroomsPerRegion");
+    MinMaxFloat r;
+    r.load(m_currentSnapshot.get("NumMushroomsPerRegion")[k]);
+    return r;
 }
 
 // ------------------------------------------------------------------ day / night

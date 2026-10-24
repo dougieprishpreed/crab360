@@ -109,6 +109,14 @@ void WorldStats::load(const Node& d) {
         _endlessLevelFoodDropAmountMultiplier.clear();
         for (u32 i = 0; i < m.size(); ++i) _endlessLevelFoodDropAmountMultiplier.push_back(m.f32(i));
     }
+    {
+        Node m = d.get("_timeProgressMultiplierWhenHittingEndlessLevels");
+        _timeProgressMultiplierWhenHittingEndlessLevels.clear();
+        for (u32 i = 0; i < m.size(); ++i) _timeProgressMultiplierWhenHittingEndlessLevels.push_back(m.f32(i));
+        Node e = d.get("_entityStatProgressMultiplierWhenHittingEndlessLevels");
+        _entityStatProgressMultiplierWhenHittingEndlessLevels.clear();
+        for (u32 i = 0; i < e.size(); ++i) _entityStatProgressMultiplierWhenHittingEndlessLevels.push_back(e.f32(i));
+    }
     TrackedEnemiesFoodDropMultiplier = 1;
     F(InitialCharmChance, 0.2f); F(TerrainEnvironmentDamageModifier, 1);
     F(TerrainEnvironmentTimeBetweenBuildupPlayerModifier, 1); F(TerrainEnvironmentTimeBetweenBuildupEnemyModifier, 1);

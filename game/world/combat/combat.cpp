@@ -168,13 +168,13 @@ float EICCharacterAttack::GetIdealStoppingDistance(IAttackableEntity* otherEntit
 void EICCharacterAttack::ClearAttackCoroutine() {
     ++m_attackCoroutineId;      // StopCoroutine(_attackCoroutine)
     _hasLaunchedAttack = false;
-    if ((StopNavMavMeshAgentMode & StopNavMesh_DuringAttack) && m_navMeshController) m_navMeshController->RemoveMovementDisabler(this);
+    if ((StopNavMavMeshAgentMode & StopNavMesh_DuringAttack) && m_navMeshController) m_navMeshController->TryEnableMovement(this);
 }
 
 void EICCharacterAttack::TrySetCanMove(bool canMove) {
     if (!(StopNavMavMeshAgentMode & StopNavMesh_DuringAttack) || !m_navMeshController) return;
-    if (canMove) m_navMeshController->RemoveMovementDisabler(this);
-    else m_navMeshController->AddMovementDisabler(this);
+    if (canMove) m_navMeshController->TryEnableMovement(this);
+    else m_navMeshController->DisableMovement(this);
 }
 
 void EICCharacterAttack::CaseWeaponIdle() {
@@ -221,7 +221,7 @@ bool EICCharacterAttack::TryGetUtilityValue(float& score) {
 }
 
 void EICCharacterAttack::OnAttackStarted() {
-    if ((StopNavMavMeshAgentMode & StopNavMesh_DuringAttack) && m_navMeshController) m_navMeshController->AddMovementDisabler(this);
+    if ((StopNavMavMeshAgentMode & StopNavMesh_DuringAttack) && m_navMeshController) m_navMeshController->DisableMovement(this);
     if (m_attackHandler) m_attackHandler->MarkAttackStarted();
 }
 

@@ -524,7 +524,7 @@ def scan_port():
                         fn_r = [r for r in ranges if r[0] <= pos < r[1] and r[3]]
                         if fn_r:
                             host = min(fn_r, key=lambda r: r[1] - r[0])
-                            bodies[(host[2], host[3])] += ' ' + re.sub(r'\(.*', '', ok.group(1)).replace(',', ' ')
+                            bodies[(host[2], host[3])] += ' ' + re.sub(r'\([^)]*\)', ' ', ok.group(1)).replace(',', ' ')
                         continue
                     mm = MAP_RE.search(text)
                     if not mm:
@@ -875,7 +875,8 @@ def main():
             mm = re.match(r'^<(\w+)>k__BackingField$', fname)
             known_fields.add(mm.group(1) if mm else fname)
     stop = {'fields', 'klass', 'super', 'vtable', 'monitor', 'methodPtr', 'method', 'value', 'm_Items', '_items', '_size',
-            '_version', 'hasValue', 'm_CachedPtr', 'static_fields', 'rgctx_data', 'Length', 'length', 'Count', 'Item'}
+            '_version', 'hasValue', 'm_CachedPtr', 'static_fields', 'rgctx_data', 'Length', 'length', 'Count', 'Item',
+            'offset', 'interfaceType', 'interfaceOffsets', 'rank', 'minimumAlignment', 'max_length', 'm_Items'}
     fref_re = re.compile(r'(?:->|\.)(_?[A-Za-z]\w*)')
 
     def field_tokens(gm):

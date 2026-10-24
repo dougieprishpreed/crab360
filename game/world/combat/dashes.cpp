@@ -557,8 +557,8 @@ void EnemyDashManager::load(LoadContext& ctx, const Node& d) {
 }
 
 // the attack's dash moves the enemy, so its navigation holds still meanwhile
-void EnemyDashManager::OnStartedDashFromAttack() { if (_navMeshController) _navMeshController->AddMovementDisabler(this); }
-void EnemyDashManager::OnEndedDashFromAttack() { if (_navMeshController) _navMeshController->RemoveMovementDisabler(this); }
+void EnemyDashManager::OnStartedDashFromAttack() { if (_navMeshController) _navMeshController->DisableMovement(this); }
+void EnemyDashManager::OnEndedDashFromAttack() { if (_navMeshController) _navMeshController->TryEnableMovement(this); }
 
 // ======================================================================= ADashEvolutionAbility
 CRAB_DEFINE_COMPONENT(ADashEvolutionAbility, AEvolutionAbility)

@@ -131,8 +131,7 @@ int main(int argc, char** argv) {
             CRAB_LOG("  t%d player (%.2f,%.2f) vel (%.2f,%.2f)\n", i, player->position().x, player->position().y, rb ? rb->velocity.x : 0, rb ? rb->velocity.y : 0);
         }
     }
-    TimeManager* tm = TimeManager::instance();
-    if (tm) tm->StartRun();
+    // (MapGenerator.RecreateMap restarts the run clock)
     frames(30);
     if (!mg->IsMapInitialized()) { CRAB_LOG("FAIL: map not initialised\n"); return 1; }
     Vec2 p0 = player->position2();
@@ -234,7 +233,8 @@ int main(int argc, char** argv) {
         dn->ChangeToTimeOfDay(TOD_Daytime, 0);
         frames(2);
     }
-    if (tm) CRAB_LOG("time: %.2f s run time, game running %d\n", tm->TotalRunTime_TimePassedSoFar, (int)tm->GameIsRunning);
+    if (TimeManager* tm = TimeManager::instance())
+        CRAB_LOG("time: %.2f s run time, game running %d\n", tm->TotalRunTime_TimePassedSoFar, (int)tm->GameIsRunning);
     CRAB_LOG("done\n");
     platform_shutdown();
     return 0;

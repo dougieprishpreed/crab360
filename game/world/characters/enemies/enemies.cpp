@@ -849,15 +849,9 @@ void EnemyDirector::ReturnCourtedTargetController(CourtedTargetController* court
 }
 
 // TimeManager: the run's clock stops while a boss is out or about to come
-static bool boss_fight_blocks_time() {
-    EnemyDirector* dir = EnemyDirector::instance();
-    return dir && dir->HasCurrentActiveBossesOrWaitingForOneToSpawn();
-}
-
 void EnemyDirector::continueAwake() {
     register_bd_components();
     BehaviorManager::get().autoTick = false;
-    TimeManager::setBossFightPredicate(&boss_fight_blocks_time);
     // InitializeDynamicLookAheadValues: AI pursuit looks less far ahead during boss fights
     if (bd::SharedVar* v = bd::GlobalVariables::find("PursueDynamicLookAheadValue")) _initialPursueDynamicLookAheadValue = v->f;
     if (!m_bossEventsBound) {
@@ -882,7 +876,7 @@ void EnemyDirector::continueOnDestroy() {
 
 int EnemyDirector::MaxNumEnemiesAllowed() const {
     TimeManager* tm = TimeManager::instance();
-    float norm = tm ? tm->CurrentSnapshot().normalizedMaxEnemiesAllowed() : 0.4f;
+    float norm = tm ? tm->GetCurrentNormalizedMaxNumEnemiesAllowedOnMap() : 0.4f;
     WorldStats* ws = WorldStats::Instance();
     return crab_min(60, (int)(norm * 60.0f * (ws ? ws->NormalizedMaxNumEnemiesAllowed : 1.0f)));
 }
@@ -1230,7 +1224,7 @@ bool EnemyDirector::TryConvertToSuitableBossSpawnInfo(EnemySpawnInfo& spawnInfo)
     const std::vector<std::pair<int, AnimationCurve> >& bosses = waterOnly ? ws->WaterOnlyBossSpawnChances : ws->LandBossSpawnChances;
     TimeManager* tm = TimeManager::instance();
     if (bosses.empty() || !tm) return false;
-    float progress = tm->NormalizedProgress();
+    float progress = tm->ProgressTime_NormalizedTimePassedSoFar();
     std::vector<int> candidates;
     std::vector<float> weights;
     for (u32 i = 0; i < bosses.size(); ++i) {

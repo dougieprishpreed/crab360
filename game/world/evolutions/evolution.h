@@ -268,31 +268,38 @@ class ActivateOnPlayerConstraint : public Component {
 public:
     ActivateOnPlayerConstraint() : _constraintData(0), _shouldDisableVisualsOnShieldedStatusAdded(false) {}
     void load(LoadContext& ctx, const Node& d);
-    void CheckActivationState(StatCharacter* owner);
-    void CheckActivationStateOnShielded(StatCharacter* owner) { if (_shouldDisableVisualsOnShieldedStatusAdded) CheckActivationState(owner); }
+    // shown while its constraints pass and, for parts hidden under a shield, while the owner isn't shielded
+    void CheckActivationState(StatCharacter* owningCharacter);
+    void CheckActivationStateOnShielded(StatCharacter* owningCharacter);
     ConstraintData* _constraintData;
     bool _shouldDisableVisualsOnShieldedStatusAdded;
 };
 
+// A character's evolution visuals: the body parts (its ActivateOnPlayerConstraint children and the additional ones)
+// follow its evolutions, specialisations and shield.  UI copies (not real gameplay visuals) follow the player.
 class VisualController : public Component {
     CRAB_DECLARE_COMPONENT(VisualController)
 public:
-    VisualController() : _isRealGameplayVisuals(true), _animator(0), m_owner(0), m_bound(false) {}
+    VisualController() : _isRealGameplayVisuals(true), _animator(0), m_bound(false) {}
     void load(LoadContext& ctx, const Node& d);
     void awake();
     void start();
     void onEnable();
     void onDestroy();
     void RefreshVisuals();
-    void onPlayerEvolutionFinished(PlayerCharacter* p);
-    void onAbilityGained(EvolutionHandler* h, int id, int level);
-    void onStatusChanged(int s);
     Animator* animator() const { return _animator; }
     bool _isRealGameplayVisuals;
 private:
+    void CheckActivationState(StatCharacter* owningPlayer);
+    void CheckActivationStateOnShielded(StatCharacter* owningPlayer);
+    void OnStatusAdded(int status);
+    void OnPlayerEvolutionFinished(PlayerCharacter*) { RefreshVisuals(); }
+    void OnPlayerChoseSpecializationLogic(int, int) { RefreshVisuals(); }
+    void OnEvolutionAbilityGained(EvolutionHandler*, int, int) { RefreshVisuals(); }
     Animator* _animator;
-    std::vector<ActivateOnPlayerConstraint*> m_constraints;
-    StatCharacter* m_owner;
+    std::vector<ActivateOnPlayerConstraint*> _additionalConstraints, _knownConstraints;
+    Ref<StatCharacter> _owningCharacter;
+    Ref<EvolutionHandler> m_evolutionHandler;
     bool m_bound;
 };
 

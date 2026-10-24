@@ -273,8 +273,8 @@ void CharacterChargeAttack::SetOwnerMovementEnabled(bool enabled) {
     StatCharacter* sc = as_stat_character(owner);
     AMovementController* mc = sc && !sc->IsPlayerCharacter() ? sc->MovementController() : 0;
     if (!mc) return;
-    if (enabled) mc->RemoveMovementDisabler(this);
-    else mc->AddMovementDisabler(this);
+    if (enabled) mc->TryEnableMovement(this);
+    else mc->DisableMovement(this);
 }
 
 // the charge ends at its distance, when its time runs out, when the next step leaves the navmesh or after an obstacle

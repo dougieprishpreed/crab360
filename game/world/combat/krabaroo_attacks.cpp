@@ -388,7 +388,7 @@ void CheerleadingAttack_Shared::TurnWeaponOff() {
     _attackInProgress = false;
     AIDetectionController* ai = _ownAiDetectionController.get();
     BasicEnemyCharacter* self = ai ? ai->EnemyCharacter() : 0;
-    if (self && self->navigation()) self->navigation()->RemoveMovementDisabler(this);
+    if (self && self->navigation()) self->navigation()->TryEnableMovement(this);
 }
 
 void CheerleadingAttack_Shared::lateUpdate() {
@@ -574,7 +574,7 @@ private:
         if (a->_attackAudioDriver) a->_attackAudioDriver->StartAttackDamageAreaEnabledSfx();
         if (NavMeshController* nav = m_navMeshController.get()) {
             nav->StopCurrentMovement();
-            nav->AddMovementDisabler(a);
+            nav->DisableMovement(a);
         }
         if (a->_ownerAnimator) a->_ownerAnimator->setBool(cheerleading_dance_anim_hash(), true);
         state = 2;
@@ -582,7 +582,7 @@ private:
         return true;
     }
     bool finishDance(CheerleadingAttack_Shared* a) {
-        if (NavMeshController* nav = m_navMeshController.get()) nav->RemoveMovementDisabler(a);
+        if (NavMeshController* nav = m_navMeshController.get()) nav->TryEnableMovement(a);
         if (a->_ownerAnimator) a->_ownerAnimator->setBool(cheerleading_dance_anim_hash(), false);
         a->_attackInProgress = false;
         if (a->_attackAudioDriver) a->_attackAudioDriver->FinishAttackSfx();

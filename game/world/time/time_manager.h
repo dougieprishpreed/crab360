@@ -10,21 +10,14 @@ namespace crab {
 struct EventMomentData;
 class EventMomentsData;
 
-// TimeDataSnapshot: holds the current value Node of every *_TimeDataOverride slot
-// (FoodRarityDropMultiplier, NumEnemiesSpawned, EnemyTypeSpawnRates, NumFoodProvidersPerRegion, ...).
+// TimeDataSnapshot: the current value of every *_TimeDataOverride slot (FoodRarityDropMultiplier, NumEnemiesSpawned,
+// EnemyTypeSpawnRates, NumFoodProvidersPerRegion, ...), as the override's data Node.  Each override replaces its slot.
 class TimeDataSnapshot {
 public:
     void setFromStartingData(const Node& startingData);
     void applyOverride(const char* overrideClass, const Node& data);
     // Raw override data for a slot (e.g. "NumEnemiesSpawned"), invalid Node if unknown
     Node get(const char* slot) const;
-    // convenience accessors for the most used values
-    float numFoodProvidersPerRegion() const;
-    MinMaxFloat numEnemiesPerRegion() const;
-    float normalizedMaxEnemiesAllowed() const;
-    float poiSpawnChancePerRegion() const;
-    MinMaxFloat numMapElementsPerRegion() const;
-    MinMaxFloat numMushroomsPerRegion() const;
 private:
     std::map<std::string, Node> m_slots;
 };
@@ -40,56 +33,80 @@ public:
     void update();
     int updateFlags() const { return WANT_UPDATE; }
 
-    // run control (the game toggles these from GameManager/LevelManager flow)
-    void StartRun();
-    void StopRun() { GameIsRunning = false; }
-    void ResetRun();
+    // MapGenerator.RecreateMap and the next endless level: the clock restarts from the difficulty's offset, the endless
+    // level multipliers are applied, the tuning snapshot is rebuilt and the player's health refills
+    void RestartTimer();
+    // endless: the next extinction level (its own event moments, offspring picks, banned bosses cleared)
+    void StartNextEndlessRun();
+    // the difficulty's own event moments for the regular run
+    void SetEventMomentsOverrides(const std::vector<EventMomentData>* overrides) { InitialRunEventMomentDatasOverrides = overrides; }
 
     float ProgressTime_TimePassedSoFar;     // run progress (clamped to 960)
-    float TotalRunTime_TimePassedSoFar;
-    float SegmentRunTime_TimePassedSoFar;
+    float TotalRunTime_TimePassedSoFar;     // whole run, endless levels included
+    float SegmentRunTime_TimePassedSoFar;   // since the last RestartTimer
     bool GameIsRunning;
     int ExtinctionLevel;
     float ProgressTimeMultiplier;
     bool ManuallyExitedEndless;
-    // set by the run difficulty: where the progress time starts, and the regular run's own event moments
+    // set by the run difficulty: where the progress time starts
     float ProgressTimeBracketsStartOffset;
     const std::vector<EventMomentData>* InitialRunEventMomentDatasOverrides;
 
-    float ProgressTimeWithExtinction() const { return ExtinctionLevel * MAX_TIME_ALLOWED_IN_SECONDS + ProgressTime_TimePassedSoFar; }
-    float NormalizedProgress() const { return clamp01(ProgressTime_TimePassedSoFar / MAX_TIME_ALLOWED_IN_SECONDS); }
+    bool IsInEndlessMode() const { return ExtinctionLevel > 0; }
+    float ProgressTimeWithExtinction_TimePassedSoFar() const { return ExtinctionLevel * MAX_TIME_ALLOWED_IN_SECONDS + ProgressTime_TimePassedSoFar; }
+    float ProgressTime_NormalizedTimePassedSoFar() const { return clamp01(ProgressTime_TimePassedSoFar / MAX_TIME_ALLOWED_IN_SECONDS); }
     // the extinction level plus how far into it the run is (0..1)
-    float ProgressTimeWithExtinction_NormalizedTimePassedSoFar() const { return ExtinctionLevel + NormalizedProgress(); }
-    int CurrentMinute() const { return (int)floorf(ProgressTimeWithExtinction() / 60.0f); }
-    const TimeDataSnapshot& CurrentSnapshot() const { return m_snapshot; }
+    float ProgressTimeWithExtinction_NormalizedTimePassedSoFar() const { return ExtinctionLevel + ProgressTime_NormalizedTimePassedSoFar(); }
+    int ProgressTime_TotalSecondsPassedSoFar(bool includeExtinctionProgress) const;
+    int ProgressTime_CurrentMinute(bool includeExtinctionProgress) const;
+    int ProgressTime_CurrentSecondOfCurrentMinute() const;
+    int TotalRunTime_TotalSecondsPassedSoFar() const { return (int)floorf(TotalRunTime_TimePassedSoFar); }
+    int SegmentRunTime_TotalSecondsPassedSoFar() const { return (int)floorf(SegmentRunTime_TimePassedSoFar); }
+    int TotalRunTime_CurrentMinute() const { return (int)floorf(TotalRunTime_TimePassedSoFar / 60.0f); }
+    int SegmentRunTime_CurrentMinute() const { return (int)floorf(SegmentRunTime_TimePassedSoFar / 60.0f); }
+    int TotalRunTime_CurrentSecondOfCurrentMinute() const { return (int)floorf(fmodf(TotalRunTime_TimePassedSoFar, 60.0f)); }
+    int SegmentRunTime_CurrentSecondOfCurrentMinute() const { return (int)floorf(fmodf(SegmentRunTime_TimePassedSoFar, 60.0f)); }
     // the run's event moments: the regular run's (the difficulty's own if it has some), or the current endless level's
     const std::vector<EventMomentData>* EventMomentDatas() const;
-    TimeDataSnapshot& CurrentSnapshotMut() { return m_snapshot; }
 
-    // Hooks other systems can set: is the player alive / is a boss fight blocking time
-    typedef bool (*Predicate)();
-    static void setPlayerAlivePredicate(Predicate p) { s_playerAlive = p; }
-    static void setBossFightPredicate(Predicate p) { s_bossActive = p; }
+    // the current time bracket's tuning (TimeDataSnapshot slots)
+    const TimeDataSnapshot& CurrentSnapshot() const { return m_currentSnapshot; }
+    float GetCurrentNormalizedMaxNumEnemiesAllowedOnMap() const;
+    MinMaxInt GetCurrentNumEnemiesToSpawnPerRegion() const;
+    Node GetCurrentEnemyTypeSpawnWeights() const;           // EEnemyArchetype -> weight
+    Node GetCurrentEnemyRankSpawnWeights() const;           // EEnemyRank -> weight
+    Node GetCurrentFoodRarityDropWeights() const;           // FloatRarityMapping
+    MinMaxInt GetCurrentMaxFoodAtOneTimePerSpawner() const;
+    MinMaxInt GetCurrentMaxLifetimeFoodPerSpawner() const;
+    MinMaxFloat GetCurrentTimeBetweenFoodProviderSpawns() const;
+    // a random whole number in the bracket's range
+    float GetNumFoodProvidersPerRegion() const;
+    float GetHpFoodPityTimerChanceIncrease() const;
+    float GetHpFoodPityTimerCap() const;
+    float GetCurrentPointOfInterestSpawnChancePerRegion() const;
+    Node GetCurrentPointOfInterestTypeSpawnWeights() const; // EPointOfInterestType -> weight
+    MinMaxInt GetCurrentNumMapElementsPerRegion() const;
+    Node GetCurrentMapElementsTypeSpawnRates() const;       // MapElementSpawnableWrapper -> weight
+    MinMaxFloat GetCurrentNumMushroomsToSpawnPerRegion() const;
 
-    Event2<int, int> SecondTicked;     // (totalSeconds, secondOfMinute)
-    Event2<int, int> MinuteTicked;
+    Event2<int, int> SecondTicked;     // (current minute, second of that minute)
+    Event2<int, int> MinuteTicked;     // (current minute, second of that minute)
     Event0 ReachedMaxTime;
 private:
-    void recalcSnapshot(bool force);
+    void RecalculateCurrentActiveTimeBracket();
+    // TimeManagementData.RecalculateCurrentMoment: the starting data plus every override up to the bracket timePassed falls in
+    void RecalculateCurrentMoment(int timePassed, bool force);
     void InitializeEvents();
     void OnPlayerWon(int runEndReason);
+    void OnPlayerLost(int runEndReason);
     bool TryTriggerCurrentEvent();
     EventMomentsData* m_defaultEventMoments;
     std::vector<EventMomentsData*> m_endlessEventMoments;
     Node m_timeData;            // TimeManagementData
-    bool m_timeCanFlowWhenBossFightIsActive;
-    TimeDataSnapshot m_snapshot;
-    int m_lastBracket;
-    int m_lastSecond;
-    int m_lastMinute;
-    bool m_reachedMax;
-    static Predicate s_playerAlive;
-    static Predicate s_bossActive;
+    bool _timeCanFlowWhenBossFightIsActive;
+    float _endlessLevelTimeProgressMultiplierAppliedSoFar, _endlessLevelEntityStatProgressionMultiplierAppliedSoFar;
+    TimeDataSnapshot m_currentSnapshot;
+    int _lastTimeIndexRecalculatedFrom;
 };
 
 enum ETimeOfDay { TOD_Daytime = 0, TOD_Nighttime = 1 };

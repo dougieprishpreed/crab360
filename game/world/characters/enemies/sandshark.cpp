@@ -479,7 +479,7 @@ void FreezeWhenNearSandsharks::onDestroy() {
 }
 
 void FreezeWhenNearSandsharks::onEnable() {
-    if (_navMeshController) _navMeshController->RemoveMovementDisabler(this);
+    if (_navMeshController) _navMeshController->TryEnableMovement(this);
     if (_aiDetectionController)
         _aiDetectionController->TriggerWhenBehaviourTreeReady.TriggerWhenReady<FreezeWhenNearSandsharks, &FreezeWhenNearSandsharks::OnAiBtReady>(this);
 }
@@ -535,10 +535,10 @@ void FreezeWhenNearSandsharks::SetIsFrozenFromFear(bool value) {
     if (self && self->CharacterAnimator) self->CharacterAnimator->setBool(is_hiding_from_sandsharks_hash(), value);
     if (value) {
         _startShakingSfx.post(_aiDetectionController->gameObject());
-        if (_navMeshController) _navMeshController->AddMovementDisabler(this);
+        if (_navMeshController) _navMeshController->DisableMovement(this);
     } else {
         _stopShakingSfx.post(_aiDetectionController->gameObject());
-        if (_navMeshController) _navMeshController->RemoveMovementDisabler(this);
+        if (_navMeshController) _navMeshController->TryEnableMovement(this);
     }
 }
 

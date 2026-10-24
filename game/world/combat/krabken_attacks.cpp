@@ -181,7 +181,7 @@ void EggSpitAttack_Krabken::Initialization() {
 // the egg itself flies on: forget it and let Krabken walk again
 void EggSpitAttack_Krabken::CleanupThrow() {
     _currentProjectileInstance.reset();
-    if (NavMeshController* nav = navMeshController()) nav->RemoveMovementDisabler(this);
+    if (NavMeshController* nav = navMeshController()) nav->TryEnableMovement(this);
 }
 
 void EggSpitAttack_Krabken::onDisable() {
@@ -243,7 +243,7 @@ public:
             state = 1;
             NavMeshController* nav = a->navMeshController();
             if (!nav) return false;
-            nav->AddMovementDisabler(a);
+            nav->DisableMovement(a);
             if (m_shot.start(a->BaseCoFireProjectile(m_direction))) { waitFrame(); return true; }
         } else if (m_shot.step(Time::deltaTime)) {
             waitFrame();
@@ -392,7 +392,7 @@ void FungalBreath_Krabken::TurnWeaponOff() {
     _attackInProgress = false;
     if (!_weaponAim) return;
     _weaponAim->AimControlActive = true;
-    if (AMovementController* mc = OwnerMovementController()) mc->RemoveMovementDisabler(this);
+    if (AMovementController* mc = OwnerMovementController()) mc->TryEnableMovement(this);
 }
 
 // PENDING MushroomManager: while fewer than _maxAllowedActiveMushroomsOnMap mushrooms are out, each of
@@ -434,7 +434,7 @@ public:
             a->transform()->setRotation(Quat::fromZDeg(right.angleDeg()));     // transform.right = direction
             AMovementController* mc = a->OwnerMovementController();
             if (!mc) return false;
-            mc->AddMovementDisabler(a);
+            mc->DisableMovement(a);
             if (!a->_damageAreaVisualTemplate) return false;
             a->_damageAreaVisualTemplate->setColor(a->_warningColour);
             a->_damageAreaVisualTemplate->setEnabled(true);

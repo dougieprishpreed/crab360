@@ -307,7 +307,7 @@ private:
         if (a->_weaponAim) a->_weaponAim->AimControlActive = false;
         NavMeshController* nav = a->navMeshController();
         if (!nav) return false;
-        nav->AddMovementDisabler(a);
+        nav->DisableMovement(a);
         if (!a->_controller) return false;
         m_wasInFreeMovement = a->_controller->FreeMovement;
         a->_controller->FreeMovement = false;
@@ -341,7 +341,7 @@ private:
         if (!a->_headShadowSpriteRenderer) return false;
         m_headShadowTransform = a->_headShadowSpriteRenderer->transform();
         a->_headShadowSpriteRenderer->gameObject()->setActive(true);
-        nav->AddMovementDisabler(a);
+        nav->DisableMovement(a);
         a->GenerateDropletAttackMoments(diveDuration, a->_attackStartPosition, a->_attackLandingPosition, targetPos);
         m_currentDropletAttackIndex = 0;
         m_hasNextDroplet = !a->_dropletAttackMoments.empty();
@@ -430,7 +430,7 @@ private:
         NavMeshController* nav = a->navMeshController();
         if (!nav) return false;
         nav->Warp(a->_attackLandingPosition);
-        nav->RemoveMovementDisabler(a);
+        nav->TryEnableMovement(a);
         a->DisableDamageArea();
         if (a->_controller) a->_controller->FreeMovement = m_wasInFreeMovement;
         a->EndAttackSignalling();

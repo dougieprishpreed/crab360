@@ -6,12 +6,15 @@
 #define CRAB_STATUS_CONTROLLER_H
 
 #include "../../core/spawning_pool.h"
+#include "../../tde/tde.h"
 #include "../../../engine/audio/ak_components.h"
 #include <map>
 
 namespace crab {
 
 class StatCharacter;
+class CharacterAbility;
+class EICCharacterAttack;
 class SpriteRenderer;
 class Animator;
 class TargetCursor;
@@ -56,6 +59,7 @@ private:
     void RefreshAlphaOrBossTrackerParent();
     void UpdateStatus(int status);
     void OnStatusAdded(int status);
+    void OnStatusApplied(int status);
     void OnStatusRemoved(int status);
     void Unbind();
     StatCharacter* _character;
@@ -122,6 +126,46 @@ private:
     bool _hasSetLocalPositionScaleOffsets;
     float _offsetScaleMultiplier;
     Health* _ownerHealth;
+};
+
+// World.Statuses.AddStatusDuringMovementState: its character holds a status while in a movement state (and, if asked,
+// while not attacking); an ability can be permitted only while the status is held
+class AddStatusDuringMovementState : public Component {
+    CRAB_DECLARE_COMPONENT(AddStatusDuringMovementState)
+public:
+    AddStatusDuringMovementState()
+        : _statusToAdd(0), _movementStateToAddTo(0), _requiresToNotBeAttacking(false), _enableCharacterAbilityWhenActive(false),
+          _characterAbilityToEnableWhenShielded(0), m_stateBound(false), m_attacksBound(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void start();
+    void onDestroy();
+private:
+    void RefreshCanHaveStatus();
+    void OnMovementStateChanged(CharacterStates::MovementStates, CharacterStates::MovementStates) { RefreshCanHaveStatus(); }
+    void OnAttackChanged(EICCharacterAttack*) { RefreshCanHaveStatus(); }
+    Ref<StatCharacter> _character;
+    int _statusToAdd;                   // EAppliedStatus
+    int _movementStateToAddTo;          // CharacterStates.MovementStates
+    bool _requiresToNotBeAttacking;
+    bool _enableCharacterAbilityWhenActive;
+    CharacterAbility* _characterAbilityToEnableWhenShielded;
+    bool m_stateBound, m_attacksBound;
+};
+
+// World.Statuses.FlickerFullShieldOnHit.  The game only unsubscribes its hit handler (it never subscribes it), so the
+// shield never flickers: the port keeps the component and its data and does the same nothing.
+class FlickerFullShieldOnHit : public Component {
+    CRAB_DECLARE_COMPONENT(FlickerFullShieldOnHit)
+public:
+    FlickerFullShieldOnHit() : _characterHealth(0) {}
+    // C#: OnDestroy (removes the hit handler that was never added: nothing to do)
+    void load(LoadContext& ctx, const Node& d);
+    void start();
+private:
+    Ref<StatCharacter> _statCharacter;
+    Health* _characterHealth;
+    AkEventRef _triggerSfx;
 };
 
 class CourtedTargetController : public Component, public ISpawningPoolBehaviour {

@@ -69,6 +69,8 @@ public:
     float _chanceToSpawnShinyEnemy, _regularShinyDamageMultiplier, _alphaShinyDamageMultiplier;
     int _shinyItemDropMultiplier;
     std::vector<float> _endlessLevelFoodDropAmountMultiplier;     // per endless level (the last one beyond)
+    // per endless level (the last one beyond): applied by TimeManager.RestartTimer
+    std::vector<float> _timeProgressMultiplierWhenHittingEndlessLevels, _entityStatProgressMultiplierWhenHittingEndlessLevels;
     // PENDING Tracker_EvoAbility raises it: food dropped by enemies the player tracked
     float TrackedEnemiesFoodDropMultiplier;
     float InitialCharmChance;

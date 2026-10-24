@@ -131,9 +131,7 @@ bool WorldGuiManager::IsPaused() const { return Pause && Pause->IsOpen(); }
 bool WorldGuiManager::IsEvolutionPickerShown() const { return EvolutionPicker && EvolutionPicker->IsShown(); }
 
 void WorldGuiManager::onMapRecreated() {
-    // original: MapGenerator.RecreateMap -> TimeManager.RestartTimer (run clock starts with the new map)
-    TimeManager* tm = TimeManager::instance();
-    if (tm) { tm->ResetRun(); tm->StartRun(); }
+    // (MapGenerator.RecreateMap restarts the run clock)
     m_runStarted = true;
 }
 
@@ -150,7 +148,6 @@ void WorldGuiManager::ShowEndScreen(bool won) {
     if (m_endScreen.valid()) return;
     if (Pause && Pause->IsOpen()) Pause->Close();
     if (EvolutionPicker && EvolutionPicker->IsShown()) EvolutionPicker->Hide();
-    if (TimeManager* tm = TimeManager::instance()) tm->StopRun();
     RecordRunEnd(won);
     const ObjRef& prefab = won ? _winScreenPrefab : _deathScreenPrefab;
     GameObject* go = prefab.isNull() ? 0 : world().instantiate(prefab, _uiCanvasRoot);
@@ -232,10 +229,10 @@ void WorldGuiManager::updateHud() {
     }
     TimeManager* tm = TimeManager::instance();
     if (tm) {
-        int secs = (int)floorf(tm->ProgressTimeWithExtinction());
+        int secs = (int)floorf(tm->ProgressTimeWithExtinction_TimePassedSoFar());
         ui_set_text(_minuteText, fmt_int("%02d", secs / 60));
         ui_set_text(_secondText, fmt_int("%02d", secs % 60));
-        if (m_timeFill) m_timeFill->fillAmount = tm->NormalizedProgress();
+        if (m_timeFill) m_timeFill->fillAmount = tm->ProgressTime_NormalizedTimePassedSoFar();
     }
 }
 

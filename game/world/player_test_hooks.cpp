@@ -52,7 +52,7 @@ void player_test_run(PlayerCharacter* p, const char* outDir, ShotFn shot, Frames
     (void)pad;
     char path[512];
     CRAB_LOG("--- eat / evolve\n");
-    if (TimeManager* tm = TimeManager::instance()) tm->StartRun();
+    if (TimeManager* tm = TimeManager::instance()) tm->RestartTimer();
     EvolutionHandler* eh = p->evolutionHandler();
     CHECK(eh != 0, "player has an EvolutionHandler");
     if (!eh) return;

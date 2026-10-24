@@ -1004,18 +1004,18 @@ void MapGenerator::InitializeRegion(Region* r) {
 void MapGenerator::InitializeEnemiesInRegion(Region* region) {
     TimeManager* tm = TimeManager::instance();
     if (!tm || !region) return;
-    const TimeDataSnapshot& snapshot = tm->CurrentSnapshot();
-    MinMaxFloat range = snapshot.numEnemiesPerRegion();        // a Vector2Int
-    if ((int)range.max - region->NumEnemiesInRegion() < 1) return;
+    MinMaxInt range = tm->GetCurrentNumEnemiesToSpawnPerRegion();
+    if (range.max - region->NumEnemiesInRegion() < 1) return;
     RefreshKnownGridCellsAndTerrainTypesInRegion(region);
-    int numEnemiesToSpawn = Random::range((int)range.min, (int)range.max) - region->NumEnemiesInRegion();
+    // UnityEngine.Random.Range(int, int): the top of the range is excluded here
+    int numEnemiesToSpawn = Random::range(range.min, range.max) - region->NumEnemiesInRegion();
     EnemyDirector* dir = EnemyDirector::instance();
     EnemyMappings* mappings = EnemyMappings::Instance();
     if (numEnemiesToSpawn <= 0 || !dir || !mappings) return;
     // (DebugGameOptions.NPCsDisableDynamicallySpawningAI: no debug options on the console)
     SerializedDict ranks, types;
-    ranks.load(snapshot.get("EnemyRankSpawnRates")["_weightedEnemyRankSpawnRates"]);
-    types.load(snapshot.get("EnemyTypeSpawnRates")["_weightedEnemyTypeSpawnRates"]);
+    ranks.load(tm->GetCurrentEnemyRankSpawnWeights());
+    types.load(tm->GetCurrentEnemyTypeSpawnWeights());
     m_reusableEnemyRanks.clear();
     m_reusableEnemyRankWeights.clear();
     for (u32 i = 0; i < ranks.size(); ++i) {
@@ -1285,7 +1285,7 @@ void MapGenerator::InitializeFoodSpawnersInRegion(Region* r) {
     TimeManager* tm = TimeManager::instance();
     WorldStats* ws = WorldStats::Instance();
     if (!tm || !ws) return;
-    int count = RoundingHelpers::RoundWithChanceToInt((ws->VegetationSpawningPercentageIncrease.floatValue() + 1.0f) * tm->CurrentSnapshot().numFoodProvidersPerRegion());
+    int count = RoundingHelpers::RoundWithChanceToInt((ws->VegetationSpawningPercentageIncrease.floatValue() + 1.0f) * tm->GetNumFoodProvidersPerRegion());
     int index = (int)m_reusableCells.size() - 1;
     while (count >= 1 && index >= 0) {
         GridCellId c = m_reusableCells[index];
@@ -1318,10 +1318,9 @@ void MapGenerator::InitializeMapElementsInRegion(Region* r) {
     shuffle_deterministic(m_reusableCells, m_listShuffler);
     TimeManager* tm = TimeManager::instance();
     if (!tm || !m_mapElementsMappings.valid()) return;
-    static const Key kMappings("_mapElementsMappings"), kPrefab("_prefab"), kTerr("_supportedTerrainsToSpawnIn"), kME("MapElement"),
-        kRates("_weightedMapElementTypeSpawnRates");
+    static const Key kMappings("_mapElementsMappings"), kPrefab("_prefab"), kTerr("_supportedTerrainsToSpawnIn"), kME("MapElement");
     SerializedDict rates;
-    rates.load(tm->CurrentSnapshot().get("MapElementsTypeSpawnRates")[kRates]);
+    rates.load(tm->GetCurrentMapElementsTypeSpawnRates());
     SerializedDict maps;
     maps.load(m_mapElementsMappings[kMappings]);
     std::vector<int> ids;
@@ -1340,9 +1339,9 @@ void MapGenerator::InitializeMapElementsInRegion(Region* r) {
         weights.push_back(w);
     }
     if (ids.empty()) return;
-    MinMaxFloat range = tm->CurrentSnapshot().numMapElementsPerRegion();
+    MinMaxInt range = tm->GetCurrentNumMapElementsPerRegion();
     DeterministicNoise::Provider countRnd = m_mapElementsNoise.provider(r->regionId.X, r->regionId.Y, 1298.312f);
-    int count = countRnd.nextInt((int)range.min, (int)range.max);
+    int count = countRnd.nextInt(range.min, range.max);
     Tilemap* grass = m_groundMaps[TT_Grass];
     Vec2 cellSize = grass ? grass->cellStep() : Vec2(4, 4);
     while (!m_reusableCells.empty() && count >= 1 && !ids.empty()) {
@@ -1395,9 +1394,9 @@ void MapGenerator::InitializePoisInRegion(Region* r) {
     WorldStats* ws = WorldStats::Instance();
     if (!tm || !ws) return;
     static const Key kMappings("_poiMappings"), kPrefab("_prefab"), kTerr("_supportedTerrainsToSpawnIn"),
-        kRates("_weightedPoiTypeSpawnRates"), kPity("_poiPityTimerSpawnChanceIncrease");
+        kPity("_poiPityTimerSpawnChanceIncrease");
     float pityIncrease = m_poiMappings[kPity].asFloat();
-    float chance = tm->CurrentSnapshot().poiSpawnChancePerRegion() * ws->PointOfInterestSpawnChancePerRegionMultiplier + m_poiPityTimerSpawnChanceBuff;
+    float chance = tm->GetCurrentPointOfInterestSpawnChancePerRegion() * ws->PointOfInterestSpawnChancePerRegionMultiplier + m_poiPityTimerSpawnChanceBuff;
     if (chance < m_poiNoise.noiseClamp01(r->regionId.X, r->regionId.Y)) {
         m_poiPityTimerSpawnChanceBuff = pityIncrease + m_poiPityTimerSpawnChanceBuff;
         return;
@@ -1405,7 +1404,7 @@ void MapGenerator::InitializePoisInRegion(Region* r) {
     // PENDING POIs: PoiMappingData (validity, banned POIs, biome depth checks, the weights scaled by how much of the
     // region their terrains cover, CreatePointOfInterest); the type pick and the placement below follow the game
     SerializedDict rates;
-    rates.load(tm->CurrentSnapshot().get("PointOfInterestTypeSpawnRates")[kRates]);
+    rates.load(tm->GetCurrentPointOfInterestTypeSpawnWeights());
     SerializedDict maps;
     maps.load(m_poiMappings[kMappings]);
     std::vector<int> ids;
@@ -1483,6 +1482,8 @@ void MapGenerator::RecreateMap(bool newSeed) {
     NukeExistingMap();
     if (newSeed) m_seed = RunSeed::current();
     initSeedDrivenRandoms();
+    // RecreateMap proper: the run clock restarts first
+    if (TimeManager* tm = TimeManager::instance()) tm->RestartTimer();
     ChooseForcedStartingArea();
     CheckNeedsToExpandRegions(true);
     m_isMapInitialized = true;

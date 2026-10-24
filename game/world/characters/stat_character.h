@@ -54,15 +54,21 @@ public:
                                     float currentValue, int damageMode) = 0;
 };
 
-// Status bookkeeping (logic part of World.Statuses.StatusController): each status is
-// active while at least one "changer" holds it.
+// Status bookkeeping (logic part of World.Statuses.StatusController): each status is active while at least one
+// "changer" holds it.  The port keeps it on the character; the StatusController (visuals, pooled) follows it and
+// resets it silently when it is reset, as the game's controller does with its own copy.
 class StatusSet {
 public:
+    // C#: StatusController.HasStatus, StatusController.get_CurrentStatus
     StatusSet() : m_flags(0) {}
     void AddStatus(int status, const void* changer);
     void RemoveStatus(int status, const void* changer);
-    void ClearStatus(int status);
+    // drops every changer of the status; false if nobody held it
+    bool ClearStatus(int status);
     void ClearAll();
+    // StatusController.ResetStatuses: the given statuses lose their changers and every status flag drops, without
+    // the removal side effects
+    void ResetSilently(const std::vector<int>& statuses);
     bool HasStatus(int status) const { return (m_flags & (u32)status) != 0; }
     bool HasCausedStatus(int status, const void* changer) const;
     u32 flags() const { return m_flags; }
@@ -71,6 +77,8 @@ public:
     bool AddStatusForTime(int status, const void* changer, float duration, StatCharacter* owner);
     Event1<int> OnStatusAdded;
     Event1<int> OnStatusRemoved;
+    // every AddStatus call, even when the status was already on (the controller refreshes its charm tracker)
+    Event1<int> OnStatusApplied;
 private:
     struct Entry { int status; const void* changer; };
     std::vector<Entry> m_entries;
@@ -82,8 +90,11 @@ private:
 class AMovementController : public Component {
     CRAB_DECLARE_COMPONENT(AMovementController)
 public:
-    void AddMovementDisabler(const void* d);
-    void RemoveMovementDisabler(const void* d);
+    // every disabler is dropped when the character comes back
+    void onEnable();
+    void DisableMovement(const void* d);
+    // true when this was the last disabler
+    bool TryEnableMovement(const void* d);
     bool IsMovementDisabled() const { return !m_disablers.empty(); }
     virtual Vec2 MovementVelocity() const = 0;
     virtual void StopCurrentMovement() = 0;
