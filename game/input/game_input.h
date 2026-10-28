@@ -25,6 +25,9 @@ struct GameInput {
     static void RequestUpdateAimingDirection(int device, const Vec3& aimPositionNormalized);
 };
 
+// InputActionReference.m_ActionId -> the action's name (over the game's InputActionAssets)
+std::string input_action_name(const char* actionId);
+
 // World.UI.GameInputSpriteMappingHolder: input control path -> prompt sprite (Xbox sprite for gamepad paths)
 struct GameInputSpriteMappingHolder {
     static bool TryGetInputSprite(const char* path, Sprite*& sprite);

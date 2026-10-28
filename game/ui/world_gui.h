@@ -37,6 +37,8 @@ public:
     // C#: get_IsShowingCharacterScreen (PENDING the character screen)
     bool IsShowingCharacterScreen() const { return false; }
     void SetPauseScreen(bool state);
+    // C#: get_IsPauseOrCharacterScreenOrCodexOpen (PENDING the character screen and the codex)
+    bool IsPauseOrCharacterScreenOrCodexOpen() const { return IsShowingPauseScreen() || IsShowingCharacterScreen(); }
     void SetCharacterScreen(bool state);
     bool IsEndScreenShown() const { return m_endScreen.valid(); }
     void ShowEndScreen(bool won);

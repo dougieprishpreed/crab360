@@ -89,6 +89,26 @@ int GameInput::GetBindingDisplayType(const char* actionName, int bindingIndex, b
     return BindingDisplay_None;
 }
 
+std::string input_action_name(const char* id) {
+    static std::map<std::string, std::string> names;
+    if (names.empty()) {
+        static const Key kMaps("m_ActionMaps"), kActions("m_Actions"), kId("m_Id"), kName("m_Name");
+        for (u32 fi = 0; fi < assets().fileCount(); ++fi) {
+            const char* fname = assets().fileName(fi);
+            if (strncmp(fname, "sharedassets", 12) != 0 && strncmp(fname, "resources", 9) != 0) continue;
+            CobFile* f = assets().file(fi);
+            for (u32 i = 0; f && i < f->objectCount(); ++i) {
+                if (strcmp(f->objectAt(i).script, "UnityEngine.InputSystem.InputActionAsset") != 0) continue;
+                for (Node::Iter mi = f->objectAt(i).root[kMaps].iter(); mi.valid(); mi.next())
+                    for (Node::Iter ai = mi.value()[kActions].iter(); ai.valid(); ai.next())
+                        names[ai.value()[kId].asString()] = ai.value()[kName].asString();
+            }
+        }
+    }
+    std::map<std::string, std::string>::const_iterator it = names.find(id);
+    return it != names.end() ? it->second : std::string();
+}
+
 // ---------------------------------------------------------------- World.UI.InputSpriteSwapper
 // World-space button prompt: the sprite (or a short text) of an action's binding for the active device.
 class InputSpriteSwapper : public Component {
@@ -112,7 +132,7 @@ public:
         _selectedGamepadBinding = d[kGp].asInt();
         // InputActionReference -> the action's name (the reference object holds the asset and the action id)
         Node ref = assets().node(d[kAct].asRef());
-        if (ref.valid()) _actionName = action_name(ref[kActionId].asString());
+        if (ref.valid()) _actionName = input_action_name(ref[kActionId].asString());
     }
     void start() {
         WorldEvents::OnGameDeviceChanged.add<InputSpriteSwapper, &InputSpriteSwapper::ChangeInputIcon>(this);
@@ -123,26 +143,6 @@ public:
         if (m_bound) WorldEvents::OnGameDeviceChanged.remove<InputSpriteSwapper, &InputSpriteSwapper::ChangeInputIcon>(this);
     }
 private:
-    // InputActionReference.m_ActionId -> action name
-    static std::string action_name(const char* id) {
-        static std::map<std::string, std::string> names;
-        if (names.empty()) {
-            static const Key kMaps("m_ActionMaps"), kActions("m_Actions"), kId("m_Id"), kName("m_Name");
-            for (u32 fi = 0; fi < assets().fileCount(); ++fi) {
-                const char* fname = assets().fileName(fi);
-                if (strncmp(fname, "sharedassets", 12) != 0 && strncmp(fname, "resources", 9) != 0) continue;
-                CobFile* f = assets().file(fi);
-                for (u32 i = 0; f && i < f->objectCount(); ++i) {
-                    if (strcmp(f->objectAt(i).script, "UnityEngine.InputSystem.InputActionAsset") != 0) continue;
-                    for (Node::Iter mi = f->objectAt(i).root[kMaps].iter(); mi.valid(); mi.next())
-                        for (Node::Iter ai = mi.value()[kActions].iter(); ai.valid(); ai.next())
-                            names[ai.value()[kId].asString()] = ai.value()[kName].asString();
-                }
-            }
-        }
-        std::map<std::string, std::string>::const_iterator it = names.find(id);
-        return it != names.end() ? it->second : std::string();
-    }
     void ChangeInputIcon(int activeDevice) {
         if (!_hasSetControls && _actionName.empty()) return;
         if (_hasSetControls) {

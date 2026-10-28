@@ -1,5 +1,7 @@
 #include "evolution_picker.h"
 #include "../world/custom_abilities.h"
+#include "shortcut_hint.h"
+#include "../input/game_input.h"
 #include "world_gui.h"
 #include "../world/characters/stat_character.h"
 #include "../world/evolutions/evolution_choice_helper.h"
@@ -154,12 +156,14 @@ static const u32 REVEAL_IDLE_ANIM_HASH = crc32_str("Idle");
 AAbilityChoiceCardUI::AAbilityChoiceCardUI()
     : m_isRevealed(false), m_isShowing(false), _cardRevealImageRoot(0), _cardRevealAnimator(0), _dataContainerRoot(0), _timeToChangeGreyscale(0.5f),
       _greyscaleMaterialController(0), _onRevealFeedback(0), _onShowFeedback(0), _onStartHoverFeedback(0), _onFinishedHoverFeedback(0),
-      _onChosenFeedback(0), _hideWhenDiscardedFeedback(0), _hideAfterChosenFeedback(0) {}
+      _onChosenFeedback(0), _hideWhenDiscardedFeedback(0), _hideAfterChosenFeedback(0), _shortcutHint(0) {}
 
 void AAbilityChoiceCardUI::load(LoadContext& ctx, const Node& d) {
     static const Key kImg("_cardRevealImageRoot"), kAn("_cardRevealAnimator"), kData("_dataContainerRoot"), kTime("_timeToChangeGreyscale"),
         kGs("_greyscaleMaterialController"), kRev("_onRevealFeedback"), kShow("_onShowFeedback"), kHov("_onStartHoverFeedback"),
-        kHovEnd("_onFinishedHoverFeedback"), kCh("_onChosenFeedback"), kDis("_hideWhenDiscardedFeedback"), kAfter("_hideAfterChosenFeedback");
+        kHovEnd("_onFinishedHoverFeedback"), kCh("_onChosenFeedback"), kDis("_hideWhenDiscardedFeedback"), kAfter("_hideAfterChosenFeedback"),
+        kHint("_shortcutHint");
+    _shortcutHint = ctx.get<ShortcutHint>(d[kHint]);
     _cardRevealImageRoot = ctx.get<Image>(d[kImg]);
     _cardRevealAnimator = ctx.get<Animator>(d[kAn]);
     _dataContainerRoot = ctx.get<Transform>(d[kData]);
@@ -430,6 +434,8 @@ void EvolutionChoiceCardUI::GreyOut(float greyOutTimeOverride) {
         if (_levelDots[i] && _levelDots[i]->greyscaleMaterialController())
             _levelDots[i]->greyscaleMaterialController()->TweenGreyScale(0.0f, 1.0f, greyOutTimeOverride >= 0 ? greyOutTimeOverride : _timeToChangeGreyscale);
 }
+
+bool EvolutionChoiceCardUI::IsShowingFrontCard() const { return _frontCardRoot && _frontCardRoot->activeSelf(); }
 
 void EvolutionChoiceCardUI::ShowFrontCard(bool isShowingFront) {
     if (!_frontCardRoot) return;
@@ -806,7 +812,7 @@ EvolutionPickerUI::EvolutionPickerUI()
       _rerollsGreyscaleMaterialController(0), _numberOfRerolls(0), _currentRerollCost(0), _upgradeButton(0), _upgradeButtonVisualModifier(0), _upgradeCostTxt(0),
       _upgradeGreyscaleMaterialController(0), _skipEvolutionsButton(0), _skipSpecializationsButton(0), _skipGreyscaleMaterialController(0),
       _specializationPickerUI(0), _regularEvolutionsRoot(0), _delayAfterReactingToChoiceBeforeReactingToMain(0), _numberOfUpgrades(0),
-      _currentUpgradeCost(0), _isShowingChangeLoadoutState(false), _cachedEvolutionUpgradesToChooseFrom(0), _timeWhenScreenWasShown(0),
+      _currentUpgradeCost(0), _isShowingChangeLoadoutState(false), _continueShortcutHint(0), _rerollShortcutHint(0), _upgradeShortcutHint(0), _skipShortcutHint(0), _cachedEvolutionUpgradesToChooseFrom(0), _timeWhenScreenWasShown(0),
       _isForcingASingleEvolutionToAutoGain(false), _currentAttackOrDashPanelState(Panel_HideAll), _quickLevelUpsRoot(0), _quickLevelUpsDisabledVisual(0),
       _quickLevelUpsEnabledVisual(0), _numQuickLevelsUpsNeededInARunToShow(0), _currentNumLevelsUpsInCurrentRun(0), _maxTimeBetweenLevelUpsToCount(0),
       _timeLastActivatedLevelUp(-1e9f), _isQuickLevelUpsEnabled(false), _popupButtonsRoot(0), _evolutionsPopup(0), _secondaryStatsPopup(0),
@@ -837,6 +843,11 @@ void EvolutionPickerUI::load(LoadContext& ctx, const Node& d) {
     _upgradeAndRerollAnimator = ctx.get<Animator>(d[kUrAn]);
     _carcinisationLevelText = ctx.get<TextMeshProUGUI>(d[kCarc]);
     _continueButton = ctx.gameObject(d[kCont]);
+    static const Key kContH("_continueShortcutHint"), kRrH("_rerollShortcutHint"), kUpH("_upgradeShortcutHint"), kSkipH("_skipShortcutHint");
+    _continueShortcutHint = ctx.get<ShortcutHint>(d[kContH]);
+    _rerollShortcutHint = ctx.get<ShortcutHint>(d[kRrH]);
+    _upgradeShortcutHint = ctx.get<ShortcutHint>(d[kUpH]);
+    _skipShortcutHint = ctx.get<ShortcutHint>(d[kSkipH]);
     _attackSlotsPanelRoot = ctx.gameObject(d[kAtkRoot]);
     load_component_list(ctx, d[kAtk], _attackSlots);
     _ultimatesSlotsPanelRoot = ctx.gameObject(d[kUltRoot]);
@@ -885,6 +896,7 @@ void EvolutionPickerUI::start() {
         _evolutionCardParent->gameObject()->getComponentsInChildren<EvolutionChoiceCardUI>(cards, true);
         _availableCards.insert(_availableCards.end(), cards.begin(), cards.end());
     }
+    ShortcutHint::SetIsAllowedToShowGlobally(true);
     Hide();
 }
 
@@ -1018,7 +1030,7 @@ void EvolutionPickerUI::ShowAsChosenEvolution(int evolutionMode, PlayerCharacter
 }
 
 void EvolutionPickerUI::DoShow(int evolutionMode, PlayerCharacter* player, std::vector<EvolutionUpgradeData>* evolutions, bool isLastEvolutions) {
-    // C#-ok: _reusableInfoStringBuilder, IsAllowedToShowGlobally, _affinityStatUis, _abilityTooltipController, _affinityStatUiTooltip, _specializationAbilityUiTooltip, _uiDefaultInputActions, _carcinisationMeterUI, RefreshSimulatedFutureVisuals, FuturePotentialAffinityPointsUpdated, AttackHudAbilityClicked, DashHudAbilityClicked, OnBeginDragUnlockedSlotEvent, OnDragUnlockedSlotEvent, OnEndDragUnlockedSlotEvent, OnClickedUnlockedSlotEvent, OnPointerEnter_HudAbilityUIEvent, OnPointerExit_HudAbilityUIEvent, OnDragAndDropped_HudAbilityUIEvent, BeforeCharacterScreenOpened (the PC tooltips, mouse drag & drop and input callbacks; PENDING affinities, the carcinisation meter)
+    // C#-ok: _reusableInfoStringBuilder, _affinityStatUis, _abilityTooltipController, _affinityStatUiTooltip, _specializationAbilityUiTooltip, _uiDefaultInputActions, _carcinisationMeterUI, RefreshSimulatedFutureVisuals, FuturePotentialAffinityPointsUpdated, AttackHudAbilityClicked, DashHudAbilityClicked, OnBeginDragUnlockedSlotEvent, OnDragUnlockedSlotEvent, OnEndDragUnlockedSlotEvent, OnClickedUnlockedSlotEvent, OnPointerEnter_HudAbilityUIEvent, OnPointerExit_HudAbilityUIEvent, OnDragAndDropped_HudAbilityUIEvent, BeforeCharacterScreenOpened (the PC tooltips, mouse drag & drop and input callbacks; PENDING affinities, the carcinisation meter)
     _evolutionMode = evolutionMode;
     _evolutionPickerType = evolutionMode == EvolutionMode_Branching ? ApplyMode_AllowBranchingEvolutions : ApplyMode_AllowNormalEvolutions;
     const LocalizedStringRef& title = IsOddMutation() || (IsEvenOdds() && evolutionMode != EvolutionMode_Branching) ? _oddMutationsTitleLocKey
@@ -1053,6 +1065,7 @@ void EvolutionPickerUI::DoShow(int evolutionMode, PlayerCharacter* player, std::
     _numberOfRerolls = 0;
     _numberOfUpgrades = 0;
     Hide();
+    ShortcutHint::SetIsAllowedToShowGlobally(false);
     SetAllowOpeningPauseMenu(false);
     _currentPlayer = player;
     set_active(_regularEvolutionsRoot, true);
@@ -1084,7 +1097,7 @@ void EvolutionPickerUI::DoShow(int evolutionMode, PlayerCharacter* player, std::
 
 void EvolutionPickerUI::Hide() {
     // C#-ok: Disable, SetCallbacks (the IChoiceSelectionPanelActions callbacks: HandleInput reads the pad while shown)
-    // C#-ok: _cardClickedEventBinder, _additionalCardUiEventBinder, _generalEventBinder, _specializationPickerEventBinder, _lastValidGamepadEquippableAbilitySelected, _lastValidEquippableHudSlotHoveredOver, _draggableGhostSlot, SelectHudSlot, _uiDefaultInputActions, CleanupPoll, IsAllowedToShowGlobally (bindings: the card events are unbound below; the mouse drag & drop, Twitch)
+    // C#-ok: _cardClickedEventBinder, _additionalCardUiEventBinder, _generalEventBinder, _specializationPickerEventBinder, _lastValidGamepadEquippableAbilitySelected, _lastValidEquippableHudSlotHoveredOver, _draggableGhostSlot, SelectHudSlot, _uiDefaultInputActions, CleanupPoll (bindings: the card events are unbound below; the mouse drag & drop, Twitch)
     if (_specializationPickerUI) _specializationPickerUI->Hide();
     set_active(_regularEvolutionsRoot, false);
     set_active(_quickLevelUpsRoot, false);
@@ -1117,6 +1130,7 @@ void EvolutionPickerUI::Hide() {
     set_active(_evolutionsPopup, false);
     set_active(_secondaryStatsPopup, false);
     if (_canvas) _canvas->setEnabled(false);
+    ShortcutHint::SetIsAllowedToShowGlobally(true);
     SetAllowOpeningPauseMenu(true);
     WorldEvents::EvolutionScreenClosed.invoke();
 }
@@ -1377,7 +1391,7 @@ void EvolutionPickerUI::OnEvolutionScreenRarityTriggered(int rarityToReveal) {
 
 // all cards shown: the buttons wake up, the skip button (when allowed), the quick level ups toggle; a forced evolution picks itself
 void EvolutionPickerUI::FinishedRevealingCards() {
-    // C#-ok: set_runInBackground, IsAllowedToShowGlobally, set_IsAllowedToShowSeal, IsConnected, TryStartEvolutionPoll, StartTrackingPoll, CleanupPoll, _stubbornMpIcon, OnEvolutionScreenRarityTriggered (Twitch, genetics)
+    // C#-ok: set_runInBackground, set_IsAllowedToShowSeal, IsConnected, TryStartEvolutionPoll, StartTrackingPoll, CleanupPoll, _stubbornMpIcon, OnEvolutionScreenRarityTriggered (Twitch, genetics)
     if (!_hasRevealedAnyCards) {
         _hasRevealedAnyCards = true;
         EnemyDirector* ed = EnemyDirector::instance();
@@ -1394,6 +1408,7 @@ void EvolutionPickerUI::FinishedRevealingCards() {
         _upgradeAndRerollAnimator->setBool(IS_SHOWING_ANIM_PARAM_HASH, true);
     KillCoForceRevealCardsCoroutine();
     if (_currentAttackOrDashPanelState == Panel_HideAll) RefreshPanelStateToShowBiggestUnlockedEquipment();
+    ShortcutHint::SetIsAllowedToShowGlobally(true);
     RefreshQuickLevelUpsShowing();
     if (!_isForcingASingleEvolutionToAutoGain) return;
     if (!_availableCards.empty()) {
@@ -1644,11 +1659,41 @@ void EvolutionPickerUI::update() {
 
 // the ChoiceSelectionPanel actions on the gamepad: X (QuickSelect) continues or skips, holding LT / RT rerolls / upgrades, Y flips the
 // selected card; the gamepad selection is the hover.  (Select 1st..3rd Choice are keyboard only.)
-void EvolutionPickerUI::HandleInput() {
-    // C#-ok: OnQuickSelect, OnReroll, OnUpgrade, OnFlipCard, ShortcutHint (the IChoiceSelectionPanelActions callbacks)
+// the ChoiceSelectionPanel actions as InputAction.CallbackContext phases: a button press starts and performs; Reroll /
+// Upgrade have a Hold interaction (performed after the hold time, canceled when released before it)
+static EvolutionPickerUI::ActionContext press_context(InputAction* action) {
+    EvolutionPickerUI::ActionContext c;
+    if (action && action->wasPressedThisFrame()) c.started = c.performed = true;
+    return c;
+}
+
+static EvolutionPickerUI::ActionContext hold_context(InputAction* action, float& held, bool& performed) {
+    EvolutionPickerUI::ActionContext c;
+    if (action && action->isPressed()) {
+        if (action->wasPressedThisFrame()) {
+            held = 0;
+            performed = false;
+            c.started = true;
+        }
+        held += Time::unscaledDeltaTime;
+        if (!performed && held >= DEFAULT_HOLD_TIME) {
+            performed = true;
+            c.performed = true;
+        }
+    } else if (action && action->wasReleasedThisFrame() && !performed) {
+        c.canceled = true;
+    }
+    return c;
+}
+
+static bool is_input_blocked() {
     WorldGuiManager* gui = WorldGuiManager::instance();
-    if (gui && gui->IsPaused()) return;
-    // hover: the selected card
+    return !gui || gui->IsPauseOrCharacterScreenOrCodexOpen();
+}
+
+void EvolutionPickerUI::HandleInput() {
+    // C#-ok: OnSelect1stChoice, OnSelect2ndChoice, OnSelect3rdChoice (the keyboard's number shortcuts)
+    // hover: the selected card, specialisation or unlocked equipment
     GameObject* selected = EventSystem::get().selectedObject();
     if (selected != m_lastSelected.get()) {
         GameObject* previous = m_lastSelected.get();
@@ -1667,47 +1712,177 @@ void EvolutionPickerUI::HandleInput() {
         SpecializationChoiceCardUI* newSpec = selected ? selected->getComponent<SpecializationChoiceCardUI>() : 0;
         if (oldSpec) oldSpec->OnPointerExit();
         if (newSpec) newSpec->OnPointerEnter();
+        AUnlockedSlot* oldSlot = previous ? previous->getComponent<AUnlockedSlot>() : 0;
+        AUnlockedSlot* newSlot = selected ? selected->getComponent<AUnlockedSlot>() : 0;
+        if (oldSlot) OnUnlockedAbilityFinishedHover(oldSlot);
+        if (newSlot) OnUnlockedAbilityStartHover(newSlot);
     }
     InputSystem& in = input();
-    float dt = Time::unscaledDeltaTime;
-    InputAction* quick = in.action("ChoiceSelectionPanel", "Quick Select");
-    if (quick && quick->wasPressedThisFrame()) {
-        if (_continueButton && _continueButton->activeInHierarchy()) {
+    OnQuickSelect(press_context(in.action("ChoiceSelectionPanel", "Quick Select")));
+    OnReroll(hold_context(in.action("ChoiceSelectionPanel", "Reroll"), m_rerollHeld, m_rerollDone));
+    OnUpgrade(hold_context(in.action("ChoiceSelectionPanel", "Upgrade"), m_upgradeHeld, m_upgradeDone));
+    OnFlipCard(press_context(in.action("ChoiceSelectionPanel", "FlipCard")));
+    OnSecondaryEquip(press_context(in.action("ChoiceSelectionPanel", "SecondaryEquip")));
+    OnUltimateEquip(press_context(in.action("ChoiceSelectionPanel", "UltimateEquip")));
+    OnToggleLeftPanel(press_context(in.action("ChoiceSelectionPanel", "ToggleLeftPanel")));
+    OnToggleRightPanel(press_context(in.action("ChoiceSelectionPanel", "ToggleRightPanel")));
+}
+
+// continue (the loadout panel) or skip (a genetic allows it) on the pad; the keyboard holds the shortcut
+void EvolutionPickerUI::OnQuickSelect(const ActionContext& context) {
+    // C#-ok: Log, GetType, Format, get_action, IsInForceChoiceTwitchMode, IsPauseOrCharacterScreenOrCodexOpen (the shortcut logs; Twitch; is_input_blocked)
+    bool isGamepad = GameInput::ActiveDevice() == GameDevice_Gamepad;
+    if (isGamepad && !context.performed) return;
+    if (is_input_blocked()) return;
+    bool isContinueShown = _continueButton && _continueButton->activeInHierarchy();
+    bool isSkipShown = _skipEvolutionsButton && _skipEvolutionsButton->gameObject()->activeInHierarchy();
+    if (!isContinueShown && !isSkipShown) return;
+    if (isGamepad) {
+        if (isContinueShown) {
             ConfirmClosePicker();
             return;
         }
-        if (_skipEvolutionsButton && _skipEvolutionsButton->gameObject()->activeInHierarchy() && Time::unscaledTime >= _timeRevealedAllCards + 0.25f) {
-            DoSkipEvolution();
-            return;
-        }
+        if (Time::unscaledTime < _timeRevealedAllCards + 0.25f) return;
+        DoSkipEvolution();
+        return;
     }
-    InputAction* reroll = in.action("ChoiceSelectionPanel", "Reroll");
-    if (reroll && reroll->isPressed()) {
-        m_rerollHeld += dt;
-        if (!m_rerollDone && m_rerollHeld >= DEFAULT_HOLD_TIME) {
-            m_rerollDone = true;
-            if (_rerollButton && _rerollButton->gameObject()->activeInHierarchy() && _rerollButton->interactable()) BTN_RerollEvolutions();
-        }
-    } else {
-        m_rerollHeld = 0;
-        m_rerollDone = false;
+    ShortcutHint* hint = isContinueShown ? _continueShortcutHint : _skipShortcutHint;
+    if (!hint || !hint->isActiveAndEnabled()) return;
+    if (context.started) hint->ShortcutStarted();
+    if (context.performed) {
+        hint->ShortcutCompleted();
+        if (isContinueShown) ConfirmClosePicker();
+        else DoSkipEvolution();
     }
-    InputAction* upgrade = in.action("ChoiceSelectionPanel", "Upgrade");
-    if (upgrade && upgrade->isPressed()) {
-        m_upgradeHeld += dt;
-        if (!m_upgradeDone && m_upgradeHeld >= DEFAULT_HOLD_TIME) {
-            m_upgradeDone = true;
-            if (_upgradeButton && _upgradeButton->gameObject()->activeInHierarchy() && _upgradeButton->interactable()) BTN_UpgradeEvolutions();
-        }
-    } else {
-        m_upgradeHeld = 0;
-        m_upgradeDone = false;
+    if (context.canceled) hint->ShortcutCancelled();
+}
+
+// with an unlocked dash selected on the pad: equips it; else the reroll shortcut
+void EvolutionPickerUI::OnReroll(const ActionContext& context) {
+    // C#-ok: Log, GetType, Format, get_action (the shortcut logs)
+    if (is_input_blocked()) return;
+    if (context.started && GameInput::ActiveDevice() == GameDevice_Gamepad && _lastValidGamepadEquippableAbilitySelected.valid()) {
+        AUnlockedSlot* slot = _lastValidGamepadEquippableAbilitySelected.get();
+        int evolutionAbilityId = slot->EvolutionAbilityId();
+        if (!EEvolutionAbilityIdExt::IsDash(evolutionAbilityId)) return;
+        PlayerCharacter* player = _currentAffectedPlayerCharacter.get();
+        CharacterDashManager* dm = player ? player->DashManager() : 0;
+        if (!dm || !dm->typeInfo()->isA(&PlayerDashManager::s_type)) return;
+        PlayerDashManager* pdm = static_cast<PlayerDashManager*>(dm);
+        if (pdm->HasDashEquipped(evolutionAbilityId)) return;
+        pdm->EquipDashById(evolutionAbilityId);
+        if (_onAbilityEquipEvent.valid()) _onAbilityEquipEvent.post(slot->gameObject());
+        return;
     }
-    InputAction* flip = in.action("ChoiceSelectionPanel", "FlipCard");
-    if (flip && flip->wasPressedThisFrame()) {
-        EvolutionChoiceCardUI* card = _currentHoveredCardChoice.get();
-        if (card && card->IsShowing()) card->OnPointerClick(1);
+    if (_isShowingChangeLoadoutState || !_specializationPickerUI || _specializationPickerUI->IsShowing()) return;
+    if (!_rerollButton || !_rerollButton->interactable() || !_rerollButton->isActiveAndEnabled()) return;
+    if (!_rerollShortcutHint || !_rerollShortcutHint->isActiveAndEnabled()) return;
+    if (context.started) _rerollShortcutHint->ShortcutStarted();
+    if (context.performed) {
+        _rerollShortcutHint->ShortcutCompleted();
+        RerollEvolutions();
     }
+    if (context.canceled) _rerollShortcutHint->ShortcutCancelled();
+}
+
+// with an unlocked (non ultimate) attack selected on the pad: equips it to the first slot; else the upgrade shortcut
+void EvolutionPickerUI::OnUpgrade(const ActionContext& context) {
+    // C#-ok: Log, GetType, Format, get_action (the shortcut logs)
+    if (is_input_blocked()) return;
+    if (context.started && GameInput::ActiveDevice() == GameDevice_Gamepad && _lastValidGamepadEquippableAbilitySelected.valid()) {
+        int evolutionAbilityId = _lastValidGamepadEquippableAbilitySelected.get()->EvolutionAbilityId();
+        if (!EEvolutionAbilityIdExt::IsAttack(evolutionAbilityId) || EEvolutionAbilityIdExt::IsUltimateAttack(evolutionAbilityId)) return;
+        EquipSelectedAttackToSlot(AttackSlot_Primary);
+        return;
+    }
+    if (_isShowingChangeLoadoutState || !_specializationPickerUI || _specializationPickerUI->IsShowing()) return;
+    if (_evolutionMode != EvolutionMode_Standard) return;
+    if (!_upgradeButton || !_upgradeButton->interactable() || !_upgradeButton->isActiveAndEnabled()) return;
+    if (!_upgradeShortcutHint || !_upgradeShortcutHint->isActiveAndEnabled()) return;
+    if (context.started) _upgradeShortcutHint->ShortcutStarted();
+    if (context.performed) {
+        _upgradeShortcutHint->ShortcutCompleted();
+        UpgradeEvolutions();
+    }
+    if (context.canceled) _upgradeShortcutHint->ShortcutCancelled();
+}
+
+// the hovered card turns over (not in Amnesia, where the cards stay face down)
+void EvolutionPickerUI::OnFlipCard(const ActionContext& context) {
+    if (!context.performed || ChallengeRuntimeManager::IsInChallenge(Challenge_Amnesia) || is_input_blocked()) return;
+    if (!_specializationPickerUI || _specializationPickerUI->IsShowing()) return;
+    EvolutionChoiceCardUI* card = _currentHoveredCardChoice.get();
+    if (card) card->ShowFrontCard(!card->IsShowingFrontCard());
+}
+
+void EvolutionPickerUI::EquipSelectedAttackToSlot(int attackSlot) {
+    AUnlockedSlot* slot = _lastValidGamepadEquippableAbilitySelected.get();
+    PlayerCharacter* player = _currentAffectedPlayerCharacter.get();
+    CharacterAttackManager* am = player ? player->AttackManager() : 0;
+    if (!slot || !am || !am->typeInfo()->isA(&PlayerAttackManager::s_type)) return;
+    int evolutionAbilityId = slot->EvolutionAbilityId();
+    if (am->GetAttackAbilityForSlot(attackSlot) == evolutionAbilityId) return;
+    static_cast<PlayerAttackManager*>(am)->EquipAttackToSlot(evolutionAbilityId, attackSlot);
+    if (_onAbilityEquipEvent.valid()) _onAbilityEquipEvent.post(slot->gameObject());
+}
+
+// RB: the selected unlocked (non ultimate) attack to the second slot
+void EvolutionPickerUI::OnSecondaryEquip(const ActionContext& context) {
+    // C#-ok: IsPauseOrCharacterScreenOrCodexOpen, image (is_input_blocked; IL2CPP class metadata)
+    if (!context.performed || is_input_blocked()) return;
+    if (GameInput::ActiveDevice() != GameDevice_Gamepad || !_lastValidGamepadEquippableAbilitySelected.valid()) return;
+    int evolutionAbilityId = _lastValidGamepadEquippableAbilitySelected.get()->EvolutionAbilityId();
+    if (!EEvolutionAbilityIdExt::IsAttack(evolutionAbilityId) || EEvolutionAbilityIdExt::IsUltimateAttack(evolutionAbilityId)) return;
+    EquipSelectedAttackToSlot(AttackSlot_Secondary);
+}
+
+// LB: the selected unlocked ultimate to the ultimate slot
+void EvolutionPickerUI::OnUltimateEquip(const ActionContext& context) {
+    // C#-ok: IsPauseOrCharacterScreenOrCodexOpen, image (is_input_blocked; IL2CPP class metadata)
+    if (!context.performed || is_input_blocked()) return;
+    if (GameInput::ActiveDevice() != GameDevice_Gamepad || !_lastValidGamepadEquippableAbilitySelected.valid()) return;
+    if (!EEvolutionAbilityIdExt::IsUltimateAttack(_lastValidGamepadEquippableAbilitySelected.get()->EvolutionAbilityId())) return;
+    EquipSelectedAttackToSlot(AttackSlot_Tertiary);
+}
+
+void EvolutionPickerUI::OnToggleLeftPanel(const ActionContext& context) {
+    // C#-ok: GetValue (a debug option)
+    if (!context.performed || is_input_blocked() || _isShowingChangeLoadoutState) return;
+    ToggleEvolutionsPopup(false);
+}
+
+void EvolutionPickerUI::OnToggleRightPanel(const ActionContext& context) {
+    // C#-ok: GetValue (a debug option)
+    if (!context.performed || is_input_blocked() || _isShowingChangeLoadoutState) return;
+    ToggleSecondaryStatsPopup(false);
+}
+
+void EvolutionPickerUI::ToggleEvolutionsPopup(bool forceClose) {
+    if (_evolutionsPopup) _evolutionsPopup->setActive(!_evolutionsPopup->activeInHierarchy() && !forceClose);
+}
+
+void EvolutionPickerUI::ToggleSecondaryStatsPopup(bool forceClose) {
+    if (_secondaryStatsPopup) _secondaryStatsPopup->setActive(!_secondaryStatsPopup->activeInHierarchy() && !forceClose);
+}
+
+// an unlocked attack / dash of the loadout panel: the pad's equip buttons act on it
+void EvolutionPickerUI::OnUnlockedAbilityStartHover(AUnlockedSlot* unlockedSlot) {
+    // C#-ok: BuildFullDescription, GenericTooltip.Show, SetTooltipAtBestPosition, _affinityStatUiTooltip, _specializationAbilityUiTooltip, _specializationAbilitiesData, _specializationAbilityIdDataMappings, OnAffinityStatUiFinishHover, HideAllTooltips, _abilityTooltipController (PENDING the tooltips)
+    if (!unlockedSlot) return;
+    int evolutionAbilityId = unlockedSlot->EvolutionAbilityId();
+    if (evolutionAbilityId == 0 || !PlayerCharacter::IsSpawned()) return;
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    if (!data || !data->TryGetEvolutionDataEntry(evolutionAbilityId)) return;
+    PlayerCharacter* player = _currentAffectedPlayerCharacter.get();
+    EvolutionHandler* handler = player ? player->evolutionHandler() : 0;
+    int rarity = 0;
+    if (!handler || !handler->TryGetEvolutionAbility(evolutionAbilityId) || !handler->TryGetRarityForAbility(evolutionAbilityId, rarity)) return;
+    if (GameInput::ActiveDevice() == GameDevice_Gamepad) _lastValidGamepadEquippableAbilitySelected = unlockedSlot;
+}
+
+void EvolutionPickerUI::OnUnlockedAbilityFinishedHover(AUnlockedSlot*) {
+    // C#-ok: HideAllTooltips, _abilityTooltipController, _affinityStatUiTooltip, _specializationAbilityUiTooltip (PENDING the tooltips)
+    _lastValidGamepadEquippableAbilitySelected.reset();
 }
 
 } // namespace crab

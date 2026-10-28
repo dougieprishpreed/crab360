@@ -31,6 +31,8 @@ class AUnlockedSlot;
 class UnlockedAttackSlot;
 class UnlockedDashSlot;
 class InputAction;
+class ShortcutHint;
+class AHudAbilityUI;
 
 // World.UI.Challenges.VisualConnector: a line drawn unlocked or blocked
 class VisualConnector : public Component {
@@ -104,6 +106,8 @@ public:
     // stops the reveal feedback and plays the chosen one (the picker closing on a chosen card)
     void PlayChosenFeedbackIfShown();
     Button* button() const;
+    // C#: get_ShortcutHint
+    ShortcutHint* GetShortcutHint() const { return _shortcutHint; }
 protected:
     bool m_isRevealed, m_isShowing;
     Image* _cardRevealImageRoot;
@@ -118,6 +122,7 @@ protected:
     MMFeedbacks* _onChosenFeedback;
     MMFeedbacks* _hideWhenDiscardedFeedback;
     MMFeedbacks* _hideAfterChosenFeedback;
+    ShortcutHint* _shortcutHint;
 };
 
 // World.Evolutions.UI.EvolutionChoiceCardUI: an evolution offered by the picker (front: icon, name, description, level
@@ -133,6 +138,7 @@ public:
     void Reveal(bool isGrayedOut);
     void GreyOut(float greyOutTimeOverride = -1.0f);
     void ShowFrontCard(bool isShowingFront);
+    bool IsShowingFrontCard() const;
     // C#: get_IsShowingFrontOfCard
     bool IsShowingFrontOfCard() const;
     void OnPointerEnter();
@@ -375,7 +381,28 @@ private:
     void ClosePopups();
     void SetAllowOpeningPauseMenu(bool allow);
     void ResetButtonGreyScales();
+public:
+    // InputAction.CallbackContext of the ChoiceSelectionPanel actions (HandleInput turns the pad into their phases)
+    struct ActionContext {
+        bool started, performed, canceled;
+        ActionContext() : started(false), performed(false), canceled(false) {}
+    };
+private:
     void HandleInput();
+    void OnQuickSelect(const ActionContext& context);
+    void OnReroll(const ActionContext& context);
+    void OnUpgrade(const ActionContext& context);
+    void OnFlipCard(const ActionContext& context);
+    void OnSecondaryEquip(const ActionContext& context);
+    void OnUltimateEquip(const ActionContext& context);
+    void OnToggleLeftPanel(const ActionContext& context);
+    void OnToggleRightPanel(const ActionContext& context);
+    void ToggleEvolutionsPopup(bool forceClose);
+    void ToggleSecondaryStatsPopup(bool forceClose);
+    void OnUnlockedAbilityStartHover(AUnlockedSlot* unlockedSlot);
+    void OnUnlockedAbilityFinishedHover(AUnlockedSlot* unlockedSlot);
+    // the selected unlocked attack into an attack slot of the player (the gamepad's equip buttons)
+    void EquipSelectedAttackToSlot(int attackSlot);
     // C#: get_IsAllowingRerolls, get_ShouldAllowSkipping, get_IsOddMutation, get_IsEvenOdds, get_ShouldInstantlyRevealCards,
     // get_HasRevealedAllCards, get_IsUpgradeButtonAvailable
     bool IsAllowingRerolls() const;
@@ -434,6 +461,11 @@ private:
     int _currentUpgradeCost;
     Ref<EvolutionChoiceCardUI> _chosenCard;
     bool _isShowingChangeLoadoutState;
+    ShortcutHint* _continueShortcutHint;
+    ShortcutHint* _rerollShortcutHint;
+    ShortcutHint* _upgradeShortcutHint;
+    ShortcutHint* _skipShortcutHint;
+    Ref<AUnlockedSlot> _lastValidGamepadEquippableAbilitySelected;
     std::vector<EvolutionUpgradeData>* _cachedEvolutionUpgradesToChooseFrom;
     std::vector<EvolutionUpgradeData> m_forcedEvolution;      // ShowAsChosenEvolution's list
     float _timeWhenScreenWasShown;
