@@ -34,6 +34,9 @@ private:
     static void PopulateBanList(EvolutionHandler* evolutionHandler);
     // 100 plus the linked affinities' scores (and the carcinisation bonus) as percentages; evolutions without affinities
     // grow with the player's level
+    // an affinity's points (times the percentage multiplier and the strength) / the carcinisation level's bonus onto a weight
+    static void ModifyLinkedAffinityRerollChance(int affinity, float& currentModifiedAffinityWeight, float strengthMultiplier);
+    static void ModifyCarcinisationRerollChance(float& currentModifiedAffinityWeight);
     static float CalculateEvolutionAppearWeighting(EvolutionHandler* evolutionHandler, int evolutionAbilityId,
                                                    const std::vector<int>* dispreferredEvolutionChoices);
     static bool CalculateSpecialEvolutionAbilityAppearChances_PickBasedOnWeightedAffinity(EvolutionHandler* evolutionHandler,

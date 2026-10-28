@@ -34,6 +34,7 @@ WorldStats* WorldStats::Instance() {
         g_ws = new WorldStats();
         g_ws->setSource(r, o);
         g_ws->init();
+        g_ws->m_currentAffinityPoints.SetRangeToGameplayState();
     }
     return g_ws;
 }

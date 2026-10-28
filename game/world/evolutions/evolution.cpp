@@ -9,6 +9,7 @@
 #include "../../save/save_manager.h"
 #include "../../meta/difficulties.h"
 #include <set>
+#include <algorithm>
 #include <string>
 
 namespace crab {
@@ -521,7 +522,7 @@ CRAB_DEFINE_COMPONENT(EvolutionHandler, CharacterAbility)
 CRAB_REGISTER_SCRIPT(EvolutionHandler, "EvolutionHandler")
 
 EvolutionHandler::EvolutionHandler()
-    : NumEvolutionPointsInLevel(0), EvolutionLevel(0), CanAddEvoPoints(true), MinRarityAllowed(ERarity_Common), MaxRarityAllowed(ERarity_Boss),
+    : NumEvolutionPointsInLevel(0), EvolutionLevel(0), EvolutionApexLevel(0), CanAddEvoPoints(true), MinRarityAllowed(ERarity_Common), MaxRarityAllowed(ERarity_Boss),
       IsAllowingRerolls(true), _levelUpFeedback(0), m_statCharacter(0), m_player(0), _excessPointsToAddAfterLevelUp(0), _excessPointsToAddAfterGameUnpauses(0),
       _roundingPointsRollover(0), _isInvulnerable(false), _invulnerabilityTimeRemaining(0), m_pendingApplyMode(0), m_hasVisualImpactData(false),
       m_collected(false) {}
@@ -709,32 +710,86 @@ void EvolutionHandler::IncreasePlayerEvolutionLevel() {
     if (_levelUpFeedback) _levelUpFeedback->PlayFeedbacks(transform()->position(), 1.0f);
 }
 
-void EvolutionHandler::ApplyEvolution(const EvolutionUpgradeData& up, bool shouldIncreaseLevel) {
-    if (up.EvolutionAbilityId != 0) {
-        AEvolutionAbility* a = TryGetEvolutionAbility(up.EvolutionAbilityId);
-        if (a) {
-            int rarity = up.Rarity;
-            const EvolutionAbilityIdInformationEntry* info = a->AbilityInformation();
-            if (info && rarity < info->minRarity) rarity = info->minRarity;
-            int n = crab_max(1, up.NumLevels);
-            for (int i = 0; i < n; ++i) a->AddLevel(rarity);
-            bool found = false;
-            for (u32 i = 0; i < m_unlocked.size(); ++i) if (m_unlocked[i] == a) found = true;
-            if (!found) m_unlocked.push_back(a);
-            OnEvolutionAbilityGained.invoke(this, up.EvolutionAbilityId, a->CurrentLevel());
-            if (IsPlayerCharacter()) WorldEvents::PlayerGainedEvolution.invoke(up.EvolutionAbilityId, rarity, a->CurrentLevel());
-        } else {
-            CRAB_LOG("EvolutionHandler: ability %d not found on %s\n", up.EvolutionAbilityId, gameObject()->name().c_str());
-        }
-    }
-    if (shouldIncreaseLevel) IncreasePlayerEvolutionLevel();
+// the average apex rank increase of the evolution's primary affinities (the default without any)
+static float apex_increase_for(const EvolutionAbilityIdInformationEntry* evolutionAbilityData) {
+    AffinityMappings* mappings = AffinityMappings::Instance();
+    if (!mappings || !evolutionAbilityData) return 0;
+    float a1 = 0, a2 = 0;
+    bool has1 = mappings->TryGetApexScoreForAffinity(evolutionAbilityData->primaryLinkedAffinity1, a1);
+    bool has2 = mappings->TryGetApexScoreForAffinity(evolutionAbilityData->primaryLinkedAffinity2, a2);
+    float sum = (has1 ? a1 : 0) + (has2 ? a2 : 0);
+    int count = (has1 ? 1 : 0) + (has2 ? 1 : 0);
+    return count == 0 ? mappings->_defaultApexRankIncreaseWithNoAffinitiesOnEvolution : sum / (float)count;
 }
 
-// PENDING evolution picker: the codex 'chosen' mark and the specialization's affinity score
+void EvolutionHandler::IncreaseApexScoreFromAbility(const EvolutionAbilityIdInformationEntry* evolutionAbilityData) {
+    // C#-ok: TryGetApexScoreForAffinity, _defaultApexRankIncreaseWithNoAffinitiesOnEvolution, _primaryLinkedAffinity1, _primaryLinkedAffinity2 (apex_increase_for)
+    if (!evolutionAbilityData || !AffinityMappings::Instance()) return;
+    EvolutionApexLevel += apex_increase_for(evolutionAbilityData);
+}
+
+// each of the evolution's levels: a level at the chosen rarity (raised to the evolution's minimum), the evolution's
+// affinity points and apex rank increase, and a level of the creature (shouldIncreaseLevel)
+void EvolutionHandler::ApplyEvolution(const EvolutionUpgradeData& upgradeData, bool shouldIncreaseLevel) {
+    // C#-ok: MarkEvolutionChosenFor1stTimeInRun, MarkAffinityPointChosen, CurrentCodexSaveData, _abilityRarityMappings, obj, TryGetApexScoreForAffinity, _unlockedAbilities (PENDING the codex; the ability keeps its rarity; apex_increase_for; m_unlocked)
+    int evolutionAbilityId = upgradeData.EvolutionAbilityId;
+    if (evolutionAbilityId == 0 || !EvolutionChoiceHelper::IsAllowedEvolution(this, evolutionAbilityId, ApplyMode_AllowAll, 0)) {
+        CRAB_LOG("[EvolutionHandler] Evolution %d not allowed on %s\n", evolutionAbilityId, gameObject()->name().c_str());
+        return;
+    }
+    AEvolutionAbility* ability = TryGetEvolutionAbility(evolutionAbilityId);
+    if (!ability) {
+        CRAB_LOG("[EvolutionHandler] Evolution %d not found on %s\n", evolutionAbilityId, gameObject()->name().c_str());
+        return;
+    }
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    const EvolutionAbilityIdInformationEntry* entry = data ? data->TryGetEvolutionDataEntry(evolutionAbilityId) : 0;
+    if (!entry) {
+        CRAB_LOG("[EvolutionHandler] EvolutionData not found for %d\n", evolutionAbilityId);
+        return;
+    }
+    int rarity = upgradeData.Rarity;
+    if (rarity < entry->minRarity) {
+        CRAB_LOG("[EvolutionHandler] Tried applying too low a rarity (%d) to the Evolution %d (min %d)\n", rarity, evolutionAbilityId, entry->minRarity);
+        rarity = entry->minRarity;
+    }
+    if (std::find(m_unlocked.begin(), m_unlocked.end(), ability) == m_unlocked.end()) m_unlocked.push_back(ability);
+    WorldStats* ws = WorldStats::Instance();
+    for (int i = 0; i < upgradeData.NumLevels; ++i) {
+        ability->AddLevel(rarity);
+        CRAB_LOG("[EvolutionHandler] Evolved %s for %d to level %d\n", gameObject()->name().c_str(), evolutionAbilityId, ability->CurrentLevel());
+        if (ws) ws->CurrentAffinityPoints()->AddAffinityScore(entry);
+        EvolutionApexLevel += apex_increase_for(entry);
+        if (shouldIncreaseLevel) IncreasePlayerEvolutionLevel();
+        OnEvolutionAbilityGained.invoke(this, evolutionAbilityId, ability->CurrentLevel());
+    }
+}
+
+// a specialisation offered by the evolution at its specialisation level: the ability takes it, its hidden affinities
+// get their points
 void EvolutionHandler::ApplySpecialization(int evolutionAbilityId, int specializationId) {
-    if (HasSpecialization(specializationId)) return;
-    m_specializations.push_back(specializationId);
-    if (AEvolutionAbility* a = TryGetEvolutionAbility(evolutionAbilityId)) a->SetSpecialization(specializationId);
+    // C#-ok: BannedSpecialisations, MarkSpecializationChosenFor1stTimeInRun, CurrentCodexSaveData, SaveManager.get_Instance() (RemoteConfig; PENDING the codex)
+    AEvolutionAbility* ability = TryGetEvolutionAbility(evolutionAbilityId);
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    const EvolutionAbilityIdInformationEntry* entry = ability && data ? data->TryGetEvolutionDataEntry(evolutionAbilityId) : 0;
+    if (!entry) {
+        CRAB_LOG("[EvolutionHandler] Evolution %d not found for specialization %d\n", evolutionAbilityId, specializationId);
+        return;
+    }
+    int level = 0, s1 = 0, s2 = 0;
+    if (!entry->TryGetSpecializations(level, s1, s2) || (specializationId != s1 && specializationId != s2)) {
+        CRAB_LOG("[EvolutionHandler] Specialization %d is not one of evolution %d\n", specializationId, evolutionAbilityId);
+        return;
+    }
+    if (!HasSpecialization(specializationId)) m_specializations.push_back(specializationId);
+    ability->SetSpecialization(specializationId);
+    SpecializationAbilitiesData* specData = SpecializationAbilitiesData::Instance();
+    const SpecializationAbilityIdInformationEntry* specEntry = specData ? specData->TryGetSpecializationDataEntry(specializationId) : 0;
+    if (specEntry) {
+        WorldStats* ws = WorldStats::Instance();
+        if (!ws) return;
+        ws->CurrentAffinityPoints()->AddAffinityScore(specEntry);
+    }
     WorldEvents::PlayerChoseSpecializationLogic.invoke(evolutionAbilityId, specializationId);
 }
 

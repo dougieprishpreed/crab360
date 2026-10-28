@@ -265,6 +265,10 @@ public:
 
     int NumEvolutionPointsInLevel;
     int EvolutionLevel;
+    // the creature's apex level: every evolution level adds its primary affinities' apex rank increase (floored, the
+    // player's apex rank)
+    float EvolutionApexLevel;
+    void IncreaseApexScoreFromAbility(const EvolutionAbilityIdInformationEntry* evolutionAbilityData);
     bool CanAddEvoPoints;
     // PENDING genetics (some forbid rerolls)
     bool IsAllowingRerolls;

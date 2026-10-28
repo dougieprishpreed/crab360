@@ -269,6 +269,7 @@
     <ClCompile Include="..\..\game\world\combat\thief_attacks.cpp" />
     <ClCompile Include="..\..\game\world\damage\damage_status.cpp" />
     <ClCompile Include="..\..\game\world\events\run_events.cpp" />
+    <ClCompile Include="..\..\game\world\evolutions\affinities.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\evolution.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\evolution_choice_helper.cpp" />
     <ClCompile Include="..\..\game\world\evolutions\passives_gen.cpp" />
@@ -394,6 +395,7 @@
     <ClInclude Include="..\..\game\world\combat\thief_attacks.h" />
     <ClInclude Include="..\..\game\world\damage\damage_status.h" />
     <ClInclude Include="..\..\game\world\events\run_events.h" />
+    <ClInclude Include="..\..\game\world\evolutions\affinities.h" />
     <ClInclude Include="..\..\game\world\evolutions\evolution.h" />
     <ClInclude Include="..\..\game\world\evolutions\evolution_choice_helper.h" />
     <ClInclude Include="..\..\game\world\heat_and_cold\thermometer.h" />

@@ -144,6 +144,7 @@ void WorldGuiManager::continueOnDestroy() {
 }
 
 void WorldGuiManager::start() {
+    if (WorldStats* ws = WorldStats::Instance()) ws->CurrentAffinityPoints()->SetRangeToGameplayState();
     PlayerCharacter::OnPlayerDied.add<WorldGuiManager, &WorldGuiManager::onPlayerDied>(this);
 }
 

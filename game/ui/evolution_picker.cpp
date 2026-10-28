@@ -1,4 +1,5 @@
 #include "evolution_picker.h"
+#include <algorithm>
 #include "../world/custom_abilities.h"
 #include "shortcut_hint.h"
 #include "../input/game_input.h"
@@ -365,9 +366,18 @@ void EvolutionChoiceCardUI::Show(const EvolutionUpgradeData& upgradeData, bool i
     set_active(_attackIcon, !isUltimate && isAttack);
     set_active(_ultimateIcon, isUltimate);
     set_active(_carcinisationIcon, info->isCarcinisationAbility && currentLevelIndex < 1);
-    // PENDING affinities (AffinityMappings.GetIcon): the linked affinities' icons
-    set_active(_linkedPrimaryAffinityImage1, false);
-    set_active(_linkedPrimaryAffinityImage2, false);
+    // the primary linked affinities' icons, in the affinities' order
+    std::vector<int> affinities;
+    if (info->primaryLinkedAffinity1 != Affinity_None) affinities.push_back(info->primaryLinkedAffinity1);
+    if (info->primaryLinkedAffinity2 != Affinity_None) affinities.push_back(info->primaryLinkedAffinity2);
+    set_active(_linkedPrimaryAffinityImage1, info->primaryLinkedAffinity1 != Affinity_None);
+    set_active(_linkedPrimaryAffinityImage2, info->primaryLinkedAffinity2 != Affinity_None);
+    std::sort(affinities.begin(), affinities.end());
+    AffinityMappings* affinityMappings = AffinityMappings::Instance();
+    for (u32 i = 0; i < affinities.size() && affinityMappings; ++i) {
+        Image* image = i == 0 ? _linkedPrimaryAffinityImage1 : (i == 1 ? _linkedPrimaryAffinityImage2 : 0);
+        if (image) image->setSprite(affinityMappings->GetIcon(affinities[i]));
+    }
     if (_backCardRarityBackground) _backCardRarityBackground->ChangeRarity(rarity);
     std::string funFact = ui_loc(info->raw[kFun]);
     bool noFunFact = true;

@@ -16,15 +16,10 @@ SeedIndexRandom& EvolutionChoiceHelper::RandomProvider() {
     return s_randomProvider;
 }
 
-// PENDING affinities: WorldStats.CurrentAffinityPoints (AffinityPointsSnapshot.GetAffinityScore) is not ported, every score is 0
+// the run's affinity points (WorldStats.CurrentAffinityPoints)
 static int affinity_score(int affinity) {
-    (void)affinity;
-    return 0;
-}
-
-// World.Evolutions.Affinities.AffinityMappings (GlobalGameDataHolder._affinityMappings)
-static float affinity_mappings_float(const char* field) {
-    return GlobalGameData::field("_affinityMappings")[field].asFloat();
+    WorldStats* ws = WorldStats::Instance();
+    return ws ? ws->CurrentAffinityPoints()->GetAffinityScore(affinity) : 0;
 }
 
 static bool contains(const std::vector<int>* list, int id) {
@@ -102,8 +97,22 @@ void EvolutionChoiceHelper::PopulateBanList(EvolutionHandler* evolutionHandler) 
     }
 }
 
+void EvolutionChoiceHelper::ModifyLinkedAffinityRerollChance(int affinity, float& currentModifiedAffinityWeight, float strengthMultiplier) {
+    // C#-ok: GetAffinityScore, CurrentAffinityPoints (affinity_score)
+    if (affinity == Affinity_None) return;
+    AffinityMappings* mappings = AffinityMappings::Instance();
+    if (!mappings) return;
+    currentModifiedAffinityWeight += (float)affinity_score(affinity) * mappings->_affinityPointToPercentageMultiplier * strengthMultiplier;
+}
+
+void EvolutionChoiceHelper::ModifyCarcinisationRerollChance(float& currentModifiedAffinityWeight) {
+    // C#: WorldStats.GetCarcinisationRerollChance
+    if (WorldStats* ws = WorldStats::Instance()) currentModifiedAffinityWeight += (float)ws->CarcinisationLevel * ws->CarcinisationEvolutionsBonus;
+}
+
 float EvolutionChoiceHelper::CalculateEvolutionAppearWeighting(EvolutionHandler* evolutionHandler, int evolutionAbilityId,
                                                                const std::vector<int>* dispreferredEvolutionChoices) {
+    // C#-ok: _evolutionAbilityIdDataMappings, GetAffinityScore, CurrentAffinityPoints, GetCarcinisationRerollChance (EvolutionAbilitiesData.TryGetEvolutionDataEntry; the Modify* helpers)
     EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
     const EvolutionAbilityIdInformationEntry* info = data ? data->TryGetEvolutionDataEntry(evolutionAbilityId) : 0;
     if (!info) {
@@ -113,21 +122,20 @@ float EvolutionChoiceHelper::CalculateEvolutionAppearWeighting(EvolutionHandler*
     // Even Odds doubles the affinities' pull
     float challengeMultiplier = ChallengeRuntimeManager::IsInChallenge(Challenge_EvenOdds) ? 2.0f : 1.0f;
     float strength = challengeMultiplier * info->linkedAffinityStrengthMultiplier;
-    float toPercentage = affinity_mappings_float("_affinityPointToPercentageMultiplier");
     float percentage = 0;
-    if (info->primaryLinkedAffinity1 != 0) percentage += (float)affinity_score(info->primaryLinkedAffinity1) * toPercentage * strength;
-    if (info->primaryLinkedAffinity2 != 0) percentage += (float)affinity_score(info->primaryLinkedAffinity2) * toPercentage * strength;
+    ModifyLinkedAffinityRerollChance(info->primaryLinkedAffinity1, percentage, strength);
+    ModifyLinkedAffinityRerollChance(info->primaryLinkedAffinity2, percentage, strength);
     for (u32 i = 0; i < info->hiddenLinkedAffinities.size(); ++i)
-        if (info->hiddenLinkedAffinities[i] != 0)
-            percentage += (float)affinity_score(info->hiddenLinkedAffinities[i]) * toPercentage * challengeMultiplier;
-    if (info->isCarcinisationAbility)
-        if (WorldStats* ws = WorldStats::Instance()) percentage += (float)ws->CarcinisationLevel * ws->CarcinisationEvolutionsBonus;
+        ModifyLinkedAffinityRerollChance(info->hiddenLinkedAffinities[i], percentage, challengeMultiplier);
+    if (info->isCarcinisationAbility) ModifyCarcinisationRerollChance(percentage);
     float weight = percentage / 100.0f * 100.0f + 100.0f;
     if (contains(dispreferredEvolutionChoices, evolutionAbilityId)) {
         weight *= 0.01f;
     } else if (info->primaryLinkedAffinity1 == 0 && info->primaryLinkedAffinity2 == 0 && !info->isCarcinisationAbility) {
         // neutral evolutions grow with the player's level
-        weight = (float)evolutionHandler->EvolutionLevel * affinity_mappings_float("_neutralAffinityPercentageIncreasePerLevelUp") * weight + weight;
+        AffinityMappings* mappings = AffinityMappings::Instance();
+        float perLevel = mappings ? mappings->_neutralAffinityPercentageIncreasePerLevelUp : 0;
+        weight = (float)evolutionHandler->EvolutionLevel * perLevel * weight + weight;
     }
     return weight <= 0 ? 0.0f : weight;
 }
@@ -135,6 +143,7 @@ float EvolutionChoiceHelper::CalculateEvolutionAppearWeighting(EvolutionHandler*
 // the affinity scores (relative to the lowest one) weigh the evolution's special roll chances
 bool EvolutionChoiceHelper::CalculateSpecialEvolutionAbilityAppearChances_PickBasedOnWeightedAffinity(EvolutionHandler*,
     const EvolutionAbilityIdInformationEntry& info, float& specialWeightedChanceToAppear) {
+    // C#-ok: GetAffinityScore, CurrentAffinityPoints, WorldStats.get_Instance() (affinity_score)
     int scores[5] = { affinity_score(2), affinity_score(1), affinity_score(4), affinity_score(3), affinity_score(5) };
     int lowest = scores[0];
     for (int i = 1; i < 5; ++i) lowest = crab_min(lowest, scores[i]);

@@ -13,7 +13,7 @@ Event3<const std::vector<BossSpawnInfo>*, int, int> WorldEvents::BossFightEnded;
 Event0 WorldEvents::BossFruitDropped;
 Event3<int, PlayerCharacter*, int> WorldEvents::PlayerEvolutionStarted;
 Event1<PlayerCharacter*> WorldEvents::PlayerEvolutionFinished;
-Event3<int, int, int> WorldEvents::PlayerGainedEvolution;
+Event2<int, int> WorldEvents::AffinityPointChanged;
 Event0 WorldEvents::BeforePlayerSpawned;
 Event0 WorldEvents::BeforeMapSetupStarted;
 TriggerWhenReadyEvent WorldEvents::TriggerWhenGameReady;

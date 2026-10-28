@@ -734,7 +734,7 @@ void PlayerCharacter::OnDeathAnimFinished() {
 // ======================================================================= PlayerCharacter as IAttackableEntity
 // EvolutionHandler.EvolutionApexLevel (affinity apex scores per evolution) isn't ported yet: approximated by the
 // number of evolutions gained
-int PlayerCharacter::ApexRank() const { return _evolutionHandler ? crab_max(0, _evolutionHandler->EvolutionLevel - 1) : 0; }
+int PlayerCharacter::ApexRank() const { return _evolutionHandler ? (int)floorf(_evolutionHandler->EvolutionApexLevel) : 0; }
 
 StatCharacter* PlayerCharacter::RootCharmedBy() const {
     ACharmController* cc = CharmController();

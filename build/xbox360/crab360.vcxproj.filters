@@ -489,6 +489,9 @@
     <ClCompile Include="..\..\game\world\events\run_events.cpp">
       <Filter>game\world\events</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\evolutions\affinities.cpp">
+      <Filter>game\world\evolutions</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\evolutions\evolution.cpp">
       <Filter>game\world\evolutions</Filter>
     </ClCompile>
@@ -859,6 +862,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\world\events\run_events.h">
       <Filter>game\world\events</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\evolutions\affinities.h">
+      <Filter>game\world\evolutions</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\evolutions\evolution.h">
       <Filter>game\world\evolutions</Filter>

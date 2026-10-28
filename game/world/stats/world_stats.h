@@ -3,6 +3,7 @@
 #define CRAB_WORLD_STATS_H
 
 #include "stats.h"
+#include "../evolutions/affinities.h"
 
 namespace crab {
 
@@ -25,6 +26,8 @@ class WorldStats : public ScriptableObject {
     CRAB_DECLARE_SO(WorldStats)
 public:
     static WorldStats* Instance();
+    // C#: get_CurrentAffinityPoints
+    AffinityPointsSnapshot* CurrentAffinityPoints() { return &m_currentAffinityPoints; }
     static void ResetToOriginal();         // start of a run
     // the run's copy is dropped with the map (MapGenerator.ContinueOnDestroy): the next run starts from the original
     static void NukeExistingStats();
@@ -110,6 +113,7 @@ public:
     int AddMutagenPoints(int value);
     // C#: set_CurrentNumMutagenPoints (0..999; WorldEvents.NumMutagenPointsAvailableChanged)
     void SetCurrentNumMutagenPoints(int value);
+    AffinityPointsSnapshot m_currentAffinityPoints;
 };
 
 } // namespace crab

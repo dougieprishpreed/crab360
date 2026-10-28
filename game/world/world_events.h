@@ -32,7 +32,7 @@ struct WorldEvents {
     static Event3<int, PlayerCharacter*, int> PlayerEvolutionStarted;
     static Event1<PlayerCharacter*> PlayerEvolutionFinished;
     // (abilityId, rarity, newLevel)
-    static Event3<int, int, int> PlayerGainedEvolution;
+    static Event2<int, int> AffinityPointChanged;     // EAffinity, the points
     // (EEvolutionAbilityId, ESpecializationAbilityId)
     static Event2<int, int> PlayerChoseSpecializationLogic;
     // right before the run's player is spawned (the run difficulty is applied here)
