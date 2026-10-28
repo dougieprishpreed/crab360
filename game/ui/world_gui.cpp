@@ -39,6 +39,7 @@ CRAB_REGISTER_SCRIPT(PlayerDashAbilityUsageFeedback, "World.UI.AbilityUsageFeedb
 CRAB_REGISTER_SCRIPT(PlayerAttackAbilityUsageFeedback, "World.UI.AbilityUsageFeedback.PlayerAttackAbilityUsageFeedback")
 CRAB_REGISTER_SCRIPT(HudAbilityManager, "World.UI.HudAbilityManager")
 CRAB_DEFINE_COMPONENT(RarityUISwapper, Component)
+CRAB_DEFINE_COMPONENT(ButtonStateVisualModifier, Component)
 CRAB_REGISTER_SCRIPT(ButtonStateVisualModifier, "World.UI.ButtonStateVisualModifier")
 CRAB_REGISTER_SCRIPT(RarityUISwapper, "World.UI.RarityUISwapper")
 
@@ -149,6 +150,7 @@ void WorldGuiManager::start() {
 }
 
 bool WorldGuiManager::IsPaused() const { return Pause && Pause->IsOpen(); }
+bool WorldGuiManager::IsOnCombatScreen() const { return ScreenManagement::ActiveScreenCount() == 0 && Time::timeScale > 0; }
 bool WorldGuiManager::IsShowingEvolutionPickerScreen() const { return EvolutionPicker && EvolutionPicker->gameObject()->activeInHierarchy(); }
 void WorldGuiManager::ClosePauseScreen() { if (Pause && Pause->IsOpen()) Pause->Close(); }
 

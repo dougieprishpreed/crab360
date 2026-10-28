@@ -218,6 +218,7 @@
     <ClCompile Include="..\..\game\ui\ui_script.cpp" />
     <ClCompile Include="..\..\game\ui\world_gui.cpp" />
     <ClCompile Include="..\..\game\world\custom_abilities.cpp" />
+    <ClCompile Include="..\..\game\world\interactable.cpp" />
     <ClCompile Include="..\..\game\world\player_test_hooks.cpp" />
     <ClCompile Include="..\..\game\world\target_cursor.cpp" />
     <ClCompile Include="..\..\game\world\world_events.cpp" />
@@ -345,6 +346,7 @@
     <ClInclude Include="..\..\game\ui\ui_script.h" />
     <ClInclude Include="..\..\game\ui\world_gui.h" />
     <ClInclude Include="..\..\game\world\custom_abilities.h" />
+    <ClInclude Include="..\..\game\world\interactable.h" />
     <ClInclude Include="..\..\game\world\player_test_hooks.h" />
     <ClInclude Include="..\..\game\world\target_cursor.h" />
     <ClInclude Include="..\..\game\world\world_events.h" />

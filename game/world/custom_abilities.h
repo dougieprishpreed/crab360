@@ -3,16 +3,19 @@
 //   AutoRetaliate -> spines: whoever hits the owner with a physical contact attack takes a share of the damage back
 //                    (optionally poison); with an EffectArea a dodged hit retaliates on the nearest valid enemy
 //   ToggleStatsScreen -> the player's Pause button opens / closes the pause screen (the picker forbids it while shown)
+//   PlayerInteraction -> the nearest interactable the player touches is focused; the Interact button uses it
 #ifndef CRAB_CUSTOM_ABILITIES_H
 #define CRAB_CUSTOM_ABILITIES_H
 
 #include "../tde/tde.h"
 #include "../world/stats/stats.h"
 #include "characters/effect_area.h"
+#include "interactable.h"
 
 namespace crab {
 
 class CharacterAttackManager;
+class PlayerCharacter;
 class CharacterDashManager;
 class StatCharacter;
 
@@ -55,6 +58,32 @@ private:
     Ref<EffectArea> _effectArea;
     Ref<Health> m_dodgeHealth;
     bool m_boundHealth;
+};
+
+// World.CustomTDEAbilities.PlayerInteraction: the interactables in the player's trigger; the nearest one that can interact
+// is focused (not while stunned) and the Interact button interacts with it on the combat screen
+class PlayerInteraction : public CharacterAbility {
+    CRAB_DECLARE_COMPONENT(PlayerInteraction)
+public:
+    PlayerInteraction() : _playerCharacter(0), m_boundStatus(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void Initialization();
+    void onDestroy();
+    void onTriggerEnter2D(Collider2D* other);
+    void onTriggerExit2D(Collider2D* other);
+    void HandleInput();
+    // C#: get_CurrentInteractable
+    IPlayerInteractable* CurrentInteractable() const { return as_interactable(_currentInteractable); }
+private:
+    void OnStatusAdded(int status);
+    void OnStatusRemoved(int status);
+    void RecalculateCurrentInteractable();
+    void OnCurrentInteractableStateChanged(IPlayerInteractable* currentInteractable);
+    static IPlayerInteractable* as_interactable(const Ref<Component>& c);
+    PlayerCharacter* _playerCharacter;
+    Ref<Component> _currentInteractable;
+    std::vector<Ref<Component> > _possibleInteractables;
+    bool m_boundStatus;
 };
 
 // World.CustomTDEAbilities.ToggleStatsScreen: the InputManager's Pause / CharacterScreen buttons, on their way down

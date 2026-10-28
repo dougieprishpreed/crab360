@@ -1,5 +1,8 @@
 #include "custom_abilities.h"
 #include "../ui/world_gui.h"
+#include "time/time_manager.h"
+#include "characters/stat_character.h"
+#include <float.h>
 #include "characters/stat_character.h"
 #include "combat/combat.h"
 #include "damage/damage_status.h"
@@ -10,6 +13,9 @@ namespace crab {
 
 CRAB_DEFINE_COMPONENT(AutoRetaliate, CharacterAbility)
 CRAB_REGISTER_SCRIPT(AutoRetaliate, "World.CustomTDEAbilities.AutoRetaliate")
+CRAB_DEFINE_COMPONENT(PlayerInteraction, CharacterAbility)
+CRAB_REGISTER_SCRIPT(PlayerInteraction, "World.CustomTDEAbilities.PlayerInteraction")
+CRAB_DEFINE_COMPONENT(ToggleStatsScreen, CharacterAbility)
 CRAB_REGISTER_SCRIPT(ToggleStatsScreen, "World.CustomTDEAbilities.ToggleStatsScreen")
 
 static u32 spines_anim_hash() {
@@ -241,6 +247,126 @@ void ToggleStatsScreen::HideCharacterScreen() {
 
 void ToggleStatsScreen::ToggleAudio(bool) {
     // PENDING MMSoundManager: the track mute / unmute events (the game's own audio is Wwise; the MMSoundManager tracks are unported)
+}
+
+// ======================================================================= PlayerInteraction
+void PlayerInteraction::load(LoadContext& ctx, const Node& d) {
+    CharacterAbility::load(ctx, d);
+    static const Key kPlayer("_playerCharacter");
+    _playerCharacter = ctx.get<PlayerCharacter>(d[kPlayer]);
+}
+
+void PlayerInteraction::Initialization() {
+    CharacterAbility::Initialization();
+    if (!_playerCharacter || m_boundStatus) return;
+    _playerCharacter->Status().OnStatusAdded.add<PlayerInteraction, &PlayerInteraction::OnStatusAdded>(this);
+    _playerCharacter->Status().OnStatusRemoved.add<PlayerInteraction, &PlayerInteraction::OnStatusRemoved>(this);
+    m_boundStatus = true;
+}
+
+void PlayerInteraction::onDestroy() {
+    // C#-ok: UnBind (the events are removed here)
+    if (m_boundStatus && _playerCharacter) {
+        _playerCharacter->Status().OnStatusAdded.remove<PlayerInteraction, &PlayerInteraction::OnStatusAdded>(this);
+        _playerCharacter->Status().OnStatusRemoved.remove<PlayerInteraction, &PlayerInteraction::OnStatusRemoved>(this);
+    }
+    if (IPlayerInteractable* current = as_interactable(_currentInteractable))
+        current->OnInteractStateChanged().remove<PlayerInteraction, &PlayerInteraction::OnCurrentInteractableStateChanged>(this);
+    _currentInteractable.reset();
+    _possibleInteractables.clear();
+}
+
+IPlayerInteractable* PlayerInteraction::as_interactable(const Ref<Component>& c) {
+    return c.valid() ? dynamic_cast<IPlayerInteractable*>(c.get()) : 0;
+}
+
+void PlayerInteraction::onTriggerEnter2D(Collider2D* other) {
+    IPlayerInteractable* item = other ? interactable_in_parent(other->gameObject()) : 0;
+    if (!item) return;
+    Component* c = item->InteractableComponent();
+    for (u32 i = 0; i < _possibleInteractables.size(); ++i)
+        if (_possibleInteractables[i].get() == c) {
+            RecalculateCurrentInteractable();
+            return;
+        }
+    _possibleInteractables.push_back(Ref<Component>(c));
+    RecalculateCurrentInteractable();
+}
+
+void PlayerInteraction::onTriggerExit2D(Collider2D* other) {
+    IPlayerInteractable* item = other ? interactable_in_parent(other->gameObject()) : 0;
+    if (!item) return;
+    Component* c = item->InteractableComponent();
+    for (u32 i = 0; i < _possibleInteractables.size(); ++i)
+        if (_possibleInteractables[i].get() == c) {
+            _possibleInteractables.erase(_possibleInteractables.begin() + i);
+            break;
+        }
+    RecalculateCurrentInteractable();
+}
+
+void PlayerInteraction::HandleInput() {
+    // C#-ok: GetType, Format (the log)
+    if (!AbilityAuthorized()) return;
+    if (!_possibleInteractables.empty()) RecalculateCurrentInteractable();
+    if (!_inputManager || !_inputManager->ButtonDown("Interact")) return;
+    IPlayerInteractable* current = CurrentInteractable();
+    if (!current || !current->CanInteract()) return;
+    WorldGuiManager* gui = WorldGuiManager::instance();
+    TimeManager* tm = TimeManager::instance();
+    if (!gui || !gui->IsOnCombatScreen() || !tm || !tm->GameIsRunning || ScreenManagement::WasUnpausedThisFrame()) return;
+    CRAB_LOG("[PlayerInteraction] Interacted with %s\n", current->InteractableComponent()->gameObject()->name().c_str());
+    current->InteractWithPlayer();
+}
+
+void PlayerInteraction::OnStatusAdded(int status) {
+    if (status == Status_Stunned) RecalculateCurrentInteractable();
+}
+
+void PlayerInteraction::OnStatusRemoved(int status) {
+    if (status == Status_Stunned) RecalculateCurrentInteractable();
+}
+
+// the nearest interactable that can interact (none while stunned); the focus moves to it
+void PlayerInteraction::RecalculateCurrentInteractable() {
+    Ref<Component> previous = _currentInteractable;
+    for (u32 i = 0; i < _possibleInteractables.size();) {
+        if (_possibleInteractables[i].valid()) ++i;
+        else _possibleInteractables.erase(_possibleInteractables.begin() + i);
+    }
+    bool isStunned = _playerCharacter && _playerCharacter->Status().HasStatus(Status_Stunned);
+    _currentInteractable.reset();
+    if (!_possibleInteractables.empty() && !isStunned) {
+        if (_possibleInteractables.size() == 1) {
+            IPlayerInteractable* only = as_interactable(_possibleInteractables[0]);
+            if (only && only->CanInteract() && _possibleInteractables[0]->isActiveAndEnabled()) _currentInteractable = _possibleInteractables[0];
+        } else {
+            Vec3 position = transform()->position();
+            float closest = FLT_MAX;
+            for (u32 i = 0; i < _possibleInteractables.size(); ++i) {
+                IPlayerInteractable* item = as_interactable(_possibleInteractables[i]);
+                if (!item || !item->CanInteract() || !_possibleInteractables[i]->isActiveAndEnabled()) continue;
+                float distance = (_possibleInteractables[i]->transform()->position() - position).length();
+                if (distance < closest) {
+                    _currentInteractable = _possibleInteractables[i];
+                    closest = distance;
+                }
+            }
+        }
+    }
+    if (_currentInteractable.get() == previous.get()) return;
+    if (IPlayerInteractable* old = as_interactable(previous)) {
+        old->OnInteractStateChanged().remove<PlayerInteraction, &PlayerInteraction::OnCurrentInteractableStateChanged>(this);
+        old->SetIsFocusedInteractable(false);
+    }
+    if (IPlayerInteractable* current = as_interactable(_currentInteractable)) {
+        current->OnInteractStateChanged().add<PlayerInteraction, &PlayerInteraction::OnCurrentInteractableStateChanged>(this);
+        current->SetIsFocusedInteractable(true);
+    }
+}
+
+void PlayerInteraction::OnCurrentInteractableStateChanged(IPlayerInteractable* currentInteractable) {
+    if (currentInteractable) currentInteractable->SetIsFocusedInteractable(currentInteractable->CanInteract());
 }
 
 } // namespace crab

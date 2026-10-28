@@ -330,13 +330,20 @@ void ui_close_gaps(GameObject* column, UIColumnSlots& c) {
         if (c.items[i]->gameObject()->activeSelf()) c.items[i]->setAnchoredPosition(c.slots[k++]);
 }
 
+int ScreenManagement::s_framesAtUnpause = 0;
+
+bool ScreenManagement::WasUnpausedThisFrame() { return s_framesAtUnpause == (int)Time::frameCount; }
+
 void ScreenManagement::SetPausableScreenShown(const void* screen, bool shown) {
     static std::vector<const void*> s_active;   // _activePausableScreenElements
     for (u32 i = 0; i < s_active.size(); ++i)
         if (s_active[i] == screen) {
             if (shown) return;
             s_active.erase(s_active.begin() + i);
-            if (s_active.empty()) TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
+            if (s_active.empty()) {
+                s_framesAtUnpause = (int)Time::frameCount;
+                TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
+            }
             return;
         }
     if (!shown) return;

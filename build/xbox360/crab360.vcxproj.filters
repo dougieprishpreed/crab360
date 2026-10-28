@@ -336,6 +336,9 @@
     <ClCompile Include="..\..\game\world\custom_abilities.cpp">
       <Filter>game\world</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\interactable.cpp">
+      <Filter>game\world</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\player_test_hooks.cpp">
       <Filter>game\world</Filter>
     </ClCompile>
@@ -711,6 +714,9 @@
       <Filter>game\ui</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\custom_abilities.h">
+      <Filter>game\world</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\interactable.h">
       <Filter>game\world</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\player_test_hooks.h">

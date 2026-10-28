@@ -28,6 +28,8 @@ public:
     void update();
     int updateFlags() const { return WANT_UPDATE; }
     bool IsPaused() const;
+    // C#: get_IsOnCombatScreen (no UI screen open and the game not paused)
+    bool IsOnCombatScreen() const;
     // C#: get_IsShowingEvolutionPickerScreen
     bool IsShowingEvolutionPickerScreen() const;
     EvolutionPickerUI* evolutionPickerUI() const { return EvolutionPicker; }

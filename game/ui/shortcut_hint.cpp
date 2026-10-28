@@ -5,6 +5,7 @@
 
 namespace crab {
 
+CRAB_DEFINE_COMPONENT(ShortcutHint, Component)
 CRAB_REGISTER_SCRIPT(ShortcutHint, "World.UI.ShortcutHint")
 
 bool ShortcutHint::s_isAllowedToShowGlobally = true;

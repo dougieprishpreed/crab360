@@ -48,6 +48,9 @@ struct ScreenManagement {
     // _activeScreenUIs: every AUIScreen registers itself while it is shown (AUIScreen.OnEnable / OnDisable)
     static void SetScreenUIActive(const void* screen, bool active);
     static int ActiveScreenCount();
+    // C#: get_WasUnpausedThisFrame (the last pausing screen closed this frame)
+    static bool WasUnpausedThisFrame();
+    static int s_framesAtUnpause;
 };
 
 // MoreMountains.Tools.MMProgressBar (subset): fills ForegroundBar by FillAmount/LocalScale/Width/Height
