@@ -19,6 +19,7 @@ class CharacterMovement;
 class CharacterOrientation2D;
 class DamageType;
 class DamageResistanceProcessor;
+class TemporaryDamageResistanceProcessor;
 
 // TopDownMonoBehaviour / MMMonoBehaviour are plain MonoBehaviours
 typedef Component TopDownMonoBehaviour;
@@ -384,6 +385,7 @@ public:
 class DamageResistanceProcessor : public Component {
     CRAB_DECLARE_COMPONENT(DamageResistanceProcessor)
 public:
+    DamageResistanceProcessor() : AutoFillDamageResistanceList(true), IgnoreDisabledResistances(true), TemporaryProcessor(0) {}
     void load(LoadContext& ctx, const Node& d);
     void awake();
     virtual float ProcessDamage(float damage, const std::vector<TypedDamage>& typed, bool damageApplied);
@@ -392,6 +394,8 @@ public:
     bool AutoFillDamageResistanceList;
     bool IgnoreDisabledResistances;
     std::vector<DamageResistance*> PermanentDamageResistanceList;
+    // C#: TemporaryDamageResistanceProcessor
+    TemporaryDamageResistanceProcessor* TemporaryProcessor;
     std::vector<DamageResistance*> DamageResistanceList;
 };
 

@@ -398,8 +398,7 @@ static Node world_stats() {
 }
 
 DayAndNightCycleManager::DayAndNightCycleManager()
-    : m_allowed(true), m_blend(0), m_nextChange(0), m_transitioning(false), m_from(0), m_to(0), m_t(0), m_duration(0),
-      m_dayDuration(125), m_nightDuration(85), m_changeDuration(15) {}
+    : m_allowed(true), m_blend(0), m_nextChange(0), m_transitioning(false), m_from(0), m_to(0), m_t(0), m_duration(0) {}
 
 void DayAndNightCycleManager::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
@@ -414,10 +413,21 @@ void DayAndNightCycleManager::load(LoadContext& ctx, const Node& d) {
         e.night = it.value()[kNight].asColor();
         m_elements.push_back(e);
     }
-    Node ws = world_stats();
-    m_dayDuration = ws["DayDuration"].asFloat(125);
-    m_nightDuration = ws["NightDuration"].asFloat(85);
-    m_changeDuration = ws["DayNightChangeDuration"].asFloat(15);
+}
+
+float DayAndNightCycleManager::DayDuration() const {
+    WorldStats* ws = WorldStats::Instance();
+    return ws ? ws->DayDuration : world_stats()["DayDuration"].asFloat(125);
+}
+
+float DayAndNightCycleManager::NightDuration() const {
+    WorldStats* ws = WorldStats::Instance();
+    return ws ? ws->NightDuration : world_stats()["NightDuration"].asFloat(85);
+}
+
+float DayAndNightCycleManager::DayNightChangeDuration() const {
+    WorldStats* ws = WorldStats::Instance();
+    return ws ? ws->DayNightChangeDuration : world_stats()["DayNightChangeDuration"].asFloat(15);
 }
 
 void DayAndNightCycleManager::start() { InitialiseTime(); }
@@ -429,7 +439,7 @@ static float total_time() {
 
 void DayAndNightCycleManager::InitialiseTime() {
     if (!m_allowed) return;
-    m_nextChange = m_dayDuration + total_time();
+    m_nextChange = DayDuration() + total_time();
     m_transitioning = false;
     m_blend = 0;
     SetTimeOfDay(0);
@@ -440,7 +450,7 @@ float DayAndNightCycleManager::TimeUntilNextChange() const { return m_nextChange
 
 void DayAndNightCycleManager::ChangeToTimeOfDay(ETimeOfDay tod, float duration) {
     float target = tod == TOD_Nighttime ? 1.0f : 0.0f;
-    m_nextChange = total_time() + (tod == TOD_Nighttime ? m_nightDuration : m_dayDuration) + duration;
+    m_nextChange = total_time() + (tod == TOD_Nighttime ? NightDuration() : DayDuration()) + duration;
     if (duration <= 0) {
         m_blend = target;
         m_transitioning = false;
@@ -466,7 +476,12 @@ void DayAndNightCycleManager::update() {
     }
     if (!m_allowed || total_time() < m_nextChange) return;
     bool toNight = m_blend <= 0.5f;
-    ChangeToTimeOfDay(toNight ? TOD_Nighttime : TOD_Daytime, m_changeDuration);
+    ChangeToTimeOfDay(toNight ? TOD_Nighttime : TOD_Daytime, DayNightChangeDuration());
+}
+
+void DayAndNightCycleManager::AdjustNextCycleChangeTime(int timeOfDay, float timeAdjustment) {
+    bool isCurrent = timeOfDay == TOD_Daytime ? m_blend <= 0.5f : m_blend > 0.5f;
+    m_nextChange += isCurrent ? timeAdjustment : -timeAdjustment;
 }
 
 Color DayAndNightCycleManager::CurrentTint() const {

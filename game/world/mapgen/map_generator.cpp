@@ -1385,6 +1385,14 @@ void MapGenerator::InitializeMapElementsInRegion(Region* r) {
     }
 }
 
+std::set<int> MapGenerator::BannedPOIs;
+
+void MapGenerator::AddBannedPoi(int bannedPoi) {
+    // PENDING POI spawning: the banned POIs are skipped by InitializePoisInRegion, PoiMappings re-weighting
+    BannedPOIs.insert(bannedPoi);
+    CRAB_LOG("[MapGenerator] Banned POI %d\n", bannedPoi);
+}
+
 // a POI by the region's sample against the time bracket's chance (plus a pity buff that grows each region without one);
 // never in the 3x3 regions around the start
 void MapGenerator::InitializePoisInRegion(Region* r) {

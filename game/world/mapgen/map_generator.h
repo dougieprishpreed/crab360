@@ -251,6 +251,11 @@ private:
     void InitializeFoodSpawnersInRegion(Region* r);
     void InitializeMapElementsInRegion(Region* r);
     void InitializePoisInRegion(Region* r);
+public:
+    // a POI type that no longer spawns this run (C#: BannedPOIs)
+    void AddBannedPoi(int bannedPoi);
+    static std::set<int> BannedPOIs;
+private:
     bool CanCreateTileDecorationOfOverlaySizeAtGridCell(const GridCellId& topLeft, int width, int height) const;
     void CreateTileDecorationAtGridCell(Tilemap* tilemap, const GridCellId& topLeft, int width, int height, TileBase* ruleTile);
     bool IsGoodTileForPatch(const GridCellId& c, const RectInt& bounds, int terrain) const;

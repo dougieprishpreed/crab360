@@ -126,6 +126,8 @@ public:
     bool IsDaytimeAndNotStartingToFadeToNight() const { return m_blend <= 0.0f; }
     float TimeUntilNextChange() const;
     void ChangeToTimeOfDay(ETimeOfDay tod, float duration);
+    // a longer (or shorter) current day or night: the next change moves (timeOfDay: the one the adjustment is for)
+    void AdjustNextCycleChangeTime(int timeOfDay, float timeAdjustment);
     void InitialiseTime();
     // Colour multiplier currently applied to day/night tinted elements (tilemaps)
     Color CurrentTint() const;
@@ -141,7 +143,10 @@ private:
     // transition
     bool m_transitioning;
     float m_from, m_to, m_t, m_duration;
-    float m_dayDuration, m_nightDuration, m_changeDuration;
+    // WorldStats.DayDuration / NightDuration / DayNightChangeDuration (the POIs, genetics and difficulties change them)
+    float DayDuration() const;
+    float NightDuration() const;
+    float DayNightChangeDuration() const;
 };
 
 // World.TimeManagement.ChangeSpriteToneBasedOnDayNight

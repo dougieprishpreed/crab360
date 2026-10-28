@@ -127,6 +127,8 @@ void WorldStats::load(const Node& d) {
     CritterToBossDamageMultiplier = 1;
     NormalizedMaxNumEnemiesAllowed = 1;
     F(PointOfInterestSpawnChancePerRegionMultiplier, 1);
+    NumUsedCalendarStonePois = 0;
+    NumMushroomsPerRegionToSpawnMultiplier = 1;
     LastStandChanceDifficultyMultiplier = 1;
     CooldownsBetweenLastStand = 20;
     HealthMultiplierOfMainBossOnLastRegularBossFight = 1;

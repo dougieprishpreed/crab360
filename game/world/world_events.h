@@ -6,6 +6,9 @@
 
 namespace crab {
 
+class APointOfInterest;
+class APointOfInterestChoiceData;
+
 class PlayerCharacter;
 class AIDetectionController;
 class PlayerThermometer;
@@ -33,6 +36,11 @@ struct WorldEvents {
     static Event1<PlayerCharacter*> PlayerEvolutionFinished;
     // (abilityId, rarity, newLevel)
     static Event2<int, int> AffinityPointChanged;     // EAffinity, the points
+    // the player interacted with a POI (its choices) / a choice was taken (EPointOfInterest); the POI screen
+    static Event2<APointOfInterest*, std::vector<APointOfInterestChoiceData*>*> PoiInteraction;
+    static Event2<int, APointOfInterestChoiceData*> PoiWasUsed;
+    static Event0 PoiScreenShown;
+    static Event0 PoiScreenClosed;
     // (EEvolutionAbilityId, ESpecializationAbilityId)
     static Event2<int, int> PlayerChoseSpecializationLogic;
     // right before the run's player is spawned (the run difficulty is applied here)

@@ -281,6 +281,7 @@
     <ClCompile Include="..\..\game\world\mapgen\seeds.cpp" />
     <ClCompile Include="..\..\game\world\mapgen\throwable_stone.cpp" />
     <ClCompile Include="..\..\game\world\navigation\nav_grid.cpp" />
+    <ClCompile Include="..\..\game\world\pois\poi.cpp" />
     <ClCompile Include="..\..\game\world\stats\stats.cpp" />
     <ClCompile Include="..\..\game\world\stats\world_stats.cpp" />
     <ClCompile Include="..\..\game\world\stats\ai\ai_stats.cpp" />
@@ -407,6 +408,7 @@
     <ClInclude Include="..\..\game\world\mapgen\seeds.h" />
     <ClInclude Include="..\..\game\world\mapgen\throwable_stone.h" />
     <ClInclude Include="..\..\game\world\navigation\nav_grid.h" />
+    <ClInclude Include="..\..\game\world\pois\poi.h" />
     <ClInclude Include="..\..\game\world\stats\stats.h" />
     <ClInclude Include="..\..\game\world\stats\world_stats.h" />
     <ClInclude Include="..\..\game\world\stats\ai\ai_stats.h" />

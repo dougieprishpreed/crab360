@@ -1,4 +1,5 @@
 #include "tde.h"
+#include "temporary_damage_resistance.h"
 #include "../world/world_events.h"
 
 namespace crab {
@@ -608,6 +609,7 @@ void DamageResistanceProcessor::load(LoadContext& ctx, const Node& d) {
     AutoFillDamageResistanceList = d[kAF].asBool(true);
     IgnoreDisabledResistances = d[kIDR].asBool(true);
     load_component_list(ctx, d[kList], PermanentDamageResistanceList);
+    TemporaryProcessor = ctx.get<TemporaryDamageResistanceProcessor>(d["TemporaryDamageResistanceProcessor"]);
 }
 
 void DamageResistanceProcessor::awake() {

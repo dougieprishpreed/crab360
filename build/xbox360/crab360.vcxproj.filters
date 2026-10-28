@@ -136,6 +136,9 @@
     <Filter Include="game\world\navigation">
       <UniqueIdentifier>{93056FAE-32EF-5004-AFFD-D3C7F73EC7F5}</UniqueIdentifier>
     </Filter>
+    <Filter Include="game\world\pois">
+      <UniqueIdentifier>{8CFA653A-CFE5-594B-94D8-BEDC51D1FA37}</UniqueIdentifier>
+    </Filter>
     <Filter Include="game\world\stats">
       <UniqueIdentifier>{7D021BFD-2B3B-5A5C-A514-B530D3E6AF81}</UniqueIdentifier>
     </Filter>
@@ -525,6 +528,9 @@
     <ClCompile Include="..\..\game\world\navigation\nav_grid.cpp">
       <Filter>game\world\navigation</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\world\pois\poi.cpp">
+      <Filter>game\world\pois</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\world\stats\stats.cpp">
       <Filter>game\world\stats</Filter>
     </ClCompile>
@@ -898,6 +904,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\world\navigation\nav_grid.h">
       <Filter>game\world\navigation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\world\pois\poi.h">
+      <Filter>game\world\pois</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\world\stats\stats.h">
       <Filter>game\world\stats</Filter>

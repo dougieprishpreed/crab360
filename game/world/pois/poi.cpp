@@ -1,0 +1,625 @@
+#include "poi.h"
+#include "../world_events.h"
+#include "../stats/world_stats.h"
+#include "../characters/stat_character.h"
+#include "../evolutions/evolution.h"
+#include "../items/items.h"
+#include "../time/time_manager.h"
+#include "../mapgen/map_generator.h"
+#include "../mapgen/seeds.h"
+#include "../damage/damage_status.h"
+#include "../heat_and_cold/thermometer.h"
+#include "../../meta/challenges.h"
+#include "../../tde/temporary_damage_resistance.h"
+#include "../../../engine/anim/animator.h"
+#include "../../../engine/physics2d/physics2d.h"
+#include "../../../engine/data/assets.h"
+#include <math.h>
+
+namespace crab {
+
+CRAB_DEFINE_SO(AInteractablePoiData, ScriptableObject)
+CRAB_DEFINE_COMPONENT(APointOfInterest, AMapElement)
+CRAB_DEFINE_COMPONENT(AInteractablePoi, APointOfInterest)
+
+static const u32 POI_USED_ANIM_HASH = crc32_str("IsUsed");
+
+static void load_vec2int(const Node& n, int& x, int& y) {
+    static const Key kX("x"), kY("y");
+    x = n[kX].asInt();
+    y = n[kY].asInt();
+}
+
+// ======================================================================= APointOfInterestChoiceData
+APointOfInterestChoiceData::APointOfInterestChoiceData()
+    : _isIconFinal(false), _useableConstraints(0), _revealedConstraints(0), _mutagenCost(0) {}
+
+void APointOfInterestChoiceData::load(const Node& d) {
+    static const Key kTel("_choiceShortNameForTelemetry"), kName("_nameLocKey"), kDesc("_descriptionLocKey"), kImg("ChoiceImage"),
+        kFinal("_isIconFinal"), kUse("_useableConstraints"), kPre("_useablePrerequisites"), kPreLoc("_useablePrerequisitesLocKey"),
+        kRev("_revealedConstraints"), kCost("_mutagenCost");
+    _choiceShortNameForTelemetry = d[kTel].asString();
+    _nameLocKey.load(d[kName]);
+    _descriptionLocKey.load(d[kDesc]);
+    ChoiceImage = d[kImg].asRef();
+    _isIconFinal = d[kFinal].asBool();
+    _useableConstraints = load_so<ConstraintData>(d[kUse]);
+    _useablePrerequisites = d[kPre].asString();
+    _useablePrerequisitesLocKey.load(d[kPreLoc]);
+    _revealedConstraints = load_so<ConstraintData>(d[kRev]);
+    _mutagenCost = d[kCost].asInt();
+}
+
+std::string APointOfInterestChoiceData::GenerateDescription() const { return loc().get(_descriptionLocKey); }
+
+bool APointOfInterestChoiceData::DoesPassConstraints(EvolutionHandler* evolutionHandler, ConstraintData* constraints) {
+    if (!constraints) return true;
+    return evolutionHandler && constraints->PassesConstraints(evolutionHandler->statCharacter());
+}
+
+static EvolutionHandler* player_evolution_handler() {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    return p ? p->evolutionHandler() : 0;
+}
+
+bool APointOfInterestChoiceData::IsUseable() const {
+    // C#-ok: get_EvolutionHandler, _constraints (DoesPassConstraints)
+    return DoesPassConstraints(player_evolution_handler(), _useableConstraints);
+}
+
+bool APointOfInterestChoiceData::IsRevealed() const {
+    // C#-ok: get_EvolutionHandler, _constraints (DoesPassConstraints)
+    return DoesPassConstraints(player_evolution_handler(), _revealedConstraints);
+}
+
+void APointOfInterestChoiceData::Apply() {
+    if (HasMutagenCost())
+        if (WorldStats* ws = WorldStats::Instance()) ws->SetCurrentNumMutagenPoints(ws->CurrentNumMutagenPoints - MutagenCost());
+    DoApply();
+}
+
+// ======================================================================= GainExp
+void GainExp_PoiChoiceData::load(const Node& d) {
+    APointOfInterestChoiceData::load(d);
+    static const Key kType("_typeExpGain"), kFlat("_deltaFlatValue"), kPct("_percentageRemainingGainValue");
+    _typeExpGain = d[kType].asInt();
+    _deltaFlatValue = d[kFlat].asInt();
+    _percentageRemainingGainValue = d[kPct].asFloat();
+}
+
+std::string GainExp_PoiChoiceData::GenerateDescription() const {
+    // PENDING the percentage of the level shown by the PercentageOfProgressRemainingInLevel description (its {0})
+    return APointOfInterestChoiceData::GenerateDescription();
+}
+
+void GainExp_PoiChoiceData::DoApply() {
+    EvolutionHandler* h = player_evolution_handler();
+    if (!h) return;
+    int points = 0;
+    int needed = h->NumPointsTillNextLevel(), inLevel = h->NumEvolutionPointsInLevel;
+    switch (_typeExpGain) {
+    case FlatValue:
+        points = _deltaFlatValue;
+        break;
+    case ProgressToNextLevel:
+        points = needed - inLevel;
+        break;
+    case JumpLevel: {
+        // the rest of this level and the same share of the next one
+        EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+        if (!data) return;
+        int nextLevel = data->GetPointsNeededToLevelUp(h->EvolutionLevel + 1, true);
+        points = (int)floorf((float)nextLevel * ((float)inLevel / (float)needed)) + (needed - inLevel);
+        break;
+    }
+    case PercentageOfProgressRemainingInLevel:
+        points = RoundingHelpers::RoundWithChanceToInt((float)(needed - inLevel) * _percentageRemainingGainValue);
+        break;
+    default:
+        CRAB_LOG("[GainExp_PoiChoiceData] Doesn't support EExpMode %d\n", _typeExpGain);
+        return;
+    }
+    h->AddEvolutionPoints((float)points, true);
+}
+
+// ======================================================================= GainMutagen
+void GainMutagen_PoiChoiceData::load(const Node& d) {
+    APointOfInterestChoiceData::load(d);
+    static const Key kGain("_mutagenGained");
+    load_vec2int(d[kGain], _mutagenGainedMin, _mutagenGainedMax);
+}
+
+void GainMutagen_PoiChoiceData::DoApply() {
+    // C#: UnityRandomExtensions.GetRandomValueInRange (inclusive)
+    int gained = Random::range(_mutagenGainedMin, _mutagenGainedMax + 1);
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws || gained <= 0) return;
+    gained = RoundingHelpers::RoundWithChanceToInt((float)gained * ws->AdditionalMutagenPointsGainMultiplier);
+    ws->SetCurrentNumMutagenPoints(ws->CurrentNumMutagenPoints + gained);
+}
+
+// ======================================================================= HealHp
+void HealHp_PoiChoiceData::load(const Node& d) {
+    APointOfInterestChoiceData::load(d);
+    static const Key kPct("_percentMaxHpToHeal"), kTemp("_resetTemperature");
+    _percentMaxHpToHeal = d[kPct].asFloat();
+    _resetTemperature = d[kTemp].asBool();
+}
+
+void HealHp_PoiChoiceData::DoApply() {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    if (!p) return;
+    if (Health* h = p->health()) h->ReceiveHealth(h->MaximumHealth * _percentMaxHpToHeal, 0);
+    if (_resetTemperature)
+        if (ACharacterThermometer* t = p->Thermometer()) t->ResetTemperature();
+}
+
+// ======================================================================= IncreaseDayOrNighttime
+void IncreaseDayOrNighttime_PoiChoiceData::load(const Node& d) {
+    APointOfInterestChoiceData::load(d);
+    static const Key kTod("_timeOfDayToIncrease"), kInc("_timeIncrease"), kBan("_banPoiThreshold");
+    _timeOfDayToIncrease = d[kTod].asInt();
+    _timeIncrease = d[kInc].asFloat();
+    _banPoiThreshold = d[kBan].asInt();
+}
+
+int IncreaseDayOrNighttime_PoiChoiceData::BanPoiThreshold() {
+    _banPoiThreshold = 6;
+    return 6;
+}
+
+void IncreaseDayOrNighttime_PoiChoiceData::DoApply() {
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return;
+    float sign = _timeOfDayToIncrease == TOD_Daytime ? 1.0f : -1.0f;
+    ws->DayDuration += sign * _timeIncrease;
+    ws->NightDuration -= sign * _timeIncrease;
+    if (DayAndNightCycleManager* dn = DayAndNightCycleManager::instance()) dn->AdjustNextCycleChangeTime(_timeOfDayToIncrease, _timeIncrease);
+}
+
+// ======================================================================= IncreaseStat
+void IncreaseStat_PoiChoiceData::load(const Node& d) {
+    APointOfInterestChoiceData::load(d);
+    static const Key kMode("_applyMode"), kNum("_numberOfStatsToApply"), kStats("_statsToAffect");
+    _applyMode = d[kMode].asInt();
+    load_vec2int(d[kNum], _numberOfStatsToApplyMin, _numberOfStatsToApplyMax);
+    _statsToAffect.clear();
+    for (Node::Iter it = d[kStats].iter(); it.valid(); it.next()) {
+        StatIncreaseInfo info;
+        info.load(it.value());
+        _statsToAffect.push_back(info);
+    }
+}
+
+// C#: SeededRandom.PureRandom_NonSeeded
+class PureRandom_NonSeeded : public IRandomIntProvider {
+public:
+    using IRandomIntProvider::nextInt;
+    int nextInt(int maxExclusive) { return Random::range(0, maxExclusive); }
+};
+
+// Wounded runs get no HP regeneration from the POIs
+void IncreaseStat_PoiChoiceData::AccountForWounded(std::vector<StatIncreaseInfo>& statsToAffect) const {
+    if (!ChallengeRuntimeManager::IsInChallenge(Challenge_Wounded)) return;
+    for (int i = (int)statsToAffect.size() - 1; i >= 0; --i)
+        if (statsToAffect[i].StatToAffect == EStat_HpRegeneration) statsToAffect.erase(statsToAffect.begin() + i);
+}
+
+// the size changes go towards the original size: a creature at or under it shrinks, a bigger one grows (as the game)
+void IncreaseStat_PoiChoiceData::AccountForSize(std::vector<StatIncreaseInfo>& statsToAffect) const {
+    PlayerStats* stats = PlayerStats::Instance();
+    WorldStats* ws = WorldStats::Instance();
+    if (!stats || !ws) return;
+    for (u32 i = 0; i < statsToAffect.size(); ++i) {
+        StatIncreaseInfo& info = statsToAffect[i];
+        if (info.StatToAffect != EStat_Size) continue;
+        float current = stats->getStat(EStat_Size), original = ws->_originalPlayerStats.getStat(EStat_Size);
+        float flat = fabsf(info.DeltaFlatValue), pct = fabsf(info.DeltaPercentageValue);
+        if (current <= original) {
+            flat = -flat;
+            pct = -pct;
+        }
+        info.DeltaFlatValue = flat;
+        info.DeltaPercentageValue = pct;
+    }
+}
+
+void IncreaseStat_PoiChoiceData::DoApply() {
+    // C#-ok: IsUsingGenetic, StringBuilder, AppendLine, TriggerStatChanged, GenericFloatingTextInfo, _popupTextLevel (PENDING genetics' Opportunistic (doubles the deltas) and the stat change popup text)
+    PlayerStats* entityStats = PlayerStats::Instance();
+    std::vector<StatIncreaseInfo> stats(_statsToAffect.begin(), _statsToAffect.end());
+    if (_applyMode == ApplyToAll) {
+        AccountForWounded(stats);
+    } else if (_applyMode == ApplyToRandomNumber) {
+        PureRandom_NonSeeded rnd;
+        int number = rnd.nextInt(_numberOfStatsToApplyMin, _numberOfStatsToApplyMax + 1);
+        AccountForWounded(stats);
+        shuffle_deterministic(stats, rnd);
+        while ((int)stats.size() > number) stats.pop_back();
+    } else {
+        CRAB_LOG("[IncreaseStat_PoiChoiceData] Doesn't support EApplyMode %d\n", _applyMode);
+        return;
+    }
+    AccountForSize(stats);
+    for (u32 i = 0; i < stats.size(); ++i) stats[i].applyTo(entityStats);
+}
+
+// ======================================================================= TemporaryResistance
+void TemporaryResistance_PoiChoiceData::load(const Node& d) {
+    APointOfInterestChoiceData::load(d);
+    static const Key kList("_damageTypesToAffect"), kType("DamageType"), kDelta("DeltaResistancePercentage"), kTime("_damageResistanceTime");
+    _damageTypesToAffect.clear();
+    for (Node::Iter it = d[kList].iter(); it.valid(); it.next()) {
+        DamageReductionInfo info;
+        info.DamageType = it.value()[kType].asInt();
+        info.DeltaResistancePercentage = it.value()[kDelta].asFloat();
+        _damageTypesToAffect.push_back(info);
+    }
+    _damageResistanceTime = d[kTime].asFloat();
+}
+
+void TemporaryResistance_PoiChoiceData::DoApply() {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    DamageTypes* types = DamageTypes::Instance();
+    Health* h = p ? p->health() : 0;
+    if (!h || !types) return;
+    DamageResistanceProcessor* processor = h->TargetDamageResistanceProcessor;
+    if (!processor || !processor->TemporaryProcessor) return;
+    for (u32 i = 0; i < _damageTypesToAffect.size(); ++i)
+        processor->TemporaryProcessor->UpdateTemporaryDamageTypeResistance(types->GetDamageType(_damageTypesToAffect[i].DamageType),
+                                                                           _damageTypesToAffect[i].DeltaResistancePercentage, _damageResistanceTime);
+}
+
+// ======================================================================= MushroomChanceIncrease
+void MushroomChanceIncrease_PoiChoiceData::load(const Node& d) {
+    APointOfInterestChoiceData::load(d);
+    static const Key kIdent("_isAffectingIdentificationChanceMultiplier"), kIdentInc("_mushroomIdentificationChanceIncrease"),
+        kSpawn("_isAffectingSpawningRate"), kDensity("_mushroomDensityMultiplierIncrease");
+    _isAffectingIdentificationChanceMultiplier = d[kIdent].asBool();
+    _mushroomIdentificationChanceIncrease = d[kIdentInc].asFloat();
+    _isAffectingSpawningRate = d[kSpawn].asBool();
+    _mushroomDensityMultiplierIncrease = d[kDensity].asFloat();
+}
+
+void MushroomChanceIncrease_PoiChoiceData::DoApply() {
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return;
+    if (_isAffectingIdentificationChanceMultiplier) ws->MushroomIdentificationChanceMultiplier += _mushroomIdentificationChanceIncrease;
+    if (_isAffectingSpawningRate) ws->NumMushroomsPerRegionToSpawnMultiplier += _mushroomDensityMultiplierIncrease;
+}
+
+// ======================================================================= POI data assets
+#define CRAB_POI_DATA_REGISTER(Class, Base, Unity) \
+    CRAB_DEFINE_SO(Class, Base)                    \
+    CRAB_REGISTER_SCRIPTABLE(Class, Unity)
+
+CRAB_POI_DATA_REGISTER(AlgaeReef_PoiData, AInteractablePoiData, "World.POIs.AlgaeReef_PoiData")
+CRAB_POI_DATA_REGISTER(CalendarStone_PoiData, AInteractablePoiData, "World.POIs.CalendarStone_PoiData")
+CRAB_POI_DATA_REGISTER(CarvedTree_PoiData, AInteractablePoiData, "World.POIs.CarvedTree_PoiData")
+CRAB_POI_DATA_REGISTER(ChaosTree_PoiData, AInteractablePoiData, "World.POIs.ChaosTree_PoiData")
+CRAB_POI_DATA_REGISTER(GiantMushroom_PoiData, AInteractablePoiData, "World.POIs.GiantMushroom_PoiData")
+CRAB_POI_DATA_REGISTER(GrowingTree_PoiData, AInteractablePoiData, "World.POIs.GrowingTree_PoiData")
+CRAB_POI_DATA_REGISTER(HealingPond_PoiData, AInteractablePoiData, "World.POIs.HealingPond_PoiData")
+CRAB_POI_DATA_REGISTER(LotusPlant_PoiData, AInteractablePoiData, "World.POIs.LotusPlant_PoiData")
+CRAB_POI_DATA_REGISTER(MudPond_PoiData, AInteractablePoiData, "World.POIs.MudPond_PoiData")
+CRAB_POI_DATA_REGISTER(Oasis_PoiData, HealingPond_PoiData, "World.POIs.Oasis_PoiData")
+
+void AlgaeReef_PoiData::load(const Node& d) {
+    MunchChoice.load(d["MunchChoice"]);
+    PlayChoice.load(d["PlayChoice"]);
+}
+void CalendarStone_PoiData::load(const Node& d) {
+    WishForSummer.load(d["WishForSummer"]);
+    WishForWinter.load(d["WishForWinter"]);
+}
+void CarvedTree_PoiData::load(const Node& d) {
+    InvestigateChoice.load(d["InvestigateChoice"]);
+    InvestigateEndlessChoice.load(d["InvestigateEndlessChoice"]);
+    SharpenChoice.load(d["SharpenChoice"]);
+}
+void ChaosTree_PoiData::load(const Node& d) {
+    EatFruitChoice.load(d["EatFruitChoice"]);
+    LetItBeChoice.load(d["LetItBeChoice"]);
+}
+void GiantMushroom_PoiData::load(const Node& d) {
+    Study.load(d["Study"]);
+    Dip.load(d["Dip"]);
+    Spread.load(d["Spread"]);
+}
+void GrowingTree_PoiData::load(const Node& d) {
+    BPDIncreaseChoice.load(d["BPDIncreaseChoice"]);
+    BADIncreaseChoice.load(d["BADIncreaseChoice"]);
+    RandomStatIncreaseChoice.load(d["RandomStatIncreaseChoice"]);
+}
+void HealingPond_PoiData::load(const Node& d) {
+    BathingChoice.load(d["BathingChoice"]);
+    DrinkingChoice.load(d["DrinkingChoice"]);
+}
+void LotusPlant_PoiData::load(const Node& d) {
+    EatPlantChoice.load(d["EatPlantChoice"]);
+    EatPlantEndlessChoice.load(d["EatPlantEndlessChoice"]);
+    RestOnTopChoice.load(d["RestOnTopChoice"]);
+}
+void MudPond_PoiData::load(const Node& d) {
+    MudBathChoice.load(d["MudBathChoice"]);
+    ThermoregulateChoice.load(d["ThermoregulateChoice"]);
+    ScentMarkChoice.load(d["ScentMarkChoice"]);
+}
+void Oasis_PoiData::load(const Node& d) {
+    HealingPond_PoiData::load(d);
+    _foodDropChancesData = load_so<FoodDropChancesData>(d["_foodDropChancesData"]);
+}
+
+// ======================================================================= APointOfInterest
+void APointOfInterest::load(LoadContext& ctx, const Node& d) {
+    AMapElement::load(ctx, d);
+    static const Key kCol("_collider"), kAnim("_animator"), kRadius("_minRadiusToNextObject"), kStart("_startPlayingSfx"),
+        kStop("_stopPlayingSfx");
+    _collider = ctx.get<CircleCollider2D>(d[kCol]);
+    _animator = ctx.get<Animator>(d[kAnim]);
+    _minRadiusToNextObject = d[kRadius].asFloat(12);
+    _startPlayingSfx.load(d[kStart]);
+    _stopPlayingSfx.load(d[kStop]);
+}
+
+void APointOfInterest::start() {
+    // C#-ok: OnHidePoiTrackerIconsChanged (a debug option)
+}
+
+void APointOfInterest::onDestroy() {
+    // C#-ok: OnHidePoiTrackerIconsChanged (a debug option)
+    if (_isPlayingSfx) {
+        _isPlayingSfx = false;
+        _stopPlayingSfx.post(gameObject());
+    }
+    UnregisterTracking();
+}
+
+void APointOfInterest::SetIsPlayingSFX(bool isPlaying) {
+    if (isPlaying == _isPlayingSfx) return;
+    _isPlayingSfx = isPlaying;
+    const AkEventRef& e = isPlaying ? _startPlayingSfx : _stopPlayingSfx;
+    if (e.valid()) e.post(gameObject());
+}
+
+void APointOfInterest::RegisterTracking() {
+    // C#-ok: HidePoiTrackerIcons (a debug option)
+    UnregisterTracking();
+    // PENDING TargetTrackingManager: the POI's tracker icon at the screen's edge (RegisterPointOfInterest)
+}
+
+void APointOfInterest::UnregisterTracking() {
+    // PENDING TargetTrackingManager.UnregisterPointOfInterest
+    _poiRegistrationId = 0;
+}
+
+void APointOfInterest::OnReturnedBackToSpawningPool() {
+    if (_isPlayingSfx) {
+        _isPlayingSfx = false;
+        _stopPlayingSfx.post(gameObject());
+    }
+    UnregisterTracking();
+}
+
+void APointOfInterest::OnPulledFromSpawningPool() {
+    SetIsPlayingSFX(!IsUsed);
+    RegisterTracking();
+}
+
+// ======================================================================= AInteractablePoi
+void AInteractablePoi::load(LoadContext& ctx, const Node& d) {
+    APointOfInterest::load(ctx, d);
+    static const Key kPopup("_interactableElementPopup");
+    _interactableElementPopup = ctx.get<InteractableElementPopup>(d[kPopup]);
+}
+
+void AInteractablePoi::start() {
+    APointOfInterest::start();
+    WorldEvents::TriggerWhenGameReady.TriggerWhenReady<AInteractablePoi, &AInteractablePoi::OnGameReady>(this);
+}
+
+void AInteractablePoi::onDisable() { UnregisterTracking(); }
+
+void AInteractablePoi::OnGameReady() { RegisterTracking(); }
+
+void AInteractablePoi::onDestroy() {
+    // C#-ok: UnBind (the PoiWasUsed binding)
+    APointOfInterest::onDestroy();
+    if (m_boundPoiWasUsed) WorldEvents::PoiWasUsed.remove<AInteractablePoi, &AInteractablePoi::OnPoiUsed>(this);
+    m_boundPoiWasUsed = false;
+}
+
+void AInteractablePoi::OnPulledFromSpawningPool() {
+    APointOfInterest::OnPulledFromSpawningPool();
+    IsUsed = false;
+    if (_interactableElementPopup) _interactableElementPopup->SetShouldShow(false);
+}
+
+void AInteractablePoi::OnReturnedBackToSpawningPool() {
+    APointOfInterest::OnReturnedBackToSpawningPool();
+    m_onInteractStateChanged.invoke(this);
+}
+
+void AInteractablePoi::SetIsFocusedInteractable(bool isFocused) {
+    if (_interactableElementPopup) _interactableElementPopup->SetShouldShow(isFocused);
+}
+
+// the choice picker shows the POI's choices (PoiInteraction); the POI is used from then on
+void AInteractablePoi::InteractWithPlayer() {
+    PrepareForInteraction();
+    if (!m_boundPoiWasUsed) {
+        WorldEvents::PoiWasUsed.add<AInteractablePoi, &AInteractablePoi::OnPoiUsed>(this);
+        m_boundPoiWasUsed = true;
+    }
+    m_choices.clear();
+    GetChoiceData(m_choices);
+    WorldEvents::PoiInteraction.invoke(this, &m_choices);
+    IsUsed = true;
+}
+
+void AInteractablePoi::OnPoiUsed(int, APointOfInterestChoiceData*) {
+    IsUsed = true;
+    if (_animator) _animator->setBool(POI_USED_ANIM_HASH, true);
+    SetIsPlayingSFX(false);
+    if (m_boundPoiWasUsed) WorldEvents::PoiWasUsed.remove<AInteractablePoi, &AInteractablePoi::OnPoiUsed>(this);
+    m_boundPoiWasUsed = false;
+    UnregisterTracking();
+    m_onInteractStateChanged.invoke(this);
+}
+
+void AInteractablePoi::InitializeFromMapElementData(bool isUsed) {
+    IsUsed = isUsed;
+    if (_animator) _animator->setBool(POI_USED_ANIM_HASH, IsUsed);
+    SetIsPlayingSFX(!IsUsed);
+    if (!IsUsed) RegisterTracking();
+    else UnregisterTracking();
+}
+
+// ======================================================================= the simple POIs
+#define CRAB_SIMPLE_POI_DEFINE(Class, Data, Unity)                     \
+    CRAB_DEFINE_COMPONENT(Class, AInteractablePoi)                       \
+    CRAB_REGISTER_SCRIPT(Class, Unity)                                   \
+    void Class::load(LoadContext& ctx, const Node& d) {                  \
+        AInteractablePoi::load(ctx, d);                                  \
+        _data = load_so<Data>(d["_data"]);                               \
+    }
+
+CRAB_SIMPLE_POI_DEFINE(AlgaeReef_Poi, AlgaeReef_PoiData, "World.POIs.AlgaeReef_Poi")
+CRAB_SIMPLE_POI_DEFINE(CarvedTree_Poi, CarvedTree_PoiData, "World.POIs.CarvedTree_Poi")
+CRAB_SIMPLE_POI_DEFINE(ChaosTree_Poi, ChaosTree_PoiData, "World.POIs.ChaosTree_Poi")
+CRAB_SIMPLE_POI_DEFINE(GiantMushroom_Poi, GiantMushroom_PoiData, "World.POIs.GiantMushroom_Poi")
+CRAB_SIMPLE_POI_DEFINE(GrowingTree_Poi, GrowingTree_PoiData, "World.POIs.GrowingTree_Poi")
+CRAB_SIMPLE_POI_DEFINE(HealingPond_Poi, HealingPond_PoiData, "World.POIs.HealingPond_Poi")
+CRAB_SIMPLE_POI_DEFINE(LotusPlant_Poi, LotusPlant_PoiData, "World.POIs.LotusPlant_Poi")
+CRAB_SIMPLE_POI_DEFINE(MudPond_Poi, MudPond_PoiData, "World.POIs.MudPond_Poi")
+
+static bool is_endless() {
+    TimeManager* tm = TimeManager::instance();
+    return tm && tm->IsInEndlessMode();
+}
+
+void AlgaeReef_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& c) {
+    if (!_data) return;
+    c.push_back(&_data->MunchChoice);
+    c.push_back(&_data->PlayChoice);
+}
+void CarvedTree_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& c) {
+    if (!_data) return;
+    c.push_back(is_endless() ? &_data->InvestigateEndlessChoice : &_data->InvestigateChoice);
+    c.push_back(&_data->SharpenChoice);
+}
+void ChaosTree_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& c) {
+    if (!_data) return;
+    c.push_back(&_data->EatFruitChoice);
+    c.push_back(&_data->LetItBeChoice);
+}
+void GiantMushroom_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& c) {
+    if (!_data) return;
+    c.push_back(&_data->Study);
+    c.push_back(&_data->Dip);
+    c.push_back(&_data->Spread);
+}
+void GrowingTree_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& c) {
+    if (!_data) return;
+    c.push_back(&_data->BPDIncreaseChoice);
+    c.push_back(&_data->BADIncreaseChoice);
+    c.push_back(&_data->RandomStatIncreaseChoice);
+}
+void HealingPond_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& c) {
+    if (!_data) return;
+    c.push_back(&_data->BathingChoice);
+    c.push_back(&_data->DrinkingChoice);
+}
+void LotusPlant_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& c) {
+    if (!_data) return;
+    c.push_back(is_endless() ? &_data->EatPlantEndlessChoice : &_data->EatPlantChoice);
+    c.push_back(&_data->RestOnTopChoice);
+}
+void MudPond_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& c) {
+    if (!_data) return;
+    c.push_back(&_data->MudBathChoice);
+    c.push_back(&_data->ThermoregulateChoice);
+    c.push_back(&_data->ScentMarkChoice);
+}
+
+// ======================================================================= CalendarStone_Poi
+CRAB_DEFINE_COMPONENT(CalendarStone_Poi, AInteractablePoi)
+CRAB_REGISTER_SCRIPT(CalendarStone_Poi, "World.POIs.CalendarStone_Poi")
+
+void CalendarStone_Poi::load(LoadContext& ctx, const Node& d) {
+    AInteractablePoi::load(ctx, d);
+    static const Key kUsed("_usedShadowRoot"), kSummer("_summerShadow"), kWinter("_winterShadow");
+    _data = load_so<CalendarStone_PoiData>(d["_data"]);
+    _usedShadowRoot = ctx.gameObject(d[kUsed]);
+    _summerShadow = ctx.gameObject(d[kSummer]);
+    _winterShadow = ctx.gameObject(d[kWinter]);
+}
+
+void CalendarStone_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& c) {
+    if (!_data) return;
+    c.push_back(&_data->WishForSummer);
+    c.push_back(&_data->WishForWinter);
+}
+
+void CalendarStone_Poi::ShowShadow() {
+    if (_summerShadow) _summerShadow->setActive(_isWishForSummer);
+    if (_winterShadow) _winterShadow->setActive(!_isWishForSummer);
+    if (_usedShadowRoot) _usedShadowRoot->setActive(true);
+}
+
+// the wish shows in the stone's shadow; after its sixth use no more Calendar Stones come up
+void CalendarStone_Poi::OnPoiUsed(int poi, APointOfInterestChoiceData* choice) {
+    // C#-ok: AchievementsRuntimeManager (PENDING the achievements)
+    AInteractablePoi::OnPoiUsed(poi, choice);
+    IncreaseDayOrNighttime_PoiChoiceData* wish = dynamic_cast<IncreaseDayOrNighttime_PoiChoiceData*>(choice);
+    if (!wish) return;
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return;
+    if (++ws->NumUsedCalendarStonePois >= wish->BanPoiThreshold())
+        if (MapGenerator* map = MapGenerator::instance()) map->AddBannedPoi(PoiType());
+    _isWishForSummer = wish->TimeOfDayToIncrease() == TOD_Daytime;
+    ShowShadow();
+}
+
+void CalendarStone_Poi::OnReturnedBackToSpawningPool() {
+    AInteractablePoi::OnReturnedBackToSpawningPool();
+    if (_usedShadowRoot) _usedShadowRoot->setActive(false);
+}
+
+void CalendarStone_Poi::InitializeFromMapElementData(bool isUsed, bool isWishForSummer) {
+    AInteractablePoi::InitializeFromMapElementData(isUsed);
+    if (!IsUsed) return;
+    _isWishForSummer = isWishForSummer;
+    ShowShadow();
+}
+
+// ======================================================================= Oasis_Poi
+CRAB_DEFINE_COMPONENT(Oasis_Poi, AInteractablePoi)
+CRAB_REGISTER_SCRIPT(Oasis_Poi, "World.POIs.Oasis_Poi")
+
+void Oasis_Poi::load(LoadContext& ctx, const Node& d) {
+    AInteractablePoi::load(ctx, d);
+    _data = load_so<Oasis_PoiData>(d["_data"]);
+    _dropRadius = d["_dropRadius"].asVec2();
+}
+
+void Oasis_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& c) {
+    if (!_data) return;
+    c.push_back(&_data->BathingChoice);
+    c.push_back(&_data->DrinkingChoice);
+}
+
+// the oasis's food comes out the first time the player walks in
+void Oasis_Poi::onTriggerEnter2D(Collider2D* other) {
+    if (_hasSpawnedFood || !other || !other->getComponent<PlayerCharacter>()) return;
+    _hasSpawnedFood = true;
+    if (!_data || !_data->_foodDropChancesData) return;
+    int count = FoodSpawningHelpers::CalculateNumFoodItemsToDrop(_data->_foodDropChancesData->NumFoodItemsToDrop(), 1);
+    for (int i = 0; i < count; ++i) {
+        Vec2 point;
+        if (FoodSpawningHelpers::TryCalculateDropPoint(transform()->position2(), _dropRadius, point, true))
+            FoodSpawningHelpers::CreateRandomFood(_data->_foodDropChancesData, point, true);
+    }
+}
+
+} // namespace crab
