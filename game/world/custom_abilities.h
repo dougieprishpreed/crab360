@@ -2,6 +2,7 @@
 //
 //   AutoRetaliate -> spines: whoever hits the owner with a physical contact attack takes a share of the damage back
 //                    (optionally poison); with an EffectArea a dodged hit retaliates on the nearest valid enemy
+//   ToggleStatsScreen -> the player's Pause button opens / closes the pause screen (the picker forbids it while shown)
 #ifndef CRAB_CUSTOM_ABILITIES_H
 #define CRAB_CUSTOM_ABILITIES_H
 
@@ -54,6 +55,31 @@ private:
     Ref<EffectArea> _effectArea;
     Ref<Health> m_dodgeHealth;
     bool m_boundHealth;
+};
+
+// World.CustomTDEAbilities.ToggleStatsScreen: the InputManager's Pause / CharacterScreen buttons, on their way down
+class ToggleStatsScreen : public CharacterAbility {
+    CRAB_DECLARE_COMPONENT(ToggleStatsScreen)
+public:
+    ToggleStatsScreen() : MuteSfxTrackSounds(true), MuteUITrackSounds(false), MuteMusicTrackSounds(false), MuteMasterTrackSounds(false) {
+        AbilityPermitted = true;
+    }
+    void load(LoadContext& ctx, const Node& d);
+    // the button state changes come from the InputManager's update, paused or not
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+
+    bool MuteSfxTrackSounds, MuteUITrackSounds, MuteMusicTrackSounds, MuteMasterTrackSounds;
+protected:
+    void OnPauseButtonStateChange();
+    void OnCharacterScreenButtonStateChange();
+    virtual void TogglePauseScreen();
+    virtual void ToggleCharacterScreen();
+    virtual void ShowStatsScreen();
+    virtual void HideStatsScreen();
+    virtual void ShowCharacterScreen();
+    virtual void HideCharacterScreen();
+    void ToggleAudio(bool isMuting);
 };
 
 } // namespace crab

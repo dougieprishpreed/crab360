@@ -210,6 +210,7 @@
     <ClCompile Include="..\..\game\tde\tde.cpp" />
     <ClCompile Include="..\..\game\tde\temporary_damage_resistance.cpp" />
     <ClCompile Include="..\..\game\tde\weapon.cpp" />
+    <ClCompile Include="..\..\game\ui\evolution_picker.cpp" />
     <ClCompile Include="..\..\game\ui\health_bars.cpp" />
     <ClCompile Include="..\..\game\ui\main_menu.cpp" />
     <ClCompile Include="..\..\game\ui\ui_common.cpp" />
@@ -336,6 +337,7 @@
     <ClInclude Include="..\..\game\tde\tde.h" />
     <ClInclude Include="..\..\game\tde\temporary_damage_resistance.h" />
     <ClInclude Include="..\..\game\tde\weapon.h" />
+    <ClInclude Include="..\..\game\ui\evolution_picker.h" />
     <ClInclude Include="..\..\game\ui\ui_common.h" />
     <ClInclude Include="..\..\game\ui\ui_script.h" />
     <ClInclude Include="..\..\game\ui\world_gui.h" />

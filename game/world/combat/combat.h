@@ -305,6 +305,8 @@ public:
     bool HasAttackEquipped(int attackAbilityId) const { return GetSlotAssociatedWithAttack(attackAbilityId) != AttackSlot_Invalid; }
     int GetSlotAssociatedWithAttack(int attackAbilityId) const;
     int GetNumUnlockedAttacks(bool includeNormalAttackSlots = true, bool includeUltimateAttackSlots = true) const;
+    // (attack, level) of the owned attacks in the order they were gained
+    void GetUnlockedAttacks(bool includeNormalAttackSlots, bool includeUltimateAttackSlots, std::vector<std::pair<int, int> >& out) const;
     void RecalculateDamage();
     virtual void ResetAttacksToDefaultState() {}
 

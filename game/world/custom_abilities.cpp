@@ -1,4 +1,5 @@
 #include "custom_abilities.h"
+#include "../ui/world_gui.h"
 #include "characters/stat_character.h"
 #include "combat/combat.h"
 #include "damage/damage_status.h"
@@ -9,6 +10,7 @@ namespace crab {
 
 CRAB_DEFINE_COMPONENT(AutoRetaliate, CharacterAbility)
 CRAB_REGISTER_SCRIPT(AutoRetaliate, "World.CustomTDEAbilities.AutoRetaliate")
+CRAB_REGISTER_SCRIPT(ToggleStatsScreen, "World.CustomTDEAbilities.ToggleStatsScreen")
 
 static u32 spines_anim_hash() {
     static const u32 h = crc32_str("Reaction_Spines");
@@ -163,6 +165,82 @@ void AutoRetaliate::ApplyAutoRetaliateDamage(float originalDamage, Health* enemy
 void AutoRetaliate::PlayAnimation() {
     Animator* a = _optionalEnemyAnimator ? _optionalEnemyAnimator : _animator;
     if (a) a->setTrigger(spines_anim_hash());
+}
+
+// ======================================================================= ToggleStatsScreen
+void ToggleStatsScreen::load(LoadContext& ctx, const Node& d) {
+    CharacterAbility::load(ctx, d);
+    static const Key kSfx("MuteSfxTrackSounds"), kUi("MuteUITrackSounds"), kMus("MuteMusicTrackSounds"), kMas("MuteMasterTrackSounds");
+    MuteSfxTrackSounds = d[kSfx].asBool(true);
+    MuteUITrackSounds = d[kUi].asBool();
+    MuteMusicTrackSounds = d[kMus].asBool();
+    MuteMasterTrackSounds = d[kMas].asBool();
+}
+
+void ToggleStatsScreen::update() {
+    // C#: Initialization, OnDestroy (the state change delegates of InputManager.PauseButton / CharacterScreenButton)
+    // C#-ok: Initialization, OnDestroy (the CharacterAbility base runs its own)
+    if (!_inputManager) return;
+    if (_inputManager->ButtonDown("Pause")) OnPauseButtonStateChange();
+    if (_inputManager->ButtonDown("CharacterScreen")) OnCharacterScreenButtonStateChange();
+}
+
+void ToggleStatsScreen::OnPauseButtonStateChange() {
+    // C#-ok: _inputManager (update checks the button)
+    TogglePauseScreen();
+}
+void ToggleStatsScreen::OnCharacterScreenButtonStateChange() {
+    // C#-ok: _inputManager (update checks the button)
+    ToggleCharacterScreen();
+}
+
+void ToggleStatsScreen::TogglePauseScreen() {
+    // C#-ok: IsShowing, IsInputRebindigOpen, _condition (no generic popups or input rebinding screen on the console; ConditionState)
+    if (_character && _character->ConditionState.CurrentState == CharacterStates::Dead) return;
+    WorldGuiManager* gui = WorldGuiManager::instance();
+    if (!AbilityAuthorized() || !gui) return;
+    PlayAbilityStartFeedbacks();
+    if (gui->IsShowingCharacterScreen()) HideCharacterScreen();
+    else if (gui->IsShowingPauseScreen()) HideStatsScreen();
+    else ShowStatsScreen();
+}
+
+void ToggleStatsScreen::ToggleCharacterScreen() {
+    // C#-ok: IsInputRebindigOpen, _condition (no input rebinding screen on the console; ConditionState)
+    if (_character && _character->ConditionState.CurrentState == CharacterStates::Dead) return;
+    WorldGuiManager* gui = WorldGuiManager::instance();
+    if (!AbilityAuthorized() || !gui) return;
+    PlayAbilityStartFeedbacks();
+    if (gui->IsShowingCharacterScreen()) HideCharacterScreen();
+    else ShowCharacterScreen();
+}
+
+void ToggleStatsScreen::ShowStatsScreen() {
+    if (!enabled()) return;
+    ToggleAudio(true);
+    if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->SetPauseScreen(true);
+}
+
+void ToggleStatsScreen::HideStatsScreen() {
+    if (!enabled()) return;
+    ToggleAudio(false);
+    if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->SetPauseScreen(false);
+}
+
+void ToggleStatsScreen::ShowCharacterScreen() {
+    if (!enabled()) return;
+    ToggleAudio(true);
+    if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->SetCharacterScreen(true);
+}
+
+void ToggleStatsScreen::HideCharacterScreen() {
+    if (!enabled()) return;
+    ToggleAudio(false);
+    if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->SetCharacterScreen(false);
+}
+
+void ToggleStatsScreen::ToggleAudio(bool) {
+    // PENDING MMSoundManager: the track mute / unmute events (the game's own audio is Wwise; the MMSoundManager tracks are unported)
 }
 
 } // namespace crab

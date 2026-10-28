@@ -15,6 +15,7 @@ class BossEntity;
 class BasicEnemyCharacter;
 struct BossSpawnInfo;
 struct EvolutionUpgradeData;
+class EvolutionChoiceCardUI;
 
 // ERunEndReason (WorldEvents.PlayerLost argument)
 enum ERunEndReason {
@@ -58,6 +59,10 @@ struct WorldEvents {
     static Event1<int> PlayerSkippedSpecialization;
     static Event1<const std::vector<EvolutionUpgradeData>*> PlayerRerolledEvolution;
     static Event0 PlayerUpgradedAvailableEvolutions;
+    // a picker card hovered (the gamepad selection) / left
+    static Event1<EvolutionChoiceCardUI*> EvolutionChoiceCardStartHover, EvolutionChoiceCardFinishedHover;
+    // (previous, current) mutagen points (WorldStats.CurrentNumMutagenPoints)
+    static Event2<int, int> NumMutagenPointsAvailableChanged;
     static Event1<PlayerThermometer*> PlayerThermometerStateChanged;
     static Event1<PlayerThermometer*> PlayerSoakStateChanged;
     // (player, EDashAbilityId, equipped dash ability)

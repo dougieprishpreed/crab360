@@ -200,6 +200,38 @@ EvolutionUpgradeData EvolutionChoiceHelper::PickEvolutionUpgrade(EvolutionHandle
     return none;
 }
 
+EvolutionUpgradeData EvolutionChoiceHelper::GetRandomLegendaryEvolution(EvolutionHandler* evolutionHandler, const std::vector<int>& bannedEvolutions) {
+    // C#-ok: _forceAvoidAddingEvolutions, AllEvolutionIds, ListBasedSpawningPool (the data's ids in order; a local list)
+    EvolutionUpgradeData none;
+    none.NumLevels = 1;
+    TotalWeightedAmountOfEvolutionsAppearing = 0;
+    HighestWeightedAmountOfEvolutionsAppearing = 0;
+    PopulateBanList(evolutionHandler);
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    if (!evolutionHandler || !data) return none;
+    float legendaryOnlyBiasMultiplier = 1.0f;
+    if (AEvolutionAbility* outlier = evolutionHandler->TryGetEvolutionAbility(EvolutionAbility_Passive_Outlier))
+        if (outlier->CurrentLevel() > 0) legendaryOnlyBiasMultiplier = outlier->DataValueForCurrentLevel("_legendaryOnlyBiasMultiplier");
+    WeightedEvolutions candidates;
+    for (std::map<int, EvolutionAbilityIdInformationEntry>::const_iterator it = data->m_entries.begin(); it != data->m_entries.end(); ++it) {
+        int id = it->first;
+        if (contains(&bannedEvolutions, id) || evolutionHandler->HasEvolution(id)) continue;
+        if (!IsAllowedEvolution(evolutionHandler, id, s_banListCache, ApplyMode_AllowNormalEvolutions, 0)) continue;
+        float weight = CalculateEvolutionAppearWeighting(evolutionHandler, id, 0);
+        if (weight <= 0) continue;
+        if (it->second.evolutionUnlockMode == UnlockMode_BossEvolution || it->second.minRarity > ERarity_Epic) weight *= legendaryOnlyBiasMultiplier;
+        candidates.push_back(std::make_pair(id, weight));
+        TotalWeightedAmountOfEvolutionsAppearing += weight;
+        HighestWeightedAmountOfEvolutionsAppearing = crab_max(HighestWeightedAmountOfEvolutionsAppearing, weight);
+    }
+    if (candidates.empty()) return none;
+    EvolutionUpgradeData up;
+    up.EvolutionAbilityId = weighted_pick(candidates, RandomProvider());
+    up.Rarity = ERarity_Legendary;
+    up.NumLevels = 1;
+    return up;
+}
+
 // (the genetics that change the choices, Independent (1) and the legendary-only one (10), are not ported; PENDING
 // EvolutionManager.CalculateDeincentivisationFactorForEvolution: the evolution deincentivisation is off)
 void EvolutionChoiceHelper::CreateEvolutionChoices(EvolutionHandler* evolutionHandler, std::vector<EvolutionUpgradeData>& evolutionChoices,

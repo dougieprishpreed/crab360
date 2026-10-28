@@ -32,6 +32,12 @@ public:
     bool IsShowingEvolutionPickerScreen() const;
     EvolutionPickerUI* evolutionPickerUI() const { return EvolutionPicker; }
     void ClosePauseScreen();
+    // C#: get_IsShowingPauseScreen
+    bool IsShowingPauseScreen() const { return IsPaused(); }
+    // C#: get_IsShowingCharacterScreen (PENDING the character screen)
+    bool IsShowingCharacterScreen() const { return false; }
+    void SetPauseScreen(bool state);
+    void SetCharacterScreen(bool state);
     bool IsEndScreenShown() const { return m_endScreen.valid(); }
     void ShowEndScreen(bool won);
     // the living player wins while the run is going: PlayerWon, then the win screen (ERunEndReason)
@@ -88,45 +94,6 @@ private:
     u32 m_openFrame;
 };
 
-// World.Evolutions.UI.EvolutionPickerUI: cards driven by EvolutionManager choices
-class EvolutionPickerUI : public Component {
-    CRAB_DECLARE_COMPONENT(EvolutionPickerUI)
-public:
-    EvolutionPickerUI() : _evolutionCardParent(0), _rerollButton(0), _skipButton(0), m_choices(0), m_evolutionMode(0), m_shown(false),
-                          m_rerollsLeft(0), m_openFrame(0), m_revealTimer(0) {}
-    void load(LoadContext& ctx, const Node& d);
-    // EvolutionManager.CoChooseEvolution shows the choices (the manager's list: a reroll refills it)
-    void Show(int evolutionMode, PlayerCharacter* player, std::vector<EvolutionUpgradeData>* evolutions, bool isLastEvolutions);
-    void ShowAsChosenEvolution(int evolutionMode, PlayerCharacter* player, const EvolutionUpgradeData& evolution);
-    void ConfirmClosePicker();
-    void Hide();
-    bool IsShown() const { return m_shown; }
-    const std::vector<EvolutionUpgradeData>* CachedEvolutionUpgradesToChooseFrom() const { return m_choices; }
-    void update();
-    int updateFlags() const { return WANT_UPDATE; }
-    void onCard0() { choose(0); }
-    void onCard1() { choose(1); }
-    void onCard2() { choose(2); }
-    void onReroll();
-    void onSkip();
-private:
-    void choose(int i);
-    void fillCard(GameObject* card, int index);
-    void hookCards();
-    RectTransform* _evolutionCardParent;
-    Button* _rerollButton;
-    Button* _skipButton;
-    std::vector<Ref<GameObject> > m_cards;
-    std::vector<EvolutionUpgradeData>* m_choices;
-    std::vector<EvolutionUpgradeData> m_forcedChoice;
-    std::vector<int> m_evolutionsAlreadyRolled;
-    int m_evolutionMode;
-    Ref<PlayerCharacter> m_player;
-    bool m_shown;
-    int m_rerollsLeft;
-    u32 m_openFrame;
-    float m_revealTimer;     // unscaled seconds until the picker music goes to its loop
-};
 
 // World.UI.EndResultsScreen.EndResultsScreenUI (death / win prefab)
 class EndResultsScreenUI : public Component {
@@ -240,13 +207,28 @@ public:
     HudDashAbilityUI() { m_isDash = true; }
 };
 
+// World.UI.ButtonStateVisualModifier: the alpha of some images follows the button's interactable state
+class ButtonStateVisualModifier : public Component {
+    CRAB_DECLARE_COMPONENT(ButtonStateVisualModifier)
+public:
+    ButtonStateVisualModifier() : _button(0), _alphaWhenButtonEnabled(0), _alphaWhenButtonDisabled(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onEnable() { Refresh(); }
+    void Refresh();
+private:
+    Button* _button;
+    std::vector<Image*> _imagesToAffectAlpha;
+    float _alphaWhenButtonEnabled, _alphaWhenButtonDisabled;
+};
+
 // World.UI.RarityUISwapper: sprite per ERarity
 class RarityUISwapper : public Component {
     CRAB_DECLARE_COMPONENT(RarityUISwapper)
 public:
     RarityUISwapper() : _image(0) {}
     void load(LoadContext& ctx, const Node& d);
-    void SetRarity(int rarity);
+    // C#: ChangeRarity
+    void ChangeRarity(int rarity);
 private:
     Image* _image;
     ObjRef m_sprites[5];

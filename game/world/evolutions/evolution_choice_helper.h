@@ -20,6 +20,9 @@ public:
     // not banned by an owned evolution, within its upgrade limit and constraints, of the apply mode (a regular one, or a boss
     // evolution: new ones only for the branching mode, upgrades of owned ones for the regular mode) and with the flags
     static bool IsAllowedEvolution(EvolutionHandler* evolutionHandler, int evolutionAbilityId, int evolutionApplyMode, int evolutionFlag);
+    // a legendary evolution the player lacks (not banned), by the appear weightings; the boss / legendary-only ones weighed by the
+    // Outlier's bias (Outlier_EvoAbility.LegendaryOnlyBiasMultiplier).  None: id 0.
+    static EvolutionUpgradeData GetRandomLegendaryEvolution(EvolutionHandler* evolutionHandler, const std::vector<int>& bannedEvolutions);
     static bool AreLastPossibleEvolutions;
     static float TotalWeightedAmountOfEvolutionsAppearing, HighestWeightedAmountOfEvolutionsAppearing;
     static std::map<int, float> WeightedChancesOfEvolutionsAppearing;

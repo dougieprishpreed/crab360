@@ -312,6 +312,9 @@
     <ClCompile Include="..\..\game\tde\weapon.cpp">
       <Filter>game\tde</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\ui\evolution_picker.cpp">
+      <Filter>game\ui</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\ui\health_bars.cpp">
       <Filter>game\ui</Filter>
     </ClCompile>
@@ -685,6 +688,9 @@
     </ClInclude>
     <ClInclude Include="..\..\game\tde\weapon.h">
       <Filter>game\tde</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\ui\evolution_picker.h">
+      <Filter>game\ui</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\ui\ui_common.h">
       <Filter>game\ui</Filter>

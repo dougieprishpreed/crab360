@@ -25,6 +25,7 @@ public:
     int updateFlags() const { return WANT_UPDATE; }
     void continueOnDestroy();
     void StartEvolutionPickerMusic(int highestRarity);
+    void StartBossEvolutionPickerMusic();
     void MarkEvolutionPickerFirstCardRevealed(bool isInBossFight);
     void StopPoiPickerMusic();                // also how EvolutionPickerUI.ConfirmClosePicker leaves the picker music
     void MarkEnteredEndScreen();
@@ -47,7 +48,7 @@ private:
     AkEventRef _startMusicEvent, _stopMusicEvent, _stopAllSfxEvent;
     AkStateRef _gameplayPausedGameState, _gameplayPlayingGameState, _endScreenGameState;
     AkStateRef _mainMenuMusicState, _playerDiedMusicState, _endScreenMusicState, _progressScreenMusicState;
-    AkStateRef _evolutionPickerLoop, _bossFightActiveEvolutionPickerLoop, _pauseScreenState;
+    AkStateRef _evolutionPickerLoop, _bossFightActiveEvolutionPickerLoop, _pauseScreenState, _bossEvolutionPickerMusicState;
     AkStateRef _applicationFocusedState, _applicationUnfocusedState;
     AkEventRef _applicationFocusedEvent, _applicationUnfocusedEvent;
     AkStateRef _evolutionPickerRarityMusicStates[5];   // RarityMapping<State>: common, rare, epic, legendary, boss

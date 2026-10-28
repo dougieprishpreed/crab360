@@ -9,6 +9,7 @@
 
 #include "../../tde/tde.h"
 #include "../stats/world_stats.h"
+#include "../../../engine/ui/localization.h"
 #include <map>
 #include <set>
 
@@ -20,7 +21,7 @@ class EvolutionHandler;
 
 enum EAbilityCategory { AbilityCategory_Attack = 0, AbilityCategory_Dash = 1, AbilityCategory_Passive = 2 };
 // EEvolutionAbilityId / ESpecializationAbilityId values gameplay code refers to by name
-enum { Evolution_Attack_Leech = 181 };
+enum { Evolution_Attack_Leech = 181, EvolutionAbility_Passive_Outlier = 1511 };
 enum { Specialization_Leech_Vasodilators = 150, Specialization_Leech_Anaesthetic = 151 };
 enum EEvolutionApplyMode { ApplyMode_AllowNormalEvolutions = 1, ApplyMode_AllowBranchingEvolutions = 2, ApplyMode_AllowAll = 3 };
 enum EEvolutionMode { EvolutionMode_Standard = 0, EvolutionMode_Branching = 1 };
@@ -28,6 +29,15 @@ enum EEvolutionUnlockMode { UnlockMode_None = 0, UnlockMode_RegularLevelUp = 1, 
 enum EOperatorComparison { Op_Equals = 0, Op_NotEquals = 1, Op_GreaterThan = 2, Op_GreaterThanOrEquals = 3, Op_LessThan = 4,
     Op_LessThanOrEqualTo = 5 };
 bool compare_op(int op, float a, float b);
+
+// World.Evolutions.EEvolutionAbilityIdExt: which kind of ability an id is (Enum.IsDefined over EAttackAbilityId / EDashAbilityId,
+// whose None = 0 counts as both)
+struct EEvolutionAbilityIdExt {
+    static bool IsAttack(int evolutionAbilityId);
+    static bool IsDash(int evolutionAbilityId);
+    static bool IsPassive(int evolutionAbilityId) { return !IsAttack(evolutionAbilityId) && !IsDash(evolutionAbilityId); }
+    static bool IsUltimateAttack(int evolutionAbilityId) { return evolutionAbilityId >= 300 && evolutionAbilityId < 400 && IsAttack(evolutionAbilityId); }
+};
 
 // ------------------------------------------------------------------ constraints
 class AConstraint {
@@ -48,6 +58,13 @@ public:
     bool PassesConstraints(StatCharacter* character) const;
     bool IsGatedByAbility(int abilityId, int& gatedLevel) const;
     std::vector<AConstraint*> m_constraints;
+};
+
+// World.Evolutions.Constraints.OutlierEvolution_Constraint: the Outlier is offered while a legendary evolution can be rolled for it
+class OutlierEvolution_Constraint : public AConstraint {
+public:
+    bool PassesConstraint(StatCharacter* character) const;
+    static const std::vector<int>& BANNED_EVOLUTIONS_FOR_OUTLIER();
 };
 
 // ------------------------------------------------------------------ data
@@ -71,7 +88,41 @@ struct EvolutionAbilityIdInformationEntry {
     float primaryAffinity1WeightedSpecialRollChance, primaryAffinity2WeightedSpecialRollChance, affinityWeightedSpecialRollChanceMultiplier;
     std::string titleLocKey, descriptionLocKey;
     ObjRef icon;
+    bool isIconFinal;
+    bool hasSpecializations;
+    int specializationLevel, specialization1, specialization2;    // ESpecializationAbilityId
     Node raw;
+    // C#: get_MaxNumUpgrades
+    int MaxNumUpgrades() const { return isInfinitelyUpgradeable ? 0x7fffff9b : maxNumUpgrades; }
+    // the level the specialisations are offered at and the two of them (-1 / 0 without).  PENDING genetics: one of them
+    // (EGenetic 13) offers them a level earlier
+    bool TryGetSpecializations(int& level, int& specialization1Out, int& specialization2Out) const;
+    // C#: DoesPassConstraints
+    bool DoesPassConstraints(EvolutionHandler* evolutionHandler) const;
+};
+
+// World.Evolutions.Specializations.SpecializationAbilityIdInformationEntry
+struct SpecializationAbilityIdInformationEntry {
+    int id;
+    ObjRef icon;
+    bool isIconFinal;
+    bool isCarcinisationAbility;
+    ConstraintData* constraintData;
+    std::vector<int> hiddenLinkedAffinities;
+    Node raw;      // _titleLocKey, _descriptionLocKey, _unlockDescriptionLocKey
+    bool DoesPassConstraints(EvolutionHandler* evolutionHandler) const;
+};
+
+// World.Evolutions.SpecializationAbilitiesData (GlobalGameDataHolder._specializationAbilitiesData)
+class SpecializationAbilitiesData : public ScriptableObject {
+    CRAB_DECLARE_SO(SpecializationAbilitiesData)
+public:
+    static SpecializationAbilitiesData* Instance();
+    void load(const Node& d);
+    const SpecializationAbilityIdInformationEntry* TryGetSpecializationDataEntry(int specializationAbilityId) const;
+    // the evolution a specialisation belongs to (the one that offers it)
+    int GetAssociatedEvolutionAbilityId(int specializationAbilityId) const;
+    std::map<int, SpecializationAbilityIdInformationEntry> m_entries;
 };
 
 class EvolutionAbilitiesData : public ScriptableObject {
@@ -107,6 +158,8 @@ public:
     int CurrentRarity() const { return m_currentRarity; }
     const EvolutionAbilityIdInformationEntry* AbilityInformation() const { return m_info; }
     const Node& EvolutionAbilityData() const { return m_data; }
+    // a level array of rarity mappings of the ability's data at its level and rarity
+    float DataValueForCurrentLevel(const char* field) const { return GetValueForCurrentLevel(m_data[field]); }
     EvolutionHandler* evolutionHandler() const { return _evolutionHandler; }
     StatCharacter* statCharacter() const;
     int SpecializationAbilityId() const { return m_specializationAbilityId; }
@@ -213,6 +266,8 @@ public:
     int NumEvolutionPointsInLevel;
     int EvolutionLevel;
     bool CanAddEvoPoints;
+    // PENDING genetics (some forbid rerolls)
+    bool IsAllowingRerolls;
     int MinRarityAllowed, MaxRarityAllowed;
     // (handler, abilityId, newLevel)
     Event3<EvolutionHandler*, int, int> OnEvolutionAbilityGained;
@@ -287,6 +342,8 @@ public:
     bool IsEvolutionDeincentivisationEnabled() const { return m_isEvolutionDeincentivisationEnabled; }
     int NumUniqueEvolutionsAcrossTrackedDeincentivisationRuns() const { return m_numUniqueEvolutionsAcrossTrackedDeincentivisationRuns; }
     float CalculateDeincentivisationFactorForEvolution(int evolutionAbilityId) const;
+    // C#: get_AmnesiaLocKey (the Amnesia cards' name)
+    const LocalizedStringRef& AmnesiaLocKey() const { return _amnesiaLocKey; }
     // tests: s_debugPicker picks a card index of the choices (-1 skips) instead of the picker UI; without the gameplay UI
     // s_debugAutoPick picks a random one
     static int (*s_debugPicker)(const std::vector<EvolutionUpgradeData>& choices);
@@ -311,6 +368,7 @@ private:
     OnFinishedEvolvingDelegate _onFinishedEvolvingDelegate;
     std::vector<EvolutionUpgradeData> _cachedEvolutionUpgradesToChooseFrom;
     DeincentivisedEvolutionsData* _deincentivisedEvolutionsData;
+    LocalizedStringRef _amnesiaLocKey;
     static std::vector<EvolutionDeincentivisationRunData> _recentRunsDeincentivisationData;
     EvolutionDeincentivisationRunData m_currentRunEvolutionDeincentivisationData;
     bool m_isEvolutionDeincentivisationEnabled;

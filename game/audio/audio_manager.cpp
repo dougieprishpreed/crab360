@@ -44,6 +44,8 @@ void AudioManager::load(LoadContext& ctx, const Node& d) {
     _endScreenMusicState.load(d[kEndMS]);
     _progressScreenMusicState.load(d[kProgress]);
     _evolutionPickerLoop.load(d[kLoop]);
+    static const Key kBossPicker("_bossEvolutionPickerMusicState");
+    _bossEvolutionPickerMusicState.load(d[kBossPicker]);
     _bossFightActiveEvolutionPickerLoop.load(d[kBossLoop]);
     _pauseScreenState.load(d[kPause]);
     _applicationFocusedState.load(d[kFoc]);
@@ -140,6 +142,11 @@ void AudioManager::StartEvolutionPickerMusic(int highestRarity) {
     State s = &_evolutionPickerRarityMusicStates[crab_clamp(highestRarity, 0, 3)];
     _lastPlayedNonPauseScreenMusicState = s;
     SetValueWithLogging(s);
+}
+
+void AudioManager::StartBossEvolutionPickerMusic() {
+    _lastPlayedNonPauseScreenMusicState = &_bossEvolutionPickerMusicState;
+    SetValueWithLogging(&_bossEvolutionPickerMusicState);
 }
 
 void AudioManager::MarkEvolutionPickerFirstCardRevealed(bool isInBossFight) {

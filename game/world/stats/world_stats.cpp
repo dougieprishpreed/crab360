@@ -172,4 +172,20 @@ const RegionStateModifiers* WorldStats::TryGetRegionStateModifiers(int regionSta
     return 0;
 }
 
+int WorldStats::AddMutagenPoints(int value) {
+    if (value <= 0) return 0;
+    int added = RoundingHelpers::RoundWithChanceToInt((float)value * AdditionalMutagenPointsGainMultiplier);
+    SetCurrentNumMutagenPoints(CurrentNumMutagenPoints + added);
+    return added;
+}
+
+void WorldStats::SetCurrentNumMutagenPoints(int value) {
+    int previous = CurrentNumMutagenPoints;
+    CurrentNumMutagenPoints = crab_clamp(value, 0, 999);
+    if (previous == CurrentNumMutagenPoints) return;
+    CRAB_LOG("[WorldStats] %s %d MutagenPoints. Now at %d\n", CurrentNumMutagenPoints > previous ? "Gained" : "Lost",
+             CurrentNumMutagenPoints > previous ? CurrentNumMutagenPoints - previous : previous - CurrentNumMutagenPoints, CurrentNumMutagenPoints);
+    WorldEvents::NumMutagenPointsAvailableChanged.invoke(previous, CurrentNumMutagenPoints);
+}
+
 } // namespace crab

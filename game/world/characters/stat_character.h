@@ -316,6 +316,8 @@ public:
 
     static PlayerCharacter* Instance() { return s_instance.get(); }
     static bool IsPlayerAlive();
+    // C#: get_IsSpawned
+    static bool IsSpawned() { return s_instance.valid(); }
     static Event1<PlayerCharacter*> OnPlayerSpawned;
     static Event1<PlayerCharacter*> OnPlayerDied;
 private:

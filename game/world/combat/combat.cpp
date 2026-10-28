@@ -909,6 +909,20 @@ int CharacterAttackManager::GetNumUnlockedAttacks(bool includeNormalAttackSlots,
     return n;
 }
 
+void CharacterAttackManager::GetUnlockedAttacks(bool includeNormalAttackSlots, bool includeUltimateAttackSlots,
+                                                std::vector<std::pair<int, int> >& out) const {
+    out.clear();
+    StatCharacter* sc = GetStatCharacter();
+    EvolutionHandler* eh = sc && sc->IsPlayerCharacter() ? static_cast<PlayerCharacter*>(sc)->evolutionHandler() : 0;
+    if (!eh) return;
+    const std::vector<AEvolutionAbility*>& unlocked = eh->UnlockedAbilities();
+    for (u32 i = 0; i < unlocked.size(); ++i) {
+        if (!unlocked[i]->typeInfo()->isA(&AAttackEvolutionAbility::s_type) || unlocked[i]->CurrentLevel() <= 0) continue;
+        bool ult = static_cast<AAttackEvolutionAbility*>(unlocked[i])->IsUltimateAttack();
+        if (ult ? includeUltimateAttackSlots : includeNormalAttackSlots) out.push_back(std::make_pair(unlocked[i]->EvolutionAbilityId(), unlocked[i]->CurrentLevel()));
+    }
+}
+
 void CharacterAttackManager::RecalculateDamage() {
     for (int s = 0; s < 5; ++s) if (m_slotAbility[s]) m_slotAbility[s]->RecalculateDamage();
 }

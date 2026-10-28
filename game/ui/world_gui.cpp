@@ -1,4 +1,5 @@
 #include "world_gui.h"
+#include "evolution_picker.h"
 #include "../flow/game_flow.h"
 #include "../world/characters/stat_character.h"
 #include "../world/evolutions/evolution.h"
@@ -20,13 +21,11 @@ namespace crab {
 
 CRAB_DEFINE_COMPONENT(WorldGuiManager, Component)
 CRAB_DEFINE_COMPONENT(PauseScreenUI, Component)
-CRAB_DEFINE_COMPONENT(EvolutionPickerUI, Component)
 CRAB_DEFINE_COMPONENT(EndResultsScreenUI, Component)
 CRAB_DEFINE_COMPONENT(HudAbilityUI, Component)
 CRAB_DEFINE_COMPONENT(HudDashAbilityUI, HudAbilityUI)
 CRAB_REGISTER_SCRIPT(WorldGuiManager, "World.WorldGuiManager")
 CRAB_REGISTER_SCRIPT(PauseScreenUI, "World.UI.PauseScreenUI")
-CRAB_REGISTER_SCRIPT(EvolutionPickerUI, "World.Evolutions.UI.EvolutionPickerUI")
 CRAB_REGISTER_SCRIPT(EndResultsScreenUI, "World.UI.EndResultsScreen.EndResultsScreenUI")
 static ComponentRegistrar s_reg_HudAttackAbilityUI("World.UI.HudAttackAbilityUI", &component_factory<HudAbilityUI>);
 CRAB_REGISTER_SCRIPT(HudDashAbilityUI, "World.UI.HudDashAbilityUI")
@@ -40,7 +39,27 @@ CRAB_REGISTER_SCRIPT(PlayerDashAbilityUsageFeedback, "World.UI.AbilityUsageFeedb
 CRAB_REGISTER_SCRIPT(PlayerAttackAbilityUsageFeedback, "World.UI.AbilityUsageFeedback.PlayerAttackAbilityUsageFeedback")
 CRAB_REGISTER_SCRIPT(HudAbilityManager, "World.UI.HudAbilityManager")
 CRAB_DEFINE_COMPONENT(RarityUISwapper, Component)
+CRAB_REGISTER_SCRIPT(ButtonStateVisualModifier, "World.UI.ButtonStateVisualModifier")
 CRAB_REGISTER_SCRIPT(RarityUISwapper, "World.UI.RarityUISwapper")
+
+void ButtonStateVisualModifier::load(LoadContext& ctx, const Node& d) {
+    static const Key kBtn("_button"), kImgs("_imagesToAffectAlpha"), kOn("_alphaWhenButtonEnabled"), kOff("_alphaWhenButtonDisabled");
+    _button = ctx.get<Button>(d[kBtn]);
+    Node imgs = d[kImgs];
+    _imagesToAffectAlpha.clear();
+    for (u32 i = 0; i < imgs.size(); ++i) _imagesToAffectAlpha.push_back(ctx.get<Image>(imgs.at(i)));
+    _alphaWhenButtonEnabled = d[kOn].asFloat();
+    _alphaWhenButtonDisabled = d[kOff].asFloat();
+}
+
+void ButtonStateVisualModifier::Refresh() {
+    if (!_button) return;
+    float alpha = _button->interactable() ? _alphaWhenButtonEnabled : _alphaWhenButtonDisabled;
+    for (u32 i = 0; i < _imagesToAffectAlpha.size(); ++i) {
+        if (!_imagesToAffectAlpha[i]) return;
+        _imagesToAffectAlpha[i]->setAlpha(alpha);
+    }
+}
 
 void RarityUISwapper::load(LoadContext& ctx, const Node& d) {
     static const Key kImg("_image"), kIcons("_rarityIcons");
@@ -49,7 +68,7 @@ void RarityUISwapper::load(LoadContext& ctx, const Node& d) {
     for (int i = 0; i < 5; ++i) m_sprites[i] = d[kIcons][kR[i]].asRef();
 }
 
-void RarityUISwapper::SetRarity(int rarity) {
+void RarityUISwapper::ChangeRarity(int rarity) {
     if (!_image || rarity < 0 || rarity > 4 || m_sprites[rarity].isNull()) return;
     _image->setSprite(assets().load<Sprite>(m_sprites[rarity]));
 }
@@ -132,6 +151,20 @@ bool WorldGuiManager::IsPaused() const { return Pause && Pause->IsOpen(); }
 bool WorldGuiManager::IsShowingEvolutionPickerScreen() const { return EvolutionPicker && EvolutionPicker->gameObject()->activeInHierarchy(); }
 void WorldGuiManager::ClosePauseScreen() { if (Pause && Pause->IsOpen()) Pause->Close(); }
 
+void WorldGuiManager::SetPauseScreen(bool state) {
+    // C#-ok: SetActive, PauseScreenOpened, PauseScreenClosed, EitherPauseOrCharacterOrCodexScreenOpened, PauseAndCharacterAndCodexScreensClosed, SettingsScreen (PauseScreenUI::Open / Close raise them)
+    if (!Pause || Pause->IsOpen() == state) {
+        CRAB_LOG("[WorldGuiManager] Tried setting Pause screen state to same state it already is\n");
+        return;
+    }
+    if (state) Pause->Open();
+    else Pause->Close();
+}
+
+void WorldGuiManager::SetCharacterScreen(bool) {
+    // PENDING the character screen
+}
+
 void WorldGuiManager::onMapRecreated() {
     // (MapGenerator.RecreateMap restarts the run clock)
     m_runStarted = true;
@@ -144,7 +177,7 @@ void WorldGuiManager::onPlayerDied(PlayerCharacter*) {
 void WorldGuiManager::ShowEndScreen(bool won) {
     if (m_endScreen.valid()) return;
     if (Pause && Pause->IsOpen()) Pause->Close();
-    if (EvolutionPicker && EvolutionPicker->IsShown()) EvolutionPicker->Hide();
+    if (EvolutionPicker && EvolutionPicker->IsShowing()) EvolutionPicker->Hide();
     RecordRunEnd(won);
     const ObjRef& prefab = won ? _winScreenPrefab : _deathScreenPrefab;
     GameObject* go = prefab.isNull() ? 0 : world().instantiate(prefab, _uiCanvasRoot);
@@ -187,11 +220,7 @@ void WorldGuiManager::update() {
         m_deathTimer -= Time::unscaledDeltaTime;
         if (m_deathTimer < 0) ShowEndScreen(false);
     }
-    bool picking = EvolutionPicker && EvolutionPicker->IsShown();
-    if (Pause && !picking && !m_endScreen.valid() && m_deathTimer < 0 && ui_pad_pressed(PAD_START)) {
-        if (Pause->IsOpen()) Pause->Close();
-        else if (PlayerCharacter::IsPlayerAlive()) Pause->Open();
-    }
+    bool picking = EvolutionPicker && EvolutionPicker->IsShowing();
     // gameplay has no UI focus: the HUD ability frames are Buttons that must not grab the selection
     bool uiOpen = picking || (Pause && Pause->IsOpen()) || m_endScreen.valid();
     EventSystem& es = EventSystem::get();
@@ -289,182 +318,6 @@ void PauseScreenUI::onMainMenu() {
     Close();
     WorldEvents::GameplayEnded.invoke();
     GameFlowController::GotoMainMenuScene();
-}
-
-// ------------------------------------------------------------------ EvolutionPickerUI
-void EvolutionPickerUI::load(LoadContext& ctx, const Node& d) {
-    static const Key kParent("_evolutionCardParent"), kReroll("_rerollButton"), kSkip("_skipEvolutionsButton");
-    _evolutionCardParent = ctx.get<RectTransform>(d[kParent]);
-    _rerollButton = ctx.get<Button>(d[kReroll]);
-    _skipButton = ctx.get<Button>(d[kSkip]);
-    ui_on_click(_rerollButton, this, &EvolutionPickerUI::onReroll);
-    ui_on_click(_skipButton, this, &EvolutionPickerUI::onSkip);
-}
-
-void EvolutionPickerUI::hookCards() {
-    // (the hierarchy isn't linked yet during load)
-    if (!m_cards.empty() || !_evolutionCardParent) return;
-    for (u32 i = 0; i < _evolutionCardParent->childCount(); ++i) m_cards.push_back(_evolutionCardParent->child(i)->gameObject());
-    typedef void (EvolutionPickerUI::*Fn)();
-    static const Fn fns[] = { &EvolutionPickerUI::onCard0, &EvolutionPickerUI::onCard1, &EvolutionPickerUI::onCard2 };
-    for (u32 i = 0; i < m_cards.size() && i < 3; ++i) ui_on_click(ui_button(m_cards[i].get()), this, fns[i]);
-}
-
-void EvolutionPickerUI::Show(int evolutionMode, PlayerCharacter* player, std::vector<EvolutionUpgradeData>* evolutions, bool isLastEvolutions) {
-    m_choices = evolutions;
-    m_evolutionMode = evolutionMode;
-    m_player = player;
-    m_evolutionsAlreadyRolled.clear();
-    for (u32 i = 0; evolutions && i < evolutions->size(); ++i) m_evolutionsAlreadyRolled.push_back((*evolutions)[i].EvolutionAbilityId);
-    if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->ClosePauseScreen();
-    GameObject* go = gameObject();
-    hookCards();
-    bool wasShown = m_shown;
-    m_shown = true;
-    m_openFrame = Time::frameCount;
-    ui_show(go, true);
-    if (!wasShown) {
-        m_rerollsLeft = 1;
-        ScreenManagement::SetScreenUIActive(this, true);
-        ScreenManagement::SetPausableScreenShown(this, true);
-    }
-    // regular evolutions only: specializations, twitch polls, loadout slots and side panels are not ported
-    static const char* hidden[] = { "AffinityStats", "CentralInfo_Specializations", "TwitchPoll", "AttackAndDashSelection",
-                                    "DraggableGhostSlot", "PopUpPanels", "Tooltips", "SkipButton_Specializations", "ContinueButton",
-                                    "QuickLevelUps", "NewSkillText", "UpgradeBtn", "TwitchPollChoiceInfo_Reroll",
-                                    "TwitchPollChoiceInfo_Skip", "RerollShortcutHint", "SkipKeyboardShortcutHint" };
-    for (u32 i = 0; i < CRAB_ARRAY_COUNT(hidden); ++i) ui_set_active(go, hidden[i], false);
-    ui_set_active(go, "CentralInfo_Evolutions", true);
-    if (Animator* a = ui_find(go, "Buttons") ? ui_find(go, "Buttons")->getComponent<Animator>() : 0) a->setEnabled(false);
-    ui_show(_rerollButton, m_rerollsLeft > 0 && !isLastEvolutions);
-    static const std::vector<EvolutionUpgradeData> none;
-    const std::vector<EvolutionUpgradeData>& choices = m_choices ? *m_choices : none;
-    for (u32 i = 0; i < m_cards.size(); ++i) {
-        GameObject* card = m_cards[i].get();
-        if (!card) continue;
-        bool on = i < choices.size() && i < 3;
-        ui_show(card, on);
-        if (on) fillCard(card, (int)i);
-    }
-    if (!m_cards.empty()) EventSystem::get().setSelectedGameObject(m_cards[0].get());
-    // CreateEvolutionChoiceCards: picker music for the best rarity offered.  The cards are shown at once, but the
-    // music moves to its loop when the game's reveal would have finished (CoForceRevealCards: commons after
-    // 0.452 s, then rares +0.89 s, epics +1.78 s, legendaries +2.67 s)
-    int best = 0;
-    for (u32 i = 0; i < choices.size() && i < 3; ++i) best = crab_max(best, choices[i].Rarity);
-    if (AudioManager* am = AudioManager::instance()) am->StartEvolutionPickerMusic(best);
-    static const float revealTime[4] = { 0.452f, 0.452f + 0.89f, 0.452f + 0.89f + 1.78f, 0.452f + 0.89f + 1.78f + 2.67f };
-    m_revealTimer = revealTime[crab_clamp(best, 0, 3)];
-    WorldEvents::EvolutionScreenShown.invoke(&choices);
-}
-
-void EvolutionPickerUI::ShowAsChosenEvolution(int evolutionMode, PlayerCharacter* player, const EvolutionUpgradeData& evolution) {
-    m_forcedChoice.assign(1, evolution);
-    Show(evolutionMode, player, &m_forcedChoice, true);
-}
-
-void EvolutionPickerUI::fillCard(GameObject* card, int index) {
-    if (!m_choices || index >= (int)m_choices->size()) return;
-    const EvolutionUpgradeData& up = (*m_choices)[index];
-    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
-    const EvolutionAbilityIdInformationEntry* info = data ? data->TryGetEvolutionDataEntry(up.EvolutionAbilityId) : 0;
-    // the card animator drives reveal/flip states we don't replicate: show the front face statically
-    if (Animator* a = card->getComponent<Animator>()) a->setEnabled(false);
-    static const char* hidden[] = { "Back", "MysteryCardReveal", "DisabledCoverup", "TwitchPollChoiceInfo", "StubbornMpBonus",
-                                    "FlipPage", "KeyboardShortcutHint", "EvolutionRevealVfx", "AmnesiaMysteryIcon", "WIPText",
-                                    "InfiniteIcon", "SpecialSkillsIcon", "CurrentLevel_UnlocksAndBans", "AffinityIcons", "HoveredOutline" };
-    for (u32 i = 0; i < CRAB_ARRAY_COUNT(hidden); ++i) ui_set_active(card, hidden[i], false);
-    ui_set_active(card, "DataCover", true);
-    ui_set_active(card, "Front", true);
-    std::string name, desc;
-    if (info) {
-        static const Key kTitle("_titleLocKey"), kDesc("_descriptionLocKey");
-        name = ui_loc(info->raw[kTitle]);
-        desc = ui_strip_placeholders(ui_loc(info->raw[kDesc]));
-    }
-    if (name.empty()) name = fmt_int("Evolution %d", up.EvolutionAbilityId);
-    if (up.IsUpgrade) {
-        EvolutionHandler* h = m_player.valid() ? m_player->evolutionHandler() : 0;
-        int lvl = h ? h->GetCurrentEvolutionAbilityLevel(up.EvolutionAbilityId) : 0;
-        name += fmt_int(" (Lv %d)", lvl + up.NumLevels);
-    }
-    ui_set_text(ui_find(card, "EvolutionNameText"), name);
-    ui_set_text(ui_find(card, "Description"), desc);
-    Transform* icon = card->transform()->find("DataCover/Front/LeftSide/Icon/Icon");
-    Image* img = icon ? icon->gameObject()->getComponent<Image>() : 0;
-    if (img && info && !info->icon.isNull()) img->setSprite(assets().load<Sprite>(info->icon));
-    // RarityUISwapper children pick their sprite from the card rarity
-    std::vector<RarityUISwapper*> sw;
-    card->getComponentsInChildren(sw, true);
-    for (u32 i = 0; i < sw.size(); ++i) sw[i]->SetRarity(up.Rarity);
-}
-
-void EvolutionPickerUI::update() {
-    if (!m_shown) return;
-    if (m_revealTimer > 0) {
-        m_revealTimer -= Time::unscaledDeltaTime;
-        if (m_revealTimer <= 0)
-            if (AudioManager* am = AudioManager::instance()) am->MarkEvolutionPickerFirstCardRevealed(false);
-    }
-    // hovered outline follows the gamepad selection
-    GameObject* sel = EventSystem::get().selectedObject();
-    for (u32 i = 0; i < m_cards.size(); ++i)
-        if (GameObject* c = m_cards[i].get()) ui_set_active(c, "HoveredOutline", c == sel);
-    if (Time::frameCount != m_openFrame) {
-        if (ui_pad_pressed(PAD_Y) && m_rerollsLeft > 0) onReroll();
-        else if (ui_pad_pressed(PAD_BACK)) onSkip();
-    }
-}
-
-void EvolutionPickerUI::Hide() {
-    bool wasShown = m_shown;
-    m_shown = false;
-    m_revealTimer = 0;
-    ui_show(gameObject(), false);
-    if (wasShown) {
-        ScreenManagement::SetScreenUIActive(this, false);
-        ScreenManagement::SetPausableScreenShown(this, false);
-    }
-}
-
-// ConfirmClosePicker: back from the picker music
-static void stop_picker_music() {
-    if (AudioManager* am = AudioManager::instance()) am->StopPoiPickerMusic();
-}
-
-void EvolutionPickerUI::ConfirmClosePicker() {
-    m_player.reset();
-    Hide();
-    stop_picker_music();
-}
-
-void EvolutionPickerUI::choose(int i) {
-    if (!m_shown || !m_choices || i < 0 || i >= (int)m_choices->size() || Time::frameCount == m_openFrame) return;
-    EvolutionUpgradeData up = (*m_choices)[i];
-    PlayerCharacter* p = m_player.get();
-    WorldEvents::PlayerChoseEvolution.invoke(m_evolutionMode, up, p ? p->PlayerID.c_str() : "");
-    ConfirmClosePicker();
-}
-
-// RerollEvolutions: new choices in the manager's list, the ones already rolled dispreferred
-void EvolutionPickerUI::onReroll() {
-    PlayerCharacter* p = m_player.get();
-    EvolutionHandler* h = p ? p->evolutionHandler() : 0;
-    if (!m_shown || !m_choices || !h || m_rerollsLeft <= 0) return;
-    --m_rerollsLeft;
-    PlayerStats* ps = PlayerStats::Instance();
-    int desired = m_evolutionMode == EvolutionMode_Branching ? ps->NumberOfBranchingEvolutionChoices.value() : ps->NumberOfStandardEvolutionChoices.value();
-    EvolutionChoiceHelper::CreateEvolutionChoices(h, *m_choices, desired, m_evolutionMode + 1, &m_evolutionsAlreadyRolled, 0);
-    std::vector<int> rolled = m_evolutionsAlreadyRolled;
-    Show(m_evolutionMode, p, m_choices, false);
-    m_evolutionsAlreadyRolled.insert(m_evolutionsAlreadyRolled.begin(), rolled.begin(), rolled.end());
-    WorldEvents::PlayerRerolledEvolution.invoke(m_choices);
-}
-
-void EvolutionPickerUI::onSkip() {
-    if (!m_shown) return;
-    WorldEvents::PlayerSkippedEvolution.invoke();
-    ConfirmClosePicker();
 }
 
 // ------------------------------------------------------------------ EndResultsScreenUI

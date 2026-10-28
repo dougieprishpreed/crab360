@@ -1457,4 +1457,15 @@ void TriggerDashOnAbilityUsed_Sender::TryTriggerDash() {
     if (dm) dm->RequestStartDashFromAttack(_attackAbilityId);
 }
 
+void CharacterDashManager::GetUnlockedDashes(std::vector<std::pair<int, int> >& out) const {
+    out.clear();
+    StatCharacter* sc = GetStatCharacter();
+    EvolutionHandler* eh = sc && sc->IsPlayerCharacter() ? static_cast<PlayerCharacter*>(sc)->evolutionHandler() : 0;
+    if (!eh) return;
+    const std::vector<AEvolutionAbility*>& unlocked = eh->UnlockedAbilities();
+    for (u32 i = 0; i < unlocked.size(); ++i)
+        if (unlocked[i]->typeInfo()->isA(&ADashEvolutionAbility::s_type) && unlocked[i]->CurrentLevel() > 0)
+            out.push_back(std::make_pair(unlocked[i]->EvolutionAbilityId(), unlocked[i]->CurrentLevel()));
+}
+
 } // namespace crab

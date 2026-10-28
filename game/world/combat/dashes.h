@@ -323,6 +323,8 @@ public:
     ADashCharacterAbility* CurrentDashAbility() const { return m_currentDash; }
     ADashEvolutionAbility* CurrentDashEvolutionAbility() const { return m_currentEvo; }
     ADashEvolutionAbility* CurrentDashEvolution() const { return m_currentEvo; }     // HUD
+    // (dash, level) of the owned dashes in the order they were gained
+    void GetUnlockedDashes(std::vector<std::pair<int, int> >& out) const;
     bool IsDashing() const;
     bool IsAttackDashing() const;
     float NormalizedCooldownProgress() const;

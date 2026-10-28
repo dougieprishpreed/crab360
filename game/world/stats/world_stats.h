@@ -106,7 +106,10 @@ public:
     float EntityStatProgressionTimeMultiplier, EntityStatProgressionValueMultiplier;
     // announced through WorldEvents.CarcinisationLevelChanged (this copy is dropped with each run)
     void SetCarcinisationLevel(int v);
-    void AddMutagenPoints(int n) { CurrentNumMutagenPoints += n; }
+    // C#: AddMutagenPoints (gains scaled by AdditionalMutagenPointsGainMultiplier; returns the points added)
+    int AddMutagenPoints(int value);
+    // C#: set_CurrentNumMutagenPoints (0..999; WorldEvents.NumMutagenPointsAvailableChanged)
+    void SetCurrentNumMutagenPoints(int value);
 };
 
 } // namespace crab

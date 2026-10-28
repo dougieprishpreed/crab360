@@ -5,6 +5,7 @@
 #include "../time/time_manager.h"
 #include "../world_events.h"
 #include "../../ui/world_gui.h"
+#include "../../ui/evolution_picker.h"
 #include "../../save/save_manager.h"
 #include "../../meta/difficulties.h"
 #include <set>
@@ -184,6 +185,7 @@ AConstraint* AConstraint::Create(const char* cls, const Node& d, const Node& roo
         return c;
     }
     if (n == "IsInFinalBossFight_Constraint") return new IsInFinalBossFight_Constraint();
+    if (n == "OutlierEvolution_Constraint") return new OutlierEvolution_Constraint();
     Fixed_Constraint* f = new Fixed_Constraint();
     // tutorial: passes when "requires tutorial" matches (no tutorial run in the port)
     if (n == "IsPlayingTutorialRun_Constraint") f->value = !d[kReq].asBool();
@@ -193,6 +195,20 @@ AConstraint* AConstraint::Create(const char* cls, const Node& d, const Node& roo
         if (reported.insert(n).second) CRAB_LOG("[unported] constraint %s (always fails)\n", n.c_str());
     }
     return f;
+}
+
+const std::vector<int>& OutlierEvolution_Constraint::BANNED_EVOLUTIONS_FOR_OUTLIER() {
+    static std::vector<int> s;
+    if (s.empty()) s.push_back(EvolutionAbility_Passive_Outlier);
+    return s;
+}
+
+bool OutlierEvolution_Constraint::PassesConstraint(StatCharacter* character) const {
+    EvolutionHandler* h = character && character->IsPlayerCharacter() ? static_cast<PlayerCharacter*>(character)->evolutionHandler() : 0;
+    EvolutionUpgradeData up = EvolutionChoiceHelper::GetRandomLegendaryEvolution(h, BANNED_EVOLUTIONS_FOR_OUTLIER());
+    if (up.EvolutionAbilityId != 0 && up.EvolutionAbilityId != EvolutionAbility_Passive_Outlier) return true;
+    CRAB_LOG("[OutlierEvolution_Constraint] No valid evolutions to pick from for Outlier Evolution\n");
+    return false;
 }
 
 CRAB_DEFINE_SO(ConstraintData, ScriptableObject)
@@ -221,6 +237,19 @@ bool ConstraintData::IsGatedByAbility(int a, int& g) const {
     return false;
 }
 
+// ======================================================================= EEvolutionAbilityIdExt
+bool EEvolutionAbilityIdExt::IsAttack(int id) {
+    // EAttackAbilityId
+    static const int ids[] = { 0, 100, 130, 131, 132, 133, 180, 181, 182, 183, 184, 185, 240, 241, 242, 280, 300, 301, 302, 303, 304, 305, 306 };
+    for (u32 i = 0; i < CRAB_ARRAY_COUNT(ids); ++i) if (ids[i] == id) return true;
+    return false;
+}
+
+bool EEvolutionAbilityIdExt::IsDash(int id) {
+    // EDashAbilityId
+    return id == 0 || (id >= 400 && id <= 405);
+}
+
 // ======================================================================= EvolutionAbilitiesData
 CRAB_DEFINE_SO(EvolutionAbilitiesData, ScriptableObject)
 CRAB_REGISTER_SCRIPTABLE(EvolutionAbilitiesData, "World.Evolutions.EvolutionAbilitiesData")
@@ -240,7 +269,9 @@ void EvolutionAbilitiesData::load(const Node& d) {
         kKey("m_Key"), kIcon("_icon"), kForceNew("_forceTreatAsNewEvolutionEachReroll"), kShadow("_shadowBanOnReroll"),
         kAff1("_primaryLinkedAffinity1"), kAff2("_primaryLinkedAffinity2"), kAffStr("_linkedAffinityStrengthMultiplier"),
         kHidden("_hiddenLinkedAffinities"), kSpecial("_specialEvolutionRollChanceType"), kSpec1("_primaryAffinity1WeightedSpecialRollChance"),
-        kSpec2("_primaryAffinity2WeightedSpecialRollChance"), kSpecMul("_affinityWeightedSpecialRollChanceMultiplier");
+        kSpec2("_primaryAffinity2WeightedSpecialRollChance"), kSpecMul("_affinityWeightedSpecialRollChanceMultiplier"),
+        kIconFinal("_isIconFinal"), kHasSpec("_hasSpecializations"), kSpecLvl("_specializationLevel"), kSpecA("_specialization1"),
+        kSpecB("_specialization2");
     SerializedDict m;
     m.load(d[kMap]);
     for (u32 i = 0; i < m.size(); ++i) {
@@ -269,6 +300,11 @@ void EvolutionAbilitiesData::load(const Node& d) {
         e.titleLocKey = v[kTitle][kTER][kKey].asString();
         e.descriptionLocKey = v[kDesc][kTER][kKey].asString();
         e.icon = v[kIcon].asRef();
+        e.isIconFinal = v[kIconFinal].asBool();
+        e.hasSpecializations = v[kHasSpec].asBool();
+        e.specializationLevel = v[kSpecLvl].asInt();
+        e.specialization1 = v[kSpecA].asInt();
+        e.specialization2 = v[kSpecB].asInt();
         e.raw = v;
         m_entries[e.id] = e;
     }
@@ -278,6 +314,72 @@ void EvolutionAbilitiesData::load(const Node& d) {
     _additionalXpNeededPerFutureLevel = d[kAdd].asInt();
     _hasMaximumXpPerLevelLimit = d[kHasMax].asBool();
     _maximumXpPerLevelLimit = d[kMax].asInt(100);
+}
+
+bool EvolutionAbilityIdInformationEntry::TryGetSpecializations(int& level, int& specialization1Out, int& specialization2Out) const {
+    if (!hasSpecializations) {
+        level = -1;
+        specialization1Out = specialization2Out = 0;
+        return false;
+    }
+    level = specializationLevel;
+    specialization1Out = specialization1;
+    specialization2Out = specialization2;
+    return true;
+}
+
+bool EvolutionAbilityIdInformationEntry::DoesPassConstraints(EvolutionHandler* evolutionHandler) const {
+    if (!constraintData || !constraintData->HasConstraints()) return true;
+    return evolutionHandler && constraintData->PassesConstraints(evolutionHandler->statCharacter());
+}
+
+bool SpecializationAbilityIdInformationEntry::DoesPassConstraints(EvolutionHandler* evolutionHandler) const {
+    if (!constraintData || !constraintData->HasConstraints()) return true;
+    return evolutionHandler && constraintData->PassesConstraints(evolutionHandler->statCharacter());
+}
+
+// ======================================================================= SpecializationAbilitiesData
+CRAB_DEFINE_SO(SpecializationAbilitiesData, ScriptableObject)
+CRAB_REGISTER_SCRIPTABLE(SpecializationAbilitiesData, "World.Evolutions.SpecializationAbilitiesData")
+
+SpecializationAbilitiesData* SpecializationAbilitiesData::Instance() {
+    static SpecializationAbilitiesData* s = 0;
+    if (!s) s = load_so<SpecializationAbilitiesData>(GlobalGameData::ref("_specializationAbilitiesData"));
+    return s;
+}
+
+void SpecializationAbilitiesData::load(const Node& d) {
+    static const Key kMap("_specializationAbilityIdDataMappings"), kIcon("_icon"), kIconFinal("_isIconFinal"), kCarc("_isCarcinisationAbility"),
+        kCD("_constraintData"), kHidden("_hiddenLinkedAffinities");
+    SerializedDict m;
+    m.load(d[kMap]);
+    for (u32 i = 0; i < m.size(); ++i) {
+        Node v = m.values.at(i);
+        SpecializationAbilityIdInformationEntry e;
+        e.id = m.keys.i32(i);
+        e.icon = v[kIcon].asRef();
+        e.isIconFinal = v[kIconFinal].asBool();
+        e.isCarcinisationAbility = v[kCarc].asBool();
+        e.constraintData = load_so<ConstraintData>(v[kCD]);
+        for (Node::Iter it = v[kHidden].iter(); it.valid(); it.next()) e.hiddenLinkedAffinities.push_back(it.value().asInt());
+        e.raw = v;
+        m_entries[e.id] = e;
+    }
+}
+
+const SpecializationAbilityIdInformationEntry* SpecializationAbilitiesData::TryGetSpecializationDataEntry(int id) const {
+    std::map<int, SpecializationAbilityIdInformationEntry>::const_iterator it = m_entries.find(id);
+    return it != m_entries.end() ? &it->second : 0;
+}
+
+int SpecializationAbilitiesData::GetAssociatedEvolutionAbilityId(int specializationAbilityId) const {
+    // (_specializationToEvolutionAbilityIdMappings: built from the evolutions' specialisations)
+    EvolutionAbilitiesData* ed = EvolutionAbilitiesData::Instance();
+    if (!ed || specializationAbilityId == 0) return 0;
+    for (std::map<int, EvolutionAbilityIdInformationEntry>::const_iterator it = ed->m_entries.begin(); it != ed->m_entries.end(); ++it)
+        if (it->second.hasSpecializations && (it->second.specialization1 == specializationAbilityId || it->second.specialization2 == specializationAbilityId))
+            return it->first;
+    return 0;
 }
 
 const EvolutionAbilityIdInformationEntry* EvolutionAbilitiesData::TryGetEvolutionDataEntry(int id) const {
@@ -420,7 +522,7 @@ CRAB_REGISTER_SCRIPT(EvolutionHandler, "EvolutionHandler")
 
 EvolutionHandler::EvolutionHandler()
     : NumEvolutionPointsInLevel(0), EvolutionLevel(0), CanAddEvoPoints(true), MinRarityAllowed(ERarity_Common), MaxRarityAllowed(ERarity_Boss),
-      _levelUpFeedback(0), m_statCharacter(0), m_player(0), _excessPointsToAddAfterLevelUp(0), _excessPointsToAddAfterGameUnpauses(0),
+      IsAllowingRerolls(true), _levelUpFeedback(0), m_statCharacter(0), m_player(0), _excessPointsToAddAfterLevelUp(0), _excessPointsToAddAfterGameUnpauses(0),
       _roundingPointsRollover(0), _isInvulnerable(false), _invulnerabilityTimeRemaining(0), m_pendingApplyMode(0), m_hasVisualImpactData(false),
       m_collected(false) {}
 
@@ -686,8 +788,9 @@ EvolutionManager::EvolutionManager()
       m_specializationEventBound(false), m_runEndReason(0) {}
 
 void EvolutionManager::load(LoadContext&, const Node& d) {
-    static const Key kDe("_deincentivisedEvolutionsData");
+    static const Key kDe("_deincentivisedEvolutionsData"), kAmn("_amnesiaLocKey");
     _deincentivisedEvolutionsData = load_so<DeincentivisedEvolutionsData>(d[kDe]);
+    _amnesiaLocKey.load(d[kAmn]);
 }
 
 void EvolutionManager::continueAwake() {
