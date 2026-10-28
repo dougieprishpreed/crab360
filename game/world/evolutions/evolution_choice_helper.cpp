@@ -1,4 +1,5 @@
 #include "evolution_choice_helper.h"
+#include "evolution.h"
 #include "../characters/stat_character.h"
 #include "../stats/world_stats.h"
 #include "../../meta/challenges.h"
@@ -241,11 +242,38 @@ EvolutionUpgradeData EvolutionChoiceHelper::GetRandomLegendaryEvolution(Evolutio
     return up;
 }
 
-// (the genetics that change the choices, Independent (1) and the legendary-only one (10), are not ported; PENDING
-// EvolutionManager.CalculateDeincentivisationFactorForEvolution: the evolution deincentivisation is off)
+bool EvolutionChoiceHelper::TryPickSpecialRollEvolution(EvolutionHandler* evolutionHandler, const WeightedEvolutions& specialRollEvolutionsToPickFrom,
+                                                        int minRarity, int maxRarity, EvolutionUpgradeData& currentPotentialUpgrade) {
+    SeedIndexRandom& rnd = RandomProvider();
+    for (u32 i = 0; i < specialRollEvolutionsToPickFrom.size(); ++i) {
+        if (rnd.nextFloat(0.0f, 1.0f) > specialRollEvolutionsToPickFrom[i].second) continue;
+        currentPotentialUpgrade = PickEvolutionUpgrade(evolutionHandler, specialRollEvolutionsToPickFrom, false, 0, minRarity, maxRarity);
+        if (currentPotentialUpgrade.EvolutionAbilityId != 0 && minRarity <= currentPotentialUpgrade.Rarity && currentPotentialUpgrade.Rarity <= maxRarity)
+            return true;
+    }
+    currentPotentialUpgrade = EvolutionUpgradeData();
+    currentPotentialUpgrade.NumLevels = 0;
+    return false;
+}
+
+bool EvolutionChoiceHelper::CalculateSpecialEvolutionAbilityAppearChances(EvolutionHandler* evolutionHandler, int currentEvolutionAbility,
+                                                                          const EvolutionAbilityIdInformationEntry& evolutionAbilityIdInformationEntry,
+                                                                          float& specialWeightedChanceToAppear) {
+    // C#-ok: WorldStats.get_Instance() (PickBasedOnWeightedAffinity reads the points)
+    if (evolutionAbilityIdInformationEntry.specialEvolutionRollChanceType != 1) {
+        CRAB_LOG("[EvolutionChoiceHelper] Tried calculating a special chance roll for %d that has no handling\n", currentEvolutionAbility);
+        specialWeightedChanceToAppear = 0;
+        return false;
+    }
+    return CalculateSpecialEvolutionAbilityAppearChances_PickBasedOnWeightedAffinity(evolutionHandler, evolutionAbilityIdInformationEntry,
+                                                                                    specialWeightedChanceToAppear);
+}
+
+// (the genetics that change the choices, Independent (1) and the legendary-only one (10), are not ported)
 void EvolutionChoiceHelper::CreateEvolutionChoices(EvolutionHandler* evolutionHandler, std::vector<EvolutionUpgradeData>& evolutionChoices,
                                                    int desiredNumber, int evolutionApplyMode, const std::vector<int>* dispreferredEvolutionChoices,
                                                    int evolutionFlag) {
+    // C#-ok: AllEvolutionIds, get_NumEvolutionsUnlocked, GetChanceOfUpgradeBasedOnNumUpgrades, _banListCache, IsUsingGenetic (the data's entries; UnlockedAbilities; inlined; s_banListCache; PENDING genetics)
     evolutionChoices.clear();
     EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
     WorldStats* ws = WorldStats::Instance();
@@ -256,6 +284,8 @@ void EvolutionChoiceHelper::CreateEvolutionChoices(EvolutionHandler* evolutionHa
     TotalWeightedAmountOfEvolutionsAppearing = 0;
     HighestWeightedAmountOfEvolutionsAppearing = 0;
     PopulateBanList(evolutionHandler);
+    EvolutionManager* manager = EvolutionManager::instance();
+    bool isEvolutionDeincentivisationEnabled = manager && manager->IsEvolutionDeincentivisationEnabled();
     for (std::map<int, EvolutionAbilityIdInformationEntry>::const_iterator it = data->m_entries.begin(); it != data->m_entries.end(); ++it) {
         int id = it->first;
         const EvolutionAbilityIdInformationEntry& info = it->second;
@@ -274,16 +304,19 @@ void EvolutionChoiceHelper::CreateEvolutionChoices(EvolutionHandler* evolutionHa
             if (info.evolutionUnlockMode != UnlockMode_BossEvolution && info.minRarity == ERarity_Legendary && !owned)
                 weight *= ws->LegendaryOnlyWeightBiasMultiplierToShowUp;
             WeightedEvolutions& list = owned && (!info.isInfinitelyUpgradeable || !info.forceTreatAsNewEvolutionEachReroll) ? upgrades : newEvolutions;
+            // the evolutions of the recent runs come up less (none once enough choices are left)
+            if (isEvolutionDeincentivisationEnabled && weight >= 0) {
+                weight *= 1.0f - manager->CalculateDeincentivisationFactorForEvolution(id);
+                if (weight <= 0 && (int)list.size() >= desiredNumber) continue;
+                if (weight <= 0.0001f) weight = 0.0001f;
+            }
             list.push_back(std::make_pair(id, weight));
             WeightedChancesOfEvolutionsAppearing[id] = weight;
             TotalWeightedAmountOfEvolutionsAppearing += weight;
             HighestWeightedAmountOfEvolutionsAppearing = crab_max(HighestWeightedAmountOfEvolutionsAppearing, weight);
-        } else if (info.specialEvolutionRollChanceType != 1) {
-            CRAB_LOG("EvolutionChoiceHelper: tried calculating a special chance roll for %d that has no handling\n", id);
         } else {
             float chance = 0;
-            if (CalculateSpecialEvolutionAbilityAppearChances_PickBasedOnWeightedAffinity(evolutionHandler, info, chance))
-                specialRolls.push_back(std::make_pair(id, chance));
+            if (CalculateSpecialEvolutionAbilityAppearChances(evolutionHandler, id, info, chance)) specialRolls.push_back(std::make_pair(id, chance));
         }
     }
     if (newEvolutions.empty() && upgrades.empty()) {
@@ -302,17 +335,13 @@ void EvolutionChoiceHelper::CreateEvolutionChoices(EvolutionHandler* evolutionHa
     int attempts = 0;
     while ((int)evolutionChoices.size() < desiredNumber && attempts <= 100) {
         // a special roll that succeeds takes a slot first
-        bool special = false;
-        for (u32 i = 0; i < specialRolls.size() && !special; ++i) {
-            if (rnd.nextFloat(0.0f, 1.0f) > specialRolls[i].second) continue;
-            EvolutionUpgradeData up = PickEvolutionUpgrade(evolutionHandler, specialRolls, false, 0, minRarity, maxRarity);
-            if (up.EvolutionAbilityId == 0 || up.Rarity < minRarity || up.Rarity > maxRarity) continue;
-            remove_all(specialRolls, up.EvolutionAbilityId);
+        EvolutionUpgradeData special;
+        if (TryPickSpecialRollEvolution(evolutionHandler, specialRolls, minRarity, maxRarity, special)) {
+            remove_all(specialRolls, special.EvolutionAbilityId);
             ++attempts;
-            evolutionChoices.push_back(up);
-            special = true;
+            evolutionChoices.push_back(special);
+            continue;
         }
-        if (special) continue;
         float roll = rnd.nextFloat(0.0f, 100.0f);
         WeightedEvolutions* source = &upgrades;
         bool reWeight = true;

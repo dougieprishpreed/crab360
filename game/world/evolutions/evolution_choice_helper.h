@@ -42,6 +42,13 @@ private:
     static bool CalculateSpecialEvolutionAbilityAppearChances_PickBasedOnWeightedAffinity(EvolutionHandler* evolutionHandler,
         const EvolutionAbilityIdInformationEntry& info, float& specialWeightedChanceToAppear);
     // a rarity by the player level's weights (optionally re-weighted), then an evolution that comes at that rarity
+    // the special-roll evolutions roll their chance in turn: a success picks among them (weighted)
+    static bool TryPickSpecialRollEvolution(EvolutionHandler* evolutionHandler, const WeightedEvolutions& specialRollEvolutionsToPickFrom,
+                                            int minRarity, int maxRarity, EvolutionUpgradeData& currentPotentialUpgrade);
+    // the chance of a special-roll evolution to take a slot (ESpecialEvolutionRollChanceType PickBasedOnWeightedAffinity)
+    static bool CalculateSpecialEvolutionAbilityAppearChances(EvolutionHandler* evolutionHandler, int currentEvolutionAbility,
+                                                              const EvolutionAbilityIdInformationEntry& evolutionAbilityIdInformationEntry,
+                                                              float& specialWeightedChanceToAppear);
     static EvolutionUpgradeData PickEvolutionUpgrade(EvolutionHandler* evolutionHandler, const WeightedEvolutions& availableEvolutionsToPickFrom,
                                                      bool hasReWeightingValue, float reWeightingValue, int minRarity, int maxRarity);
     static std::set<int> s_banListCache;
