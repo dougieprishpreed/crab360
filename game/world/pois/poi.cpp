@@ -8,6 +8,12 @@
 #include "../mapgen/map_generator.h"
 #include "../mapgen/seeds.h"
 #include "../damage/damage_status.h"
+#include "../evolutions/evolution_choice_helper.h"
+#include "../characters/enemies/enemies.h"
+#include "../characters/charm.h"
+#include "../ai/ai_detection.h"
+#include "../navigation/nav_grid.h"
+#include "../../ui/ui_common.h"
 #include "../heat_and_cold/thermometer.h"
 #include "../../meta/challenges.h"
 #include "../../tde/temporary_damage_resistance.h"
@@ -289,6 +295,163 @@ void MushroomChanceIncrease_PoiChoiceData::DoApply() {
     if (_isAffectingSpawningRate) ws->NumMushroomsPerRegionToSpawnMultiplier += _mushroomDensityMultiplierIncrease;
 }
 
+// ======================================================================= PurchaseNewEvolution
+PurchaseNewEvolution_PoiChoiceData* PurchaseNewEvolution_PoiChoiceData::s_bound = 0;
+
+void PurchaseNewEvolution_PoiChoiceData::load(const Node& d) {
+    APointOfInterestChoiceData::load(d);
+    static const Key kRarity("_rarity");
+    _rarity = d[kRarity].asInt();
+}
+
+static std::string replace_all(std::string s, const std::string& from, const std::string& to) {
+    for (size_t i = s.find(from); i != std::string::npos; i = s.find(from, i + to.size())) s.replace(i, from.size(), to);
+    return s;
+}
+
+// the description names the evolution ({0}) and its cost ({1})
+std::string PurchaseNewEvolution_PoiChoiceData::GenerateDescription() const {
+    static const Key kTitle("_titleLocKey");
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    const EvolutionAbilityIdInformationEntry* entry = data ? data->TryGetEvolutionDataEntry(EvolutionAbilityId) : 0;
+    char cost[16];
+    crab_snprintf(cost, sizeof(cost), "%d", MutagenCost());
+    std::string s = replace_all(loc().get(_descriptionLocKey), "{0}", entry ? ui_loc(entry->raw[kTitle]) : std::string());
+    return replace_all(s, "{1}", cost);
+}
+
+void PurchaseNewEvolution_PoiChoiceData::DoApply() {
+    // C#-ok: _CurrentEvolutionRarityToUse (the keyword tooltips' rarity)
+    if (s_bound) WorldEvents::PlayerChoseEvolution.remove<PurchaseNewEvolution_PoiChoiceData, &PurchaseNewEvolution_PoiChoiceData::OnPlayerChoseEvolution>(s_bound);
+    WorldEvents::PlayerChoseEvolution.add<PurchaseNewEvolution_PoiChoiceData, &PurchaseNewEvolution_PoiChoiceData::OnPlayerChoseEvolution>(this);
+    s_bound = this;
+    EvolutionUpgradeData upgrade;
+    upgrade.EvolutionAbilityId = EvolutionAbilityId;
+    upgrade.Rarity = _rarity;
+    upgrade.NumLevels = 1;
+    if (EvolutionManager* manager = EvolutionManager::instance()) manager->ShowGainedEvolution(player_evolution_handler(), upgrade);
+}
+
+void PurchaseNewEvolution_PoiChoiceData::DoReject() {
+    // C#-ok: _CurrentEvolutionRarityToUse (the keyword tooltips' rarity)
+}
+
+// the evolution the player took on the gained evolution screen is applied (with a creature level)
+void PurchaseNewEvolution_PoiChoiceData::OnPlayerChoseEvolution(int, EvolutionUpgradeData evolutionUpgradeData, const char*) {
+    if (s_bound) WorldEvents::PlayerChoseEvolution.remove<PurchaseNewEvolution_PoiChoiceData, &PurchaseNewEvolution_PoiChoiceData::OnPlayerChoseEvolution>(s_bound);
+    s_bound = 0;
+    if (EvolutionHandler* h = player_evolution_handler()) h->ApplyEvolution(evolutionUpgradeData, true);
+}
+
+// ======================================================================= SpawnCharmedAlly
+void SpawnCharmedAlly_PoiChoiceData::load(const Node& d) {
+    APointOfInterestChoiceData::load(d);
+    static const Key kMp("_numMutagensToAddIfCouldNotSpawn");
+    _numMutagensToAddIfCouldNotSpawn = d[kMp].asInt();
+}
+
+// C#: Helpers.ChanceHelpers.PureRandom
+class PureRandom_Float : public IRandomFloatProvider {
+public:
+    float nextFloat() { return Random::value(); }
+};
+
+static int pick_from_weights(const std::vector<std::pair<int, float> >& weighted, IRandomFloatProvider& rnd) {
+    if (weighted.empty()) return 0;
+    std::vector<float> weights;
+    for (u32 i = 0; i < weighted.size(); ++i) weights.push_back(weighted[i].second);
+    int picked = pick_weighted(&weights[0], (int)weights.size(), rnd);
+    return picked < 0 ? 0 : weighted[picked].first;
+}
+
+void SpawnCharmedAlly_PoiChoiceData::DoApply() {
+    // C#-ok: PopulateListWithDictionaryData, HashSetBasedSpawningPool, ListBasedSpawningPool (the lists)
+    TimeManager* tm = TimeManager::instance();
+    EnemyMappings* mappings = EnemyMappings::Instance();
+    WorldStats* ws = WorldStats::Instance();
+    if (!tm || !ws) return;
+    // the time bracket's enemy types that can live in the snow
+    std::vector<std::pair<int, float> > archetypes;
+    SerializedDict types;
+    types.load(tm->GetCurrentEnemyTypeSpawnWeights());
+    for (u32 i = 0; i < types.size(); ++i) {
+        EnemyLoadout loadout;
+        int archetype = types.keys.i32(i);
+        if (mappings && mappings->TryGetEnemyLoadout(archetype, loadout) && !loadout.CanSpawnInTerrain(TT_Snow)) continue;
+        archetypes.push_back(std::make_pair(archetype, types.values.f32(i)));
+    }
+    if (archetypes.empty()) {
+        CRAB_LOG("[SpawnCharmedAlly_PoiChoiceData] Unable to find valid enemy. Awarding MutagenPoints\n");
+        ws->AddMutagenPoints(_numMutagensToAddIfCouldNotSpawn);
+        return;
+    }
+    PureRandom_Float rnd;
+    int archetype = pick_from_weights(archetypes, rnd);
+    std::vector<std::pair<int, float> > ranks;
+    SerializedDict rankWeights;
+    rankWeights.load(tm->GetCurrentEnemyRankSpawnWeights());
+    for (u32 i = 0; i < rankWeights.size(); ++i) ranks.push_back(std::make_pair(rankWeights.keys.i32(i), rankWeights.values.f32(i)));
+    int rank = pick_from_weights(ranks, rnd);
+    // above, below, left or right of the player
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    WorldMapGridCellTrackable* trackable = p ? p->GridCellTrackable() : 0;
+    if (trackable) {
+        GridCellId cell = trackable->CurrentGridCellId();
+        GridCellId around[4];
+        around[0] = GridCellId(cell.X, cell.Y + 1);
+        around[1] = GridCellId(cell.X, cell.Y - 1);
+        around[2] = GridCellId(cell.X - 1, cell.Y);
+        around[3] = GridCellId(cell.X + 1, cell.Y);
+        for (int i = 0; i < 4; ++i) {
+            GridCellId spawnCell;
+            if (TryGetSpawnPosFromGridCellId(around[i], spawnCell) && SpawnAlly(archetype, rank, spawnCell)) return;
+        }
+    }
+    CRAB_LOG("[SpawnCharmedAlly_PoiChoiceData] Unable to find a valid position to spawn ally. Awarding MutagenPoints\n");
+    ws->AddMutagenPoints(_numMutagensToAddIfCouldNotSpawn);
+}
+
+// the navmesh point within 8 of the cell
+bool SpawnCharmedAlly_PoiChoiceData::TryGetSpawnPosFromGridCellId(const GridCellId& gridCellIdToCheck, GridCellId& gridCellIdToSpawn) const {
+    MapGenerator* map = MapGenerator::instance();
+    if (!map) return false;
+    NavHit hit;
+    if (NavGrid::get().samplePosition(map->GetWorldPosFromGridCellId(gridCellIdToCheck, false), 8.0f, 0xffffffffu, hit)) {
+        gridCellIdToSpawn = map->GetGridCellIdFromWorldPos(hit.position);
+        return true;
+    }
+    gridCellIdToSpawn = gridCellIdToCheck;
+    return false;
+}
+
+// the next frame the player charms the new enemy (C#: CreateEnemyAndCharm)
+class CreateEnemyAndCharm : public Task {
+public:
+    explicit CreateEnemyAndCharm(BasicEnemyCharacter* ally) : m_ally(ally), m_frames(0) {}
+    bool step(float) {
+        if (m_frames++ == 0) return false;
+        BasicEnemyCharacter* ally = m_ally.get();
+        PlayerCharacter* p = PlayerCharacter::Instance();
+        if (ally && p && p->CharmController()) p->CharmController()->TryCharmIgnoringChances(ally->detection(), true, true);
+        return true;
+    }
+    bool useUnscaled() const { return true; }
+private:
+    Ref<BasicEnemyCharacter> m_ally;
+    int m_frames;
+};
+
+bool SpawnCharmedAlly_PoiChoiceData::SpawnAlly(int archetype, int rank, const GridCellId& gridCellIdToSpawn) const {
+    EnemyDirector* director = EnemyDirector::instance();
+    if (!director) return false;
+    EnemySpawnInfo info(gridCellIdToSpawn, archetype, rank, director->GetRandomShinyState());
+    CRAB_LOG("[SpawnCharmedAlly_PoiChoiceData] Trying to spawn %d (rank %d)\n", archetype, rank);
+    BasicEnemyCharacter* ally = director->CreateEnemy(info, true);
+    if (!ally) return false;
+    start_coroutine(new CreateEnemyAndCharm(ally));
+    return true;
+}
+
 // ======================================================================= POI data assets
 #define CRAB_POI_DATA_REGISTER(Class, Base, Unity) \
     CRAB_DEFINE_SO(Class, Base)                    \
@@ -298,6 +461,7 @@ CRAB_POI_DATA_REGISTER(AlgaeReef_PoiData, AInteractablePoiData, "World.POIs.Alga
 CRAB_POI_DATA_REGISTER(CalendarStone_PoiData, AInteractablePoiData, "World.POIs.CalendarStone_PoiData")
 CRAB_POI_DATA_REGISTER(CarvedTree_PoiData, AInteractablePoiData, "World.POIs.CarvedTree_PoiData")
 CRAB_POI_DATA_REGISTER(ChaosTree_PoiData, AInteractablePoiData, "World.POIs.ChaosTree_PoiData")
+CRAB_POI_DATA_REGISTER(FrozenSpecimen_PoiData, AInteractablePoiData, "World.POIs.FrozenSpecimen_PoiData")
 CRAB_POI_DATA_REGISTER(GiantMushroom_PoiData, AInteractablePoiData, "World.POIs.GiantMushroom_PoiData")
 CRAB_POI_DATA_REGISTER(GrowingTree_PoiData, AInteractablePoiData, "World.POIs.GrowingTree_PoiData")
 CRAB_POI_DATA_REGISTER(HealingPond_PoiData, AInteractablePoiData, "World.POIs.HealingPond_PoiData")
@@ -321,6 +485,11 @@ void CarvedTree_PoiData::load(const Node& d) {
 void ChaosTree_PoiData::load(const Node& d) {
     EatFruitChoice.load(d["EatFruitChoice"]);
     LetItBeChoice.load(d["LetItBeChoice"]);
+}
+void FrozenSpecimen_PoiData::load(const Node& d) {
+    Crack.load(d["Crack"]);
+    Lick.load(d["Lick"]);
+    Chomp.load(d["Chomp"]);
 }
 void GiantMushroom_PoiData::load(const Node& d) {
     Study.load(d["Study"]);
@@ -636,6 +805,52 @@ void CalendarStone_Poi::InitializeFromMapElementData(bool isUsed, bool isWishFor
     if (!IsUsed) return;
     _isWishForSummer = isWishForSummer;
     ShowShadow();
+}
+
+// ======================================================================= FrozenSpecimen_Poi
+CRAB_DEFINE_COMPONENT(FrozenSpecimen_Poi, AInteractablePoi)
+CRAB_REGISTER_SCRIPT(FrozenSpecimen_Poi, "World.POIs.FrozenSpecimen_Poi")
+
+void FrozenSpecimen_Poi::load(LoadContext& ctx, const Node& d) {
+    AInteractablePoi::load(ctx, d);
+    _data = load_so<FrozenSpecimen_PoiData>(d["_data"]);
+}
+
+void FrozenSpecimen_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& c) {
+    if (!_data) return;
+    c.push_back(&_data->Crack);
+    c.push_back(&_data->Lick);
+    c.push_back(&_data->Chomp);
+}
+
+// C#: Random (Lazy<SeedIndexBased_SeedDrivenRandomValue>)
+static SeedIndexRandom& frozen_specimen_random() {
+    // PENDING the seed placement indices (a static array blob of the game): unseeded meanwhile
+    static SeedIndexRandom s_random;
+    return s_random;
+}
+
+// the lick / chomp evolutions: by the regular choices' appear weights, among the evolutions of their rarity the player
+// doesn't have (never the Outlier)
+void FrozenSpecimen_Poi::PrepareForInteraction() {
+    // C#-ok: HashSetBasedSpawningPool, ListBasedSpawningPool (the lists)
+    EvolutionChoiceHelper::ForceRecalculateWeightedChoices(ApplyMode_AllowNormalEvolutions);
+    EvolutionHandler* h = player_evolution_handler();
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    if (!h || !data || !_data) return;
+    std::vector<std::pair<int, float> > lick, chomp;
+    const std::map<int, float>& weights = EvolutionChoiceHelper::WeightedChancesOfEvolutionsAppearing;
+    for (std::map<int, float>::const_reverse_iterator it = weights.rbegin(); it != weights.rend(); ++it) {
+        int id = it->first;
+        if (h->HasEvolution(id) || id == EvolutionAbility_Passive_Outlier) continue;
+        const EvolutionAbilityIdInformationEntry* entry = data->TryGetEvolutionDataEntry(id);
+        if (!entry) continue;
+        int minRarity = entry->MinRarity(), maxRarity = entry->MaxRarity();
+        if (minRarity <= _data->Lick.Rarity() && _data->Lick.Rarity() <= maxRarity) lick.push_back(*it);
+        if (minRarity <= _data->Chomp.Rarity() && _data->Chomp.Rarity() <= maxRarity) chomp.push_back(*it);
+    }
+    _data->Lick.EvolutionAbilityId = pick_from_weights(lick, frozen_specimen_random());
+    _data->Chomp.EvolutionAbilityId = pick_from_weights(chomp, frozen_specimen_random());
 }
 
 // ======================================================================= Oasis_Poi

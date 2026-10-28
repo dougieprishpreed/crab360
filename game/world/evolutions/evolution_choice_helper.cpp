@@ -42,14 +42,8 @@ static void remove_all(std::vector<std::pair<int, float> >& list, int id) {
         if (list[i].first == id) list.erase(list.begin() + i);
 }
 
-// a boss evolution only ever comes at the boss rarity
-static int effective_min_rarity(const EvolutionAbilityIdInformationEntry& info) {
-    return info.evolutionUnlockMode == UnlockMode_BossEvolution ? ERarity_Boss : info.minRarity;
-}
-
-static int effective_max_rarity(const EvolutionAbilityIdInformationEntry& info) {
-    return info.evolutionUnlockMode == UnlockMode_BossEvolution ? ERarity_Boss : ERarity_Legendary;
-}
+static int effective_min_rarity(const EvolutionAbilityIdInformationEntry& info) { return info.MinRarity(); }
+static int effective_max_rarity(const EvolutionAbilityIdInformationEntry& info) { return info.MaxRarity(); }
 
 bool EvolutionChoiceHelper::IsAllowedEvolution(EvolutionHandler* evolutionHandler, int evolutionAbilityId, int evolutionApplyMode, int evolutionFlag) {
     PopulateBanList(evolutionHandler);
@@ -240,6 +234,17 @@ EvolutionUpgradeData EvolutionChoiceHelper::GetRandomLegendaryEvolution(Evolutio
     up.Rarity = ERarity_Legendary;
     up.NumLevels = 1;
     return up;
+}
+
+void EvolutionChoiceHelper::ForceRecalculateWeightedChoices(int evolutionApplyMode) {
+    // C#-ok: HashSetBasedSpawningPool, ListBasedSpawningPool (the list)
+    if (!PlayerCharacter::IsSpawned()) return;
+    PlayerStats* stats = PlayerStats::Instance();
+    if (!stats) return;
+    int desiredNumber = (evolutionApplyMode & ApplyMode_AllowBranchingEvolutions) ? stats->NumberOfBranchingEvolutionChoices.value()
+                                                                                   : stats->NumberOfStandardEvolutionChoices.value();
+    std::vector<EvolutionUpgradeData> evolutionChoices;
+    CreateEvolutionChoices(PlayerCharacter::Instance()->evolutionHandler(), evolutionChoices, desiredNumber, evolutionApplyMode, 0, 0);
 }
 
 bool EvolutionChoiceHelper::TryPickSpecialRollEvolution(EvolutionHandler* evolutionHandler, const WeightedEvolutions& specialRollEvolutionsToPickFrom,

@@ -23,6 +23,8 @@ class CircleCollider2D;
 class ConstraintData;
 class EvolutionHandler;
 class FoodDropChancesData;
+struct EvolutionUpgradeData;
+struct GridCellId;
 class InteractableElementPopup;
 
 enum EPointOfInterest {
@@ -167,6 +169,38 @@ private:
     float _mushroomDensityMultiplierIncrease;
 };
 
+// the Frozen Specimen's evolution for sale: shown as a gained evolution, applied when the player takes it
+class PurchaseNewEvolution_PoiChoiceData : public APointOfInterestChoiceData {
+public:
+    PurchaseNewEvolution_PoiChoiceData() : EvolutionAbilityId(0), _rarity(0) {}
+    void load(const Node& d);
+    std::string GenerateDescription() const;
+    // C#: get_EvolutionAbilityId, set_EvolutionAbilityId (the Frozen Specimen picks it), get_Rarity
+    int EvolutionAbilityId;
+    int Rarity() const { return _rarity; }
+    void OnPlayerChoseEvolution(int evolutionMode, EvolutionUpgradeData evolutionUpgradeData, const char* playerId);
+protected:
+    void DoApply();
+    void DoReject();
+private:
+    int _rarity;
+    // C#: _eventBinder (static: the one purchase waiting for the player's choice)
+    static PurchaseNewEvolution_PoiChoiceData* s_bound;
+};
+
+// the Frozen Specimen's ally: an enemy of the time bracket that lives in the snow, next to the player, charmed
+class SpawnCharmedAlly_PoiChoiceData : public APointOfInterestChoiceData {
+public:
+    SpawnCharmedAlly_PoiChoiceData() : _numMutagensToAddIfCouldNotSpawn(0) {}
+    void load(const Node& d);
+protected:
+    void DoApply();
+private:
+    bool TryGetSpawnPosFromGridCellId(const GridCellId& gridCellIdToCheck, GridCellId& gridCellIdToSpawn) const;
+    bool SpawnAlly(int archetype, int rank, const GridCellId& gridCellIdToSpawn) const;
+    int _numMutagensToAddIfCouldNotSpawn;
+};
+
 // ======================================================================= the POI data assets
 class AInteractablePoiData : public ScriptableObject {
     CRAB_DECLARE_SO(AInteractablePoiData)
@@ -193,6 +227,10 @@ CRAB_POI_DATA_BEGIN(CarvedTree_PoiData, AInteractablePoiData)
 CRAB_POI_DATA_BEGIN(ChaosTree_PoiData, AInteractablePoiData)
     IncreaseStat_PoiChoiceData EatFruitChoice;
     GainMutagen_PoiChoiceData LetItBeChoice;
+};
+CRAB_POI_DATA_BEGIN(FrozenSpecimen_PoiData, AInteractablePoiData)
+    SpawnCharmedAlly_PoiChoiceData Crack;
+    PurchaseNewEvolution_PoiChoiceData Lick, Chomp;
 };
 CRAB_POI_DATA_BEGIN(GiantMushroom_PoiData, AInteractablePoiData)
     MushroomChanceIncrease_PoiChoiceData Study;
@@ -353,6 +391,20 @@ private:
     GameObject* _summerShadow;
     GameObject* _winterShadow;
     bool _isWishForSummer;
+};
+
+// the Frozen Specimen: crack it (a charmed ally) or buy an evolution of the lick / chomp rarity the player doesn't have
+class FrozenSpecimen_Poi : public AInteractablePoi {
+    CRAB_DECLARE_COMPONENT(FrozenSpecimen_Poi)
+public:
+    FrozenSpecimen_Poi() : _data(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    int PoiType() const { return Poi_FrozenSpecimen; }
+protected:
+    void GetChoiceData(std::vector<APointOfInterestChoiceData*>& choices);
+    void PrepareForInteraction();
+private:
+    FrozenSpecimen_PoiData* _data;
 };
 
 // the Oasis: a healing pond whose food comes out the first time the player walks in

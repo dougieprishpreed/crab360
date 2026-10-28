@@ -749,9 +749,9 @@ void EvolutionHandler::ApplyEvolution(const EvolutionUpgradeData& upgradeData, b
         return;
     }
     int rarity = upgradeData.Rarity;
-    if (rarity < entry->minRarity) {
-        CRAB_LOG("[EvolutionHandler] Tried applying too low a rarity (%d) to the Evolution %d (min %d)\n", rarity, evolutionAbilityId, entry->minRarity);
-        rarity = entry->minRarity;
+    if (rarity < entry->MinRarity()) {
+        CRAB_LOG("[EvolutionHandler] Tried applying too low a rarity (%d) to the Evolution %d (min %d)\n", rarity, evolutionAbilityId, entry->MinRarity());
+        rarity = entry->MinRarity();
     }
     if (std::find(m_unlocked.begin(), m_unlocked.end(), ability) == m_unlocked.end()) m_unlocked.push_back(ability);
     WorldStats* ws = WorldStats::Instance();

@@ -26,6 +26,8 @@ public:
     static bool AreLastPossibleEvolutions;
     static float TotalWeightedAmountOfEvolutionsAppearing, HighestWeightedAmountOfEvolutionsAppearing;
     static std::map<int, float> WeightedChancesOfEvolutionsAppearing;
+    // the appear weights of the player's next choices (WeightedChancesOfEvolutionsAppearing), without choosing
+    static void ForceRecalculateWeightedChoices(int evolutionApplyMode);
 private:
     typedef std::vector<std::pair<int, float> > WeightedEvolutions;
     static bool IsAllowedEvolution(EvolutionHandler* evolutionHandler, int evolutionAbilityId, const std::set<int>& banList,

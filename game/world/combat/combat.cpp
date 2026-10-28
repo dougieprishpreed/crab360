@@ -1067,7 +1067,7 @@ void PlayerAttackManager::EquipAttackToSlot(int attackAbilityId, int slot) {
         if (eh && info) {
             EvolutionUpgradeData up;
             up.EvolutionAbilityId = attackAbilityId;
-            up.Rarity = info->minRarity;
+            up.Rarity = info->MinRarity();
             up.NumLevels = 1;
             eh->ApplyEvolution(up, true);
         }

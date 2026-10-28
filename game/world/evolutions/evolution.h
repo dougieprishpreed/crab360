@@ -76,6 +76,9 @@ struct EvolutionAbilityIdInformationEntry {
     int evolutionFlag;
     bool hideInCodex;
     int minRarity;
+    // C#: get_MinRarity, get_MaxRarity (a boss evolution only ever comes at the boss rarity)
+    int MinRarity() const { return evolutionUnlockMode == UnlockMode_BossEvolution ? ERarity_Boss : minRarity; }
+    int MaxRarity() const { return evolutionUnlockMode == UnlockMode_BossEvolution ? ERarity_Boss : ERarity_Legendary; }
     bool isInfinitelyUpgradeable;
     bool forceTreatAsNewEvolutionEachReroll;
     int maxNumUpgrades;
