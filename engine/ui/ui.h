@@ -24,6 +24,9 @@ public:
     RectTransform();
     void load(LoadContext& ctx, const Node& d);
     bool isRectTransform() const { return true; }
+    // animated m_AnchoredPosition / m_SizeDelta / m_AnchorMin / m_AnchorMax / m_Pivot lanes
+    bool setAnimatedFloat(const char* attr, float v);
+    bool getAnimatedFloat(const char* attr, float& v) const;
 
     Vec2 anchorMin, anchorMax, anchoredPosition, sizeDelta, pivot;
 
@@ -96,6 +99,8 @@ class CanvasGroup : public Component {
 public:
     CanvasGroup() : alpha(1), interactable(true), blocksRaycasts(true), ignoreParentGroups(false) {}
     void load(LoadContext& ctx, const Node& d);
+    bool setAnimatedFloat(const char* attr, float v);
+    bool getAnimatedFloat(const char* attr, float& v) const;
     float alpha;
     bool interactable, blocksRaycasts, ignoreParentGroups;
 };
@@ -127,6 +132,9 @@ public:
     void setMaterial(Material* m) { m_material = m; }
     bool raycastTarget() const { return m_raycastTarget; }
     RectTransform* rectTransform() const;
+    // animated m_Color lanes
+    bool setAnimatedFloat(const char* attr, float v);
+    bool getAnimatedFloat(const char* attr, float& v) const;
     // Extra tint applied by Selectable colour transitions
     Color tint;
     // Shader parameters (e.g. greyscale amount); auxSet = override material defaults
@@ -160,6 +168,11 @@ public:
     void draw(SpriteBatch& b, const UIDrawState& st);
     float preferredWidth();
     float preferredHeight();
+    // animated m_FillAmount (and the Graphic lanes) / m_Sprite
+    bool setAnimatedFloat(const char* attr, float v);
+    bool getAnimatedFloat(const char* attr, float& v) const;
+    bool setAnimatedRef(const char* attr, const ObjRef& r);
+    bool getAnimatedRef(const char* attr, ObjRef& r) const;
 
     Sprite* sprite() const { return m_sprite; }
     void setSprite(Sprite* s) { m_sprite = s; }

@@ -576,4 +576,105 @@ bool CanvasWorldRenderer::getBounds(Vec2& mn, Vec2& mx) const {
     return true;
 }
 
+// ------------------------------------------------------------- animated properties
+// Animation clips bind UI fields by their serialized name and a lane suffix ("m_Color.a", "m_AnchoredPosition.x")
+static int vec_lane(const char* attr, const char* base) {
+    size_t n = strlen(base);
+    if (strncmp(attr, base, n) != 0 || attr[n] != '.' || !attr[n + 1] || attr[n + 2]) return -1;
+    switch (attr[n + 1]) {
+    case 'x': case 'r': return 0;
+    case 'y': case 'g': return 1;
+    case 'z': case 'b': return 2;
+    case 'w': case 'a': return 3;
+    }
+    return -1;
+}
+
+static float* vec2_lane(Vec2& v, int lane) { return lane == 0 ? &v.x : lane == 1 ? &v.y : 0; }
+
+static float* rect_transform_lane(RectTransform* t, const char* attr) {
+    int lane;
+    if ((lane = vec_lane(attr, "m_AnchoredPosition")) >= 0) return vec2_lane(t->anchoredPosition, lane);
+    if ((lane = vec_lane(attr, "m_SizeDelta")) >= 0) return vec2_lane(t->sizeDelta, lane);
+    if ((lane = vec_lane(attr, "m_AnchorMin")) >= 0) return vec2_lane(t->anchorMin, lane);
+    if ((lane = vec_lane(attr, "m_AnchorMax")) >= 0) return vec2_lane(t->anchorMax, lane);
+    if ((lane = vec_lane(attr, "m_Pivot")) >= 0) return vec2_lane(t->pivot, lane);
+    return 0;
+}
+
+bool RectTransform::setAnimatedFloat(const char* attr, float v) {
+    float* f = rect_transform_lane(this, attr);
+    if (!f) return false;
+    *f = v;
+    return true;
+}
+
+bool RectTransform::getAnimatedFloat(const char* attr, float& v) const {
+    float* f = rect_transform_lane(const_cast<RectTransform*>(this), attr);
+    if (!f) return false;
+    v = *f;
+    return true;
+}
+
+bool CanvasGroup::setAnimatedFloat(const char* attr, float v) {
+    if (strcmp(attr, "m_Alpha") != 0) return false;
+    alpha = v;
+    return true;
+}
+
+bool CanvasGroup::getAnimatedFloat(const char* attr, float& v) const {
+    if (strcmp(attr, "m_Alpha") != 0) return false;
+    v = alpha;
+    return true;
+}
+
+static float* color_lane(Color& c, int lane) { return lane == 0 ? &c.r : lane == 1 ? &c.g : lane == 2 ? &c.b : lane == 3 ? &c.a : 0; }
+
+bool Graphic::setAnimatedFloat(const char* attr, float v) {
+    // (TextMeshPro animates its m_fontColor, which is the same colour)
+    int lane = vec_lane(attr, "m_Color");
+    if (lane < 0) lane = vec_lane(attr, "m_fontColor");
+    float* f = lane >= 0 ? color_lane(m_color, lane) : 0;
+    if (!f) return false;
+    *f = v;
+    return true;
+}
+
+bool Graphic::getAnimatedFloat(const char* attr, float& v) const {
+    int lane = vec_lane(attr, "m_Color");
+    if (lane < 0) lane = vec_lane(attr, "m_fontColor");
+    const float* f = lane >= 0 ? color_lane(const_cast<Color&>(m_color), lane) : 0;
+    if (!f) return false;
+    v = *f;
+    return true;
+}
+
+bool Image::setAnimatedFloat(const char* attr, float v) {
+    if (strcmp(attr, "m_FillAmount") == 0) {
+        fillAmount = clamp01(v);
+        return true;
+    }
+    return Graphic::setAnimatedFloat(attr, v);
+}
+
+bool Image::getAnimatedFloat(const char* attr, float& v) const {
+    if (strcmp(attr, "m_FillAmount") == 0) {
+        v = fillAmount;
+        return true;
+    }
+    return Graphic::getAnimatedFloat(attr, v);
+}
+
+bool Image::setAnimatedRef(const char* attr, const ObjRef& r) {
+    if (strcmp(attr, "m_Sprite") != 0) return false;
+    m_sprite = r.isNull() ? 0 : assets().load<Sprite>(r);
+    return true;
+}
+
+bool Image::getAnimatedRef(const char* attr, ObjRef& r) const {
+    if (strcmp(attr, "m_Sprite") != 0) return false;
+    r = m_sprite ? m_sprite->ref() : ObjRef();
+    return true;
+}
+
 } // namespace crab
