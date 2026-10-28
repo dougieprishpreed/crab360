@@ -27,6 +27,8 @@ public:
     void StartEvolutionPickerMusic(int highestRarity);
     void StartBossEvolutionPickerMusic();
     void MarkEvolutionPickerFirstCardRevealed(bool isInBossFight);
+    // the POI picker's music loop of the POI's terrain (the boss fight one while bosses are active)
+    void StartPoiPickerMusic(const Vec2& pointOfInterestPosition, bool isInBossFight);
     void StopPoiPickerMusic();                // also how EvolutionPickerUI.ConfirmClosePicker leaves the picker music
     void MarkEnteredEndScreen();
     void MarkEnteredProgressScreen();
@@ -50,6 +52,7 @@ private:
     AkStateRef _mainMenuMusicState, _playerDiedMusicState, _endScreenMusicState, _progressScreenMusicState;
     AkStateRef _evolutionPickerLoop, _bossFightActiveEvolutionPickerLoop, _pauseScreenState, _bossEvolutionPickerMusicState;
     AkStateRef _applicationFocusedState, _applicationUnfocusedState;
+    std::map<int, AkStateRef> _regularPointOfInterestMusicLoops, _activeBossFightPointOfInterestMusicLoops;   // ETerrainType
     AkEventRef _applicationFocusedEvent, _applicationUnfocusedEvent;
     AkStateRef _evolutionPickerRarityMusicStates[5];   // RarityMapping<State>: common, rare, epic, legendary, boss
     State _lastTriggeredNonBossIntensity;

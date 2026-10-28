@@ -126,7 +126,7 @@ void WorldGuiManager::continueAwake() {
     ui_show(_rebindingPanel, false);
     ui_show(_geneticsManagerUI, false);
     ui_show(EvolutionPicker, false);
-    ui_show(PoiChoicePickerUI, false);
+    // (the POI choice picker hides itself in its Start, after binding WorldEvents.PoiInteraction)
     ui_show(_mutagenRoot, false);       // meta-progression currency (not ported)
     ui_show(m_fpsCounter, false);
     if (HUD) {
@@ -225,7 +225,7 @@ void WorldGuiManager::update() {
     }
     bool picking = EvolutionPicker && EvolutionPicker->IsShowing();
     // gameplay has no UI focus: the HUD ability frames are Buttons that must not grab the selection
-    bool uiOpen = picking || (Pause && Pause->IsOpen()) || m_endScreen.valid();
+    bool uiOpen = picking || (Pause && Pause->IsOpen()) || m_endScreen.valid() || (PoiChoicePickerUI && PoiChoicePickerUI->gameObject()->activeInHierarchy());
     EventSystem& es = EventSystem::get();
     es.autoSelect = uiOpen;
     if (!uiOpen && es.selected()) es.setSelected(0);

@@ -14,6 +14,7 @@
 #include "../../../engine/ui/localization.h"
 #include <string>
 #include <vector>
+#include <map>
 
 namespace crab {
 
@@ -216,6 +217,35 @@ CRAB_POI_DATA_BEGIN(MudPond_PoiData, AInteractablePoiData)
 CRAB_POI_DATA_BEGIN(Oasis_PoiData, HealingPond_PoiData)
     Oasis_PoiData() : _foodDropChancesData(0) {}
     FoodDropChancesData* _foodDropChancesData;
+};
+
+// ======================================================================= World.POIs.PoiMappings (GlobalGameDataHolder._poiMappings)
+struct PoiMappingData {
+    LocalizedStringRef _titleLocKey;
+    ObjRef _prefab;
+    std::vector<int> _supportedTerrainsToSpawnIn;
+    bool _requireMinDepth, _requireMaxDepth;
+    int _minDepth, _maxDepth;
+    PoiMappingData() : _requireMinDepth(false), _requireMaxDepth(false), _minDepth(0), _maxDepth(10) {}
+    void load(const Node& d);
+    // C#: get_IsValid, get_RequiresBiomeDepthCheck
+    bool IsValid() const { return !_prefab.isNull(); }
+    bool RequiresBiomeDepthCheck() const { return _requireMinDepth || _requireMaxDepth; }
+    bool CanSpawnInTerrainDepth(int terrainDepth) const {
+        return (!_requireMinDepth || _minDepth <= terrainDepth) && (!_requireMaxDepth || terrainDepth <= _maxDepth);
+    }
+    bool CanSpawnInTerrainType(int terrainType) const;
+};
+
+class PoiMappings : public ScriptableObject {
+    CRAB_DECLARE_SO(PoiMappings)
+public:
+    PoiMappings() : _poiPityTimerSpawnChanceIncrease(0) {}
+    static PoiMappings* Instance();
+    void load(const Node& d);
+    bool TryGetPoiMapping(int poi, const PoiMappingData*& loadout) const;
+    float _poiPityTimerSpawnChanceIncrease;
+    std::map<int, PoiMappingData> _poiMappings;
 };
 
 // ======================================================================= the POIs

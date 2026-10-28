@@ -15,6 +15,7 @@
 #include "../../../engine/physics2d/physics2d.h"
 #include "../../../engine/data/assets.h"
 #include <math.h>
+#include <algorithm>
 
 namespace crab {
 
@@ -350,6 +351,48 @@ void Oasis_PoiData::load(const Node& d) {
     _foodDropChancesData = load_so<FoodDropChancesData>(d["_foodDropChancesData"]);
 }
 
+// ======================================================================= PoiMappings
+CRAB_DEFINE_SO(PoiMappings, ScriptableObject)
+CRAB_REGISTER_SCRIPTABLE(PoiMappings, "World.POIs.PoiMappings")
+
+void PoiMappingData::load(const Node& d) {
+    static const Key kTitle("_titleLocKey"), kPrefab("_prefab"), kTerr("_supportedTerrainsToSpawnIn"), kReqMin("_requireMinDepth"),
+        kMin("_minDepth"), kReqMax("_requireMaxDepth"), kMax("_maxDepth");
+    _titleLocKey.load(d[kTitle]);
+    _prefab = d[kPrefab].asRef();
+    _supportedTerrainsToSpawnIn.clear();
+    for (Node::Iter it = d[kTerr].iter(); it.valid(); it.next()) _supportedTerrainsToSpawnIn.push_back(it.value().asInt());
+    _requireMinDepth = d[kReqMin].asBool();
+    _minDepth = d[kMin].asInt();
+    _requireMaxDepth = d[kReqMax].asBool();
+    _maxDepth = d[kMax].asInt(10);
+}
+
+bool PoiMappingData::CanSpawnInTerrainType(int terrainType) const {
+    return std::find(_supportedTerrainsToSpawnIn.begin(), _supportedTerrainsToSpawnIn.end(), terrainType) != _supportedTerrainsToSpawnIn.end();
+}
+
+PoiMappings* PoiMappings::Instance() {
+    static PoiMappings* s = 0;
+    if (!s) s = load_so<PoiMappings>(GlobalGameData::ref("_poiMappings"));
+    return s;
+}
+
+void PoiMappings::load(const Node& d) {
+    static const Key kMap("_poiMappings"), kPity("_poiPityTimerSpawnChanceIncrease");
+    _poiPityTimerSpawnChanceIncrease = d[kPity].asFloat();
+    SerializedDict m;
+    m.load(d[kMap]);
+    _poiMappings.clear();
+    for (u32 i = 0; i < m.size(); ++i) _poiMappings[m.keys.i32(i)].load(m.values.at(i));
+}
+
+bool PoiMappings::TryGetPoiMapping(int poi, const PoiMappingData*& loadout) const {
+    std::map<int, PoiMappingData>::const_iterator it = _poiMappings.find(poi);
+    loadout = it != _poiMappings.end() ? &it->second : 0;
+    return loadout != 0;
+}
+
 // ======================================================================= APointOfInterest
 void APointOfInterest::load(LoadContext& ctx, const Node& d) {
     AMapElement::load(ctx, d);
@@ -562,6 +605,7 @@ void CalendarStone_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& 
 }
 
 void CalendarStone_Poi::ShowShadow() {
+    // C#: SetUsedVisuals
     if (_summerShadow) _summerShadow->setActive(_isWishForSummer);
     if (_winterShadow) _winterShadow->setActive(!_isWishForSummer);
     if (_usedShadowRoot) _usedShadowRoot->setActive(true);
@@ -587,6 +631,7 @@ void CalendarStone_Poi::OnReturnedBackToSpawningPool() {
 }
 
 void CalendarStone_Poi::InitializeFromMapElementData(bool isUsed, bool isWishForSummer) {
+    // C#-ok: PoiSpecificData (isWishForSummer)
     AInteractablePoi::InitializeFromMapElementData(isUsed);
     if (!IsUsed) return;
     _isWishForSummer = isWishForSummer;

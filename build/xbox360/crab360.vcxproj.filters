@@ -324,6 +324,9 @@
     <ClCompile Include="..\..\game\ui\main_menu.cpp">
       <Filter>game\ui</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\game\ui\poi_picker.cpp">
+      <Filter>game\ui</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\game\ui\shortcut_hint.cpp">
       <Filter>game\ui</Filter>
     </ClCompile>
@@ -705,6 +708,9 @@
       <Filter>game\tde</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\ui\evolution_picker.h">
+      <Filter>game\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game\ui\poi_picker.h">
       <Filter>game\ui</Filter>
     </ClInclude>
     <ClInclude Include="..\..\game\ui\shortcut_hint.h">

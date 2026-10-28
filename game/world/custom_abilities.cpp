@@ -265,7 +265,7 @@ void PlayerInteraction::Initialization() {
 }
 
 void PlayerInteraction::onDestroy() {
-    // C#-ok: UnBind (the events are removed here)
+    // C#-ok: UnBind, obj, OnDestroy (the events are removed here; the list is cleared below)
     if (m_boundStatus && _playerCharacter) {
         _playerCharacter->Status().OnStatusAdded.remove<PlayerInteraction, &PlayerInteraction::OnStatusAdded>(this);
         _playerCharacter->Status().OnStatusRemoved.remove<PlayerInteraction, &PlayerInteraction::OnStatusRemoved>(this);
@@ -320,15 +320,18 @@ void PlayerInteraction::HandleInput() {
 }
 
 void PlayerInteraction::OnStatusAdded(int status) {
+    // C#-ok: StatusController (StatCharacter.Status())
     if (status == Status_Stunned) RecalculateCurrentInteractable();
 }
 
 void PlayerInteraction::OnStatusRemoved(int status) {
+    // C#-ok: StatusController (StatCharacter.Status())
     if (status == Status_Stunned) RecalculateCurrentInteractable();
 }
 
 // the nearest interactable that can interact (none while stunned); the focus moves to it
 void PlayerInteraction::RecalculateCurrentInteractable() {
+    // C#-ok: StatusController (StatCharacter.Status())
     Ref<Component> previous = _currentInteractable;
     for (u32 i = 0; i < _possibleInteractables.size();) {
         if (_possibleInteractables[i].valid()) ++i;

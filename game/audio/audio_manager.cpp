@@ -1,4 +1,5 @@
 #include "audio_manager.h"
+#include "../world/mapgen/map_generator.h"
 #include "../tde/tde.h"
 #include "../save/save_manager.h"
 #include "../world/world_events.h"
@@ -44,6 +45,15 @@ void AudioManager::load(LoadContext& ctx, const Node& d) {
     _endScreenMusicState.load(d[kEndMS]);
     _progressScreenMusicState.load(d[kProgress]);
     _evolutionPickerLoop.load(d[kLoop]);
+    static const Key kPoiLoops("_regularPointOfInterestMusicLoops"), kPoiBossLoops("_activeBossFightPointOfInterestMusicLoops");
+    const Key* poiKeys[2] = { &kPoiLoops, &kPoiBossLoops };
+    std::map<int, AkStateRef>* poiMaps[2] = { &_regularPointOfInterestMusicLoops, &_activeBossFightPointOfInterestMusicLoops };
+    for (int k = 0; k < 2; ++k) {
+        SerializedDict m;
+        m.load(d[*poiKeys[k]]);
+        poiMaps[k]->clear();
+        for (u32 i = 0; i < m.size(); ++i) (*poiMaps[k])[m.keys.i32(i)].load(m.values.at(i));
+    }
     static const Key kBossPicker("_bossEvolutionPickerMusicState");
     _bossEvolutionPickerMusicState.load(d[kBossPicker]);
     _bossFightActiveEvolutionPickerLoop.load(d[kBossLoop]);
@@ -151,6 +161,22 @@ void AudioManager::StartBossEvolutionPickerMusic() {
 
 void AudioManager::MarkEvolutionPickerFirstCardRevealed(bool isInBossFight) {
     _lastPlayedNonPauseScreenMusicState = isInBossFight ? &_bossFightActiveEvolutionPickerLoop : &_evolutionPickerLoop;
+    SetValueWithLogging(_lastPlayedNonPauseScreenMusicState);
+}
+
+void AudioManager::StartPoiPickerMusic(const Vec2& pointOfInterestPosition, bool isInBossFight) {
+    _isInEvolutionPickerOrPoiPickerScreenState = true;
+    MapGenerator* map = MapGenerator::instance();
+    int terrain = 0;
+    if (map && !map->TryGetExistingTerrainTypeAtCell(map->GetGridCellIdFromWorldPos(pointOfInterestPosition), terrain, 0)) terrain = 0;
+    std::map<int, AkStateRef>& loops = isInBossFight ? _activeBossFightPointOfInterestMusicLoops : _regularPointOfInterestMusicLoops;
+    std::map<int, AkStateRef>::iterator it = loops.find(terrain);
+    if (it == loops.end()) {
+        CRAB_LOG("[AudioManager] No POI music for terrain %d\n", terrain);
+        it = _regularPointOfInterestMusicLoops.find(terrain);
+        if (it == _regularPointOfInterestMusicLoops.end()) return;
+    }
+    _lastPlayedNonPauseScreenMusicState = &it->second;
     SetValueWithLogging(_lastPlayedNonPauseScreenMusicState);
 }
 

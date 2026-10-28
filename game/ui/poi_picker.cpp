@@ -1,0 +1,373 @@
+#include "poi_picker.h"
+#include "shortcut_hint.h"
+#include "world_gui.h"
+#include "../world/pois/poi.h"
+#include "../world/world_events.h"
+#include "../world/stats/world_stats.h"
+#include "../world/time/time_manager.h"
+#include "../world/characters/enemies/enemies.h"
+#include "../audio/audio_manager.h"
+#include "../helpers/material_helpers.h"
+#include "../feedbacks/mmf.h"
+#include "../../engine/ui/ui_text.h"
+#include "../../engine/ui/ui_select.h"
+#include "../../engine/data/assets.h"
+
+namespace crab {
+
+CRAB_DEFINE_COMPONENT(PoiChoiceCardUI, Component)
+CRAB_REGISTER_SCRIPT(PoiChoiceCardUI, "World.UI.PoiChoiceCardUI")
+CRAB_DEFINE_COMPONENT(PoiChoicePickerUI, Component)
+CRAB_REGISTER_SCRIPT(PoiChoicePickerUI, "World.UI.PoiChoicePickerUI")
+
+static void set_active(GameObject* go, bool on) {
+    if (go) go->setActive(on);
+}
+
+static void play_feedback(MMFeedbacks* f) {
+    if (f) f->PlayFeedbacks();
+}
+
+static std::string fmt_int(int v) {
+    char b[16];
+    crab_snprintf(b, sizeof(b), "%d", v);
+    return b;
+}
+
+// a smart string's named variable (LocalizedString[name] as a StringVariable)
+static void set_loc_variable(LocalizeStringEvent* e, const char* name, const std::string& value) {
+    for (u32 i = 0; i < e->argNames.size(); ++i)
+        if (e->argNames[i] == name) {
+            if (i < e->argValues.size()) e->argValues[i] = value;
+            e->refresh();
+            return;
+        }
+    e->argNames.push_back(name);
+    e->argValues.resize(e->argNames.size());
+    e->argValues.back() = value;
+    e->refresh();
+}
+
+// ======================================================================= PoiChoiceCardUI
+PoiChoiceCardUI::PoiChoiceCardUI()
+    : IsRevealed(false), IsUseable(false), _dataContainerRoot(0), _useableChoiceCardRoot(0), _choiceImage(0), _choiceNameLocHandler(0),
+      _choiceDescription(0), _wipTmp(0), _shortcutHint(0), _unusableChoiceCardRoot(0), _prerequisitesDescriptionLocHandler(0),
+      _greyscaleMaterialController(0), _mutagenCostRoot(0), _mutagenCostText(0), _onShowFeedback(0), _onStartHoverFeedback(0),
+      _onFinishedHoverFeedback(0), _onChosenFeedback(0), _hideAfterChosenFeedback(0), m_choiceData(0), _button(0), _isAbleToAfford(false),
+      m_hooked(false) {}
+
+void PoiChoiceCardUI::load(LoadContext& ctx, const Node& d) {
+    static const Key kData("_dataContainerRoot"), kUse("_useableChoiceCardRoot"), kImg("_choiceImage"), kName("_choiceNameLocHandler"),
+        kDesc("_choiceDescription"), kWip("_wipTmp"), kHint("_shortcutHint"), kUnuse("_unusableChoiceCardRoot"),
+        kPre("_prerequisitesDescriptionLocHandler"), kGs("_greyscaleMaterialController"), kCostRoot("_mutagenCostRoot"),
+        kCost("_mutagenCostText"), kShow("_onShowFeedback"), kHov("_onStartHoverFeedback"), kHovEnd("_onFinishedHoverFeedback"),
+        kChosen("_onChosenFeedback"), kAfter("_hideAfterChosenFeedback");
+    _dataContainerRoot = ctx.get<Transform>(d[kData]);
+    _useableChoiceCardRoot = ctx.gameObject(d[kUse]);
+    _choiceImage = ctx.get<Image>(d[kImg]);
+    _choiceNameLocHandler = ctx.get<LocalizeStringEvent>(d[kName]);
+    _choiceDescription = ctx.get<TextMeshProUGUI>(d[kDesc]);
+    _wipTmp = ctx.get<TextMeshProUGUI>(d[kWip]);
+    _shortcutHint = ctx.get<ShortcutHint>(d[kHint]);
+    _unusableChoiceCardRoot = ctx.gameObject(d[kUnuse]);
+    _prerequisitesDescriptionLocHandler = ctx.get<LocalizeStringEvent>(d[kPre]);
+    _greyscaleMaterialController = ctx.get<GreyscaleMaterialController>(d[kGs]);
+    _mutagenCostRoot = ctx.gameObject(d[kCostRoot]);
+    _mutagenCostText = ctx.get<TextMeshProUGUI>(d[kCost]);
+    _onShowFeedback = ctx.get<MMFeedbacks>(d[kShow]);
+    _onStartHoverFeedback = ctx.get<MMFeedbacks>(d[kHov]);
+    _onFinishedHoverFeedback = ctx.get<MMFeedbacks>(d[kHovEnd]);
+    _onChosenFeedback = ctx.get<MMFeedbacks>(d[kChosen]);
+    _hideAfterChosenFeedback = ctx.get<MMFeedbacks>(d[kAfter]);
+}
+
+void PoiChoiceCardUI::awake() {
+    // C#-ok: Initialization, _onShowFeedback, _onStartHoverFeedback, _onFinishedHoverFeedback, _onChosenFeedback, _hideAfterChosenFeedback (the feedbacks start from their initial state when played)
+    _button = getComponent<Button>();
+}
+
+void PoiChoiceCardUI::start() {
+    // the pad's submit on the card's button is its click
+    if (m_hooked) return;
+    m_hooked = true;
+    ui_on_click(_button, this, &PoiChoiceCardUI::OnButtonClicked);
+}
+
+void PoiChoiceCardUI::SetIsAbleToAfford(bool value) {
+    // C#-ok: GREYSCALE_MATERIAL_SHADER_HASH, DoSetGreyScale, _affectedControllers, _affectedImages, _hasReplacedMaterials (GreyscaleMaterialController.SetIsGreyScaleInstantly, inlined in the game)
+    _isAbleToAfford = value;
+    if (_greyscaleMaterialController) _greyscaleMaterialController->SetIsGreyScaleInstantly(!value);
+}
+
+// the choice's image, name and description; unrevealed choices stay hidden, unusable ones show their prerequisites
+void PoiChoiceCardUI::Show(APointOfInterestChoiceData* choiceData) {
+    // C#-ok: _stubbornMpIcon, _pollChosenPercentageFeedbackUI, TryExtractKeywordsFromString (PENDING genetics' Stubborn; Twitch; the keywords' tooltips: their tags are dropped)
+    m_choiceData = choiceData;
+    if (!choiceData) return;
+    IsRevealed = choiceData->IsRevealed();
+    if (!IsRevealed) {
+        gameObject()->setActive(false);
+        return;
+    }
+    IsUseable = choiceData->IsUseable();
+    bool hasCost = choiceData->HasMutagenCost();
+    set_active(_mutagenCostRoot, hasCost);
+    if (hasCost && _mutagenCostText) _mutagenCostText->setText(fmt_int(choiceData->MutagenCost()));
+    bool cannotAfford = false;
+    if (choiceData->HasMutagenCost()) {
+        WorldStats* ws = WorldStats::Instance();
+        int points = ws ? ws->CurrentNumMutagenPoints : 0;
+        cannotAfford = points < choiceData->MutagenCost();
+    }
+    _isAbleToAfford = !cannotAfford;
+    if (_greyscaleMaterialController) _greyscaleMaterialController->SetIsGreyScaleInstantly(cannotAfford);
+    set_active(_useableChoiceCardRoot, IsUseable);
+    set_active(_unusableChoiceCardRoot, !IsUseable);
+    if (!IsUseable && _prerequisitesDescriptionLocHandler)
+        set_loc_variable(_prerequisitesDescriptionLocHandler, "Prerequisite", loc().get(choiceData->UseablePrerequisitesLocKey()));
+    if (_choiceImage) _choiceImage->setSprite(choiceData->ChoiceImage.isNull() ? 0 : assets().load<Sprite>(choiceData->ChoiceImage));
+    if (_wipTmp) _wipTmp->setEnabled(!choiceData->IsIconFinal());
+    if (_choiceNameLocHandler) _choiceNameLocHandler->setReference(choiceData->NameLocKey());
+    if (_choiceDescription) _choiceDescription->setText(ui_strip_placeholders(choiceData->Description()));
+    if (_button) _button->setInteractable(IsUseable);
+    gameObject()->setActive(true);
+    play_feedback(_onShowFeedback);
+}
+
+void PoiChoiceCardUI::OnPointerEnter() {
+    // C#-ok: _arg0 (the event's argument)
+    if (!IsUseable) return;
+    if (_isAbleToAfford) play_feedback(_onStartHoverFeedback);
+    OnStartHover.invoke(this);
+}
+
+void PoiChoiceCardUI::OnPointerExit() {
+    // C#-ok: _arg0 (the event's argument)
+    if (!IsUseable) return;
+    if (_isAbleToAfford) play_feedback(_onFinishedHoverFeedback);
+    OnFinishedHover.invoke(this);
+}
+
+void PoiChoiceCardUI::OnPointerClick(int button) {
+    // C#-ok: _arg0 (the event's argument)
+    if (!IsUseable || !_isAbleToAfford || button != 0) return;
+    play_feedback(_onChosenFeedback);
+    OnClicked.invoke(this);
+}
+
+// ======================================================================= PoiChoicePickerUI
+PoiChoicePickerUI::PoiChoicePickerUI()
+    : _canvas(0), _poiNameLocHandler(0), _choiceCardParent(0), _daytimeBackground(0), _delayAfterReactingToChoiceBeforeReactingToMain(0),
+      _delayBeforeHidingUi(0), _layoutGroup(0), _threeCardSpacing(0), _twoCardSpacing(0), _poiType(0), _revealedNumberOfCards(0), m_bound(false),
+      m_screenActive(false) {}
+
+void PoiChoicePickerUI::load(LoadContext& ctx, const Node& d) {
+    static const Key kCanvas("_canvas"), kName("_poiNameLocHandler"), kBiomes("_biomeMappings"), kParent("_choiceCardParent"),
+        kDay("_daytimeBackground"), kDelay("_delayAfterReactingToChoiceBeforeReactingToMain"), kHide("_delayBeforeHidingUi"),
+        kShowE("_onShowEvent"), kHideE("_onHideEvent"), kLayout("_layoutGroup"), kThree("_threeCardSpacing"), kTwo("_twoCardSpacing");
+    _canvas = ctx.get<Canvas>(d[kCanvas]);
+    _poiNameLocHandler = ctx.get<LocalizeStringEvent>(d[kName]);
+    SerializedDict biomes;
+    biomes.load(d[kBiomes]);
+    for (u32 i = 0; i < biomes.size(); ++i) _biomeMappings[biomes.keys.i32(i)] = ctx.get<Image>(biomes.values.at(i));
+    _choiceCardParent = ctx.get<Transform>(d[kParent]);
+    _daytimeBackground = ctx.get<Image>(d[kDay]);
+    _delayAfterReactingToChoiceBeforeReactingToMain = d[kDelay].asFloat();
+    _delayBeforeHidingUi = d[kHide].asFloat();
+    _onShowEvent.load(d[kShowE]);
+    _onHideEvent.load(d[kHideE]);
+    _layoutGroup = ctx.get<Component>(d[kLayout]);
+    _threeCardSpacing = d[kThree].asFloat();
+    _twoCardSpacing = d[kTwo].asFloat();
+}
+
+bool PoiChoicePickerUI::IsShowing() const { return gameObject()->activeInHierarchy(); }
+
+void PoiChoicePickerUI::start() {
+    // C#-ok: Disable, SetCallbacks (the ChoiceSelectionPanel callbacks: update follows the pad's selection)
+    // C#-ok: _worldEventBinder (the events are removed in onDestroy)
+    if (_choiceCardParent) _choiceCardParent->gameObject()->getComponentsInChildren<PoiChoiceCardUI>(_availableCards, true);
+    WorldEvents::PoiInteraction.add<PoiChoicePickerUI, &PoiChoicePickerUI::Show>(this);
+    WorldEvents::PlayerWon.add<PoiChoicePickerUI, &PoiChoicePickerUI::OnPlayerWon>(this);
+    WorldEvents::PlayerLost.add<PoiChoicePickerUI, &PoiChoicePickerUI::OnPlayerLost>(this);
+    m_bound = true;
+    Hide();
+}
+
+void PoiChoicePickerUI::onDestroy() {
+    // C#-ok: UnBind, CleanupPoll, _uiDefaultInputActions, Disable, SetCallbacks (the events are removed here; Twitch)
+    if (!m_bound) return;
+    WorldEvents::PoiInteraction.remove<PoiChoicePickerUI, &PoiChoicePickerUI::Show>(this);
+    WorldEvents::PlayerWon.remove<PoiChoicePickerUI, &PoiChoicePickerUI::OnPlayerWon>(this);
+    WorldEvents::PlayerLost.remove<PoiChoicePickerUI, &PoiChoicePickerUI::OnPlayerLost>(this);
+    UnbindCards();
+}
+
+// AUIScreen / IPauseOnShowingUIScreen: the game pauses while it shows
+void PoiChoicePickerUI::onEnable() {
+    ScreenManagement::SetScreenUIActive(this, true);
+    ScreenManagement::SetPausableScreenShown(this, true);
+    m_screenActive = true;
+}
+
+void PoiChoicePickerUI::onDisable() {
+    if (!m_screenActive) return;
+    ScreenManagement::SetScreenUIActive(this, false);
+    ScreenManagement::SetPausableScreenShown(this, false);
+    m_screenActive = false;
+}
+
+void PoiChoicePickerUI::UnbindCards() {
+    for (u32 i = 0; i < _availableCards.size(); ++i) {
+        PoiChoiceCardUI* card = _availableCards[i];
+        card->OnStartHover.remove<PoiChoicePickerUI, &PoiChoicePickerUI::OnCardHovered>(this);
+        card->OnFinishedHover.remove<PoiChoicePickerUI, &PoiChoicePickerUI::OnCardFinishedHovered>(this);
+        card->OnClicked.remove<PoiChoicePickerUI, &PoiChoicePickerUI::OnCardChosen>(this);
+    }
+}
+
+// the POI's name and biomes, then a card per choice (revealed ones count, usable ones can be chosen)
+void PoiChoicePickerUI::Show(APointOfInterest* pointOfInterest, std::vector<APointOfInterestChoiceData*>* poiChoicesData) {
+    // C#-ok: IsUsingGenetic, TryGetAssociatedRuntimeLogicInstance, DetermineStubbornMpRarity, GetForRarity, PureRandom, GetNextInt, Instantiate, set_name, ToStringFast, Concat, HideAllTooltips, _uiDefaultInputActions, AchievementsRuntimeManager, _twitchControlModeAtStartOfShowing, IsConnected, TryStartPOIPoll, StartTrackingPoll, CleanupPoll (PENDING genetics' Stubborn; the prefab has a card per choice; the PC tooltips; the achievements; Twitch)
+    if (!pointOfInterest) return;
+    int poi = pointOfInterest->PoiType();
+    CRAB_LOG("[PoiChoicePickerUI] Showing POI %d\n", poi);
+    DayAndNightCycleManager* dn = DayAndNightCycleManager::instance();
+    if (_daytimeBackground) _daytimeBackground->setEnabled(dn && dn->IsDaytime());
+    Hide();
+    gameObject()->setActive(true);
+    if (_canvas) _canvas->setEnabled(true);
+    EnemyDirector* ed = EnemyDirector::instance();
+    if (AudioManager* am = AudioManager::instance()) am->StartPoiPickerMusic(pointOfInterest->transform()->position2(), ed && ed->HasCurrentActiveBosses());
+    if (_onShowEvent.valid()) _onShowEvent.post(gameObject());
+    const PoiMappingData* mapping = 0;
+    PoiMappings* mappings = PoiMappings::Instance();
+    if (mappings && mappings->TryGetPoiMapping(poi, mapping)) {
+        if (_poiNameLocHandler) _poiNameLocHandler->setReference(mapping->_titleLocKey);
+        for (std::map<int, Image*>::iterator it = _biomeMappings.begin(); it != _biomeMappings.end(); ++it)
+            if (it->second) it->second->gameObject()->setActive(mapping->CanSpawnInTerrainType(it->first));
+    }
+    _poiType = poi;
+    _revealedNumberOfCards = 0;
+    _useableCards.clear();
+    for (u32 i = 0; poiChoicesData && i < poiChoicesData->size(); ++i) {
+        if (i >= _availableCards.size()) {
+            CRAB_LOG("[PoiChoicePickerUI] No card for choice %u\n", i + 1);
+            break;
+        }
+        PoiChoiceCardUI* card = _availableCards[i];
+        card->Show((*poiChoicesData)[i]);
+        if (!card->IsRevealed) continue;
+        ++_revealedNumberOfCards;
+        if (!card->IsUseable) continue;
+        _useableCards.push_back(card);
+        card->OnStartHover.add<PoiChoicePickerUI, &PoiChoicePickerUI::OnCardHovered>(this);
+        card->OnFinishedHover.add<PoiChoicePickerUI, &PoiChoicePickerUI::OnCardFinishedHovered>(this);
+        card->OnClicked.add<PoiChoicePickerUI, &PoiChoicePickerUI::OnCardChosen>(this);
+    }
+    // C#-ok: set_spacing (the layout group isn't ported: the prefab's spacing stays)
+    if (!_useableCards.empty()) EventSystem::get().setSelectedGameObject(_useableCards[0]->gameObject());
+    WorldEvents::PoiScreenShown.invoke();
+}
+
+void PoiChoicePickerUI::OnCardChosen(PoiChoiceCardUI* card) {
+    // C#-ok: IsInForceChoiceTwitchMode (Twitch)
+    FinalizeChoice(card);
+}
+
+// the card's feedback, the screen closes, the other choices are rejected and the chosen one applied
+class PoiChoicePickerUI::CoChooseCard : public Coroutine<PoiChoicePickerUI> {
+public:
+    CoChooseCard(PoiChoicePickerUI* p, PoiChoiceCardUI* chosenCard) : Coroutine<PoiChoicePickerUI>(p, true), m_chosen(chosenCard), m_choice(0) {}
+    bool resume(PoiChoicePickerUI* p) {
+        // C#-ok: MarkPoiChosen, CurrentCodexSaveData, IsUsingGenetic, ApplyStubbornMpBonus, MarkStubbornNotChosen, Record, TriggerPoiUsed, PoisEncountered (PENDING the codex, genetics' Stubborn, the POIs encountered save stat; analytics)
+        PoiChoiceCardUI* chosen = m_chosen.get();
+        switch (state) {
+        case 0:
+            if (!chosen) return false;
+            m_choice = chosen->ChoiceData();
+            for (u32 i = 0; i < p->_availableCards.size(); ++i)
+                if (p->_availableCards[i] != chosen && p->_availableCards[i]->gameObject()->activeSelf()) p->_availableCards[i]->IsUseable = false;
+            chosen->IsUseable = false;
+            state = 1;
+            waitForSeconds(p->_delayAfterReactingToChoiceBeforeReactingToMain);
+            return true;
+        case 1:
+            if (chosen && chosen->gameObject()->activeSelf()) play_feedback(chosen->OnChosenFeedback());
+            state = 2;
+            waitForSeconds(p->_delayBeforeHidingUi);
+            return true;
+        default: {
+            p->Hide();
+            CRAB_LOG("[PoiChoicePickerUI] Hiding POI, chose %s\n", m_choice ? m_choice->ChoiceShortNameForTelemetry().c_str() : "");
+            if (AudioManager* am = AudioManager::instance()) am->StopPoiPickerMusic();
+            for (u32 i = 0; i < p->_availableCards.size(); ++i) {
+                PoiChoiceCardUI* card = p->_availableCards[i];
+                if (card != chosen && card->ChoiceData()) card->ChoiceData()->Reject();
+            }
+            if (m_choice) {
+                m_choice->Apply();
+                WorldEvents::PoiWasUsed.invoke(p->_poiType, m_choice);
+            }
+            return false;
+        }
+        }
+    }
+private:
+    Ref<PoiChoiceCardUI> m_chosen;
+    APointOfInterestChoiceData* m_choice;
+};
+
+void PoiChoicePickerUI::FinalizeChoice(PoiChoiceCardUI* card) {
+    if (!card) {
+        CRAB_LOG("[PoiChoicePickerUI] Tried choosing a null card\n");
+        return;
+    }
+    UnbindCards();
+    StopAllCoroutines();
+    start_coroutine(new CoChooseCard(this, card));
+}
+
+void PoiChoicePickerUI::Hide() {
+    // C#-ok: CleanupPoll, _uiDefaultInputActions, Disable, SetCallbacks (Twitch; update follows the pad's selection)
+    StopAllCoroutines();
+    UnbindCards();
+    for (u32 i = 0; i < _availableCards.size(); ++i)
+        if (_availableCards[i]->gameObject()->activeSelf()) _availableCards[i]->gameObject()->setActive(false);
+    if (gameObject()->activeSelf()) {
+        gameObject()->setActive(false);
+        if (_onHideEvent.valid()) _onHideEvent.post(gameObject());
+    }
+    if (_canvas) _canvas->setEnabled(false);
+    WorldEvents::PoiScreenClosed.invoke();
+}
+
+void PoiChoicePickerUI::OnPlayerWonOrLost() {
+    // C#-ok: Disable, SetCallbacks (the ChoiceSelectionPanel callbacks: update follows the pad's selection)
+    if (!gameObject()->activeSelf()) return;
+    Hide();
+}
+
+void PoiChoicePickerUI::OnCardHovered(PoiChoiceCardUI* poiChoice) {
+    // C#-ok: HideAllTooltips, ShowTooltipsForPoiChoice, _isShowingStubbornTooltip (PENDING the keywords' tooltips)
+    _hoveredCard = poiChoice;
+}
+
+void PoiChoicePickerUI::OnCardFinishedHovered(PoiChoiceCardUI*) {
+    // C#-ok: HideAllTooltips (PENDING the keywords' tooltips)
+    _hoveredCard.reset();
+}
+
+// the pad: the selected card is hovered (its button's submit chooses it)
+void PoiChoicePickerUI::update() {
+    GameObject* selected = EventSystem::get().selectedObject();
+    if (selected == m_lastSelected.get()) return;
+    GameObject* previous = m_lastSelected.get();
+    m_lastSelected = selected;
+    PoiChoiceCardUI* oldCard = previous ? previous->getComponent<PoiChoiceCardUI>() : 0;
+    PoiChoiceCardUI* newCard = selected ? selected->getComponent<PoiChoiceCardUI>() : 0;
+    if (oldCard) oldCard->OnPointerExit();
+    if (newCard) newCard->OnPointerEnter();
+}
+
+} // namespace crab
