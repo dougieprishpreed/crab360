@@ -3,10 +3,9 @@
 crab360 contains **no game content**. You need your own copy of the PC version of
 *Everything is Crab* (version 1.1.2; see "Other game versions" below).
 
-> **The build is moving.** crab360 is moving from the Microsoft XDK to the open
-> [xsdk](https://github.com/xenosworks/xsdk) toolchain and [vulkan4xenon](https://github.com/xenosworks/vulkan4xenon).
-> Until that lands, there is no console build to follow here. The old XDK guide is kept on the `xdk` branch, and
-> [XSDK_PLAN.md](XSDK_PLAN.md) describes the new build. This page will describe it once it works.
+> **Test builds.** crab360 builds with the open [xsdk](https://github.com/xenosworks/xsdk) toolchain and
+> [vulkan4xenon](https://github.com/xenosworks/vulkan4xenon) (no Microsoft XDK, and no Xenia: it can't run xSDK
+> titles). The old XDK guide is on the `xdk` branch; [XSDK_PLAN.md](XSDK_PLAN.md) has the background.
 
 ## Convert your game data
 
@@ -36,6 +35,42 @@ Useful options:
 - `--no-mips`: no mipmaps.
 
 Never commit or share `out\`: it's made from your copy of the game.
+
+## Build the console version
+
+You need the xsdk toolchain built in Linux or WSL (xsdk's `docs/GETTING_STARTED.md`), with checkouts of xsdk,
+vulkan4xenon and glslang-xenon whose libraries are built. `tools/xsdk/build.sh` expects them in
+`/opt/ctr360-xsdk`; set `XSDK`, `VULKAN4XENON`, `GLSLANG` and `XSDK_TOOLCHAIN` to use others. From WSL:
+
+```sh
+tools/xsdk/build.sh                                  # -> out/console/xex/default.xex
+```
+
+Then, on Windows, put the XEX and your converted data together:
+
+```bat
+py -3 tools\dev\stage_console.py --xex out\console\xex\default.xex
+```
+
+`out\console\crab360\` then holds `default.xex`, `GameData\` (your data in packs: on the console's USB drive every
+file opened costs about a tenth of a second, so ~3,800 loose files would load slowly) and `licenses\`. Copy the
+folder to the console's drive and start `default.xex` from the dashboard of a console that runs homebrew (such as
+with ABadAvatar). Hold Back + Start for two seconds to quit. The log of the last session is `crab360.log` beside
+the XEX.
+
+## Build for Windows
+
+The Windows build runs the same code as the console, on Vulkan. You need Visual Studio 2022 (or its Build Tools)
+and CMake:
+
+```bat
+cmake -S . -B build\win -G "Visual Studio 17 2022" -A x64
+cmake --build build\win --config RelWithDebInfo
+build\win\RelWithDebInfo\crab360.exe out\GameData
+```
+
+Keyboard: WASD to move, arrow keys to aim, J/K/L/I for A/B/X/Y, Enter for Start, Esc for Back. A controller works
+too.
 
 ## Other game versions
 

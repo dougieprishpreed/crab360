@@ -36,7 +36,7 @@ their own game data. Cuphead360 and Spire360 can't share their XEX (see "Later")
   and the audio mutex. The interfaces are small: `platform.h` (12 calls), `rhi.h` (11 methods) and
   `audio_backend_*`.
 - **The renderer** has 7 shader ids and 5 blend modes. It draws each batch with `DrawIndexedPrimitiveUP`, from HLSL
-  compiled at start-up by D3DX. Colour is linear, through the XDK's gamma eDRAM target. Each vertex is 52 bytes;
+  compiled at start-up by D3DX. Colour is linear, through the XDK's gamma eDRAM target. Each vertex is 44 bytes;
   `aux[4]` alone takes 16 of them.
 - **Files:** about 3,800 loose files, each read whole with `fopen`/`fread`: 2,628 textures (348 MB), 1,130 Oggs
   (117 MB) and 74 MB of objects.

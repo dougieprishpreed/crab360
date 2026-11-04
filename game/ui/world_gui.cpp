@@ -125,8 +125,8 @@ void WorldGuiManager::continueAwake() {
     ui_show(_codexScreen, false);
     ui_show(_rebindingPanel, false);
     ui_show(_geneticsManagerUI, false);
-    ui_show(EvolutionPicker, false);
-    // (the POI choice picker hides itself in its Start, after binding WorldEvents.PoiInteraction)
+    // (the evolution picker hides itself in its Start, after collecting its cards, and the POI choice picker
+    // after binding WorldEvents.PoiInteraction: hidden here, their Start would only run when first shown)
     ui_show(_mutagenRoot, false);       // meta-progression currency (not ported)
     ui_show(m_fpsCounter, false);
     if (HUD) {

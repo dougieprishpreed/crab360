@@ -28,12 +28,12 @@ run on the 360's PowerPC CPU, so the port is a re-implementation:
 | core | `engine/core` | types, math, hash map, file, log. C++03 only (VS2010 XDK compiler) |
 | data | `engine/data` | COB reader (`Node` views, lazy), asset DB, textures, sprites, materials |
 | scene | `engine/scene` | GameObject/Transform/Component with Unity lifecycle (Awake/OnEnable/Start/Update/LateUpdate/FixedUpdate/OnDisable/OnDestroy), prefab instantiation, scene loading, weak `Ref<T>` with "destroyed == null" semantics |
-| render | `engine/render` | RHI interface, sprite batching & Unity 2D sort order (sorting layer → order → custom axis Y) |
+| render | `engine/render` | RHI interface, sprite batching & Unity 2D sort order (sorting layer → order → custom axis Y); the Vulkan RHI (`rhi_vk.cpp`, GLSL in `shaders/`) shared by Windows and the console |
 | anim | `engine/anim` | AnimationClip curves + AnimatorController state machines (converted offline) |
 | physics2d | `engine/physics2d` | circle/box/polygon colliders, triggers, queries |
 | ui | `engine/ui` | uGUI subset (RectTransform, Canvas, Image, TMP text, layout groups) |
-| audio | `engine/audio` | Wwise-event replacement on top of XAudio2 / SDL |
-| platform | `engine/platform/{x360,sdl}` | Xbox 360 (D3D9/Xenos, XInput, XAudio2) and PC/Linux (SDL2 + OpenGL) |
+| audio | `engine/audio` | Wwise-event replacement: a software mixer fed to the platform's output |
+| platform | `engine/platform/{win32,xsdk}` | Windows (Win32, XInput, XAudio2 2.9) for development, and the console on xsdk + vulkan4xenon (docs/XSDK_PLAN.md) |
 | game | `game/` | re-implemented gameplay (TopDownEngine pieces, characters, evolutions, AI, map generation, UI screens) |
 
 ### Data model
@@ -45,8 +45,7 @@ user's copy of the game. Script classes without a C++ implementation are kept as
 `ScriptStub` components so their data stays reachable.
 
 ### Portability rules
-* C++03 (no `auto`, lambdas, `nullptr`, range-for, `enum class`), variadic macros allowed
-* no `std::unordered_map` (use `crab::HashMap`), no exceptions in game code
+* C++20 (MSVC 2022 for Windows, xsdk's GCC 15 for the console); no exceptions in game code
 * all file data is little-endian; read through `load_le*` helpers (the 360 is big-endian)
-* the PC build is used for automated tests in the cloud, including a big-endian
-  PowerPC build run under qemu to catch endianness bugs before they reach the 360
+* the Windows binary runs the same code as the console, hidden and script-driven for tests;
+  byte order and the console's shader compiler are checked as docs/XSDK_PLAN.md describes

@@ -11,8 +11,13 @@ behaviour, then write clean C++ that does the same thing.
 `game/world/mapgen/`, `game/ai/`.
 
 ## Rules
-* C++03 (VS2010 XDK compiler): no `auto`, lambdas, `nullptr`, range-for, `enum class`,
-  `override`, variadic templates, `std::unordered_map`, `<thread>`. Variadic macros are OK.
+* C++20, built by MSVC 2022 (the Windows binary) and xsdk's GCC 15 (the console). New code may use
+  lambdas, `auto`, range-for, `enum class` and coroutines; mark every overriding virtual `override`.
+  Older code is C++03 style and is converted only where it's touched anyway.
+* No exceptions in game code and no reliance on RTTI. Keep big arrays off the stack (threads get
+  1 MB on the console) and 32-bit colours out of enums (GCC makes such an enum unsigned).
+* Floats must come out the same on both compilers (session replays compare them): no
+  `-ffast-math`-style flags, and don't depend on `char` being signed or unsigned.
 * Include `game/core/csharp.h` for the C# support layer.
 * One C++ class per C# class with the **same name**. Serialized fields keep the C# field
   name and are read in `load()`:

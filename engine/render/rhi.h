@@ -1,6 +1,6 @@
 // Render hardware interface.  Implemented by:
-//   engine/platform/x360/rhi_d3d9_x360.cpp  (Xbox 360, Direct3D 9 / Xenos)
-//   engine/platform/sdl/rhi_gl.cpp          (PC / Linux test build, OpenGL 2.1)
+//   engine/render/rhi_vk.cpp    (Vulkan: the Windows binary and the console through vulkan4xenon)
+//   engine/render/rhi_null.cpp  (draws nothing: logic-only runs and tests)
 #ifndef CRAB_RHI_H
 #define CRAB_RHI_H
 
@@ -55,6 +55,7 @@ public:
 
 RHI* rhi();
 void rhi_set(RHI* r);
+RHI* create_rhi_null(int w, int h);     // draws nothing (rhi_null.cpp)
 
 } // namespace crab
 
