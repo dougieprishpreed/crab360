@@ -13,6 +13,8 @@
 #include "../characters/charm.h"
 #include "../ai/ai_detection.h"
 #include "../navigation/nav_grid.h"
+#include "../bosses/boss_entity.h"
+#include "../../tde/tde.h"
 #include "../../ui/ui_common.h"
 #include "../heat_and_cold/thermometer.h"
 #include "../../meta/challenges.h"
@@ -452,6 +454,36 @@ bool SpawnCharmedAlly_PoiChoiceData::SpawnAlly(int archetype, int rank, const Gr
     return true;
 }
 
+// ======================================================================= SpawnFoodAndBoss / DefendPoi (data only)
+static void load_curve_dict(const Node& n, std::map<int, AnimationCurve>& out) {
+    SerializedDict m;
+    m.load(n);
+    out.clear();
+    for (u32 i = 0; i < m.size(); ++i) out[m.keys.i32(i)].load(m.values.at(i));
+}
+
+void SpawnFoodAndBoss_PoiChoiceData::load(const Node& d) {
+    APointOfInterestChoiceData::load(d);
+    static const Key kFood("_foodDropChances"), kRadius("_dropRadius"), kChance("_chanceToSpawnBoss"), kBosses("_landBossSpawnChances"),
+        kAggro("_bossAggroTime");
+    _foodDropChances = load_so<FoodDropChancesData>(d[kFood]);
+    _dropRadius = d[kRadius].asVec2();
+    _chanceToSpawnBoss = d[kChance].asFloat();
+    load_curve_dict(d[kBosses], _landBossSpawnChances);
+    _bossAggroTime = d[kAggro].asFloat();
+}
+
+void DefendPoi_PoiChoiceData::load(const Node& d) {
+    APointOfInterestChoiceData::load(d);
+    static const Key kHealth("_poiHealth"), kAggro("_enemiesAggroTime"), kBabies("_landBabyBossSpawnChances"),
+        kAvoid("_enemyArchetypesToAvoidAttractingWhenProtecting");
+    _poiHealth.load(d[kHealth]);
+    _enemiesAggroTime = d[kAggro].asFloat();
+    load_curve_dict(d[kBabies], _landBabyBossSpawnChances);
+    _enemyArchetypesToAvoidAttractingWhenProtecting.clear();
+    for (Node::Iter it = d[kAvoid].iter(); it.valid(); it.next()) _enemyArchetypesToAvoidAttractingWhenProtecting.push_back(it.value().asInt());
+}
+
 // ======================================================================= POI data assets
 #define CRAB_POI_DATA_REGISTER(Class, Base, Unity) \
     CRAB_DEFINE_SO(Class, Base)                    \
@@ -461,6 +493,7 @@ CRAB_POI_DATA_REGISTER(AlgaeReef_PoiData, AInteractablePoiData, "World.POIs.Alga
 CRAB_POI_DATA_REGISTER(CalendarStone_PoiData, AInteractablePoiData, "World.POIs.CalendarStone_PoiData")
 CRAB_POI_DATA_REGISTER(CarvedTree_PoiData, AInteractablePoiData, "World.POIs.CarvedTree_PoiData")
 CRAB_POI_DATA_REGISTER(ChaosTree_PoiData, AInteractablePoiData, "World.POIs.ChaosTree_PoiData")
+CRAB_POI_DATA_REGISTER(EmptyNest_PoiData, AInteractablePoiData, "World.POIs.EmptyNest_PoiData")
 CRAB_POI_DATA_REGISTER(FrozenSpecimen_PoiData, AInteractablePoiData, "World.POIs.FrozenSpecimen_PoiData")
 CRAB_POI_DATA_REGISTER(GiantMushroom_PoiData, AInteractablePoiData, "World.POIs.GiantMushroom_PoiData")
 CRAB_POI_DATA_REGISTER(GrowingTree_PoiData, AInteractablePoiData, "World.POIs.GrowingTree_PoiData")
@@ -485,6 +518,11 @@ void CarvedTree_PoiData::load(const Node& d) {
 void ChaosTree_PoiData::load(const Node& d) {
     EatFruitChoice.load(d["EatFruitChoice"]);
     LetItBeChoice.load(d["LetItBeChoice"]);
+}
+void EmptyNest_PoiData::load(const Node& d) {
+    Crack.load(d["Crack"]);
+    Hide.load(d["Hide"]);
+    Protect.load(d["Protect"]);
 }
 void FrozenSpecimen_PoiData::load(const Node& d) {
     Crack.load(d["Crack"]);
@@ -805,6 +843,330 @@ void CalendarStone_Poi::InitializeFromMapElementData(bool isUsed, bool isWishFor
     if (!IsUsed) return;
     _isWishForSummer = isWishForSummer;
     ShowShadow();
+}
+
+// ======================================================================= DummyTarget_EmptyNest
+CRAB_DEFINE_COMPONENT(DummyTarget_EmptyNest, Component)
+CRAB_REGISTER_SCRIPT(DummyTarget_EmptyNest, "World.POIs.DummyTarget_EmptyNest")
+
+void DummyTarget_EmptyNest::load(LoadContext& ctx, const Node& d) {
+    static const Key kCol("_collider"), kCell("_gridCellTrackable"), kHealth("_health");
+    _collider = ctx.get<CircleCollider2D>(d[kCol]);
+    _gridCellTrackable = ctx.get<WorldMapGridCellTrackable>(d[kCell]);
+    _health = ctx.get<Health>(d[kHealth]);
+}
+
+StatCharacter* DummyTarget_EmptyNest::CharmedBy() const { return PlayerCharacter::Instance(); }
+
+float DummyTarget_EmptyNest::EntityRadius() const { return _collider ? _collider->worldRadius() : 0.0f; }
+
+// ======================================================================= EmptyNest_Poi
+CRAB_DEFINE_COMPONENT(EmptyNest_Poi, AInteractablePoi)
+CRAB_REGISTER_SCRIPT(EmptyNest_Poi, "World.POIs.EmptyNest_Poi")
+
+static const u32 STATE_ANIM_HASH = crc32_str("State");
+static const u32 CRACK_LEVEL_ANIM_HASH = crc32_str("CrackLevel");
+static const int LAST_CRACK = 3;
+static const float AGGRO_RADIUS = 50;
+static const u32 ENEMIES_LAYER_MASK = 1u << 13;   // LayerMaskHelper.EnemiesLayerMask ("Enemies")
+
+void EmptyNest_Poi::load(LoadContext& ctx, const Node& d) {
+    AInteractablePoi::load(ctx, d);
+    static const Key kDummy("_dummyTarget"), kCell("_gridCellTrackable"), kCrack("_crackSfx");
+    _data = load_so<EmptyNest_PoiData>(d["_data"]);
+    _dummyTarget = ctx.get<DummyTarget_EmptyNest>(d[kDummy]);
+    _gridCellTrackable = ctx.get<WorldMapGridCellTrackable>(d[kCell]);
+    _crackSfx.load(d[kCrack]);
+}
+
+void EmptyNest_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& c) {
+    if (!_data) return;
+    c.push_back(&_data->Crack);
+    c.push_back(&_data->Hide);
+    c.push_back(&_data->Protect);
+}
+
+// the player can't damage the nest
+bool EmptyNest_Poi::OnCanIgnoreDamageFromTarget(void*, GameObject* targetGo) {
+    if (!PlayerCharacter::IsPlayerAlive()) return false;
+    IAttackableEntity* attackable = try_get_attackable(targetGo);
+    return attackable && attackable->IsPlayer();
+}
+
+void EmptyNest_Poi::start() {
+    AInteractablePoi::start();
+    Health* h = _dummyTarget ? _dummyTarget->health() : 0;
+    if (!h) return;
+    h->CanIgnoreDamageFromTargetCallback = &EmptyNest_Poi::OnCanIgnoreDamageFromTarget;
+    h->CanIgnoreDamageFromTargetContext = this;
+    h->CanPlayVisualFeedbacks = true;
+}
+
+void EmptyNest_Poi::BindDeath(bool bind) {
+    Health* h = _dummyTarget ? _dummyTarget->health() : 0;
+    if (!h || bind == m_boundDeath) return;
+    if (bind) h->OnDeath.add<EmptyNest_Poi, &EmptyNest_Poi::OnDeath>(this);
+    else h->OnDeath.remove<EmptyNest_Poi, &EmptyNest_Poi::OnDeath>(this);
+    m_boundDeath = bind;
+}
+
+void EmptyNest_Poi::onDestroy() {
+    AInteractablePoi::onDestroy();
+    BindDeath(false);
+    Health* h = _dummyTarget ? _dummyTarget->health() : 0;
+    if (h && h->CanIgnoreDamageFromTargetContext == this) {
+        h->CanIgnoreDamageFromTargetCallback = 0;
+        h->CanIgnoreDamageFromTargetContext = 0;
+    }
+}
+
+void EmptyNest_Poi::update() {
+    if (!IsUsed || _usedChoice == Choice_None) return;
+    if (_usedChoice == Choice_Crack) UpdateCrack();
+    else if (_usedChoice == Choice_Protect) UpdateProtect();
+}
+
+// the nest cracks over the time per crack (C#: CoCrackOverTime)
+class EmptyNest_Poi::CoCrackOverTime : public Coroutine<EmptyNest_Poi> {
+public:
+    explicit CoCrackOverTime(EmptyNest_Poi* p) : Coroutine<EmptyNest_Poi>(p), m_i(0) {}
+    bool resume(EmptyNest_Poi* p) {
+        if (p->_crackEggCoroutine != this) return false;
+        if (m_i > LAST_CRACK) {
+            p->_crackEggCoroutine = 0;
+            return false;
+        }
+        if (p->_animator) p->_animator->setFloat(CRACK_LEVEL_ANIM_HASH, (float)m_i);
+        if (p->_crackSfx.valid()) p->_crackSfx.post(p->gameObject());
+        ++m_i;
+        waitForSeconds(p->_timePerCrack);
+        return true;
+    }
+private:
+    int m_i;
+};
+
+void EmptyNest_Poi::StopCrackCoroutine() { _crackEggCoroutine = 0; }
+
+// the boss that came out of the cracked nest keeps the player aggroed until its aggro time ends (or it dies)
+void EmptyNest_Poi::UpdateCrack() {
+    if (!_isAggroed) return;
+    BossEntity* boss = _bossEntity.get();
+    BasicEnemyCharacter* bossCharacter = boss ? boss->StatCharacter() : 0;
+    Health* h = bossCharacter ? bossCharacter->health() : 0;
+    if (!h || !h->IsAlive()) {
+        _isAggroed = false;
+        return;
+    }
+    if (Time::time <= _enemiesAggroEndTime) {
+        PlayerCharacter* player = PlayerCharacter::Instance();
+        WorldStats* ws = WorldStats::Instance();
+        AIDetectionController* detection = boss->GetAIDetectionController();
+        if (!PlayerCharacter::IsPlayerAlive() || !detection || !ws) return;
+        float minimum = ws->BossMinimumAllowedAggroToPlayerDuringFight;
+        if (detection->GetCurrentAggro(player) <= minimum) detection->DrawAttention(player, minimum * 2.5f);
+        return;
+    }
+    _isAggroed = false;
+    boss->ReduceBossVisibility();
+    _bossEntity.reset();
+}
+
+// food around the player; maybe a land boss of the run's progress, aggroed on the player for a while
+void EmptyNest_Poi::ApplyCrackedUsedEffect() {
+    // C#-ok: HashSetBasedSpawningPool, ListBasedSpawningPool (the list)
+    if (!_data) return;
+    SpawnFoodAndBoss_PoiChoiceData& crack = _data->Crack;
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    MapGenerator* map = MapGenerator::instance();
+    WorldMapGridCellTrackable* trackable = p ? p->GridCellTrackable() : 0;
+    if (!trackable || !map || !crack._foodDropChances) return;
+    Vec2 position = map->GetWorldPosFromGridCellId(trackable->CurrentGridCellId(), false);
+    int count = FoodSpawningHelpers::CalculateNumFoodItemsToDrop(crack._foodDropChances->NumFoodItemsToDrop(), 1);
+    for (int i = 0; i < count; ++i) {
+        Vec2 point;
+        if (FoodSpawningHelpers::TryCalculateDropPoint(position, crack._dropRadius, point, true))
+            FoodSpawningHelpers::CreateRandomFood(crack._foodDropChances, point, true);
+    }
+    EnemyDirector* director = EnemyDirector::instance();
+    TimeManager* tm = TimeManager::instance();
+    if (!director || !tm) return;
+    if (crack._chanceToSpawnBoss < map->EmptyNestSeedDrivenRandomValue().nextFloat(0.0f, 1.0f)) return;
+    float progress = tm->ProgressTime_NormalizedTimePassedSoFar();
+    std::vector<std::pair<int, float> > bosses;
+    EnemyMappings* mappings = EnemyMappings::Instance();
+    for (std::map<int, AnimationCurve>::iterator it = crack._landBossSpawnChances.begin(); it != crack._landBossSpawnChances.end(); ++it) {
+        EnemyLoadout loadout;
+        if (!mappings || !mappings->TryGetEnemyLoadout(it->first, loadout)) continue;
+        float chance = it->second.evaluate(progress);
+        if (chance > 0) bosses.push_back(std::make_pair(it->first, chance));
+    }
+    if (bosses.empty()) return;
+    int boss = pick_from_weights(bosses, map->EmptyNestSeedDrivenRandomValue());
+    std::vector<BossSpawnInfo> spawn(1, BossSpawnInfo(boss, director->GetRandomShinyState()));
+    director->SpawnBosses(spawn, 0, 0.0f, 0, true, &EmptyNest_Poi::HandleBossSpawned, this);
+    _enemiesAggroEndTime = Time::time + crack._bossAggroTime;
+}
+
+void EmptyNest_Poi::HandleBossSpawned(BossEntity* bossEntity, void* nest) {
+    EmptyNest_Poi* self = static_cast<EmptyNest_Poi*>(nest);
+    self->_bossEntity = bossEntity;
+    self->_isAggroed = true;
+}
+
+// the nest gets its health of the run's progress and the nearby enemies (but the avoided ones) attack it
+void EmptyNest_Poi::ApplyProtectUsedEffect() {
+    // C#-ok: LayerMaskHelper, OverlapSphereNonAllocSorted, GetComponentInParentNonAlloc (Physics2D.overlapCircle on the Enemies layer)
+    if (!_data || !_dummyTarget) return;
+    DefendPoi_PoiChoiceData& protect = _data->Protect;
+    _enemiesAggroEndTime = Time::time + protect._enemiesAggroTime;
+    TimeManager* tm = TimeManager::instance();
+    Health* h = _dummyTarget->health();
+    if (!tm || !h) return;
+    h->CurrentHealth = protect._poiHealth.evaluate(tm->ProgressTime_NormalizedTimePassedSoFar());
+    h->ImmuneToDamage = false;
+    BindDeath(true);
+    _dummyTarget->gameObject()->setActive(true);
+    static std::vector<Collider2D*> s_hits;
+    s_hits.clear();
+    Physics2D::get().overlapCircle(transform()->position2(), AGGRO_RADIUS, ENEMIES_LAYER_MASK, s_hits);
+    const std::vector<int>& avoid = protect._enemyArchetypesToAvoidAttractingWhenProtecting;
+    for (u32 i = 0; i < s_hits.size(); ++i) {
+        AIDetectionController* enemy = s_hits[i]->getComponentInParent<AIDetectionController>();
+        if (!enemy || std::find(avoid.begin(), avoid.end(), enemy->EnemyArchetype()) != avoid.end()) continue;
+        enemy->DrawAttention(_dummyTarget, AGGRO_RADIUS);
+        _aggroedEnemies.push_back(Ref<AIDetectionController>(enemy));
+    }
+    _isAggroed = true;
+}
+
+// the protection ends: the enemies forget the nest; a surviving nest gives a baby boss ally
+void EmptyNest_Poi::UpdateProtect() {
+    if (!_isAggroed || Time::time <= _enemiesAggroEndTime) return;
+    if (!_aggroedEnemies.empty()) LoseAggro();
+    Health* h = _dummyTarget ? _dummyTarget->health() : 0;
+    if (!h || !h->IsAlive()) return;
+    _isAggroed = false;
+    SpawnBabyBossAlly();
+}
+
+void EmptyNest_Poi::OnDeath(Health*) {
+    LoseAggro();
+    StopCrackCoroutine();
+    if (_animator) _animator->setFloat(CRACK_LEVEL_ANIM_HASH, (float)LAST_CRACK);
+    if (_crackSfx.valid()) _crackSfx.post(gameObject());
+}
+
+void EmptyNest_Poi::LoseAggro() {
+    BindDeath(false);
+    for (u32 i = 0; i < _aggroedEnemies.size(); ++i) {
+        AIDetectionController* enemy = _aggroedEnemies[i].get();
+        if (enemy && enemy->isActiveAndEnabled()) enemy->ForgetAboutCharacter(_dummyTarget);
+    }
+    _aggroedEnemies.clear();
+    _isAggroed = false;
+}
+
+// a baby boss of the run's progress next to the nest, charmed
+void EmptyNest_Poi::SpawnBabyBossAlly() {
+    // C#-ok: HashSetBasedSpawningPool, ListBasedSpawningPool (the list)
+    TimeManager* tm = TimeManager::instance();
+    EnemyDirector* director = EnemyDirector::instance();
+    MapGenerator* map = MapGenerator::instance();
+    if (!_data || !tm || !director || !map || !_gridCellTrackable) return;
+    float progress = tm->ProgressTime_NormalizedTimePassedSoFar();
+    std::vector<std::pair<int, float> > babies;
+    EnemyMappings* mappings = EnemyMappings::Instance();
+    std::map<int, AnimationCurve>& chances = _data->Protect._landBabyBossSpawnChances;
+    for (std::map<int, AnimationCurve>::iterator it = chances.begin(); it != chances.end(); ++it) {
+        EnemyLoadout loadout;
+        if (!mappings || !mappings->TryGetEnemyLoadout(it->first, loadout)) continue;
+        float chance = it->second.evaluate(progress);
+        if (chance > 0) babies.push_back(std::make_pair(it->first, chance));
+    }
+    if (babies.empty()) return;
+    int archetype = pick_from_weights(babies, map->EmptyNestSeedDrivenRandomValue());
+    GridCellId cell = _gridCellTrackable->CurrentGridCellId();
+    GridCellId around[4];
+    around[0] = GridCellId(cell.X, cell.Y + 1);
+    around[1] = GridCellId(cell.X, cell.Y - 1);
+    around[2] = GridCellId(cell.X - 1, cell.Y);
+    around[3] = GridCellId(cell.X + 1, cell.Y);
+    GridCellId spawnCell;
+    for (int i = 0; i < 3; ++i)
+        if (TryGetSpawnPosFromGridCellId(around[i], spawnCell) && SpawnAlly(archetype, 0, spawnCell)) return;
+    // the last neighbour even without a navmesh point (as the game)
+    TryGetSpawnPosFromGridCellId(around[3], spawnCell);
+    SpawnAlly(archetype, 0, spawnCell);
+}
+
+bool EmptyNest_Poi::TryGetSpawnPosFromGridCellId(const GridCellId& gridCellIdToCheck, GridCellId& gridCellIdToSpawn) const {
+    MapGenerator* map = MapGenerator::instance();
+    if (!map) return false;
+    NavHit hit;
+    if (NavGrid::get().samplePosition(map->GetWorldPosFromGridCellId(gridCellIdToCheck, false), 8.0f, 0xffffffffu, hit)) {
+        gridCellIdToSpawn = map->GetGridCellIdFromWorldPos(hit.position);
+        return true;
+    }
+    gridCellIdToSpawn = gridCellIdToCheck;
+    return false;
+}
+
+bool EmptyNest_Poi::SpawnAlly(int archetype, int enemyRank, const GridCellId& gridCellIdToSpawn) {
+    // C#: CreateAndCharm (the next frame the player charms it)
+    EnemyDirector* director = EnemyDirector::instance();
+    if (!director) return false;
+    EnemySpawnInfo info(gridCellIdToSpawn, archetype, enemyRank, director->GetRandomShinyState());
+    CRAB_LOG("[EmptyNest_Poi] Trying to spawn %d (rank %d)\n", archetype, enemyRank);
+    BasicEnemyCharacter* ally = director->CreateEnemy(info, true);
+    if (!ally) return false;
+    start_coroutine(new CreateEnemyAndCharm(ally));
+    return true;
+}
+
+// cracked (the crack choice and the protection) / covered (hiding)
+void EmptyNest_Poi::OnPoiUsed(int poi, APointOfInterestChoiceData* choice) {
+    AInteractablePoi::OnPoiUsed(poi, choice);
+    _timePerCrack = 0.1f;
+    _visualState = State_Cracked;
+    if (dynamic_cast<SpawnFoodAndBoss_PoiChoiceData*>(choice)) {
+        _usedChoice = Choice_Crack;
+        ApplyCrackedUsedEffect();
+    } else if (dynamic_cast<IncreaseStat_PoiChoiceData*>(choice)) {
+        _usedChoice = Choice_Hide;
+        _visualState = State_Covered;
+    } else if (DefendPoi_PoiChoiceData* protect = dynamic_cast<DefendPoi_PoiChoiceData*>(choice)) {
+        _usedChoice = Choice_Protect;
+        _timePerCrack = protect->_enemiesAggroTime / 3.0f;
+        ApplyProtectUsedEffect();
+    }
+    PlayUsedAnimation();
+}
+
+void EmptyNest_Poi::PlayUsedAnimation() {
+    if (!_animator) return;
+    _animator->setInteger(STATE_ANIM_HASH, _visualState);
+    if (_visualState != State_Cracked) return;
+    _crackEggCoroutine = new CoCrackOverTime(this);
+    start_coroutine(_crackEggCoroutine);
+}
+
+void EmptyNest_Poi::OnPulledFromSpawningPool() {
+    AInteractablePoi::OnPulledFromSpawningPool();
+    StopCrackCoroutine();
+    if (_dummyTarget) _dummyTarget->gameObject()->setActive(false);
+    _visualState = State_Full;
+    if (_animator) _animator->setInteger(STATE_ANIM_HASH, _visualState);
+}
+
+void EmptyNest_Poi::OnReturnedBackToSpawningPool() {
+    AInteractablePoi::OnReturnedBackToSpawningPool();
+    StopCrackCoroutine();
+    _isAggroed = false;
+    _bossEntity.reset();
+    _aggroedEnemies.clear();
+    BindDeath(false);
+    _usedChoice = Choice_None;
 }
 
 // ======================================================================= FrozenSpecimen_Poi

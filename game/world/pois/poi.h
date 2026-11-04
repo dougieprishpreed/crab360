@@ -10,6 +10,7 @@
 #include "../mapgen/map_elements.h"
 #include "../interactable.h"
 #include "../stats/stats.h"
+#include "../characters/attackable.h"
 #include "../../../engine/audio/ak_components.h"
 #include "../../../engine/ui/localization.h"
 #include <string>
@@ -23,6 +24,10 @@ class CircleCollider2D;
 class ConstraintData;
 class EvolutionHandler;
 class FoodDropChancesData;
+class BossEntity;
+class AIDetectionController;
+class Health;
+class WorldMapGridCellTrackable;
 struct EvolutionUpgradeData;
 struct GridCellId;
 class InteractableElementPopup;
@@ -201,6 +206,33 @@ private:
     int _numMutagensToAddIfCouldNotSpawn;
 };
 
+// the Empty Nest's crack: food around the player and maybe a land boss (aggroed for a while); data only
+class SpawnFoodAndBoss_PoiChoiceData : public APointOfInterestChoiceData {
+public:
+    SpawnFoodAndBoss_PoiChoiceData() : _foodDropChances(0), _chanceToSpawnBoss(0), _bossAggroTime(0) {}
+    void load(const Node& d);
+    FoodDropChancesData* _foodDropChances;
+    Vec2 _dropRadius;
+    float _chanceToSpawnBoss;
+    std::map<int, AnimationCurve> _landBossSpawnChances;     // EBoss -> chance over the run's progress
+    float _bossAggroTime;
+protected:
+    void DoApply() {}
+};
+
+// the Empty Nest's protection: the nest's health over the run, the enemies it draws and the baby boss ally it gives
+class DefendPoi_PoiChoiceData : public APointOfInterestChoiceData {
+public:
+    DefendPoi_PoiChoiceData() : _enemiesAggroTime(0) {}
+    void load(const Node& d);
+    AnimationCurve _poiHealth;
+    float _enemiesAggroTime;
+    std::map<int, AnimationCurve> _landBabyBossSpawnChances;  // EEnemyArchetype -> chance over the run's progress
+    std::vector<int> _enemyArchetypesToAvoidAttractingWhenProtecting;
+protected:
+    void DoApply() {}
+};
+
 // ======================================================================= the POI data assets
 class AInteractablePoiData : public ScriptableObject {
     CRAB_DECLARE_SO(AInteractablePoiData)
@@ -227,6 +259,11 @@ CRAB_POI_DATA_BEGIN(CarvedTree_PoiData, AInteractablePoiData)
 CRAB_POI_DATA_BEGIN(ChaosTree_PoiData, AInteractablePoiData)
     IncreaseStat_PoiChoiceData EatFruitChoice;
     GainMutagen_PoiChoiceData LetItBeChoice;
+};
+CRAB_POI_DATA_BEGIN(EmptyNest_PoiData, AInteractablePoiData)
+    SpawnFoodAndBoss_PoiChoiceData Crack;
+    IncreaseStat_PoiChoiceData Hide;
+    DefendPoi_PoiChoiceData Protect;
 };
 CRAB_POI_DATA_BEGIN(FrozenSpecimen_PoiData, AInteractablePoiData)
     SpawnCharmedAlly_PoiChoiceData Crack;
@@ -391,6 +428,88 @@ private:
     GameObject* _summerShadow;
     GameObject* _winterShadow;
     bool _isWishForSummer;
+};
+
+// World.POIs.DummyTarget_EmptyNest: what the enemies attack while the player protects the nest (a charmed ally of the
+// player, apex rank 1)
+class DummyTarget_EmptyNest : public Component, public IAttackableEntity {
+    CRAB_DECLARE_COMPONENT(DummyTarget_EmptyNest)
+public:
+    DummyTarget_EmptyNest() : _collider(0), _gridCellTrackable(0), _health(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    // IAttackableEntity
+    Component* EntityComponent() const { return const_cast<DummyTarget_EmptyNest*>(this); }
+    int ApexRank() const { return 1; }
+    bool ShouldConsiderFleeingFrom() const { return false; }
+    int EntityCharacterType() const { return CharacterType_AI_NormalEnemy; }
+    StatCharacter* CharmedBy() const;
+    StatCharacter* RootCharmedBy() const { return CharmedBy(); }
+    bool IsCharmed() const { return true; }
+    bool IsCharmedByPlayer() const { return true; }
+    StatCharacter* EntityStatCharacter() const { return 0; }
+    int EnemyArchetype() const { return 0; }
+    int EnemyRank() const { return 0; }
+    Health* EntityHealth() const { return _health; }
+    // C#: get_Radius
+    float EntityRadius() const;
+    WorldMapGridCellTrackable* EntityGridCellTrackable() const { return _gridCellTrackable; }
+    Health* health() const { return _health; }
+private:
+    CircleCollider2D* _collider;
+    WorldMapGridCellTrackable* _gridCellTrackable;
+    Health* _health;
+};
+
+// the Empty Nest: crack it (food, maybe a land boss), hide in it (its stats) or protect it (the nearby enemies attack
+// it for a while; a surviving nest gives a baby boss ally)
+class EmptyNest_Poi : public AInteractablePoi, public CoroutineHost {
+    CRAB_DECLARE_COMPONENT(EmptyNest_Poi)
+public:
+    enum EAnimatorState { State_Full = 0, State_Covered = 1, State_Cracked = 2 };
+    enum EChoice { Choice_None = 0, Choice_Crack = 1, Choice_Hide = 2, Choice_Protect = 3 };
+    EmptyNest_Poi()
+        : _data(0), _dummyTarget(0), _gridCellTrackable(0), _visualState(State_Full), _usedChoice(Choice_None), _timePerCrack(0.1f),
+          _enemiesAggroEndTime(0), _isAggroed(false), _crackEggCoroutine(0), m_boundDeath(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void start();
+    void onDestroy();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    int PoiType() const { return Poi_EmptyNest; }
+    void OnPulledFromSpawningPool();
+    void OnReturnedBackToSpawningPool();
+protected:
+    void GetChoiceData(std::vector<APointOfInterestChoiceData*>& choices);
+    void OnPoiUsed(int poi, APointOfInterestChoiceData* choice);
+private:
+    class CoCrackOverTime;
+    static bool OnCanIgnoreDamageFromTarget(void* nest, GameObject* targetGo);
+    static void HandleBossSpawned(BossEntity* bossEntity, void* nest);
+    void StopCrackCoroutine();
+    void UpdateCrack();
+    void ApplyCrackedUsedEffect();
+    void UpdateProtect();
+    void ApplyProtectUsedEffect();
+    void OnDeath(Health* affectedHealth);
+    void LoseAggro();
+    void SpawnBabyBossAlly();
+    bool SpawnAlly(int archetype, int enemyRank, const GridCellId& gridCellIdToSpawn);
+    bool TryGetSpawnPosFromGridCellId(const GridCellId& gridCellIdToCheck, GridCellId& gridCellIdToSpawn) const;
+    void PlayUsedAnimation();
+    void BindDeath(bool bind);
+    EmptyNest_PoiData* _data;
+    DummyTarget_EmptyNest* _dummyTarget;
+    WorldMapGridCellTrackable* _gridCellTrackable;
+    AkEventRef _crackSfx;
+    int _visualState;
+    int _usedChoice;
+    float _timePerCrack;
+    std::vector<Ref<AIDetectionController> > _aggroedEnemies;
+    float _enemiesAggroEndTime;
+    bool _isAggroed;
+    Ref<BossEntity> _bossEntity;
+    Task* _crackEggCoroutine;
+    bool m_boundDeath;
 };
 
 // the Frozen Specimen: crack it (a charmed ally) or buy an evolution of the lick / chomp rarity the player doesn't have
