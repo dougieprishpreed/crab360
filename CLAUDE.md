@@ -1,68 +1,58 @@
 # crab360 — working notes for Claude Code
 
-Unofficial Xbox 360 port of *Everything is Crab* (Unity 6 IL2CPP) as a C++03 reimplementation.
-Read `docs/STATUS.md` first (state, known gaps), then `docs/PORTING.md` (coding rules) and
-`docs/DESIGN.md` (architecture). `docs/BUILDING.md` is the user-facing build guide.
+Unofficial Xbox 360 port of *Everything is Crab* (Unity 6 IL2CPP) as a C++ reimplementation.
+Read `docs/STATUS.md` first (state, known gaps), then `docs/XSDK_PLAN.md` (the move to xSDK + vulkan4xenon:
+phases, lessons from the other ports), `docs/PORTING.md` (coding rules) and `docs/DESIGN.md` (architecture).
+`docs/BUILDING.md` is the user-facing build guide.
+
+## Direction (2026-11-01)
+The Microsoft XDK build is retired; its last state is frozen on the local branch `xdk`. The port moves to the open
+xsdk toolchain and vulkan4xenon (`docs/XSDK_PLAN.md`). Day-to-day work happens on a Windows binary built from the
+same sources (phase 1); the console XEX is built in WSL (phase 2), and the user runs it on hardware at milestones.
+**No Xenia** (it can't run xSDK titles) and no XDK builds.
 
 ## Hard rules
 * **Never commit game content**: no game files, converter output (`out/`, `release/`), decompiled code,
   object dumps or anything derived from the game besides hand-written code. `.gitignore` covers the
   usual paths; check `git status` before every commit.
-* C++03 only (VS2010 + XDK compiler). VS2010 quirks seen so far:
-  * no `(void)x;` on a reference to a forward-declared (incomplete) type → C2027, and the type then
-    stays "undefined" in that whole translation unit. Leave such parameters unnamed instead.
-  * no `(void*)&templateFunction<...>` → C2440; pass function pointers as their typed pointer.
-  * no `getenv`, POSIX or C99 extras (`snprintf` → `crab_snprintf`, `roundf`, `isnan`, `strtof`...).
+* Language: C++98 until phase 1 switches the build to C++20 (the GCC link check below compiles C++98).
+  After the switch, PORTING.md's rules apply: no exceptions in game code, no reliance on RTTI.
 * Big-endian: data files are little-endian (`load_le*` / `store_le*` in `engine/core/base.h`);
   never `memcpy` structs to or from files.
 * Port behaviour, don't transcribe decompiled code. One C++ class per C# class, same names (PORTING.md).
-* Use only one background agent at a time (quota).
+* Components need both `CRAB_DEFINE_COMPONENT` and `CRAB_REGISTER_SCRIPT` (SOs: `CRAB_DEFINE_SO` and
+  `CRAB_REGISTER_SCRIPTABLE`); a syntax check doesn't catch a missing definition, the link check does.
+* No background agents or forks unless the user says so.
+* Never push unless the user asks. Commits stay local.
 
-## Local Windows workflow (Xbox 360 bring-up)
-Paths on the user's PC:
+## Test runs on the user's PC
+The user works on this machine. Anything launched for a test runs hidden (no window shown, or off-screen with
+`SW_SHOWNOACTIVATE`), muted and driven by scripts; results come from the log and saved frames. Check a new test mode
+with `pythonw %USERPROFILE%\.claude\tools\focuswatch.py <seconds> <log>` before using it routinely. No GUI apps in
+WSL, never `wsl --shutdown`, and never terminate the shared distro. Build with 2 compilers. One Python analysis job
+at a time.
+
+## Paths on the user's PC
 * repo: `F:\downloads\temp\python\hermes\crab360`
 * game (source data): `F:\Program Files (x86)\Everything is Crab`
-* XDK: `C:\Program Files (x86)\Microsoft Xbox 360 SDK` (2.0.21256), Visual Studio 2010
 * converted data: `out\GameData` (from `tools\.venv\Scripts\python -m crabconv --game "<game>" --out ..\out\GameData`,
   run in `tools\`; re-run only when the converter changes)
-* Xenia: `F:\downloads\xenia_canary_windows\xenia_canary.exe` (config `xenia-canary.config.toml` and
-  `xenia.log` in the same folder)
-* Python: `py -3` (3.13); `%VS100COMNTOOLS%` = `C:\Program Files (x86)\Microsoft Visual Studio 10.0\Common7\Tools\`
+* Python: `py -3` (3.13)
+* Windows compiler: Visual Studio 2022 Build Tools (MSVC, Windows SDK 10.0.26100); CMake and Ninja on PATH;
+  LLVM (clang, clang-tidy) in `C:\Program Files\LLVM\bin`
+* WSL distro `CTR360-XSDK` (shared with the user's other xSDK ports): xsdk toolchain and shared checkouts in
+  `/opt/ctr360-xsdk` (read-only for us); crab360's own clones and output go in `/opt/crab360-xsdk` (phase 2).
+  Run WSL commands from script files (`MSYS_NO_PATHCONV=1 wsl.exe -d CTR360-XSDK -- bash /mnt/c/.../x.sh`):
+  inline `$VAR`s expand too early.
 
-Build (from any prompt; from Git Bash: `cmd //c "tools\\build_x360.bat"`):
-```bat
-tools\build_x360.bat [Release|Profile|Debug] [rebuild]
-```
-It regenerates the project (`tools\gen_vcxproj.py`), sets up the VS2010 environment, runs msbuild
-(full log in `build.log`) and prints only errors/warnings and the `make_release:` line. A successful
-build packages `release\crab360\` (`tools\make_release.bat`, MSBuild target `CrabRelease`).
-Xenia must be closed before building (it locks `default.xex`; the script refuses to start otherwise).
-By hand: `call "%VS100COMNTOOLS%vsvars32.bat"`, then
-`msbuild build\xbox360\crab360.sln /p:Configuration=Release /p:Platform="Xbox 360" /m > build.log`.
-
-Test loop:
-1. `tools\run_xenia.bat [seconds] [game args...]` starts Xenia on `release\crab360\default.xex`,
-   screenshots the Xenia window after N s (`out\xenia\xenia.png`), closes Xenia and prints
-   `release\crab360\crab360.log` (the game's log, rewritten every start; falls back to the end of
-   Xenia's `xenia.log`).
-   Unattended walkthrough: `tools\run_xenia.bat 75 --script scripts\alpha_run_loop.txt` (about 50 s in
-   Xenia). Game args reach the 360 build through `game:\crab360_args.txt` (`main_x360.cpp`; paths are
-   relative to the release folder, `tests\scripts` is packaged as `scripts\`); the script's `shot` PNGs
-   (`RHI_D3D9::readPixels`, needs Xenia `--readback_resolve=full`, passed by the script) end up in
-   `out\xenia\shots\`; saves go to a throwaway `test_save\`. Xenia runs minimized (`XENIA_VISIBLE=1` to
-   show it). Script log lines carry wall-clock time (`t 12.3s`); a watchdog logs the main-loop stage and the
-   audio engine/mixer stage when no frame completes for 5 s. `--audio-debug` logs events, states, music and
-   the per-node gain breakdown of sounds that start silent.
-2. Look at the screenshots and compare with the PC reference screenshots
-   (`tests/scripts/alpha_run_loop.txt` produces them on the PC/Linux build).
-3. Fix, rebuild, repeat. Hardware test on a real console (ABadAvatar) only once Xenia looks right.
-
-Xenia is not exact: if something only breaks in Xenia, check Xenia's known issues before
-changing the engine; the console is the reference.
+## Checks before a commit (until phase 2's xSDK build exists)
+GCC C++98 build of the libraries plus a null-platform link, in WSL (`~/crab360-pc`, configured with
+`-DCRAB_PPC_TEST=ON` so SDL isn't needed): `make -j2 -k crab_engine crab_game`, then link
+`linkcheck.cpp tests/platform_null.cpp` against both libraries with `--whole-archive`. Only `platform_*` and
+`audio_backend_*` may stay undefined. Re-run `cmake .` after adding files (sources are globbed).
 
 PC reference: the PC game runs without Steam (`"Everything is Crab.exe" -screen-fullscreen 0 -screen-width 1280
--screen-height 720`); capture its window with `PrintWindow(PW_RENDERFULLCONTENT)` (works when covered), drive it
-with mouse clicks and scan-code key events (Unity's input system ignores virtual-key-only events). It takes the
+-screen-height 720`); capture its window with `PrintWindow(PW_RENDERFULLCONTENT)` (works when covered). It takes the
 desktop focus: ask the user first.
 
 ## Port coverage
@@ -73,21 +63,10 @@ ported methods, unread fields and unhandled data classes. Drive work from it, an
 reviewed diffs with `// C#-ok:`, and re-run it before committing. `py -3 tools/dev/coverage.py out/GameData` is the
 older class-registration count. Their output is derived from the game: keep it in `out/`, never commit it.
 
-## PC/Linux build (regression tests)
-The CMake build (SDL2/OpenGL, GCC/Clang) runs the automated tests; it does not build with MSVC.
-On Windows use WSL (Ubuntu: `build-essential cmake libsdl2-dev`), or skip it and rely on the
-cloud session. From the repo root:
-```sh
-cmake -S . -B build/pc -DCMAKE_BUILD_TYPE=Release && cmake --build build/pc -j
-build/pc/scene_test out/GameData          # likewise render/anim/ui/player/world/enemy/audio/save_test
-cd /tmp && <repo>/build/pc/crab360 <repo>/out/GameData --headless --script <repo>/tests/scripts/alpha_run_loop.txt
-```
-Big-endian check without hardware: `-DCRAB_PPC_TEST=ON` with `powerpc-linux-gnu-g++`, run under `qemu-ppc`.
-
 ## Reverse-engineering reference
 The decompiled game code, Il2CppDumper output and the object database are on the private, temporary
 orphan branch `re-reference` (never merge it into `main`; it gets deleted when the port no longer needs
-it). Set it up yourself the first time (the user doesn't do this by hand):
+it). It is checked out as the worktree `..\crab360-re`; to set it up again:
 ```bat
 git fetch origin re-reference
 git worktree add ..\crab360-re re-reference
@@ -98,13 +77,14 @@ or `py -3 -m zipfile -e large\db.zip .` there) creates `re\db\*.jsonl`; `large\i
 Then read `..\crab360-re\re\README.md`. Most used: `re\ref\<Assembly>\<Class>.c` (decompiled methods;
 C# `<>` in file names is written `{}`), `re\dump\dump.cs` (classes/fields), `py -3 re\tools\fn.py <Class> <method>`,
 and `py -3 re\tools\q.py` over the object db (the first run builds an index, a few minutes).
-Regeneration from scratch: `tools/dev/re/README.md`.
+A static field reads as `**(klass + 0xb8) + offset`; `AMonoBehaviourSingleton<T>.Instance` is the first one, so
+`*(Instance) + 0x218` is a field of T's instance. Ghidra drops calls and field writes now and then: check anything
+that looks missing in the disassembly. Regeneration from scratch: `tools/dev/re/README.md`.
 
 ## Git
-* The user's GitHub is `dougieprishpreed/crab360`; `main` is the working branch.
-* Git for Windows is logged in and this folder is a normal clone tracking `origin/main`
-  (`core.autocrlf=false`: files are kept exactly as stored).
-* Commit with clear messages after each working step; push to `origin main` when the user agrees
-  (at least at the end of each phase step). Never push `out/`, `release/` or anything from `..\crab360-re`.
-* `.bat`, `.sln` and `.vcxproj*` files keep CRLF (`.gitattributes`); `tools/gen_vcxproj.py` writes them that way.
-* The cloud session (claude.ai/code) may also push to `main`: `git pull` before starting work.
+* The user's GitHub is `dougieprishpreed/crab360`; `main` is the working branch; `xdk` (local) is the frozen
+  XDK build.
+* Git for Windows is logged in; `core.autocrlf=false` (files are kept exactly as stored). Sources are LF: Python
+  patch scripts open files with `'rb'`/`'wb'`.
+* Commit with clear messages after each working step. Never push `out/`, `release/` or anything from `..\crab360-re`.
+* `.bat` files keep CRLF (`.gitattributes`).

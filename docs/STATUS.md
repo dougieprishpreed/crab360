@@ -1,9 +1,10 @@
 # Project status / handoff
 
-_Alpha release candidate 1 (alpha-rc1). Verified in the cloud PC/Linux build. The Xbox 360 build compiles
-with VS2010 + XDK 2.0.21256 and boots on a retail console into gameplay at a reasonable speed. In Xenia the
-360 build now has music and SFX and matches the PC game's colours and HUD/menu layout; the scripted
-walkthrough completes reliably (15/15). Console test of these fixes pending (see the end of this file)._
+_2026-11-04: moving to xSDK + vulkan4xenon ([XSDK_PLAN.md](XSDK_PLAN.md)). The XDK build is retired and frozen on
+the local `xdk` branch. Its last state: alpha-rc1, booting on a retail console into gameplay at a reasonable speed,
+with the scripted walkthrough passing in Xenia. Since that build (2026-10-22), about 9,600 lines of new systems
+(regions, POIs, evolution picker and affinities, run loop) have been compiled but not yet run. The first
+Windows-binary walkthrough (phase 1) is their first run._
 
 ## What works
 | Area | State |
@@ -37,15 +38,17 @@ walkthrough completes reliably (15/15). Console test of these fixes pending (see
 * Audio not ported yet: PlayerEvolutionAudioEvent, ReactToHoverUI, ShortcutHint, terrain/weather ambience,
   POI sounds, boss/miniboss music, music cue callbacks (evolution reveal uses the game's fallback timing)
 
-## Xbox 360 testing loop
-Each build packages `release\crab360\` (`default.xex` + `GameData`, `tools/make_release.bat`). The local
-Claude Code session builds it, runs it in Xenia and reads `crab360.log` (next to default.xex) and
-screenshots itself; once it looks right in Xenia, the user tests the same folder on a console
-(ABadAvatar). See `CLAUDE.md` and `docs/BUILDING.md`.
+## Testing loop
+The plan's loop (XSDK_PLAN.md, "The loop once phase 2 is done"):
+1. Port and fix on the Windows binary: scripted runs, hidden and muted, with PNG shots.
+2. Before a commit: the xSDK build in WSL.
+3. Before a console run: the pre-console checks on Windows.
+4. Console runs are the user's.
+
+There's no Xenia step: it can't run xSDK titles.
 
 ## Developer notes
-* Development continues in a local Windows Claude Code session with the XDK and Xenia; the workflow
-  is in `CLAUDE.md`.
+* Development continues in a local Windows Claude Code session; the workflow is in `CLAUDE.md`.
 * Reference material (decompile, object JSON db) is on the temporary `re-reference` branch (see `CLAUDE.md`);
   regenerate from scratch with `tools/dev/re/README.md`.
 * Coding rules: `docs/PORTING.md`. Design overview: `docs/DESIGN.md`.
