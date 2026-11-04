@@ -1,0 +1,24 @@
+# Evolutions check (crab360 <GameData> --headless --script tests/scripts/evolutions.txt)
+# title -> new run -> gains attack evolutions through the "evolve" command, attacks with them, levels them up.
+70 tap A
+170 tap A
+520 log
+530 evolve 183 0
+540 log
+560 trigger 0 1
+700 trigger 0 0
+705 shot evo_01_jaws.png
+710 evolve 183 1
+720 evolve 280 0
+730 evolve 240 0
+740 evolve 182 0
+750 evolve 185 0
+760 log
+770 trigger 0 1
+900 trigger 0 0
+905 tap X
+930 tap Y
+960 tap RB
+990 log
+1000 shot evo_02_more.png
+1010 quit

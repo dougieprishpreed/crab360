@@ -396,6 +396,13 @@ void CharacterMeleeAttack::SetDamage(const Vec2& damageRange) {
     }
 }
 
+void CharacterMeleeAttack::DamageAreas(std::vector<DamageOnTouch*>& out) const {
+    out.clear();
+    if (_damageOnTouch) out.push_back(_damageOnTouch);
+    for (u32 i = 0; i < _additionalDamageOnTouchPoints.size(); ++i)
+        if (_additionalDamageOnTouchPoints[i]) out.push_back(_additionalDamageOnTouchPoints[i]);
+}
+
 void CharacterMeleeAttack::ListenForHitHealthDamageable(CharacterHandleWeapon* listener) {
     if (!_damageOnTouch || !listener) return;
     _damageOnTouch->HitDamageableEvent.add<CharacterHandleWeapon, &CharacterHandleWeapon::HitHealthDamageable>(listener);
@@ -1160,6 +1167,13 @@ void AAttackEvolutionAbility::SetLinkedAttackSlot(int slot) {
     Weapon* w = h ? h->CurrentWeapon : 0;
     m_weapon = w && w->typeInfo()->isA(&EICCharacterAttack::s_type) ? static_cast<EICCharacterAttack*>(w) : 0;
     OnLinkedToNewWeapon();
+}
+
+AAttackHandler* AAttackEvolutionAbility::LinkedHandler() const {
+    if (m_linkedSlot == AttackSlot_Invalid) return 0;
+    StatCharacter* sc = statCharacter();
+    CharacterAttackManager* am = sc ? sc->AttackManager() : 0;
+    return am ? am->GetAttackHandlerForSlot(m_linkedSlot) : 0;
 }
 
 void AAttackEvolutionAbility::OnLinkedToNewWeapon() {

@@ -289,6 +289,11 @@ int HashCode::Combine(int value1, int value2) {
     return (int)hash;
 }
 
+float RoundingHelpers::RoundWithChance(float value) {
+    float f = floorf(value);
+    return Random::range(0.0f, 1.0f) > value - f ? f : ceilf(value);
+}
+
 int RoundingHelpers::RoundWithChanceToInt(float value) {
     float f = floorf(value);
     return Random::range(0.0f, 1.0f) > value - f ? (int)f : (int)ceil((double)value);

@@ -169,6 +169,8 @@ public:
     void ListenForHitHealthDamageable(CharacterHandleWeapon* listener);
     void UnlistenForHitHealthDamageable(CharacterHandleWeapon* listener);
     const std::vector<DamageOnTouch*>& AdditionalDamageOnTouchPoints() const { return _additionalDamageOnTouchPoints; }
+    // the damage areas whose hits ListenForHitHealthDamageable / ListenForHitNonDamageable report
+    void DamageAreas(std::vector<DamageOnTouch*>& out) const;
     DamageOnTouch* ExistingDamageArea;
     float ActiveDuration;
     float DelayAfterAttackDuration;
@@ -380,6 +382,9 @@ public:
     const AkEventRef& AbilityStartedAudioEvent() const { return _abilityStartedAudioEvent; }
     const AkEventRef& AbilityStoppedAudioEvent() const { return _abilityStoppedAudioEvent; }
     EICCharacterAttack* CurrentLinkedWeapon() const { return m_weapon.get(); }
+    // the slot's handler: its OnDealtDamage reports every hit of the linked weapon (what
+    // CurrentLinkedWeapon.ListenForHitHealthDamageable hands an ability in the game)
+    AAttackHandler* LinkedHandler() const;
     int LinkedAttackSlot() const { return m_linkedSlot; }
     void SetLinkedAttackSlot(int slot);
     bool IsCurrentlyEquipped() const { return m_linkedSlot != AttackSlot_Invalid; }

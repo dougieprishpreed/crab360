@@ -96,6 +96,14 @@ bool ui_script_pre_frame(int frame) {
         } else if (c.cmd == "trigger" && c.args.size() >= 2) {
             s_pad.lt = (float)atof(c.args[0].c_str());
             s_pad.rt = (float)atof(c.args[1].c_str());
+        } else if (c.cmd == "evolve" && c.args.size() >= 1) {
+            // evolve <EEvolutionAbilityId> [rarity]: gains (or levels) an evolution as a level-up choice would
+            if (p && p->evolutionHandler()) {
+                EvolutionUpgradeData up;
+                up.EvolutionAbilityId = atoi(c.args[0].c_str());
+                up.Rarity = c.args.size() > 1 ? atoi(c.args[1].c_str()) : 0;
+                p->evolutionHandler()->ApplyEvolution(up, true);
+            }
         } else if (c.cmd == "xp" && c.args.size() >= 1) {
             if (p && p->evolutionHandler()) p->evolutionHandler()->AddEvolutionPoints((float)atof(c.args[0].c_str()), false);
         } else if (c.cmd == "damage" && c.args.size() >= 1) {

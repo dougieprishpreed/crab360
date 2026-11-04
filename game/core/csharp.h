@@ -294,6 +294,7 @@ struct HashCode {
 struct RoundingHelpers {
     // rounds up by the chance of the fraction
     static int RoundWithChanceToInt(float value);
+    static float RoundWithChance(float value);
 };
 
 // Deterministic PRNG (System.Random replacement - not bit-identical to .NET)

@@ -165,6 +165,7 @@ public:
     float DataValueForCurrentLevel(const char* field) const { return GetValueForCurrentLevel(m_data[field]); }
     EvolutionHandler* evolutionHandler() const { return _evolutionHandler; }
     StatCharacter* statCharacter() const;
+    GameObject* CharacterGameObject() const;
     int SpecializationAbilityId() const { return m_specializationAbilityId; }
     void SetSpecialization(int specializationAbilityId) {
         m_specializationAbilityId = specializationAbilityId;
@@ -177,6 +178,11 @@ protected:
     // AbilityDataHelper.GetDeltaValueForCurrentLevel over a level array of rarity mappings
     float GetDeltaValueForCurrentLevel(const Node& levels, float& lastSetValue, bool isIncrease) const;
     float GetValueForCurrentLevel(const Node& levels) const;
+    // AttackDamageDataRarityMappings[]: the Damage range at the ability's level and rarity (def before level 1)
+    Vec2 GetRangeValueForCurrentLevel(const Node& levels, const Vec2& def) const;
+    // ResetStat: takes the change this ability made so far back out of the stat
+    void ResetStat(AStatValue* stat, float& lastSetValue);
+    void ResetStat(AStatValue* stat, int& lastSetValue);
     EvolutionHandler* _evolutionHandler;
     Node m_data;                  // the TAbilityData ScriptableObject
     const EvolutionAbilityIdInformationEntry* m_info;
@@ -189,6 +195,7 @@ protected:
 struct PassiveStatEntry { const char* dataField; const char* stat; char op; bool increase; };
 struct PassiveDef { const char* unityClass; int abilityId; const PassiveStatEntry* entries; int numEntries; bool partial; };
 const PassiveDef* passive_defs(int& count);
+int passive_def_index(const char* unityClass);     // -1 if not generated
 
 class StatPassiveEvoAbility : public AEvolutionAbility {
     CRAB_DECLARE_COMPONENT(StatPassiveEvoAbility)

@@ -272,6 +272,8 @@ typedef Component* (*ComponentFactory)();
 class ComponentRegistry {
 public:
     static void add(const char* scriptClass, ComponentFactory f);
+    // used only when no class registers the name with add (generated stand-ins that a full port replaces)
+    static void addFallback(const char* scriptClass, ComponentFactory f);
     static void addBuiltin(int classId, ComponentFactory f);
     static Component* create(int classId, const char* scriptClass);
     static bool has(const char* scriptClass);

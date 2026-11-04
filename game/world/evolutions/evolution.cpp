@@ -450,6 +450,47 @@ float AEvolutionAbility::GetValueForCurrentLevel(const Node& levels) const {
     return level_rarity_value(levels, m_currentLevel, m_currentRarity, true);
 }
 
+Vec2 AEvolutionAbility::GetRangeValueForCurrentLevel(const Node& levels, const Vec2& def) const {
+    static const Key kD("Damage"), kX("x"), kY("y");
+    static const char* names[5] = { "_common", "_rare", "_epic", "_legendary", "_boss" };
+    u32 n = levels.size();
+    if (n == 0 || m_currentLevel < 1) return def;
+    Node r = levels.at((u32)(crab_min(m_currentLevel, (int)n) - 1))[names[crab_clamp(m_currentRarity, 0, 4)]][kD];
+    return Vec2(r[kX].asFloat(def.x), r[kY].asFloat(def.y));
+}
+
+void AEvolutionAbility::ResetStat(AStatValue* stat, float& lastSetValue) {
+    if (stat) {
+        switch (stat->valueType()) {
+        case EStatValueType_Percentage: {
+            SummedPercentageStatValue* p = static_cast<SummedPercentageStatValue*>(stat);
+            p->setPercentageValue(p->percentageValue() - lastSetValue);
+            break;
+        }
+        case EStatValueType_Flat: {
+            FlatStatValue* f = static_cast<FlatStatValue*>(stat);
+            f->setFlatValue(f->flatValue() - lastSetValue);
+            break;
+        }
+        default: break;
+        }
+    }
+    lastSetValue = 0;
+}
+
+void AEvolutionAbility::ResetStat(AStatValue* stat, int& lastSetValue) {
+    if (stat && stat->valueType() == EStatValueType_Int) {
+        FlatIntStatValue* f = static_cast<FlatIntStatValue*>(stat);
+        f->setFlatValue(f->flatValue() - lastSetValue);
+    }
+    lastSetValue = 0;
+}
+
+GameObject* AEvolutionAbility::CharacterGameObject() const {
+    StatCharacter* sc = statCharacter();
+    return sc ? sc->gameObject() : 0;
+}
+
 float AEvolutionAbility::GetDeltaValueForCurrentLevel(const Node& levels, float& last, bool inc) const {
     float v = GetValueForCurrentLevel(levels);
     if (!inc) v = -v;
@@ -467,7 +508,7 @@ StatPassiveEvoAbility::StatPassiveEvoAbility(int i) : m_def(i) { for (int k = 0;
 const PassiveDef* StatPassiveEvoAbility::def() const {
     int n = 0;
     const PassiveDef* d = passive_defs(n);
-    return m_def < n ? &d[m_def] : 0;
+    return m_def >= 0 && m_def < n ? &d[m_def] : 0;
 }
 
 int StatPassiveEvoAbility::EvolutionAbilityId() const { const PassiveDef* d = def(); return d ? d->abilityId : 0; }

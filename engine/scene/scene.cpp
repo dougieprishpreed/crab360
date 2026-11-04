@@ -309,14 +309,19 @@ typedef std::map<std::string, ComponentFactory> ScriptMap;
 static ScriptMap& script_map() { static ScriptMap m; return m; }
 static std::map<int, ComponentFactory>& builtin_map() { static std::map<int, ComponentFactory> m; return m; }
 
+static ScriptMap& fallback_map() { static ScriptMap m; return m; }
+
 void ComponentRegistry::add(const char* sc, ComponentFactory f) { script_map()[sc] = f; }
+void ComponentRegistry::addFallback(const char* sc, ComponentFactory f) { fallback_map()[sc] = f; }
 void ComponentRegistry::addBuiltin(int cid, ComponentFactory f) { builtin_map()[cid] = f; }
-bool ComponentRegistry::has(const char* sc) { return script_map().count(sc) != 0; }
+bool ComponentRegistry::has(const char* sc) { return script_map().count(sc) != 0 || fallback_map().count(sc) != 0; }
 
 Component* ComponentRegistry::create(int classId, const char* sc) {
     if (classId == CID_MonoBehaviour) {
         ScriptMap::iterator it = script_map().find(sc);
         if (it != script_map().end()) return it->second();
+        it = fallback_map().find(sc);
+        if (it != fallback_map().end()) return it->second();
         // content that uses a script the port doesn't implement: say so once per script (tools/dev/audit.py lists them all)
         static std::set<std::string> reported;
         if (sc && reported.insert(sc).second) CRAB_LOG("[unported] script %s (loaded as a stub)\n", sc);

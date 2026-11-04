@@ -4,6 +4,7 @@
 // The "// C#:" lines mark passives whose game OnAddedLevel was checked to be stat changes only (tools/dev/audit.py);
 // "partial" alone is not reliable: the generator only read OnAddedLevel.
 #include "evolution.h"
+#include <string.h>
 
 namespace crab {
 
@@ -306,84 +307,94 @@ static const PassiveDef k_defs[] = {
 
 const PassiveDef* passive_defs(int& count) { count = (int)(sizeof(k_defs) / sizeof(k_defs[0])); return k_defs; }
 
+int passive_def_index(const char* unityClass) {
+    for (int i = 0; i < (int)(sizeof(k_defs) / sizeof(k_defs[0])); ++i)
+        if (strcmp(k_defs[i].unityClass, unityClass) == 0) return i;
+    return -1;
+}
+
+// a passive with a class of its own (passive_evolutions.cpp) replaces its generated stand-in
+struct PassiveRegistrar {
+    PassiveRegistrar(const char* unityClass, ComponentFactory f) { ComponentRegistry::addFallback(unityClass, f); }
+};
 template <int N> Component* passive_factory() { return new StatPassiveEvoAbility(N); }
-static ComponentRegistrar s_reg_passive_0(k_defs[0].unityClass, &passive_factory<0>);
-static ComponentRegistrar s_reg_passive_1(k_defs[1].unityClass, &passive_factory<1>);
-static ComponentRegistrar s_reg_passive_2(k_defs[2].unityClass, &passive_factory<2>);
-static ComponentRegistrar s_reg_passive_3(k_defs[3].unityClass, &passive_factory<3>);
-static ComponentRegistrar s_reg_passive_4(k_defs[4].unityClass, &passive_factory<4>);
-static ComponentRegistrar s_reg_passive_5(k_defs[5].unityClass, &passive_factory<5>);
-static ComponentRegistrar s_reg_passive_6(k_defs[6].unityClass, &passive_factory<6>);
-static ComponentRegistrar s_reg_passive_7(k_defs[7].unityClass, &passive_factory<7>);
-static ComponentRegistrar s_reg_passive_8(k_defs[8].unityClass, &passive_factory<8>);
-static ComponentRegistrar s_reg_passive_9(k_defs[9].unityClass, &passive_factory<9>);
-static ComponentRegistrar s_reg_passive_10(k_defs[10].unityClass, &passive_factory<10>);
-static ComponentRegistrar s_reg_passive_11(k_defs[11].unityClass, &passive_factory<11>);
-static ComponentRegistrar s_reg_passive_12(k_defs[12].unityClass, &passive_factory<12>);
-static ComponentRegistrar s_reg_passive_13(k_defs[13].unityClass, &passive_factory<13>);
-static ComponentRegistrar s_reg_passive_14(k_defs[14].unityClass, &passive_factory<14>);
-static ComponentRegistrar s_reg_passive_15(k_defs[15].unityClass, &passive_factory<15>);
-static ComponentRegistrar s_reg_passive_16(k_defs[16].unityClass, &passive_factory<16>);
-static ComponentRegistrar s_reg_passive_17(k_defs[17].unityClass, &passive_factory<17>);
-static ComponentRegistrar s_reg_passive_18(k_defs[18].unityClass, &passive_factory<18>);
-static ComponentRegistrar s_reg_passive_19(k_defs[19].unityClass, &passive_factory<19>);
-static ComponentRegistrar s_reg_passive_20(k_defs[20].unityClass, &passive_factory<20>);
-static ComponentRegistrar s_reg_passive_21(k_defs[21].unityClass, &passive_factory<21>);
-static ComponentRegistrar s_reg_passive_22(k_defs[22].unityClass, &passive_factory<22>);
-static ComponentRegistrar s_reg_passive_23(k_defs[23].unityClass, &passive_factory<23>);
-static ComponentRegistrar s_reg_passive_24(k_defs[24].unityClass, &passive_factory<24>);
-static ComponentRegistrar s_reg_passive_25(k_defs[25].unityClass, &passive_factory<25>);
-static ComponentRegistrar s_reg_passive_26(k_defs[26].unityClass, &passive_factory<26>);
-static ComponentRegistrar s_reg_passive_27(k_defs[27].unityClass, &passive_factory<27>);
-static ComponentRegistrar s_reg_passive_28(k_defs[28].unityClass, &passive_factory<28>);
-static ComponentRegistrar s_reg_passive_29(k_defs[29].unityClass, &passive_factory<29>);
-static ComponentRegistrar s_reg_passive_30(k_defs[30].unityClass, &passive_factory<30>);
-static ComponentRegistrar s_reg_passive_31(k_defs[31].unityClass, &passive_factory<31>);
-static ComponentRegistrar s_reg_passive_32(k_defs[32].unityClass, &passive_factory<32>);
-static ComponentRegistrar s_reg_passive_33(k_defs[33].unityClass, &passive_factory<33>);
-static ComponentRegistrar s_reg_passive_34(k_defs[34].unityClass, &passive_factory<34>);
-static ComponentRegistrar s_reg_passive_35(k_defs[35].unityClass, &passive_factory<35>);
-static ComponentRegistrar s_reg_passive_36(k_defs[36].unityClass, &passive_factory<36>);
-static ComponentRegistrar s_reg_passive_37(k_defs[37].unityClass, &passive_factory<37>);
-static ComponentRegistrar s_reg_passive_38(k_defs[38].unityClass, &passive_factory<38>);
-static ComponentRegistrar s_reg_passive_39(k_defs[39].unityClass, &passive_factory<39>);
-static ComponentRegistrar s_reg_passive_40(k_defs[40].unityClass, &passive_factory<40>);
-static ComponentRegistrar s_reg_passive_41(k_defs[41].unityClass, &passive_factory<41>);
-static ComponentRegistrar s_reg_passive_42(k_defs[42].unityClass, &passive_factory<42>);
-static ComponentRegistrar s_reg_passive_43(k_defs[43].unityClass, &passive_factory<43>);
-static ComponentRegistrar s_reg_passive_44(k_defs[44].unityClass, &passive_factory<44>);
-static ComponentRegistrar s_reg_passive_45(k_defs[45].unityClass, &passive_factory<45>);
-static ComponentRegistrar s_reg_passive_46(k_defs[46].unityClass, &passive_factory<46>);
-static ComponentRegistrar s_reg_passive_47(k_defs[47].unityClass, &passive_factory<47>);
-static ComponentRegistrar s_reg_passive_48(k_defs[48].unityClass, &passive_factory<48>);
-static ComponentRegistrar s_reg_passive_49(k_defs[49].unityClass, &passive_factory<49>);
-static ComponentRegistrar s_reg_passive_50(k_defs[50].unityClass, &passive_factory<50>);
-static ComponentRegistrar s_reg_passive_51(k_defs[51].unityClass, &passive_factory<51>);
-static ComponentRegistrar s_reg_passive_52(k_defs[52].unityClass, &passive_factory<52>);
-static ComponentRegistrar s_reg_passive_53(k_defs[53].unityClass, &passive_factory<53>);
-static ComponentRegistrar s_reg_passive_54(k_defs[54].unityClass, &passive_factory<54>);
-static ComponentRegistrar s_reg_passive_55(k_defs[55].unityClass, &passive_factory<55>);
-static ComponentRegistrar s_reg_passive_56(k_defs[56].unityClass, &passive_factory<56>);
-static ComponentRegistrar s_reg_passive_57(k_defs[57].unityClass, &passive_factory<57>);
-static ComponentRegistrar s_reg_passive_58(k_defs[58].unityClass, &passive_factory<58>);
-static ComponentRegistrar s_reg_passive_59(k_defs[59].unityClass, &passive_factory<59>);
-static ComponentRegistrar s_reg_passive_60(k_defs[60].unityClass, &passive_factory<60>);
-static ComponentRegistrar s_reg_passive_61(k_defs[61].unityClass, &passive_factory<61>);
-static ComponentRegistrar s_reg_passive_62(k_defs[62].unityClass, &passive_factory<62>);
-static ComponentRegistrar s_reg_passive_63(k_defs[63].unityClass, &passive_factory<63>);
-static ComponentRegistrar s_reg_passive_64(k_defs[64].unityClass, &passive_factory<64>);
-static ComponentRegistrar s_reg_passive_65(k_defs[65].unityClass, &passive_factory<65>);
-static ComponentRegistrar s_reg_passive_66(k_defs[66].unityClass, &passive_factory<66>);
-static ComponentRegistrar s_reg_passive_67(k_defs[67].unityClass, &passive_factory<67>);
-static ComponentRegistrar s_reg_passive_68(k_defs[68].unityClass, &passive_factory<68>);
-static ComponentRegistrar s_reg_passive_69(k_defs[69].unityClass, &passive_factory<69>);
-static ComponentRegistrar s_reg_passive_70(k_defs[70].unityClass, &passive_factory<70>);
-static ComponentRegistrar s_reg_passive_71(k_defs[71].unityClass, &passive_factory<71>);
-static ComponentRegistrar s_reg_passive_72(k_defs[72].unityClass, &passive_factory<72>);
-static ComponentRegistrar s_reg_passive_73(k_defs[73].unityClass, &passive_factory<73>);
-static ComponentRegistrar s_reg_passive_74(k_defs[74].unityClass, &passive_factory<74>);
-static ComponentRegistrar s_reg_passive_75(k_defs[75].unityClass, &passive_factory<75>);
-static ComponentRegistrar s_reg_passive_76(k_defs[76].unityClass, &passive_factory<76>);
+static PassiveRegistrar s_reg_passive_0(k_defs[0].unityClass, &passive_factory<0>);
+static PassiveRegistrar s_reg_passive_1(k_defs[1].unityClass, &passive_factory<1>);
+static PassiveRegistrar s_reg_passive_2(k_defs[2].unityClass, &passive_factory<2>);
+static PassiveRegistrar s_reg_passive_3(k_defs[3].unityClass, &passive_factory<3>);
+static PassiveRegistrar s_reg_passive_4(k_defs[4].unityClass, &passive_factory<4>);
+static PassiveRegistrar s_reg_passive_5(k_defs[5].unityClass, &passive_factory<5>);
+static PassiveRegistrar s_reg_passive_6(k_defs[6].unityClass, &passive_factory<6>);
+static PassiveRegistrar s_reg_passive_7(k_defs[7].unityClass, &passive_factory<7>);
+static PassiveRegistrar s_reg_passive_8(k_defs[8].unityClass, &passive_factory<8>);
+static PassiveRegistrar s_reg_passive_9(k_defs[9].unityClass, &passive_factory<9>);
+static PassiveRegistrar s_reg_passive_10(k_defs[10].unityClass, &passive_factory<10>);
+static PassiveRegistrar s_reg_passive_11(k_defs[11].unityClass, &passive_factory<11>);
+static PassiveRegistrar s_reg_passive_12(k_defs[12].unityClass, &passive_factory<12>);
+static PassiveRegistrar s_reg_passive_13(k_defs[13].unityClass, &passive_factory<13>);
+static PassiveRegistrar s_reg_passive_14(k_defs[14].unityClass, &passive_factory<14>);
+static PassiveRegistrar s_reg_passive_15(k_defs[15].unityClass, &passive_factory<15>);
+static PassiveRegistrar s_reg_passive_16(k_defs[16].unityClass, &passive_factory<16>);
+static PassiveRegistrar s_reg_passive_17(k_defs[17].unityClass, &passive_factory<17>);
+static PassiveRegistrar s_reg_passive_18(k_defs[18].unityClass, &passive_factory<18>);
+static PassiveRegistrar s_reg_passive_19(k_defs[19].unityClass, &passive_factory<19>);
+static PassiveRegistrar s_reg_passive_20(k_defs[20].unityClass, &passive_factory<20>);
+static PassiveRegistrar s_reg_passive_21(k_defs[21].unityClass, &passive_factory<21>);
+static PassiveRegistrar s_reg_passive_22(k_defs[22].unityClass, &passive_factory<22>);
+static PassiveRegistrar s_reg_passive_23(k_defs[23].unityClass, &passive_factory<23>);
+static PassiveRegistrar s_reg_passive_24(k_defs[24].unityClass, &passive_factory<24>);
+static PassiveRegistrar s_reg_passive_25(k_defs[25].unityClass, &passive_factory<25>);
+static PassiveRegistrar s_reg_passive_26(k_defs[26].unityClass, &passive_factory<26>);
+static PassiveRegistrar s_reg_passive_27(k_defs[27].unityClass, &passive_factory<27>);
+static PassiveRegistrar s_reg_passive_28(k_defs[28].unityClass, &passive_factory<28>);
+static PassiveRegistrar s_reg_passive_29(k_defs[29].unityClass, &passive_factory<29>);
+static PassiveRegistrar s_reg_passive_30(k_defs[30].unityClass, &passive_factory<30>);
+static PassiveRegistrar s_reg_passive_31(k_defs[31].unityClass, &passive_factory<31>);
+static PassiveRegistrar s_reg_passive_32(k_defs[32].unityClass, &passive_factory<32>);
+static PassiveRegistrar s_reg_passive_33(k_defs[33].unityClass, &passive_factory<33>);
+static PassiveRegistrar s_reg_passive_34(k_defs[34].unityClass, &passive_factory<34>);
+static PassiveRegistrar s_reg_passive_35(k_defs[35].unityClass, &passive_factory<35>);
+static PassiveRegistrar s_reg_passive_36(k_defs[36].unityClass, &passive_factory<36>);
+static PassiveRegistrar s_reg_passive_37(k_defs[37].unityClass, &passive_factory<37>);
+static PassiveRegistrar s_reg_passive_38(k_defs[38].unityClass, &passive_factory<38>);
+static PassiveRegistrar s_reg_passive_39(k_defs[39].unityClass, &passive_factory<39>);
+static PassiveRegistrar s_reg_passive_40(k_defs[40].unityClass, &passive_factory<40>);
+static PassiveRegistrar s_reg_passive_41(k_defs[41].unityClass, &passive_factory<41>);
+static PassiveRegistrar s_reg_passive_42(k_defs[42].unityClass, &passive_factory<42>);
+static PassiveRegistrar s_reg_passive_43(k_defs[43].unityClass, &passive_factory<43>);
+static PassiveRegistrar s_reg_passive_44(k_defs[44].unityClass, &passive_factory<44>);
+static PassiveRegistrar s_reg_passive_45(k_defs[45].unityClass, &passive_factory<45>);
+static PassiveRegistrar s_reg_passive_46(k_defs[46].unityClass, &passive_factory<46>);
+static PassiveRegistrar s_reg_passive_47(k_defs[47].unityClass, &passive_factory<47>);
+static PassiveRegistrar s_reg_passive_48(k_defs[48].unityClass, &passive_factory<48>);
+static PassiveRegistrar s_reg_passive_49(k_defs[49].unityClass, &passive_factory<49>);
+static PassiveRegistrar s_reg_passive_50(k_defs[50].unityClass, &passive_factory<50>);
+static PassiveRegistrar s_reg_passive_51(k_defs[51].unityClass, &passive_factory<51>);
+static PassiveRegistrar s_reg_passive_52(k_defs[52].unityClass, &passive_factory<52>);
+static PassiveRegistrar s_reg_passive_53(k_defs[53].unityClass, &passive_factory<53>);
+static PassiveRegistrar s_reg_passive_54(k_defs[54].unityClass, &passive_factory<54>);
+static PassiveRegistrar s_reg_passive_55(k_defs[55].unityClass, &passive_factory<55>);
+static PassiveRegistrar s_reg_passive_56(k_defs[56].unityClass, &passive_factory<56>);
+static PassiveRegistrar s_reg_passive_57(k_defs[57].unityClass, &passive_factory<57>);
+static PassiveRegistrar s_reg_passive_58(k_defs[58].unityClass, &passive_factory<58>);
+static PassiveRegistrar s_reg_passive_59(k_defs[59].unityClass, &passive_factory<59>);
+static PassiveRegistrar s_reg_passive_60(k_defs[60].unityClass, &passive_factory<60>);
+static PassiveRegistrar s_reg_passive_61(k_defs[61].unityClass, &passive_factory<61>);
+static PassiveRegistrar s_reg_passive_62(k_defs[62].unityClass, &passive_factory<62>);
+static PassiveRegistrar s_reg_passive_63(k_defs[63].unityClass, &passive_factory<63>);
+static PassiveRegistrar s_reg_passive_64(k_defs[64].unityClass, &passive_factory<64>);
+static PassiveRegistrar s_reg_passive_65(k_defs[65].unityClass, &passive_factory<65>);
+static PassiveRegistrar s_reg_passive_66(k_defs[66].unityClass, &passive_factory<66>);
+static PassiveRegistrar s_reg_passive_67(k_defs[67].unityClass, &passive_factory<67>);
+static PassiveRegistrar s_reg_passive_68(k_defs[68].unityClass, &passive_factory<68>);
+static PassiveRegistrar s_reg_passive_69(k_defs[69].unityClass, &passive_factory<69>);
+static PassiveRegistrar s_reg_passive_70(k_defs[70].unityClass, &passive_factory<70>);
+static PassiveRegistrar s_reg_passive_71(k_defs[71].unityClass, &passive_factory<71>);
+static PassiveRegistrar s_reg_passive_72(k_defs[72].unityClass, &passive_factory<72>);
+static PassiveRegistrar s_reg_passive_73(k_defs[73].unityClass, &passive_factory<73>);
+static PassiveRegistrar s_reg_passive_74(k_defs[74].unityClass, &passive_factory<74>);
+static PassiveRegistrar s_reg_passive_75(k_defs[75].unityClass, &passive_factory<75>);
+static PassiveRegistrar s_reg_passive_76(k_defs[76].unityClass, &passive_factory<76>);
 
 } // namespace crab
 
