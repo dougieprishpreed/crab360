@@ -8,6 +8,7 @@
 #include "../combat/ranged_attack.h"
 #include "../damage/damage_status.h"
 #include "../items/items.h"
+#include "../../meta/challenges.h"
 
 namespace crab {
 
@@ -346,6 +347,98 @@ void Trunk_EvoAbility::OnAddedLevel(int rarity) {
 void Trunk_EvoAbility::DoResetToInitialLevel() {
     AAttackEvolutionAbility::DoResetToInitialLevel();
     if (PlayerStats* ps = PlayerStats::Instance()) ResetStat(&ps->FeedingDistance, _feedingDistanceChangedSoFar);
+}
+
+// ======================================================================= Leech_EvoAbility
+CRAB_DEFINE_COMPONENT(Leech_EvoAbility, AHitAttackEvolutionAbility)
+CRAB_REGISTER_SCRIPT(Leech_EvoAbility, "World.Evolutions.Abilities.Attacks.Leech_EvoAbility")
+
+void Leech_EvoAbility::OnAddedLevel(int rarity) {
+    static const Key kLeech("_damageLeechPercentagePerLevel"), kFeed("_feedingSpeedBonusMultiplierPerLevel");
+    AHitAttackEvolutionAbility::OnAddedLevel(rarity);
+    _leechAmount = GetValueForCurrentLevel(m_data[kLeech]);
+    _feedingSpeedBonusMultiplier = GetValueForCurrentLevel(m_data[kFeed]);
+}
+
+// C#: OnAttackMade
+void Leech_EvoAbility::OnAttackedEnemy(Health* enemyHealth) {
+    if (!enemyHealth) return;
+    float heal = enemyHealth->LastDamageActuallyTaken * _leechAmount;
+    if (SpecializationAbilityId() == SpecId_Leech_Vasodilators) {
+        PlayerStats* ps = PlayerStats::Instance();
+        if (!ps) return;
+        heal = ps->FeedingSpeed.value() * _feedingSpeedBonusMultiplier * heal;
+    }
+    if (heal > 0) {
+        StatCharacter* sc = statCharacter();
+        Health* h = sc ? sc->health() : 0;
+        if (h && h->IsAlive() && !ChallengeRuntimeManager::IsInChallenge(Challenge_Wounded)) h->ReceiveHealth(heal, gameObject());
+    }
+    apply_poisonous_saliva(this, CurrentLinkedWeapon(), enemyHealth);
+}
+
+void Leech_EvoAbility::DoResetToInitialLevel() {
+    AHitAttackEvolutionAbility::DoResetToInitialLevel();
+    _leechAmount = 0;
+    _feedingSpeedBonusMultiplier = 1;
+}
+
+// ======================================================================= BodySlam_EvoAbility
+CRAB_DEFINE_COMPONENT(BodySlam_EvoAbility, AAttackEvolutionAbility)
+CRAB_REGISTER_SCRIPT(BodySlam_EvoAbility, "World.Evolutions.Abilities.Attacks.BodySlam_EvoAbility")
+
+void BodySlam_EvoAbility::bindMaxHp() {
+    unbindMaxHp();
+    StatCharacter* sc = statCharacter();
+    AEntityStats* st = sc ? sc->EntityStats() : 0;
+    if (!st) return;
+    st->MaxHp.OnChanged.add<BodySlam_EvoAbility, &BodySlam_EvoAbility::OnMaxHpChanged>(this);
+    m_boundStats = st;
+}
+
+void BodySlam_EvoAbility::unbindMaxHp() {
+    // C#-ok: _eventBinder (UnBind)
+    if (m_boundStats) m_boundStats->MaxHp.OnChanged.remove<BodySlam_EvoAbility, &BodySlam_EvoAbility::OnMaxHpChanged>(this);
+    m_boundStats = 0;
+}
+
+void BodySlam_EvoAbility::onDestroy() {
+    unbindMaxHp();
+    AAttackEvolutionAbility::onDestroy();
+}
+
+void BodySlam_EvoAbility::OnAddedLevel(int rarity) {
+    AAttackEvolutionAbility::OnAddedLevel(rarity);
+    if (CurrentLevel() == 1) bindMaxHp();
+}
+
+void BodySlam_EvoAbility::OnLinkedToNewWeapon() {
+    AAttackEvolutionAbility::OnLinkedToNewWeapon();
+    if (CurrentLevel() < 1) return;
+    bindMaxHp();
+    OnDamageChanged();
+}
+
+void BodySlam_EvoAbility::OnUnlinkedFromOldWeapon() {
+    AAttackEvolutionAbility::OnUnlinkedFromOldWeapon();
+    if (CurrentLevel() < 1) return;
+    unbindMaxHp();
+}
+
+void BodySlam_EvoAbility::OnMaxHpChanged() {
+    Vec2 range = GetDamageRangeForCurrentAttack();
+    if (EICCharacterAttack* w = CurrentLinkedWeapon()) w->SetDamage(range);
+}
+
+// the slam's damage: the base physical damage plus a share of the crab's maximum health
+float BodySlam_EvoAbility::GetCurrentCustomDamageValue() const {
+    static const Key kMode("_attackMainDamageMode"), kHp("_maxHpAddonPerLevel");
+    StatCharacter* sc = statCharacter();
+    if (!sc) return 0;
+    float base = sc->CalculateDamageValue(CurrentLinkedWeapon(), AttackDamage_Physical, m_data[kMode].asInt(), 0);
+    float addon = GetValueForCurrentLevel(m_data[kHp]);
+    AEntityStats* st = sc->EntityStats();
+    return st ? st->MaxHp.value() * addon + base : base;
 }
 
 } // namespace crab

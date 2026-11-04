@@ -131,6 +131,40 @@ private:
     float _feedingDistanceChangedSoFar;
 };
 
+// Leech: hits heal the crab a share of the damage dealt (Vasodilators: more with faster eating)
+class Leech_EvoAbility : public AHitAttackEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(Leech_EvoAbility)
+public:
+    Leech_EvoAbility() : _leechAmount(0), _feedingSpeedBonusMultiplier(1) {}
+    int AttackAbilityId() const { return AttackId_Leech; }
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+    void OnAttackedEnemy(Health* enemyHealth);
+private:
+    float _leechAmount;
+    float _feedingSpeedBonusMultiplier;
+};
+
+// Body Slam: damage that grows with the crab's maximum health
+class BodySlam_EvoAbility : public AAttackEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(BodySlam_EvoAbility)
+public:
+    BodySlam_EvoAbility() : m_boundStats(0) {}
+    int AttackAbilityId() const { return AttackId_BodySlam; }
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void OnLinkedToNewWeapon();
+    void OnUnlinkedFromOldWeapon();
+    float GetCurrentCustomDamageValue() const;
+private:
+    void OnMaxHpChanged();
+    void bindMaxHp();
+    void unbindMaxHp();
+    AEntityStats* m_boundStats;
+};
+
 } // namespace crab
 
 #endif
