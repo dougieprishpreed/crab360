@@ -12,6 +12,7 @@
 #include "../../../engine/physics2d/physics2d.h"
 #include "../../../engine/scene/world.h"
 #include <algorithm>
+#include <cstdlib>
 
 namespace crab {
 
@@ -476,6 +477,71 @@ void BurrowHunter::TriggerCreateBurrowAnimation() {
         return;
     }
     if (_animator) _animator->setTrigger(IS_CREATING_BURROW_ANIM);
+}
+
+// C#: SortByDistanceToOwner (cells counted on both axes to the enemy's cell)
+struct SortByDistanceToOwner {
+    GridCellId origin;
+    explicit SortByDistanceToOwner(const GridCellId& o) : origin(o) {}
+    static int NumCellsToGridCellId(const GridCellId& a, const GridCellId& b) { return std::abs(b.X - a.X) + std::abs(b.Y - a.Y); }
+    bool operator()(const GridCellId& a, const GridCellId& b) const { return NumCellsToGridCellId(a, origin) < NumCellsToGridCellId(b, origin); }
+};
+
+Burrow* BurrowHunter::AddAdditionalMapElements(BasicEnemyCharacter* associatedCharacter) {
+    if (!_createNearbyBurrowOnSpawn) return 0;
+    Vec2 pos = transform()->position2();
+    Burrow* closest = m_closestBurrow.get();
+    // a free burrow close enough with fewer than 3 interested burrowers will do
+    if (closest && closest->IsAvailable() && (closest->transform()->position2() - pos).length() <= MaxDistToSearchForBurrow() &&
+        closest->NumInterestedCharacters() < 3)
+        return 0;
+    MapGenerator* map = MapGenerator::instance();
+    if (!map) return 0;
+    bool spawnedInBramble = map->IsBlockingBrambleInPlay();
+    if (spawnedInBramble) spawnedInBramble = map->IsPositionInBlockingBrambleArea(pos);
+    WorldMapGridCellTrackable* t = associatedCharacter ? associatedCharacter->GridCellTrackable() : 0;
+    if (!t) return 0;
+    // C#: ListBasedSpawningPool lists (reused, returned at the end)
+    std::vector<Ref<GameObject> > clearRadii;
+    std::vector<GridCellId> cells;
+    map->PopulateSurroundingAreasAndNearbyEmptyGridCells(t->CurrentRegionId(), cells, clearRadii);
+    _mostRecentGridCellIdBeforeSorting = t->CurrentGridCellId();
+    std::sort(cells.begin(), cells.end(), SortByDistanceToOwner(_mostRecentGridCellIdBeforeSorting));
+    if (_burrowPrefab.isNull()) return 0;
+    float radius = AMapElement::PrefabRadiusOfSpaceToNextObjectNeeded(_burrowPrefab);
+    EnemyDirector* dir = EnemyDirector::instance();
+    if (!dir) return 0;
+    bool checkCamera = dir->HasSpawnedInitialWaveOfEnemies;
+    Vec2 camCenter, camExtents;
+    if (checkCamera) dir->GetCameraBounds(camCenter, camExtents);
+    for (u32 i = 0; i < cells.size(); ++i) {
+        const GridCellId& c = cells[i];
+        // on the same side of a blocking bramble as the enemy, never on its wall
+        if (map->IsBlockingBrambleInPlay() &&
+            (map->IsGridCellOnBlockingBrambleTileWallCell(c) || map->IsGridCellInBlockingBrambleArea(c) != spawnedInBramble))
+            continue;
+        int terrain = map->GetTerrainTypeAtGridCell(c);
+        if (terrain != 1 && terrain != 2) continue;
+        if (!map->IsSurroundedByCorrectTerrainTypes(c, radius)) continue;
+        Region* region = map->GetRegionFromGridCellId(c, false);
+        if (!region) continue;
+        Vec2 cellPos = map->GetWorldPosFromGridCellId(c, false);
+        // after the first wave, never dug in view of the player
+        if (checkCamera && region->state == RS_Active && EnemyDirector::CheckAreaIsInsideBounds(cellPos, radius, camCenter, camExtents))
+            continue;
+        // the cells are sorted by distance: the first one too far ends the search
+        if ((cellPos - pos).length() > MaxDistToSearchForBurrow()) return 0;
+        if (!MapGenerator::IsFarEnoughAwayFromOtherSpawnedElementsInRegion(c, clearRadii, radius)) continue;
+        SpawningPoolManager* pools = SpawningPoolManager::instance();
+        if (!pools) return 0;
+        Vec3 at(cellPos.x, cellPos.y, 0.0f);
+        Burrow* burrow = pools->GetInstance<Burrow>(_burrowPrefab, burrow_parent(), &at);
+        m_closestBurrow = burrow;
+        if (!burrow) return 0;
+        if (_closestBurrowBTVar) _closestBurrowBTVar->setGameObject(burrow->gameObject());
+        return burrow;
+    }
+    return 0;
 }
 
 // charmed, it comes out

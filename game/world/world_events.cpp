@@ -47,6 +47,8 @@ Event1<Burrow*> WorldEvents::BurrowUnoccupied;
 Event1<PlayerThermometer*> WorldEvents::PlayerThermometerStateChanged;
 Event1<PlayerThermometer*> WorldEvents::PlayerSoakStateChanged;
 Event2<int, int> WorldEvents::PlayerChoseSpecializationLogic;
+Event2<int, bool> WorldEvents::OnAttackEnabledChanged;
+Event2<int, Sprite*> WorldEvents::OnChangeAttackIconRequested;
 Event3<PlayerCharacter*, int, ADashCharacterAbility*> WorldEvents::PlayerDashAbilityChanged;
 Event0 WorldEvents::PlayerRecoveredFromSeeingMirages;
 Event3<int, Health*, float> WorldEvents::DamageCausedByTerrain;

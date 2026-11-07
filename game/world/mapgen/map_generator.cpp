@@ -8,6 +8,7 @@
 #include "../evolutions/evolution_choice_helper.h"
 #include "../bosses/boss_entity.h"
 #include "../ai/ai_detection.h"
+#include "../burrows/burrows.h"
 #include "../../../engine/core/noise.h"
 #include <algorithm>
 
@@ -974,6 +975,21 @@ void Region::PopulateKnownElements(std::vector<Ref<GameObject> >& elements) cons
     for (u32 i = 0; i < mapElements.size(); ++i) elements.push_back(mapElements[i]);
 }
 
+void MapGenerator::PopulateSurroundingAreasAndNearbyEmptyGridCells(const RegionId& currentRegionId, std::vector<GridCellId>& emptyGridCellsInOwnRegion,
+                                                                   std::vector<Ref<GameObject> >& spawningRadiusElementsToAvoid,
+                                                                   int optionalTerrainTypeToCheck) {
+    for (int x = currentRegionId.X - 1; x <= currentRegionId.X + 1; ++x)
+        for (int y = currentRegionId.Y - 1; y <= currentRegionId.Y + 1; ++y) {
+            Region* r = GetRegionFromRegionId(RegionId(x, y), false);
+            if (!r) {
+                CRAB_LOG("MapGenerator: Unable to find created region (%d, %d)\n", x, y);
+                continue;
+            }
+            r->PopulateEmptyGridCells(emptyGridCellsInOwnRegion, 0, optionalTerrainTypeToCheck);
+            r->PopulateKnownElements(spawningRadiusElementsToAvoid);
+        }
+}
+
 // the cells of the region, shuffled by the run seed, and the elements already around it
 void MapGenerator::RefreshKnownGridCellsAndTerrainTypesInRegion(Region* r) {
     m_reusableSpawnedElements.clear();
@@ -1101,8 +1117,15 @@ void MapGenerator::InitializeEnemiesInRegion(Region* region) {
     }
 }
 
-// PENDING BurrowHunter (IAdditionalMapElementsSpawner): the burrow a burrowing enemy digs next to where it spawns
-void MapGenerator::OnSpawnedRegularEnemy(Component*, BasicEnemyCharacter*) {}
+// the enemy's IAdditionalMapElementsSpawners add their map elements (BurrowHunter: the burrow a burrowing enemy digs
+// next to where it spawns)
+void MapGenerator::OnSpawnedRegularEnemy(Component*, BasicEnemyCharacter* enemyCharacter) {
+    if (!enemyCharacter) return;
+    std::vector<BurrowHunter*> additionalSpawnedObjects;
+    enemyCharacter->gameObject()->getComponentsInChildren<BurrowHunter>(additionalSpawnedObjects);
+    for (u32 i = 0; i < additionalSpawnedObjects.size(); ++i)
+        if (additionalSpawnedObjects[i]) additionalSpawnedObjects[i]->AddAdditionalMapElements(enemyCharacter);
+}
 
 void MapGenerator::OnSpawnedWildBoss(Component* listener, BasicEnemyCharacter* enemyCharacter) {
     OnSpawnedRegularEnemy(listener, enemyCharacter);

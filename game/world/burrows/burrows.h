@@ -114,6 +114,9 @@ public:
     bool CanCreateBurrow() const;
     bool TryCreateBurrow();
     void TriggerCreateBurrowAnimation();
+    // IAdditionalMapElementsSpawner: when the enemy spawns without a free burrow nearby (or the nearest is crowded), it digs
+    // one on the nearest suitable cell around it; returns that burrow
+    Burrow* AddAdditionalMapElements(BasicEnemyCharacter* associatedCharacter);
 private:
     bool HasInitialisedBt() const;
     bool IsDaytime() const;
@@ -148,6 +151,7 @@ private:
     StatCharacter* _statCharacter;
     AkEventRef _enterBurrowSfx, _exitBurrowSfx, _createBurrowSfx;
     bool m_bound, m_readyBound;
+    GridCellId _mostRecentGridCellIdBeforeSorting;
 };
 
 } // namespace crab

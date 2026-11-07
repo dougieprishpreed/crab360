@@ -1,0 +1,14 @@
+# Burrower ultimate check (crab360 <GameData> --headless --script tests/scripts/ult_burrower.txt)
+# title -> new run -> Burrower through "evolve" (LB uses it): dig a burrow under the player, hide in it, leave it.
+70 tap A
+170 tap A
+520 evolve 305 1 force
+540 burrow
+560 tap LB
+600 burrow
+610 useburrow
+620 burrow
+640 shot ult_burrower.png
+680 useburrow
+690 burrow
+700 quit

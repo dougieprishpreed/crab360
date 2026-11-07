@@ -1131,6 +1131,70 @@ void BeakLongBurrowScooper::onTriggerEnter2D(Collider2D* other) {
     SpawnFood();
 }
 
+// ======================================================================= BeakLongBurrowHighlight
+CRAB_DEFINE_COMPONENT(BeakLongBurrowHighlight, Component)
+CRAB_REGISTER_SCRIPT(BeakLongBurrowHighlight, "World.Evolutions.Abilities.Attacks.BeakLongBurrowHighlight")
+
+void BeakLongBurrowHighlight::load(LoadContext& ctx, const Node& d) {
+    static const Key kCol("_collider");
+    _collider = ctx.get<Collider2D>(d[kCol]);
+}
+
+void BeakLongBurrowHighlight::unbind() {
+    if (m_specializationBound)
+        WorldEvents::PlayerChoseSpecializationLogic.remove<BeakLongBurrowHighlight, &BeakLongBurrowHighlight::OnPlayerChoseSpecialisation>(this);
+    m_specializationBound = false;
+    if (m_attackAreaBound) {
+        PlayerCharacter* p = PlayerCharacter::Instance();
+        if (p && p->EntityStats())
+            p->EntityStats()->AttackAreaModifier.OnChanged.remove<BeakLongBurrowHighlight, &BeakLongBurrowHighlight::OnPlayerAttackAreaModifierStatChanged>(this);
+    }
+    m_attackAreaBound = false;
+}
+
+void BeakLongBurrowHighlight::OnPlayerChoseSpecialisation(int evolutionAbilityId, int specialisation) {
+    (void)evolutionAbilityId;
+    if (specialisation != SpecId_Beak_Long) return;
+    RefreshCollider();
+}
+
+// on only once the player has Long; until then it waits for the choice, after that it follows the attack area
+void BeakLongBurrowHighlight::RefreshCollider() {
+    unbind();
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
+    if (!eh) return;
+    bool hasLong = eh->HasSpecialization(SpecId_Beak_Long);
+    if (_collider) _collider->setEnabled(hasLong);
+    // C#-ok: _eventBinder (Bind priority 1000)
+    if (!hasLong) {
+        WorldEvents::PlayerChoseSpecializationLogic.add<BeakLongBurrowHighlight, &BeakLongBurrowHighlight::OnPlayerChoseSpecialisation>(this);
+        m_specializationBound = true;
+        return;
+    }
+    if (!p->EntityStats()) return;
+    p->EntityStats()->AttackAreaModifier.OnChanged.add<BeakLongBurrowHighlight, &BeakLongBurrowHighlight::OnPlayerAttackAreaModifierStatChanged>(this);
+    m_attackAreaBound = true;
+    OnPlayerAttackAreaModifierStatChanged();
+}
+
+void BeakLongBurrowHighlight::OnPlayerAttackAreaModifierStatChanged() {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    if (!p || !p->EntityStats()) return;
+    float s = p->EntityStats()->AttackAreaModifier.value();
+    transform()->setLocalScale(Vec3(s, s, s));
+}
+
+void BeakLongBurrowHighlight::onTriggerEnter2D(Collider2D* other) {
+    Burrow* burrow = other ? other->gameObject()->getComponent<Burrow>() : 0;
+    if (burrow && burrow->IsAvailable()) burrow->SetHighlight(true);
+}
+
+void BeakLongBurrowHighlight::onTriggerExit2D(Collider2D* other) {
+    Burrow* burrow = other ? other->gameObject()->getComponent<Burrow>() : 0;
+    if (burrow) burrow->SetHighlight(false);
+}
+
 void BeakLongBurrowScooper::SpawnFood() {
     if (!_dropTypesData) return;
     int n = FoodSpawningHelpers::CalculateNumFoodItemsToDrop(_dropTypesData->NumFoodItemsToDrop(), 1);

@@ -1,0 +1,14 @@
+# Lick Wounds ultimate check (crab360 <GameData> --headless --script tests/scripts/ult_lickwounds.txt)
+# title -> new run -> Lick Wounds through "evolve" (LB uses it): hurt, lick (heals), get hit while it recharges.
+70 tap A
+170 tap A
+520 evolve 306 1 force
+530 damage 20
+540 log
+550 tap LB
+600 log
+620 shot ult_lickwounds.png
+630 damage 5
+640 damage 5
+650 log
+700 quit

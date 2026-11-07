@@ -164,6 +164,7 @@ public:
     int overlapBox(const Vec2& c, const Vec2& size, float angle, u32 layerMask, std::vector<Collider2D*>& out) const;
     Collider2D* overlapPoint(const Vec2& p, u32 layerMask) const;
     int raycastAll(const Vec2& origin, const Vec2& dir, float distance, u32 layerMask, std::vector<RaycastHit2D>& out) const;
+    int circleCastAll(const Vec2& origin, float radius, const Vec2& dir, float distance, u32 layerMask, std::vector<RaycastHit2D>& out) const;
 
     bool layersCollide(int a, int b) const { return (m_matrix[a & 31] >> (b & 31)) & 1; }
     void setIgnoreLayerCollision(int a, int b, bool ignore);

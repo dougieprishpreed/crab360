@@ -1,0 +1,14 @@
+# Pistol Pincer ultimate check (crab360 <GameData> --headless --script tests/scripts/ult_pistolpincer.txt)
+# title -> new run -> Pistol Pincer through "evolve" (LB uses it): snap the nearest enemy, it is knocked back.
+70 tap A
+170 tap A
+520 evolve 302 1 force
+540 nearenemy
+542 stick 1 0
+550 tap LB
+556 stick 0 0
+580 enemy
+600 shot ult_pistolpincer.png
+620 enemy
+660 enemy
+670 quit

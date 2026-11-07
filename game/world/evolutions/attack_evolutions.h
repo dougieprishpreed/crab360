@@ -316,6 +316,27 @@ private:
     FoodDropChancesData* _dropTypesData;
 };
 
+// the Long beak's reach around the player: once Long is chosen it outlines the available burrows it touches and grows
+// with the player's attack area
+class BeakLongBurrowHighlight : public Component {
+    CRAB_DECLARE_COMPONENT(BeakLongBurrowHighlight)
+public:
+    BeakLongBurrowHighlight() : _collider(0), m_specializationBound(false), m_attackAreaBound(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onEnable() { RefreshCollider(); }
+    void onDestroy() { unbind(); }
+    void onTriggerEnter2D(Collider2D* other);
+    void onTriggerExit2D(Collider2D* other);
+private:
+    void OnPlayerChoseSpecialisation(int evolutionAbilityId, int specialisation);
+    void OnPlayerAttackAreaModifierStatChanged();
+    void RefreshCollider();
+    void unbind();
+    Collider2D* _collider;
+    bool m_specializationBound;
+    bool m_attackAreaBound;
+};
+
 } // namespace crab
 
 #endif

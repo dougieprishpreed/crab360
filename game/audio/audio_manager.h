@@ -73,6 +73,7 @@ public:
     void FinishAttackSfx();
     void OnAttackConnected();
     void SetOwner(StatCharacter* characterOwner, GameObject* ownerToPlayAudioOn);
+    void SetAttackConnectedEvent(const AkEventRef& e) { _attackConnectedEvent = e; }     // C#: _attackConnectedEvent (set by Courting)
     // persistent UnityEvent calls from the attack prefabs (_onAttackStarted, HitDamageableEvent...)
     bool onMessage(const char* fn, const Node& param);
     bool onObjectMessage(const char* fn, Object* arg);

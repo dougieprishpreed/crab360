@@ -4,6 +4,8 @@
 #include "../characters/enemies/enemies.h"
 #include "../time/time_manager.h"
 #include "../world_events.h"
+#include "ultimate_evolutions.h"
+#include "../time/time_manager.h"
 #include "../../ui/world_gui.h"
 #include "../../ui/evolution_picker.h"
 #include "../../save/save_manager.h"
@@ -129,6 +131,16 @@ struct IsInFinalBossFight_Constraint : AConstraint {
     }
 };
 
+// during a run, the character's Moulting ability is moulting
+struct IsMoulting_Constraint : AConstraint {
+    bool PassesConstraint(StatCharacter* c) const {
+        TimeManager* tm = TimeManager::instance();
+        if (!tm || !tm->GameIsRunning) return false;
+        EvolutionHandler* h = handler_of(c);
+        return h && is_player_moulting(h->TryGetEvolutionAbility(EvoId_Attack_Moulting));
+    }
+};
+
 // Meta-progression / modes not simulated by the port: fixed answer
 struct Fixed_Constraint : AConstraint {
     bool value;
@@ -187,6 +199,7 @@ AConstraint* AConstraint::Create(const char* cls, const Node& d, const Node& roo
     }
     if (n == "IsInFinalBossFight_Constraint") return new IsInFinalBossFight_Constraint();
     if (n == "OutlierEvolution_Constraint") return new OutlierEvolution_Constraint();
+    if (n == "IsMoulting_Constraint") return new IsMoulting_Constraint();
     Fixed_Constraint* f = new Fixed_Constraint();
     // tutorial: passes when "requires tutorial" matches (no tutorial run in the port)
     if (n == "IsPlayingTutorialRun_Constraint") f->value = !d[kReq].asBool();

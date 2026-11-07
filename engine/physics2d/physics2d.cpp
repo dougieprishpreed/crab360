@@ -910,6 +910,13 @@ int Physics2D::raycastAll(const Vec2& o, const Vec2& d, float dist, u32 mask, st
     return (int)out.size();
 }
 
+int Physics2D::circleCastAll(const Vec2& o, float r, const Vec2& d, float dist, u32 mask, std::vector<RaycastHit2D>& out) const {
+    RaycastHit2D h;
+    out.clear();
+    cast_any(this, o, d, dist, r, mask, queriesHitTriggers, h, &out);
+    return (int)out.size();
+}
+
 struct CastRunner {
     CastQuery* q;
     void operator()(Collider2D* c) { (*q)(c); }

@@ -1,0 +1,23 @@
+# Courting ultimate check (crab360 <GameData> --headless --script tests/scripts/ult_courting.txt)
+# title -> new run -> Courting through "evolve" (LB uses it): court the nearest enemy, then send it after another one.
+70 tap A
+170 tap A
+520 evolve 300 1 force
+540 nearenemy
+542 stick 1 0
+556 stick 0 0
+550 tap LB
+590 enemy
+600 charm
+620 shot ult_courting_01.png
+700 nearenemy
+702 stick 1 0
+716 stick 0 0
+710 tap LB
+750 enemy
+760 charm
+780 shot ult_courting_02.png
+850 enemy
+950 enemy
+1100 enemy
+1110 quit

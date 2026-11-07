@@ -322,6 +322,7 @@ public:
     static bool IsSpawned() { return s_instance.valid(); }
     static Event1<PlayerCharacter*> OnPlayerSpawned;
     static Event1<PlayerCharacter*> OnPlayerDied;
+    Component* VisualControllerComponent() const { return _visualController; }
 private:
     static Ref<PlayerCharacter> s_instance;
     EvolutionHandler* _evolutionHandler;

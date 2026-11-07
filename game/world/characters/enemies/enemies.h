@@ -380,6 +380,10 @@ public:
     bool HasSpawnedInitialWaveOfEnemies;
     // inside the camera view (with its spawning radius) and in an active region
     bool IsEnemyOnScreen(BasicEnemyCharacter* e) const;
+    // the main camera's view (centre and half extents)
+    void GetCameraBounds(Vec2& center, Vec2& extents) const;
+    // the square of half size around the position overlaps the bounds on both axes
+    static bool CheckAreaIsInsideBounds(const Vec2& position, float size, const Vec2& center, const Vec2& extents);
     // --- boss fights
     // EnemyDirector.ETriggerBossState
     enum ETriggerBossState { TriggerBoss_NotStarted = 0, TriggerBoss_WaitingToReceiveWwiseEvent = 1, TriggerBoss_SpawningBoss = 2,

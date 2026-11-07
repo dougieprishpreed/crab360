@@ -18,6 +18,7 @@ class AIDetectionController;
 class PlayerThermometer;
 class ADashCharacterAbility;
 class Health;
+class Sprite;
 class BossEntity;
 class BasicEnemyCharacter;
 struct BossSpawnInfo;
@@ -47,6 +48,8 @@ struct WorldEvents {
     static Event0 PoiScreenClosed;
     // (EEvolutionAbilityId, ESpecializationAbilityId)
     static Event2<int, int> PlayerChoseSpecializationLogic;
+    static Event2<int, bool> OnAttackEnabledChanged;     // EAttackSlot, whether the attack can be used (HUD)
+    static Event2<int, Sprite*> OnChangeAttackIconRequested;     // EAttackSlot, the icon to show (0: the attack's own)
     // right before the run's player is spawned (the run difficulty is applied here)
     static Event0 BeforePlayerSpawned;
     // MapGenerator, right before the map of a new run is created

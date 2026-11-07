@@ -1157,6 +1157,23 @@ bool EnemyDirector::IsEnemyOnScreen(BasicEnemyCharacter* e) const {
     return inX && inY;
 }
 
+void EnemyDirector::GetCameraBounds(Vec2& center, Vec2& extents) const {
+    center = Vec2(0, 0);
+    extents = Vec2(0, 0);
+    Camera* cam = Camera::main();
+    if (!cam) return;
+    float aspect = rhi() ? (float)rhi()->width() / (float)crab_max(1, rhi()->height()) : 16.0f / 9.0f;
+    center = cam->transform()->position2();
+    extents = Vec2((cam->orthographicSize + cam->orthographicSize) * aspect * 0.5f, (cam->orthographicSize + cam->orthographicSize) * 0.5f);
+}
+
+bool EnemyDirector::CheckAreaIsInsideBounds(const Vec2& position, float size, const Vec2& center, const Vec2& extents) {
+    float minX = center.x - extents.x, maxX = center.x + extents.x, minY = center.y - extents.y, maxY = center.y + extents.y;
+    bool inX = (position.x - size >= minX && position.x - size <= maxX) || (position.x + size >= minX && position.x + size <= maxX);
+    bool inY = (position.y + size >= minY && position.y + size <= maxY) || (position.y - size >= minY && position.y - size <= maxY);
+    return inX && inY;
+}
+
 // endless runs: enemies rank up with the player and attack the player on sight from a given extinction level
 void EnemyDirector::RecalculateEndlessRankAddition() {
     TimeManager* tm = TimeManager::instance();

@@ -63,7 +63,7 @@ public:
     IAttackableEntity* AttackableEntityOwner() const;
     IAttackableEntity* OwnerAttackableEntity() const { return AttackableEntityOwner(); }
     AAttackHandler* AttackHandler() const { return m_attackHandler; }
-    float NormalizedCooldownTime() const;
+    virtual float NormalizedCooldownTime() const;
     AttackCooldownData GetAttackCooldownData() const;
     virtual bool IsConsideredAPhysicalContactAttack() const { return false; }
     virtual bool CanBeStunnedDuringAttack() const { return true; }

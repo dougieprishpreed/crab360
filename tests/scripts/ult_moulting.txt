@@ -1,0 +1,14 @@
+# Moulting ultimate check (crab360 <GameData> --headless --script tests/scripts/ult_moulting.txt)
+# title -> new run -> Moulting through "evolve" (LB uses it): stunned for the moult, then the stat boosts.
+70 tap A
+170 tap A
+520 evolve 304 1 force
+540 log
+550 tap LB
+570 log
+600 shot ult_moulting_01.png
+700 log
+900 log
+920 shot ult_moulting_02.png
+1500 log
+1510 quit

@@ -16,6 +16,8 @@
 //   acceptcharm          debug: interact with every enemy currently offered (EnemyPassiveCharmController)
 //   burrow               debug: print the nearest burrow and whether the player hides in one
 //   useburrow            debug: interact with the nearest burrow (enter it, or leave the one the player is in)
+//   nearenemy            debug: put the player 1.5 left of the nearest living enemy (remembered for "enemy")
+//   enemy                debug: print the remembered enemy's health, stun, charm, whether it is the courted ally, position
 //   quit                 end the run
 #include "ui_script.h"
 #include "ui_common.h"
@@ -30,6 +32,7 @@
 #include "../world/ai/ai_detection.h"
 #include "../world/stats/ai/ai_stats.h"
 #include "../world/burrows/burrows.h"
+#include "../world/characters/player_charm.h"
 #include "../feedbacks/mmf.h"
 #include "../../engine/core/file.h"
 #include "../../engine/scene/world.h"
@@ -86,9 +89,10 @@ static void log_state(int frame) {
     PlayerCharacter* p = PlayerCharacter::Instance();
     EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
     // (t = wall-clock seconds since start: the script runs fixed 1/60 s steps, so this shows the real speed)
-    CRAB_LOG("script[%d]: t %.1fs scene %d timeScale %.2f selected '%s' player %s lvl %d\n", frame, platform_time(),
+    CRAB_LOG("script[%d]: t %.1fs scene %d timeScale %.2f selected '%s' player %s lvl %d hp %.1f stunned %d\n", frame, platform_time(),
              GameFlowController::CurrentScene(), Time::timeScale, sel ? sel->name().c_str() : "",
-             p ? (PlayerCharacter::IsPlayerAlive() ? "alive" : "dead") : "none", eh ? eh->EvolutionLevel : -1);
+             p ? (PlayerCharacter::IsPlayerAlive() ? "alive" : "dead") : "none", eh ? eh->EvolutionLevel : -1,
+             p && p->health() ? p->health()->CurrentHealth : -1.0f, p ? (int)p->Status().HasStatus(Status_Stunned) : 0);
 }
 
 static EnemyPassiveCharmController* script_passive_charm_of(BasicEnemyCharacter* e) {
@@ -179,6 +183,33 @@ bool ui_script_pre_frame(int frame) {
             bool ok = pcm && best && pcm->TryOfferCharmChance(best);
             CRAB_LOG("script[%d]: offercharm %s (%.1f away): %s\n", frame, best ? best->gameObject()->name().c_str() : "-", bestDist,
                      ok ? "offered" : pcm ? "refused" : "no PassiveCharmingManager");
+        } else if (c.cmd == "nearenemy" || c.cmd == "enemy") {
+            static Ref<BasicEnemyCharacter> s_enemy;
+            if (c.cmd == "nearenemy") {
+                EnemyDirector* dir = EnemyDirector::instance();
+                BasicEnemyCharacter* best = 0;
+                float bestDist = 1e30f;
+                if (dir && p)
+                    for (u32 i = 0; i < dir->ActiveEnemies().size(); ++i) {
+                        BasicEnemyCharacter* e = dir->ActiveEnemies()[i].get();
+                        if (!e || !e->health() || !e->health()->IsAlive() || (e->detection() && e->detection()->IsCharmedByPlayer())) continue;
+                        float d = (e->transform()->position2() - p->transform()->position2()).length();
+                        if (d < bestDist) { bestDist = d; best = e; }
+                    }
+                s_enemy = best;
+                if (best && p) {
+                    Vec3 at = best->transform()->position();
+                    at.x -= 1.5f;
+                    p->transform()->setPosition(at);
+                }
+            }
+            BasicEnemyCharacter* e = s_enemy.get();
+            PlayerCharmController* pc = player_charm_controller();
+            CRAB_LOG("script[%d]: %s %s: health %.1f, stunned %d, charmed by player %d, courted %d, at (%.1f, %.1f)\n", frame, c.cmd.c_str(),
+                     e ? e->gameObject()->name().c_str() : "no enemy", e && e->health() ? e->health()->CurrentHealth : -1.0f,
+                     e ? (int)e->Status().HasStatus(Status_Stunned) : 0, e && e->detection() ? (int)e->detection()->IsCharmedByPlayer() : 0,
+                     e && pc && pc->CourtedAlly() == e->detection() ? 1 : 0, e ? e->transform()->position().x : 0.0f,
+                     e ? e->transform()->position().y : 0.0f);
         } else if (c.cmd == "burrow" || c.cmd == "useburrow") {
             BurrowManager* bm = BurrowManager::instance();
             Burrow* b = 0;

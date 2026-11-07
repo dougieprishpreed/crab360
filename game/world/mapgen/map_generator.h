@@ -188,6 +188,10 @@ public:
     RegionId GetRegionIdFromWorldPos(const Vec2& p) const { return GetRegionIdFromGridCellId(GetGridCellIdFromWorldPos(p)); }
     Region* GetRegionFromRegionId(const RegionId& id, bool create);
     Region* GetRegionFromWorldPos(const Vec2& p) { return GetRegionFromRegionId(GetRegionIdFromWorldPos(p), false); }
+    Region* GetRegionFromGridCellId(const GridCellId& c, bool createIfNotExist) { return GetRegionFromRegionId(GetRegionIdFromGridCellId(c), createIfNotExist); }
+    // the cells of the region and its 8 neighbours, and the map elements already in them
+    void PopulateSurroundingAreasAndNearbyEmptyGridCells(const RegionId& currentRegionId, std::vector<GridCellId>& emptyGridCellsInOwnRegion,
+                                                         std::vector<Ref<GameObject> >& spawningRadiusElementsToAvoid, int optionalTerrainTypeToCheck = 0);
     RectInt GetGridCellsInsideRegionId(const RegionId& id) const;
     Vec2 GetWorldPosFromRegionId(const RegionId& id) const;
     void GetActiveRegions(std::vector<Region*>& out, ERegionState minState = RS_HighlySimulated);
@@ -269,13 +273,13 @@ public:
     SeedIndexRandom& EmptyNestSeedDrivenRandomValue() { return m_emptyNestRandom; }
     // the cell and every cell within the radius share its terrain type (BurrowHunter digs only there)
     bool IsSurroundedByCorrectTerrainTypes(const GridCellId& c, float radiusSurrounding) const;
+    static bool IsFarEnoughAwayFromOtherSpawnedElementsInRegion(const GridCellId& c, const std::vector<Ref<GameObject> >& otherSpawnedElements,
+                                                                float spaceNeeded);
 private:
     bool CanCreateTileDecorationOfOverlaySizeAtGridCell(const GridCellId& topLeft, int width, int height) const;
     void CreateTileDecorationAtGridCell(Tilemap* tilemap, const GridCellId& topLeft, int width, int height, TileBase* ruleTile);
     bool IsGoodTileForPatch(const GridCellId& c, const RectInt& bounds, int terrain) const;
     bool IsSupportedTerrainType(const Node& supportedTerrains) const;
-    static bool IsFarEnoughAwayFromOtherSpawnedElementsInRegion(const GridCellId& c, const std::vector<Ref<GameObject> >& otherSpawnedElements,
-                                                                float spaceNeeded);
     void ClearPotentialRadiusOfGridSquares(const GridCellId& origin, std::vector<GridCellId>& gridCells, float radiusSurrounding) const;
     void CellRangeAround(const GridCellId& origin, float radius, GridCellId& min, GridCellId& max) const;
     ObjRef GetFoodSpawnerPrefabAtGridCell(const GridCellId& c) const;
