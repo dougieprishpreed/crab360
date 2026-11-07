@@ -580,21 +580,49 @@ Event1<PlayerCharacter*> PlayerCharacter::OnPlayerDied;
 
 PlayerCharacter::PlayerCharacter()
     : _evolutionHandler(0), _edibleItemConsumer(0), _deathAnimator(0), _minMaxVisualSizeRange(0.4f, 3.0f),
-      _numUnsuccessfulConsecutiveDodges(0), _timeToMakeInvisibleToEnemiesAtStartOfRun(5), m_dead(false) {
+      _visualController(0), _numUnsuccessfulConsecutiveDodges(0), _timeToMakeInvisibleToEnemiesAtStartOfRun(5), m_dead(false) {
     CharacterType = Player;
+}
+
+void PlayerCharacter::SetInBurrow(Component* burrow) {
+    m_currentBurrow = burrow;
+    bool inBurrow = burrow != 0;
+    if (_eyesInBurrowRoot.valid()) _eyesInBurrowRoot->setActive(inBurrow);
+    if (!_visualController) return;
+    _visualController->gameObject()->setActive(!inBurrow);
+    if (_physicalCollider) _physicalCollider->setEnabled(!inBurrow);
+    if (inBurrow) {
+        ConditionState.ChangeState(CharacterStates::HidingInBurrow);
+        if (Rigidbody2D* rb = getComponent<Rigidbody2D>()) {
+            rb->setPosition(burrow->transform()->position2());
+            rb->velocity = Vec2(0, 0);
+            rb->angularVelocity = 0;
+        }
+        if (_enteredBurrowEvent.valid()) _enteredBurrowEvent.post(gameObject());
+        if (_movementController) _movementController->DisableMovement(this);
+        if (controller()) controller()->ClearKnockbackImpact();
+    } else {
+        ConditionState.ChangeState(CharacterStates::Normal);
+        if (_exitedBurrowEvent.valid()) _exitedBurrowEvent.post(gameObject());
+        if (_movementController) _movementController->TryEnableMovement(this);
+    }
 }
 
 void PlayerCharacter::load(LoadContext& ctx, const Node& d) {
     StatCharacter::load(ctx, d);
     static const Key kEH("_evolutionHandler"), kEIC("_edibleItemConsumer"), kDA("_deathAnimator"), kDVR("_deathVisualsRoot"),
         kRDV("_regularDeathVisuals"), kSTM("_sizeToMassCurve"), kPSA("_playerSizeToAreaModifier"), kMMV("_minMaxVisualSizeRange"),
-        kInv("_timeToMakeInvisibleToEnemiesAtStartOfRun"), kMC("_movementController"), kEyes("_eyesInBurrowRoot");
+        kInv("_timeToMakeInvisibleToEnemiesAtStartOfRun"), kMC("_movementController"), kEyes("_eyesInBurrowRoot"),
+        kVC("_visualController"), kEnterB("_enteredBurrowEvent"), kExitB("_exitedBurrowEvent");
     _evolutionHandler = (EvolutionHandler*)ctx.component(d[kEH]);
     _edibleItemConsumer = ctx.component(d[kEIC]);
     _deathAnimator = ctx.get<Animator>(d[kDA]);
     _deathVisualsRoot = ctx.gameObject(d[kDVR]);
     _regularDeathVisuals = ctx.gameObject(d[kRDV]);
     _eyesInBurrowRoot = ctx.gameObject(d[kEyes]);
+    _visualController = ctx.component(d[kVC]);
+    _enteredBurrowEvent.load(d[kEnterB]);
+    _exitedBurrowEvent.load(d[kExitB]);
     _sizeToMassCurve.load(d[kSTM]);
     _playerSizeToAreaModifier.load(d[kPSA]);
     _minMaxVisualSizeRange = d[kMMV].asVec2(Vec2(0.4f, 3.0f));

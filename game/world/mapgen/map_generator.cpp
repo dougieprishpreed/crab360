@@ -1250,6 +1250,14 @@ GameObject* MapGenerator::SpawnMapElementInstance(const ObjRef& prefab, const Ve
 void MapGenerator::AssociateMapElementToRegion(GameObject* go, const Vec2& pos) {
     Region* r = GetRegionFromRegionId(GetRegionIdFromWorldPos(pos), true);
     r->AssociateMapElementToRegion(go);
+    if (AMapElement* e = go ? go->getComponent<AMapElement>() : 0) e->AssociatedRegion = r;
+}
+
+void MapGenerator::UnassociateMapElementToRegion(GameObject* go) {
+    AMapElement* e = go ? go->getComponent<AMapElement>() : 0;
+    if (!e || !e->AssociatedRegion) return;
+    e->AssociatedRegion->UnassociateMapElementToRegion(go);
+    e->AssociatedRegion = 0;
 }
 
 ObjRef MapGenerator::GetMapElementPrefab(int mapElement) const {

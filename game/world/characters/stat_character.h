@@ -7,6 +7,7 @@
 #include "../stats/stats.h"
 #include "attackable.h"
 #include "../stats/world_stats.h"
+#include "../../../engine/audio/ak_components.h"
 
 namespace crab {
 
@@ -311,7 +312,8 @@ public:
     int EvolutionLevel() const;
     // PlayerCharacter.CurrentBurrow (set by the burrows while the player hides in one)
     Component* CurrentBurrow() const { return m_currentBurrow.get(); }
-    void SetCurrentBurrow(Component* burrow) { m_currentBurrow = burrow; }
+    // hidden in a burrow: only the eyes show, no body collider, no movement (CharacterConditions.HidingInBurrow)
+    void SetInBurrow(Component* burrow);
     bool IsInBurrow() const { return m_currentBurrow.valid(); }
 
     static PlayerCharacter* Instance() { return s_instance.get(); }
@@ -326,6 +328,8 @@ private:
     Component* _edibleItemConsumer;
     Animator* _deathAnimator;
     Ref<GameObject> _deathVisualsRoot, _regularDeathVisuals, _eyesInBurrowRoot;
+    Component* _visualController;
+    AkEventRef _enteredBurrowEvent, _exitedBurrowEvent;
     AnimationCurve _sizeToMassCurve, _playerSizeToAreaModifier;
     Ref<Component> m_currentBurrow;
     Vec2 _minMaxVisualSizeRange;

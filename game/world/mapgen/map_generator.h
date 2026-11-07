@@ -101,7 +101,15 @@ public:
                                 int optionalTerrainTypeToCheck = 0) const;
     // the region's map elements, for the spacing checks of new ones
     void PopulateKnownElements(std::vector<Ref<GameObject> >& elements) const;
-    void AssociateMapElementToRegion(GameObject* mapElement) { mapElements.push_back(Ref<GameObject>(mapElement)); }
+    void AssociateMapElementToRegion(GameObject* mapElement) {
+        for (u32 i = 0; i < mapElements.size(); ++i)
+            if (mapElements[i].get() == mapElement) return;
+        mapElements.push_back(Ref<GameObject>(mapElement));
+    }
+    void UnassociateMapElementToRegion(GameObject* mapElement) {
+        for (u32 i = 0; i < mapElements.size(); ++i)
+            if (mapElements[i].get() == mapElement) { mapElements.erase(mapElements.begin() + i); return; }
+    }
 private:
     void SetRegion_Active();
     void SetRegion_HighlySimulated();
@@ -212,6 +220,8 @@ public:
 
     // Register a spawned element with the region containing it (deactivated with the region)
     void AssociateMapElementToRegion(GameObject* go, const Vec2& pos);
+    // the element leaves the region it was associated to (AMapElement.AssociatedRegion)
+    void UnassociateMapElementToRegion(GameObject* go);
     // MapElementsMappings.GetMapElement: the prefab of an EMapElement (null if unmapped)
     ObjRef GetMapElementPrefab(int mapElement) const;
 
@@ -257,12 +267,13 @@ public:
     static std::set<int> BannedPOIs;
     // the Empty Nest's boss and baby picks
     SeedIndexRandom& EmptyNestSeedDrivenRandomValue() { return m_emptyNestRandom; }
+    // the cell and every cell within the radius share its terrain type (BurrowHunter digs only there)
+    bool IsSurroundedByCorrectTerrainTypes(const GridCellId& c, float radiusSurrounding) const;
 private:
     bool CanCreateTileDecorationOfOverlaySizeAtGridCell(const GridCellId& topLeft, int width, int height) const;
     void CreateTileDecorationAtGridCell(Tilemap* tilemap, const GridCellId& topLeft, int width, int height, TileBase* ruleTile);
     bool IsGoodTileForPatch(const GridCellId& c, const RectInt& bounds, int terrain) const;
     bool IsSupportedTerrainType(const Node& supportedTerrains) const;
-    bool IsSurroundedByCorrectTerrainTypes(const GridCellId& c, float radiusSurrounding) const;
     static bool IsFarEnoughAwayFromOtherSpawnedElementsInRegion(const GridCellId& c, const std::vector<Ref<GameObject> >& otherSpawnedElements,
                                                                 float spaceNeeded);
     void ClearPotentialRadiusOfGridSquares(const GridCellId& origin, std::vector<GridCellId>& gridCells, float radiusSurrounding) const;

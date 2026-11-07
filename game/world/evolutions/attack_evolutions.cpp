@@ -17,6 +17,7 @@
 #include "../characters/ammo_handler.h"
 #include "../combat/charged_ranged_attack.h"
 #include "../characters/player_charm.h"
+#include "../burrows/burrows.h"
 
 namespace crab {
 
@@ -1122,9 +1123,12 @@ void BeakLongBurrowScooper::load(LoadContext& ctx, const Node& d) {
     _dropRadius = Vec2(r[kX].asFloat(0.5f), r[kY].asFloat(0.8f));
 }
 
+// an available burrow touched by the tip closes and gives up food
 void BeakLongBurrowScooper::onTriggerEnter2D(Collider2D* other) {
-    // PENDING World.Burrows.Burrow (the Burrow package): an available burrow is evicted and decays, then SpawnFood
-    (void)other;
+    Burrow* burrow = other ? other->gameObject()->getComponent<Burrow>() : 0;
+    if (!burrow || !burrow->IsAvailable()) return;
+    burrow->EvictAndDecay(true);
+    SpawnFood();
 }
 
 void BeakLongBurrowScooper::SpawnFood() {

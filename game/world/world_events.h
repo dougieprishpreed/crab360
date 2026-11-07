@@ -7,6 +7,8 @@
 namespace crab {
 
 class AAttackEvolutionAbility;
+class Burrow;
+class StatCharacter;
 
 class APointOfInterest;
 class APointOfInterestChoiceData;
@@ -71,6 +73,10 @@ struct WorldEvents {
     static Event0 PlayerUpgradedAvailableEvolutions;
     // a picker card hovered (the gamepad selection) / left
     static Event1<EvolutionChoiceCardUI*> EvolutionChoiceCardStartHover, EvolutionChoiceCardFinishedHover;
+    // the burrows: one was added or removed (BurrowManager) / taken by a character / left
+    static Event0 AvailableBurrowsChanged;
+    static Event2<Burrow*, StatCharacter*> BurrowOccupied;
+    static Event1<Burrow*> BurrowUnoccupied;
     // (EAttackSlot, ability): an ability's HUD text (GetContextualAbilityInfo) changed
     static Event2<int, AAttackEvolutionAbility*> OnRefreshContextualAbilityInfoRequested;
     // (previous, current) mutagen points (WorldStats.CurrentNumMutagenPoints)

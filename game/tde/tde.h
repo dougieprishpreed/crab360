@@ -29,7 +29,7 @@ enum MovementStates {
     Null = 0, Idle = 1, Falling = 2, Walking = 3, Running = 4, Crouching = 5, Crawling = 6, Dashing = 7,
     Jetpacking = 8, Jumping = 9, Pushing = 10, DoubleJumping = 11, Attacking = 12, FallingDownHole = 13
 };
-enum CharacterConditions { Normal = 0, ControlledMovement = 1, Frozen = 2, Paused = 3, Dead = 4, Stunned = 5 };
+enum CharacterConditions { Normal = 0, ControlledMovement = 1, Frozen = 2, Paused = 3, Dead = 4, Stunned = 5, HidingInBurrow = 6, Camouflaged = 7 };
 }
 
 // MMStateMachine<T>

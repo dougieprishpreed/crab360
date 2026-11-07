@@ -14,6 +14,8 @@
 //   charm                debug: print the player's allies, cap, charm chances and open passive charm offers
 //   offercharm           debug: offer the nearest active enemy as passively charmable (PassiveCharmingManager)
 //   acceptcharm          debug: interact with every enemy currently offered (EnemyPassiveCharmController)
+//   burrow               debug: print the nearest burrow and whether the player hides in one
+//   useburrow            debug: interact with the nearest burrow (enter it, or leave the one the player is in)
 //   quit                 end the run
 #include "ui_script.h"
 #include "ui_common.h"
@@ -27,6 +29,7 @@
 #include "../world/characters/enemies/enemies.h"
 #include "../world/ai/ai_detection.h"
 #include "../world/stats/ai/ai_stats.h"
+#include "../world/burrows/burrows.h"
 #include "../feedbacks/mmf.h"
 #include "../../engine/core/file.h"
 #include "../../engine/scene/world.h"
@@ -176,6 +179,20 @@ bool ui_script_pre_frame(int frame) {
             bool ok = pcm && best && pcm->TryOfferCharmChance(best);
             CRAB_LOG("script[%d]: offercharm %s (%.1f away): %s\n", frame, best ? best->gameObject()->name().c_str() : "-", bestDist,
                      ok ? "offered" : pcm ? "refused" : "no PassiveCharmingManager");
+        } else if (c.cmd == "burrow" || c.cmd == "useburrow") {
+            BurrowManager* bm = BurrowManager::instance();
+            Burrow* b = 0;
+            if (p && p->IsInBurrow()) b = static_cast<Burrow*>(p->CurrentBurrow());
+            else if (bm && p) b = bm->GetClosestBurrow(p, false);
+            float d = b && p ? (b->transform()->position2() - p->transform()->position2()).length() : -1.0f;
+            if (c.cmd == "useburrow" && b && p) {
+                // the player walks to it first (a teleport, for the test)
+                if (!p->IsInBurrow()) p->transform()->setPosition(b->transform()->position());
+                b->InteractWithPlayer();
+            }
+            CRAB_LOG("script[%d]: %s %s (%.1f away, decay %.2f, available %d); player %s burrow, invulnerable %d\n", frame, c.cmd.c_str(),
+                     b ? b->gameObject()->name().c_str() : "no burrow", d, b ? b->DecayPercentage() : 0.0f, b ? (int)b->IsAvailable() : 0,
+                     p && p->IsInBurrow() ? "in a" : "not in a", p && p->health() ? (int)p->health()->Invulnerable : -1);
         } else if (c.cmd == "acceptcharm") {
             EnemyDirector* dir = EnemyDirector::instance();
             if (dir)

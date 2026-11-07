@@ -6,6 +6,7 @@
 #include "../../world/characters/enemies/enemies.h"
 #include "../../world/items/items.h"
 #include "../../world/navigation/nav_grid.h"
+#include "../../world/burrows/burrows.h"
 #include "../../../engine/anim/animator.h"
 #include <float.h>
 
@@ -725,20 +726,79 @@ private:
 };
 BD_DEFINE_TASK(Eat_BTAction, Action, "World.AI.Custom_BT_Support.Eat_BTAction")
 
-// ======================================================================= not yet ported (fail safely)
-// Burrows and dash abilities: return Failure so the trees fall
-// back to their other branches.
-#define BD_FAILING_TASK(Class, Base, Full)                         \
-    class Class : public Base {                                    \
-        BD_TASK(Class, Base)                                       \
-    public:                                                        \
-        TaskStatus OnUpdate() { return Failure; }                  \
-    };                                                             \
-    BD_DEFINE_TASK(Class, Base, Full)
+// ======================================================================= burrows
+// the BurrowHunter of the tree's character (looked up on awake and restart)
+static BurrowHunter* burrow_hunter_of(Task* t) {
+    return t->gameObject ? t->gameObject->getComponentInChildren<BurrowHunter>() : 0;
+}
 
-BD_FAILING_TASK(CreateBurrow, Action, "World.AI.Custom_BT_Support.CreateBurrow")
-BD_FAILING_TASK(EnterBurrow, Action, "World.AI.Custom_BT_Support.EnterBurrow")
-BD_FAILING_TASK(ExitBurrow, Action, "World.AI.Custom_BT_Support.ExitBurrow")
+// digs a burrow after the dig animation's wait
+class CreateBurrow : public Action {
+    BD_TASK(CreateBurrow, Action)
+public:
+    CreateBurrow() : WaitDurationToPlayAnimation(0), _burrowHunter(0), _canCreateBurrow(false), _timeToWaitTill(0) {}
+    void load(TaskLoader& l, const Node& f) { (void)l; WaitDurationToPlayAnimation = f.get("WaitDurationToPlayAnimation").asFloat(); }
+    void OnAwake() { _burrowHunter = burrow_hunter_of(this); }
+    void OnBehaviorRestart() { _burrowHunter = burrow_hunter_of(this); }
+    void OnStart() {
+        _canCreateBurrow = _burrowHunter && _burrowHunter->CanCreateBurrow();
+        if (!_canCreateBurrow) return;
+        _timeToWaitTill = Time::time + WaitDurationToPlayAnimation;
+        _burrowHunter->TriggerCreateBurrowAnimation();
+    }
+    TaskStatus OnUpdate() {
+        if (!_canCreateBurrow) return Failure;
+        if (Time::time < _timeToWaitTill) return Running;
+        return _burrowHunter && _burrowHunter->TryCreateBurrow() ? Success : Failure;
+    }
+private:
+    float WaitDurationToPlayAnimation;
+    BurrowHunter* _burrowHunter;
+    bool _canCreateBurrow;
+    float _timeToWaitTill;
+};
+BD_DEFINE_TASK(CreateBurrow, Action, "World.AI.Custom_BT_Support.CreateBurrow")
+
+// goes into its burrow (the character sits just above the hole)
+class EnterBurrow : public Action {
+    BD_TASK(EnterBurrow, Action)
+public:
+    EnterBurrow() : _burrowHunter(0), _didEnterBurrow(false) {}
+    void OnAwake() { _burrowHunter = burrow_hunter_of(this); }
+    void OnBehaviorRestart() { _burrowHunter = burrow_hunter_of(this); }
+    void OnStart() {
+        _didEnterBurrow = _burrowHunter && _burrowHunter->TryEnterBurrow();
+        if (!_didEnterBurrow || !gameObject) return;
+        static const Vec3 _burrowPosOffset(0.0f, 0.04f, 0.0f);
+        Vec3 p = _burrowHunter->transform()->position();
+        gameObject->transform()->setPosition(Vec3(p.x + _burrowPosOffset.x, p.y + _burrowPosOffset.y, p.z + _burrowPosOffset.z));
+    }
+    TaskStatus OnUpdate() {
+        if (!_didEnterBurrow) return Failure;
+        return _burrowHunter && _burrowHunter->IsInBurrow() ? Success : Failure;
+    }
+private:
+    BurrowHunter* _burrowHunter;
+    bool _didEnterBurrow;
+};
+BD_DEFINE_TASK(EnterBurrow, Action, "World.AI.Custom_BT_Support.EnterBurrow")
+
+class ExitBurrow : public Action {
+    BD_TASK(ExitBurrow, Action)
+public:
+    ExitBurrow() : _burrowHunter(0), _didExitBurrow(false) {}
+    void OnAwake() { _burrowHunter = burrow_hunter_of(this); }
+    void OnBehaviorRestart() { _burrowHunter = burrow_hunter_of(this); }
+    void OnStart() { _didExitBurrow = _burrowHunter && _burrowHunter->TryExitBurrow(); }
+    TaskStatus OnUpdate() {
+        if (!_didExitBurrow) return Failure;
+        return _burrowHunter && _burrowHunter->IsInBurrow() ? Failure : Success;
+    }
+private:
+    BurrowHunter* _burrowHunter;
+    bool _didExitBurrow;
+};
+BD_DEFINE_TASK(ExitBurrow, Action, "World.AI.Custom_BT_Support.ExitBurrow")
 
 } // namespace bd
 } // namespace crab
