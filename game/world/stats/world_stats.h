@@ -69,6 +69,9 @@ public:
     float CarcinisationEvolutionsBonus;
     float _enemyDamageIncreasePerCarcinisationPoint, _bossDamageIncreasePerCarcinisationPoint;
     int CarcinisationLevel;
+    float GetDamageMultiplierBasedOnCarcinisationLevel(bool isBoss) const {
+        return (float)CarcinisationLevel * (isBoss ? _bossDamageIncreasePerCarcinisationPoint : _enemyDamageIncreasePerCarcinisationPoint) + 1.0f;
+    }
     float DayDuration, NightDuration, DayNightChangeDuration;
     SummedPercentageStatValue VegetationSpawningPercentageIncrease;
     float EnemyAggressivityChanceTowardsPlayerMultiplier, EnemyAlphasAppearingMultiplier;
@@ -81,6 +84,7 @@ public:
         return isDay ? WillingnessToGiveUpChaseDuringDayMultiplier : WillingnessToGiveUpChaseDuringNightMultiplier;
     }
     float _chanceToSpawnShinyEnemy, _regularShinyDamageMultiplier, _alphaShinyDamageMultiplier;
+    float GetShinyDamageMultiplier(int rank) const { return rank == 2 ? _alphaShinyDamageMultiplier : _regularShinyDamageMultiplier; }
     int _shinyItemDropMultiplier;
     std::vector<float> _endlessLevelFoodDropAmountMultiplier;     // per endless level (the last one beyond)
     // per endless level (the last one beyond): applied by TimeManager.RestartTimer

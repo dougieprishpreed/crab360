@@ -13,6 +13,7 @@
 #include "../../items/items.h"
 #include "../../navigation/nav_grid.h"
 #include "../../time/time_manager.h"
+#include "../../stats/world_stats.h"
 #include "../../evolutions/evolution.h"
 #include "../../../feedbacks/mmf.h"
 #include "../../../meta/challenges.h"
@@ -724,6 +725,15 @@ void BasicEnemyCharacter::RecalculateMovementSpeed() {
 }
 
 void BasicEnemyCharacter::UpdateAnimators() { Character::UpdateAnimators(); }
+
+float BasicEnemyCharacter::CalculateDamageValue(EICCharacterAttack* owningAttack, int damageType, int damageMode,
+                                                const ICustomDamageValue* customDamageValue) {
+    float damage = StatCharacter::CalculateDamageValue(owningAttack, damageType, damageMode, customDamageValue);
+    WorldStats* ws = WorldStats::Instance();
+    if (!_aiDetectionController || !ws) return damage;
+    if (_aiDetectionController->IsShiny()) damage *= ws->GetShinyDamageMultiplier(_aiDetectionController->EnemyRank());
+    return ws->GetDamageMultiplierBasedOnCarcinisationLevel(_aiDetectionController->IsBossOrBabyBoss()) * damage;
+}
 
 int BasicEnemyCharacter::Archetype() const { return _aiDetectionController ? _aiDetectionController->EnemyArchetype() : 0; }
 int BasicEnemyCharacter::Rank() const { return _aiDetectionController ? _aiDetectionController->EnemyRank() : 0; }

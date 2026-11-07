@@ -181,6 +181,7 @@ public:
     enum RotationModes { Free = 0, Strict2Directions = 1, Strict4Directions = 2, Strict8Directions = 3 };
     WeaponAim();
     void load(LoadContext& ctx, const Node& d);
+    void start() { Initialization(); }
 
     Quat CurrentRotation() const { return transform()->rotation(); }
     const Vec3& CurrentAim() const { return _currentAim; }

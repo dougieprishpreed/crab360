@@ -1,0 +1,18 @@
+# Facing check (crab360 <GameData> --headless --script tests/scripts/facing.txt)
+# title -> new run. The player faces its aim (right stick; CharacterOrientation2D "Both" with the weapon angle
+# last): walking left alone keeps it facing the aim, aiming left turns it.
+70 tap A
+170 tap A
+520 log
+530 stick -1 0
+600 stick 0 0
+610 log
+620 rstick -1 0
+630 rstick 0 0
+640 log
+650 shot facing_left.png
+660 rstick 1 0.2
+670 rstick 0 0
+680 log
+690 shot facing_right.png
+760 quit

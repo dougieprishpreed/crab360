@@ -17,6 +17,7 @@ class TopDownController;
 class TopDownController2D;
 class CharacterMovement;
 class CharacterOrientation2D;
+class CharacterHandleWeapon;
 class DamageType;
 class DamageResistanceProcessor;
 class TemporaryDamageResistanceProcessor;
@@ -96,6 +97,7 @@ public:
     virtual void ProcessAbilities();
     virtual void LateProcessAbilities();
     virtual void UpdateAnimators();
+    virtual void FlipAllAbilities();
     void SetInputManager(InputBridge* im);
     InputBridge* LinkedInputManager() const { return m_input; }
     void Freeze();
@@ -310,30 +312,115 @@ class CharacterOrientation2D : public CharacterAbility {
     CRAB_DECLARE_COMPONENT(CharacterOrientation2D)
 public:
     enum FacingModes { None = 0, MovementDirection = 1, WeaponDirection = 2, Both = 3 };
+    enum FacingBases { WeaponAngle = 0, MousePosition = 1, SceneReticlePosition = 2 };
     CharacterOrientation2D();
     void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void fixedUpdate() { ComputeRelativeSpeeds(); }
+    int updateFlags() const { return WANT_FIXED_UPDATE; }
     void Initialization();
     void ProcessAbility();
-    void Face(Character::FacingDirections dir);
-    void FaceDirection(int direction);   // 1 = right, -1 = left
+    void UpdateAnimator();
+    void Face(Character::FacingDirections direction);
+    void FaceDirection(int direction);
     void FlipModel(int direction);
+    void RotateModel(int direction);
 
     int FacingMode;
+    int FacingBase;
     bool ModelShouldFlip;
     Vec3 ModelFlipValueLeft, ModelFlipValueRight;
     bool ModelShouldRotate;
+    Vec3 ModelRotationValueLeft, ModelRotationValueRight;
+    float ModelRotationSpeed;
     int InitialFacingDirection;
     float AbsoluteThresholdMovement;
     float AbsoluteThresholdWeapon;
     int CurrentFacingDirection;
     bool IsFacingRight;
-    Vec2 WeaponAimDirection;           // set by aiming abilities (WeaponAim2D replacement)
 protected:
-    int _direction;
+    void DetermineFacingDirection();
+    void ApplyCurrentDirection();
+    void ApplyModelRotation();
+    void FlipToFaceMovementDirection();
+    void FlipToFaceWeaponDirection();
+    void FlipAbilities();
+    void ComputeRelativeSpeeds();
+    void InitializeAnimatorParameters();
+
+    Transform* _cachedTransform;
+    int _intendedCurrentFacingDirection;
+    float _timeNeededToBeSpentMovingInDirectionBeforeFacing;
+    float _timeSpentInIntendedFacingDirectionSoFar;
+    Vec3 _targetModelRotation;
+    CharacterHandleWeapon* _characterHandleWeapon;
     float _lastNonNullXMovement;
-    float _timeNeededInDirection;
-    float _timeInIntendedDirection;
-    int _intendedDirection;
+    float _lastNonNullXInput;
+    int _direction;
+    int _directionLastFrame;
+    float _horizontalDirection, _verticalDirection;
+    u32 _horizontalDirectionAnimationParameter, _verticalDirectionAnimationParameter;
+    u32 _horizontalSpeedAnimationParameter, _verticalSpeedAnimationParameter, _facingDirectionAnimationParameter;
+    float _lastDirectionX, _lastDirectionY;
+    bool _initialized;
+    float _directionFloat;
+    Vec3 _positionLastFrame;
+    Vec3 _newSpeed;
+};
+
+// ------------------------------------------------------------------ CharacterRotation2D
+// Rotates the character's model to face its movement, its weapon aim or a forced direction (around z). The model's
+// rotation is set every frame, also when nothing rotates it.
+class CharacterRotation2D : public CharacterAbility {
+    CRAB_DECLARE_COMPONENT(CharacterRotation2D)
+public:
+    enum RotationModes { None = 0, MovementDirection = 1, WeaponDirection = 2, Both = 3 };
+    enum RotationSpeeds { Instant = 0, Smooth = 1, SmoothAbsolute = 2 };
+    CharacterRotation2D();
+    void load(LoadContext& ctx, const Node& d);
+    void fixedUpdate() { ComputeRelativeSpeeds(); }
+    int updateFlags() const { return WANT_FIXED_UPDATE; }
+    void Initialization();
+    void ProcessAbility();
+    void UpdateAnimator();
+    void ForceRotation(const Vec3& direction) { ForcedRotationDirection = direction; }
+
+    int RotationMode;
+    bool ForcedRotation;
+    Vec3 ForcedRotationDirection;
+    bool ForcedRotationImpactsWeapon;
+    bool ShouldRotateToFaceMovementDirection;
+    int MovementRotationSpeed;
+    GameObject* MovementRotatingModel;
+    float RotateToFaceMovementDirectionSpeed;
+    float AbsoluteThresholdMovement;
+    Vec3 ModelDirection;
+    Vec3 ModelAngles;
+    bool ShouldRotateToFaceWeaponDirection;
+    int WeaponRotationSpeed;
+    GameObject* WeaponRotatingModel;
+    float RotateToFaceWeaponDirectionSpeed;
+    float AbsoluteThresholdWeapon;
+protected:
+    void RotateToFaceMovementDirection();
+    void RotateToFaceWeaponDirection();
+    void RotateToFaceForcedRotation();
+    void RotateModel();
+    void ComputeRelativeSpeeds();
+    void InitializeAnimatorParameters();
+    Quat RotateTowards(const Vec3& direction, int speed, Transform* model, float rotationSpeed, float threshold,
+                       const Quat& current);
+
+    CharacterHandleWeapon* _characterHandleWeapon;
+    Vec3 _rotationDirection;
+    Vec3 _lastMovement;
+    Vec3 _relativeSpeed, _relativeSpeedNormalized;
+    Quat _tmpRotation, _newMovementQuaternion, _newWeaponQuaternion;
+    bool _shouldRotateTowardsWeapon;
+    u32 _relativeForwardSpeedAnimationParameter, _relativeLateralSpeedAnimationParameter;
+    u32 _relativeForwardSpeedNormalizedAnimationParameter, _relativeLateralSpeedNormalizedAnimationParameter;
+    Vec3 _positionLastFrame;
+    Vec3 _newSpeed;
 };
 
 // ------------------------------------------------------------------ damage

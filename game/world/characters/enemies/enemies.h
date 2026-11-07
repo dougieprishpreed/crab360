@@ -271,6 +271,9 @@ public:
     void onStatusRemoved(int s);
     AEntityStats* EntityStats() { return &m_stats; }
     EnemyStats& Stats() { return m_stats; }
+    // shiny enemies hit harder, and every enemy more with each carcinisation level
+    float CalculateDamageValue(EICCharacterAttack* owningAttack, int damageType, int damageMode = 0,
+                               const ICustomDamageValue* customDamageValue = 0);
     void SetupInitialStats();
     void RecalculateMovementSpeed();
     void OnDeath();

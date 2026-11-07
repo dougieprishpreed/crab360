@@ -182,7 +182,8 @@ public:
     // terrain movement penalty (water scaled by depth), reduced by the terrain adaptation stats
     float CalculateAllowedSpeedFromMovementTile(float originalSpeed, int terrainType, const TerrainTileMapData* terrainTypeData) const;
     // base damage of the type x GeneralDamageMultiplier, then the registered DamageValueAdjustments
-    float CalculateDamageValue(EICCharacterAttack* owningAttack, int damageType, int damageMode = 0, const ICustomDamageValue* customDamageValue = 0);
+    virtual float CalculateDamageValue(EICCharacterAttack* owningAttack, int damageType, int damageMode = 0,
+                                       const ICustomDamageValue* customDamageValue = 0);
     void AddDamageValueAdjustment(IDamageValueAdjustment* a) { m_damageValueAdjustments.push_back(a); }
     void RemoveDamageValueAdjustment(IDamageValueAdjustment* a);
     float ApplyGeneralDamageModifier(float d) { return d * EntityStats()->GeneralDamageMultiplier.value(); }

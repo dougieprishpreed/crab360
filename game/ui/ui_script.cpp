@@ -3,6 +3,7 @@
 //   pad A START ...      hold these buttons (until the next pad/tap); "pad" alone releases all
 //   tap A                press for 2 frames, then release
 //   stick lx ly          left stick
+//   rstick rx ry         right stick (aim)
 //   trigger lt rt        triggers (0..1)
 //   shot out.png         screenshot after this frame is rendered
 //   xp N                 debug: give the player N evolution points
@@ -22,6 +23,7 @@
 #include "ui_script.h"
 #include "ui_common.h"
 #include "../input/input_actions.h"
+#include "../input/game_input.h"
 #include "../flow/game_flow.h"
 #include "../world/characters/stat_character.h"
 #include "../world/evolutions/evolution.h"
@@ -99,6 +101,15 @@ static void log_state(int frame) {
              GameFlowController::CurrentScene(), Time::timeScale, sel ? sel->name().c_str() : "",
              p ? (PlayerCharacter::IsPlayerAlive() ? "alive" : "dead") : "none", eh ? eh->EvolutionLevel : -1,
              p && p->health() ? p->health()->CurrentHealth : -1.0f, p ? (int)p->Status().HasStatus(Status_Stunned) : 0);
+    if (CharacterOrientation2D* o = p ? p->Orientation2D() : 0)
+    {
+        CharacterHandleWeapon* chw = p->FindAbility<CharacterHandleWeapon>();
+        WeaponAim* aim = chw ? chw->WeaponAimComponent() : 0;
+        CRAB_LOG("script[%d]: player facing %s (direction %d) model scale x %.1f aim %s %.1f (input %.2f %.2f)\n", frame,
+                 o->IsFacingRight ? "right" : "left", o->CurrentFacingDirection,
+                 p->CharacterModel.valid() ? p->CharacterModel->transform()->localScale().x : 0.0f,
+                 aim ? aim->gameObject()->name().c_str() : "-", aim ? aim->CurrentAngleAbsolute() : 0.0f,
+                 GameInput::CurrentAimDirection.x, GameInput::CurrentAimDirection.y);    }
 }
 
 static EnemyPassiveCharmController* script_passive_charm_of(BasicEnemyCharacter* e) {
@@ -139,6 +150,9 @@ bool ui_script_pre_frame(int frame) {
         } else if (c.cmd == "stick" && c.args.size() >= 2) {
             s_pad.lx = (float)atof(c.args[0].c_str());
             s_pad.ly = (float)atof(c.args[1].c_str());
+        } else if (c.cmd == "rstick" && c.args.size() >= 2) {
+            s_pad.rx = (float)atof(c.args[0].c_str());
+            s_pad.ry = (float)atof(c.args[1].c_str());
         } else if (c.cmd == "trigger" && c.args.size() >= 2) {
             s_pad.lt = (float)atof(c.args[0].c_str());
             s_pad.rt = (float)atof(c.args[1].c_str());

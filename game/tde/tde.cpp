@@ -1,6 +1,8 @@
 #include "tde.h"
 #include "temporary_damage_resistance.h"
 #include "../world/world_events.h"
+#include "weapon.h"
+#include "../../engine/render/renderer2d.h"
 
 namespace crab {
 
@@ -10,6 +12,7 @@ CRAB_DEFINE_COMPONENT(TopDownController, Component)
 CRAB_DEFINE_COMPONENT(TopDownController2D, TopDownController)
 CRAB_DEFINE_COMPONENT(CharacterMovement, CharacterAbility)
 CRAB_DEFINE_COMPONENT(CharacterOrientation2D, CharacterAbility)
+CRAB_DEFINE_COMPONENT(CharacterRotation2D, CharacterAbility)
 CRAB_DEFINE_SO(DamageType, ScriptableObject)
 CRAB_DEFINE_COMPONENT(DamageResistance, Component)
 CRAB_DEFINE_COMPONENT(DamageResistanceProcessor, Component)
@@ -22,6 +25,7 @@ CRAB_DEFINE_COMPONENT(GameManager, Component)
 CRAB_REGISTER_SCRIPT(TopDownController2D, "MoreMountains.TopDownEngine.TopDownController2D")
 CRAB_REGISTER_SCRIPT(CharacterMovement, "MoreMountains.TopDownEngine.CharacterMovement")
 CRAB_REGISTER_SCRIPT(CharacterOrientation2D, "MoreMountains.TopDownEngine.CharacterOrientation2D")
+CRAB_REGISTER_SCRIPT(CharacterRotation2D, "MoreMountains.TopDownEngine.CharacterRotation2D")
 CRAB_REGISTER_SCRIPT(DamageResistance, "MoreMountains.TopDownEngine.DamageResistance")
 CRAB_REGISTER_SCRIPT(DamageResistanceProcessor, "MoreMountains.TopDownEngine.DamageResistanceProcessor")
 CRAB_REGISTER_SCRIPT(Health, "MoreMountains.TopDownEngine.Health")
@@ -156,6 +160,11 @@ void Character::UpdateAnimators() {
         CharacterAbility* a = _characterAbilities[i];
         if (a->enabled() && a->AbilityInitialized()) a->UpdateAnimator();
     }
+}
+
+void Character::FlipAllAbilities() {
+    for (u32 i = 0; i < _characterAbilities.size(); ++i)
+        if (_characterAbilities[i]->enabled()) _characterAbilities[i]->Flip();
 }
 
 void Character::Freeze() {
@@ -473,69 +482,364 @@ void CharacterMovement::ResetAbility() { _horizontalMovement = _verticalMovement
 
 // ======================================================================= CharacterOrientation2D
 CharacterOrientation2D::CharacterOrientation2D()
-    : FacingMode(MovementDirection), ModelShouldFlip(true), ModelFlipValueLeft(-1, 1, 1), ModelFlipValueRight(1, 1, 1),
-      ModelShouldRotate(false), InitialFacingDirection(Character::East), AbsoluteThresholdMovement(0.5f),
-      AbsoluteThresholdWeapon(0.5f), CurrentFacingDirection(Character::East), IsFacingRight(true), _direction(1),
-      _lastNonNullXMovement(0), _timeNeededInDirection(0), _timeInIntendedDirection(0), _intendedDirection(1) {}
+    : FacingMode(MovementDirection), FacingBase(WeaponAngle), ModelShouldFlip(true), ModelFlipValueLeft(-1, 1, 1),
+      ModelFlipValueRight(1, 1, 1), ModelShouldRotate(false), ModelRotationValueLeft(0, 180, 0), ModelRotationSpeed(0),
+      InitialFacingDirection(Character::East), AbsoluteThresholdMovement(0.5f), AbsoluteThresholdWeapon(0.5f),
+      CurrentFacingDirection(Character::East), IsFacingRight(true), _cachedTransform(0),
+      _intendedCurrentFacingDirection(0), _timeNeededToBeSpentMovingInDirectionBeforeFacing(0),
+      _timeSpentInIntendedFacingDirectionSoFar(0), _characterHandleWeapon(0), _lastNonNullXMovement(0),
+      _lastNonNullXInput(0), _direction(1), _directionLastFrame(0), _horizontalDirection(0), _verticalDirection(0),
+      _horizontalDirectionAnimationParameter(0), _verticalDirectionAnimationParameter(0),
+      _horizontalSpeedAnimationParameter(0), _verticalSpeedAnimationParameter(0), _facingDirectionAnimationParameter(0),
+      _lastDirectionX(0), _lastDirectionY(0), _initialized(false), _directionFloat(0) {}
 
 void CharacterOrientation2D::load(LoadContext& ctx, const Node& d) {
     CharacterAbility::load(ctx, d);
-    static const Key kFM("FacingMode"), kMSF("ModelShouldFlip"), kL("ModelFlipValueLeft"), kR("ModelFlipValueRight"),
-        kMSR("ModelShouldRotate"), kIFD("InitialFacingDirection"), kATM("AbsoluteThresholdMovement"),
+    static const Key kFM("FacingMode"), kFB("FacingBase"), kMSF("ModelShouldFlip"), kL("ModelFlipValueLeft"),
+        kR("ModelFlipValueRight"), kMSR("ModelShouldRotate"), kRL("ModelRotationValueLeft"), kRR("ModelRotationValueRight"),
+        kRS("ModelRotationSpeed"), kIFD("InitialFacingDirection"), kATM("AbsoluteThresholdMovement"),
         kATW("AbsoluteThresholdWeapon"), kTN("_timeNeededToBeSpentMovingInDirectionBeforeFacing");
     FacingMode = d[kFM].asInt(1);
+    FacingBase = d[kFB].asInt(0);
     ModelShouldFlip = d[kMSF].asBool(true);
     ModelFlipValueLeft = d[kL].asVec3(Vec3(-1, 1, 1));
     ModelFlipValueRight = d[kR].asVec3(Vec3(1, 1, 1));
     ModelShouldRotate = d[kMSR].asBool();
+    ModelRotationValueLeft = d[kRL].asVec3(Vec3(0, 180, 0));
+    ModelRotationValueRight = d[kRR].asVec3(Vec3());
+    ModelRotationSpeed = d[kRS].asFloat();
     InitialFacingDirection = d[kIFD].asInt(Character::East);
     AbsoluteThresholdMovement = d[kATM].asFloat(0.5f);
     AbsoluteThresholdWeapon = d[kATW].asFloat(0.5f);
-    _timeNeededInDirection = d[kTN].asFloat();
+    _timeNeededToBeSpentMovingInDirectionBeforeFacing = d[kTN].asFloat();
+}
+
+void CharacterOrientation2D::awake() {
+    CharacterAbility::awake();
+    _cachedTransform = transform();
 }
 
 void CharacterOrientation2D::Initialization() {
     CharacterAbility::Initialization();
+    if (!_controller) _controller = getComponentInParent<TopDownController>();
+    if (!_controller) return;
+    _controller->CurrentDirection = Vec3();
+    _initialized = true;
+    if (InitialFacingDirection == Character::West) { IsFacingRight = false; _direction = -1; }
+    else { IsFacingRight = true; _direction = 1; }
     Face((Character::FacingDirections)InitialFacingDirection);
+    _directionLastFrame = 0;
+    CurrentFacingDirection = InitialFacingDirection;
+    switch (InitialFacingDirection) {
+    case Character::West: _lastDirectionX = -1; _lastDirectionY = 0; break;
+    case Character::East: _lastDirectionX = 1; _lastDirectionY = 0; break;
+    case Character::North: _lastDirectionX = 0; _lastDirectionY = 1; break;
+    case Character::South: _lastDirectionX = 0; _lastDirectionY = -1; break;
+    }
+    // C#: _characterHandleWeapon comes from the base PreInitialization (FindAbility)
+    _characterHandleWeapon = _character ? _character->FindAbility<CharacterHandleWeapon>() : 0;
+    InitializeAnimatorParameters();
 }
 
-void CharacterOrientation2D::Face(Character::FacingDirections dir) {
-    CurrentFacingDirection = dir;
-    if (dir == Character::West) FaceDirection(-1);
-    if (dir == Character::East) FaceDirection(1);
-}
-
-void CharacterOrientation2D::FaceDirection(int d) {
-    _direction = d;
-    IsFacingRight = d > 0;
-    CurrentFacingDirection = d > 0 ? Character::East : Character::West;
-    FlipModel(d);
-}
-
-void CharacterOrientation2D::FlipModel(int d) {
-    if (!ModelShouldFlip || !_model.valid()) return;
-    _model->transform()->setLocalScale(d > 0 ? ModelFlipValueRight : ModelFlipValueLeft);
+// C#: RegisterAnimatorParameter keeps the hashes the animator has; UpdateAnimatorFloat skips the others
+void CharacterOrientation2D::InitializeAnimatorParameters() {
+    _horizontalDirectionAnimationParameter = animator_parameter_if_exists(_animator, "HorizontalDirection");
+    _verticalDirectionAnimationParameter = animator_parameter_if_exists(_animator, "VerticalDirection");
+    _horizontalSpeedAnimationParameter = animator_parameter_if_exists(_animator, "HorizontalSpeed");
+    _verticalSpeedAnimationParameter = animator_parameter_if_exists(_animator, "VerticalSpeed");
+    _facingDirectionAnimationParameter = animator_parameter_if_exists(_animator, "FacingDirection2D");
 }
 
 void CharacterOrientation2D::ProcessAbility() {
-    if (!_controller || !AbilityAuthorized()) return;
-    if (_character && _character->ConditionState.CurrentState != CharacterStates::Normal) return;
-    int wanted = _direction;
-    if (FacingMode == MovementDirection || FacingMode == Both) {
-        float x = _controller->CurrentMovement.x;
-        if (fabsf(x) > AbsoluteThresholdMovement) wanted = x > 0 ? 1 : -1;
-    }
-    if (FacingMode == WeaponDirection || FacingMode == Both) {
-        if (fabsf(WeaponAimDirection.x) > AbsoluteThresholdWeapon) wanted = WeaponAimDirection.x > 0 ? 1 : -1;
-    }
-    if (wanted != _direction) {
-        if (wanted != _intendedDirection) { _intendedDirection = wanted; _timeInIntendedDirection = 0; }
-        _timeInIntendedDirection += Time::deltaTime;
-        if (_timeInIntendedDirection >= _timeNeededInDirection) FaceDirection(wanted);
+    if (!_character || !_controller) return;
+    if (_character->ConditionState.CurrentState != CharacterStates::Normal || !AbilityAuthorized()) return;
+    DetermineFacingDirection();
+    FlipToFaceMovementDirection();
+    FlipToFaceWeaponDirection();
+    ApplyModelRotation();
+    FlipAbilities();
+    _directionLastFrame = _direction;
+    _lastNonNullXMovement = fabsf(_controller->CurrentDirection.x) > 0 ? _controller->CurrentDirection.x : _lastNonNullXMovement;
+    if (!_inputManager) return;
+    // C#: InputManager.Threshold.x (0.1, the TDE default; the port's input bridge has no threshold)
+    float x = _inputManager->PrimaryMovement().x;
+    if (fabsf(x) > 0.1f) _lastNonNullXInput = x;
+}
+
+// faces the way the controller moves (east when x >= 0) once it has moved that way for
+// _timeNeededToBeSpentMovingInDirectionBeforeFacing
+void CharacterOrientation2D::DetermineFacingDirection() {
+    if (_controller->CurrentDirection.dot(_controller->CurrentDirection) < 9.9999994e-11f) ApplyCurrentDirection();
+    if (_controller->CurrentDirection.normalized().length() < AbsoluteThresholdMovement) {
+        _horizontalDirection = _lastDirectionX;
+        _verticalDirection = _lastDirectionY;
     } else {
-        _intendedDirection = _direction;
-        _timeInIntendedDirection = 0;
+        const Vec3& dir = _controller->CurrentDirection;
+        int previousIntended = _intendedCurrentFacingDirection;
+        _intendedCurrentFacingDirection = dir.x >= 0 ? Character::East : Character::West;
+        _horizontalDirection = fabsf(dir.x) >= AbsoluteThresholdMovement ? dir.x : 0;
+        _verticalDirection = fabsf(dir.y) >= AbsoluteThresholdMovement ? dir.y : 0;
+        if (previousIntended != _intendedCurrentFacingDirection) {
+            _timeSpentInIntendedFacingDirectionSoFar = 0;
+        } else if (_intendedCurrentFacingDirection != CurrentFacingDirection) {
+            _timeSpentInIntendedFacingDirectionSoFar += Time::deltaTime;
+            if (_timeSpentInIntendedFacingDirectionSoFar >= _timeNeededToBeSpentMovingInDirectionBeforeFacing) {
+                CurrentFacingDirection = _intendedCurrentFacingDirection;
+                _timeSpentInIntendedFacingDirectionSoFar = 0;
+            }
+        }
     }
+    switch (CurrentFacingDirection) {
+    case Character::West: _directionFloat = 0; break;
+    case Character::East: _directionFloat = 2; break;
+    case Character::North: _directionFloat = 1; break;
+    case Character::South: _directionFloat = 3; break;
+    }
+    _lastDirectionX = _horizontalDirection;
+    _lastDirectionY = _verticalDirection;
+}
+
+void CharacterOrientation2D::ApplyCurrentDirection() {
+    if (!_initialized || !_controller) return;
+    switch (CurrentFacingDirection) {
+    case Character::West: _controller->CurrentDirection = Vec3(-1, 0, 0); break;
+    case Character::East: _controller->CurrentDirection = Vec3(1, 0, 0); break;
+    case Character::North: _controller->CurrentDirection = Vec3(0, 1, 0); break;
+    case Character::South: _controller->CurrentDirection = Vec3(0, -1, 0); break;
+    }
+}
+
+void CharacterOrientation2D::ApplyModelRotation() {
+    if (!ModelShouldRotate || !_character || !_character->CharacterModel.valid()) return;
+    Transform* t = _character->CharacterModel->transform();
+    if (ModelRotationSpeed > 0) {
+        Vec3 cur = t->localEulerAngles();
+        float k = crab_clamp(Time::deltaTime * ModelRotationSpeed, 0.0f, 1.0f);
+        t->setLocalEulerAngles(cur + (_targetModelRotation - cur) * k);
+    } else {
+        t->setLocalEulerAngles(_targetModelRotation);
+    }
+}
+
+// C#-ok: in MovementDirection mode the game passes 1 (east) or 0 (otherwise), not -1: FlipModel then uses the left
+// value and FlipAbilities only fires on turning from east to west
+void CharacterOrientation2D::FlipToFaceMovementDirection() {
+    if (FacingMode == MovementDirection) FaceDirection(CurrentFacingDirection == Character::East ? 1 : 0);
+    if (FacingMode == Both) {
+        Vec3 n = _controller->CurrentDirection.normalized();
+        if (n.length() >= AbsoluteThresholdMovement) {
+            float checkedDirection = fabsf(n.x) > 0 ? n.x : _lastNonNullXMovement;
+            FaceDirection(checkedDirection >= 0 ? 1 : -1);
+        }
+    }
+}
+
+void CharacterOrientation2D::FlipToFaceWeaponDirection() {
+    if (!_characterHandleWeapon) return;
+    if (FacingMode != WeaponDirection && FacingMode != Both) return;
+    WeaponAim* aim = _characterHandleWeapon->WeaponAimComponent();
+    if (!aim) return;
+    // C#-ok: only WeaponAngle is used by the data (mouse and scene reticle bases are PC aiming)
+    float angle = aim->CurrentAngleAbsolute();
+    FaceDirection(angle > 90.0f || angle < -90.0f ? -1 : 1);
+    Vec3 n = aim->CurrentAimAbsolute().normalized();
+    _horizontalDirection = n.x;
+    _verticalDirection = n.y;
+}
+
+void CharacterOrientation2D::Face(Character::FacingDirections direction) {
+    CurrentFacingDirection = direction;
+    ApplyCurrentDirection();
+    if (direction == Character::West) FaceDirection(-1);
+    else if (direction == Character::East) FaceDirection(1);
+}
+
+void CharacterOrientation2D::FaceDirection(int direction) {
+    if (ModelShouldFlip) FlipModel(direction);
+    if (ModelShouldRotate) RotateModel(direction);
+    _direction = direction;
+    IsFacingRight = direction == 1;
+}
+
+void CharacterOrientation2D::RotateModel(int direction) {
+    if (!_character || !_character->CharacterModel.valid()) return;
+    _targetModelRotation = direction == 1 ? ModelRotationValueRight : ModelRotationValueLeft;
+    _targetModelRotation.x = fmodf(_targetModelRotation.x, 360.0f);
+    _targetModelRotation.y = fmodf(_targetModelRotation.y, 360.0f);
+    _targetModelRotation.z = fmodf(_targetModelRotation.z, 360.0f);
+}
+
+void CharacterOrientation2D::FlipModel(int direction) {
+    if (_character && _character->CharacterModel.valid()) {
+        _character->CharacterModel->transform()->setLocalScale(direction == 1 ? ModelFlipValueRight : ModelFlipValueLeft);
+    } else if (SpriteRenderer* sr = getComponent<SpriteRenderer>()) {
+        sr->setFlipX(direction == -1);
+    }
+}
+
+void CharacterOrientation2D::FlipAbilities() {
+    if (_directionLastFrame != 0 && _directionLastFrame != _direction && _character) _character->FlipAllAbilities();
+}
+
+void CharacterOrientation2D::ComputeRelativeSpeeds() {
+    if (!_cachedTransform) return;
+    Vec3 pos = _cachedTransform->position();
+    if (Time::deltaTime != 0) _newSpeed = (pos - _positionLastFrame) / Time::deltaTime;
+    _positionLastFrame = pos;
+}
+
+void CharacterOrientation2D::UpdateAnimator() {
+    if (!_animator) return;
+    if (_horizontalDirectionAnimationParameter) _animator->setFloat(_horizontalDirectionAnimationParameter, _horizontalDirection);
+    if (_verticalDirectionAnimationParameter) _animator->setFloat(_verticalDirectionAnimationParameter, _verticalDirection);
+    if (_horizontalSpeedAnimationParameter) _animator->setFloat(_horizontalSpeedAnimationParameter, _newSpeed.x);
+    if (_verticalSpeedAnimationParameter) _animator->setFloat(_verticalSpeedAnimationParameter, _newSpeed.y);
+    if (_facingDirectionAnimationParameter) _animator->setFloat(_facingDirectionAnimationParameter, _directionFloat);
+}
+
+// ======================================================================= CharacterRotation2D
+// C#: Quaternion's default is (0, 0, 0, 0); RotateModel's Transform.rotation turns it into identity (NormalizeSafe)
+CharacterRotation2D::CharacterRotation2D()
+    : RotationMode(None), ForcedRotation(false), ForcedRotationImpactsWeapon(false), ShouldRotateToFaceMovementDirection(true),
+      MovementRotationSpeed(Instant), MovementRotatingModel(0), RotateToFaceMovementDirectionSpeed(10), AbsoluteThresholdMovement(0.5f),
+      ShouldRotateToFaceWeaponDirection(true), WeaponRotationSpeed(Instant), WeaponRotatingModel(0), RotateToFaceWeaponDirectionSpeed(10),
+      AbsoluteThresholdWeapon(0.5f), _characterHandleWeapon(0), _tmpRotation(0, 0, 0, 0), _newMovementQuaternion(0, 0, 0, 0),
+      _newWeaponQuaternion(0, 0, 0, 0), _shouldRotateTowardsWeapon(false), _relativeForwardSpeedAnimationParameter(0),
+      _relativeLateralSpeedAnimationParameter(0), _relativeForwardSpeedNormalizedAnimationParameter(0),
+      _relativeLateralSpeedNormalizedAnimationParameter(0) {}
+
+void CharacterRotation2D::load(LoadContext& ctx, const Node& d) {
+    CharacterAbility::load(ctx, d);
+    static const Key kRM("RotationMode"), kFR("ForcedRotation"), kFRD("ForcedRotationDirection"), kFRW("ForcedRotationImpactsWeapon"),
+        kSM("ShouldRotateToFaceMovementDirection"), kMS("MovementRotationSpeed"), kMM("MovementRotatingModel"),
+        kMSp("RotateToFaceMovementDirectionSpeed"), kATM("AbsoluteThresholdMovement"), kSW("ShouldRotateToFaceWeaponDirection"),
+        kWS("WeaponRotationSpeed"), kWM("WeaponRotatingModel"), kWSp("RotateToFaceWeaponDirectionSpeed"), kATW("AbsoluteThresholdWeapon");
+    RotationMode = d[kRM].asInt();
+    ForcedRotation = d[kFR].asBool();
+    ForcedRotationDirection = d[kFRD].asVec3();
+    ForcedRotationImpactsWeapon = d[kFRW].asBool();
+    ShouldRotateToFaceMovementDirection = d[kSM].asBool(true);
+    MovementRotationSpeed = d[kMS].asInt();
+    MovementRotatingModel = ctx.gameObject(d[kMM]);
+    RotateToFaceMovementDirectionSpeed = d[kMSp].asFloat(10);
+    AbsoluteThresholdMovement = d[kATM].asFloat(0.5f);
+    ShouldRotateToFaceWeaponDirection = d[kSW].asBool(true);
+    WeaponRotationSpeed = d[kWS].asInt();
+    WeaponRotatingModel = ctx.gameObject(d[kWM]);
+    RotateToFaceWeaponDirectionSpeed = d[kWSp].asFloat(10);
+    AbsoluteThresholdWeapon = d[kATW].asFloat(0.5f);
+}
+
+void CharacterRotation2D::Initialization() {
+    CharacterAbility::Initialization();
+    if (!MovementRotatingModel) MovementRotatingModel = _model.get();
+    _characterHandleWeapon = _character ? _character->FindAbility<CharacterHandleWeapon>() : 0;
+    if (!WeaponRotatingModel) WeaponRotatingModel = _model.get();
+    InitializeAnimatorParameters();
+}
+
+void CharacterRotation2D::InitializeAnimatorParameters() {
+    _relativeForwardSpeedAnimationParameter = animator_parameter_if_exists(_animator, "RelativeForwardSpeed");
+    _relativeLateralSpeedAnimationParameter = animator_parameter_if_exists(_animator, "RelativeLateralSpeed");
+    _relativeForwardSpeedNormalizedAnimationParameter = animator_parameter_if_exists(_animator, "RelativeForwardSpeedNormalized");
+    _relativeLateralSpeedNormalizedAnimationParameter = animator_parameter_if_exists(_animator, "RelativeLateralSpeedNormalized");
+}
+
+void CharacterRotation2D::ProcessAbility() {
+    RotateToFaceMovementDirection();
+    RotateToFaceWeaponDirection();
+    RotateToFaceForcedRotation();
+    RotateModel();
+}
+
+// the rotation that faces direction: at once (Instant), easing from the model's rotation (Smooth), or easing towards
+// the last direction past the threshold (SmoothAbsolute, which remembers it in _lastMovement)
+Quat CharacterRotation2D::RotateTowards(const Vec3& direction, int speed, Transform* model, float rotationSpeed, float threshold,
+                                        const Quat& current) {
+    Quat result = current;
+    float angle = atan2f(direction.y, direction.x) * RAD2DEG;
+    bool nonZero = direction.dot(direction) >= 9.9999994e-11f;
+    if (speed == Instant && nonZero) result = Quat::fromZDeg(angle);
+    if (speed == Smooth && nonZero && model) {
+        _tmpRotation = Quat::fromZDeg(angle);
+        result = Quat::slerp(model->rotation(), _tmpRotation, Time::deltaTime * rotationSpeed);
+    }
+    if (speed == SmoothAbsolute) {
+        if (direction.normalized().length() >= threshold) _lastMovement = direction;
+        if (_lastMovement.dot(_lastMovement) >= 9.9999994e-11f && model) {
+            _tmpRotation = Quat::fromZDeg(atan2f(_lastMovement.y, _lastMovement.x) * RAD2DEG);
+            result = Quat::slerp(model->rotation(), _tmpRotation, Time::deltaTime * rotationSpeed);
+        }
+    }
+    return result;
+}
+
+void CharacterRotation2D::RotateToFaceMovementDirection() {
+    if (!ShouldRotateToFaceMovementDirection) return;
+    if (RotationMode != MovementDirection && RotationMode != Both) return;
+    if (!_controller || !MovementRotatingModel) return;
+    Transform* model = MovementRotatingModel->transform();
+    _newMovementQuaternion = RotateTowards(_controller->CurrentDirection, MovementRotationSpeed, model,
+                                           RotateToFaceMovementDirectionSpeed, AbsoluteThresholdMovement, _newMovementQuaternion);
+    ModelDirection = model->rotation().rotate(Vec3(0, 0, 1)).normalized();
+    ModelAngles = model->rotation().toEulerDeg();
+}
+
+void CharacterRotation2D::RotateToFaceWeaponDirection() {
+    _newWeaponQuaternion = Quat();
+    _shouldRotateTowardsWeapon = false;
+    if (!ShouldRotateToFaceWeaponDirection) return;
+    if (RotationMode != WeaponDirection && RotationMode != Both) return;
+    if (!_characterHandleWeapon) return;
+    WeaponAim* aim = _characterHandleWeapon->WeaponAimComponent();
+    if (!aim) return;
+    _shouldRotateTowardsWeapon = true;
+    _rotationDirection = aim->CurrentAim().normalized();
+    // C#-ok: MMDebug.DebugDrawArrow (editor gizmo)
+    _newWeaponQuaternion = RotateTowards(_rotationDirection, WeaponRotationSpeed, WeaponRotatingModel ? WeaponRotatingModel->transform() : 0,
+                                         RotateToFaceWeaponDirectionSpeed, AbsoluteThresholdWeapon, _newWeaponQuaternion);
+}
+
+void CharacterRotation2D::RotateToFaceForcedRotation() {
+    if (!ForcedRotation) return;
+    Transform* model = MovementRotatingModel ? MovementRotatingModel->transform() : 0;
+    _newMovementQuaternion = RotateTowards(ForcedRotationDirection, MovementRotationSpeed, model, RotateToFaceMovementDirectionSpeed,
+                                           AbsoluteThresholdMovement, _newMovementQuaternion);
+    if (ForcedRotationImpactsWeapon) _newWeaponQuaternion = _newMovementQuaternion;
+    if (model) {
+        ModelDirection = model->rotation().rotate(Vec3(0, 0, 1)).normalized();
+        ModelAngles = model->rotation().toEulerDeg();
+    }
+}
+
+void CharacterRotation2D::RotateModel() {
+    if (!MovementRotatingModel) return;
+    MovementRotatingModel->transform()->setRotation(_newMovementQuaternion.normalized());
+    if (_shouldRotateTowardsWeapon && WeaponRotatingModel) WeaponRotatingModel->transform()->setRotation(_newWeaponQuaternion.normalized());
+}
+
+// speed relative to the rotating model (the weapon model when there is a weapon handle)
+void CharacterRotation2D::ComputeRelativeSpeeds() {
+    float dt = Time::deltaTime;
+    Vec3 pos = transform()->position();
+    if (dt != 0) _newSpeed = (pos - _positionLastFrame) / dt;
+    GameObject* model = _characterHandleWeapon ? WeaponRotatingModel : MovementRotatingModel;
+    if (model) {
+        Mat4 w2l = model->transform()->worldToLocal();
+        _relativeSpeed = w2l.transformPoint(_newSpeed) - w2l.transformPoint(Vec3());
+        _relativeSpeedNormalized = _relativeSpeed.normalized();
+    }
+    _positionLastFrame = pos;
+}
+
+void CharacterRotation2D::UpdateAnimator() {
+    if (!_animator) return;
+    if (_relativeForwardSpeedAnimationParameter) _animator->setFloat(_relativeForwardSpeedAnimationParameter, _relativeSpeed.z);
+    if (_relativeLateralSpeedAnimationParameter) _animator->setFloat(_relativeLateralSpeedAnimationParameter, _relativeSpeed.x);
+    if (_relativeForwardSpeedNormalizedAnimationParameter)
+        _animator->setFloat(_relativeForwardSpeedNormalizedAnimationParameter, _relativeSpeedNormalized.z);
+    if (_relativeLateralSpeedNormalizedAnimationParameter)
+        _animator->setFloat(_relativeLateralSpeedNormalizedAnimationParameter, _relativeSpeedNormalized.x);
 }
 
 // ======================================================================= damage
