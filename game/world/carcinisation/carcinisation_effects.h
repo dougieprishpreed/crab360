@@ -119,6 +119,8 @@ public:
     const LocalizedStringRef* GetEffectNameLocKey(int effect) const;
     const LocalizedStringRef* GetEffectDescriptionLocKey(int effect) const;
     Event1<int> OnEffectAdded;          // ECarcinisationEffect
+    // debug (script command carcin): the effect becomes active as if it had been rolled
+    void DebugAddEffect(int effect) { _activeEffects.insert(effect); OnEffectAdded.invoke(effect); }
 private:
     void SetupWhenGameReady();
     void OnCarcinisationLevelChanged(int level);

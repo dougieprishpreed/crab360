@@ -623,6 +623,13 @@ void MapGenerator::CreateBlockingBrambleAtGridCellId(const GridCellId& c, TileBa
 
 // The ring: the top and bottom rows and the left and right columns of the box around the target cell.  Its cells
 // and the cells it encloses count as "in the bramble", so AI on either side stays on its side.
+void MapGenerator::GetBrambleAffectedCells(std::vector<BrambleWalls>& out) const {
+    out.clear();
+    for (std::map<u32, BrambleAffectedCells>::const_iterator it = m_cellsAssociatedWithBlockingBramble.begin();
+         it != m_cellsAssociatedWithBlockingBramble.end(); ++it)
+        out.push_back(it->second.Walls);
+}
+
 u32 MapGenerator::CreateBlockingBramble(const GridCellId& target, int numGridCellsWidth, int numGridCellsHeight, int bossGroup) {
     u32 id = ++m_lastUsedBlockingBrambleId;
     TileBase* tile = m_blockingBrambleBossVariants ? m_blockingBrambleBossVariants->GetRuleTile(bossGroup) : 0;
@@ -630,6 +637,14 @@ u32 MapGenerator::CreateBlockingBramble(const GridCellId& target, int numGridCel
     int y0 = target.Y - numGridCellsHeight, y1 = target.Y + numGridCellsHeight;
     BrambleAffectedCells& cells = m_cellsAssociatedWithBlockingBramble[id];
     m_numBlockingBrambles = (int)m_cellsAssociatedWithBlockingBramble.size();
+    cells.Walls.TopWallBottomLeft = GridCellId(x0, y1);
+    cells.Walls.TopWallTopRight = GridCellId(x1, y1);
+    cells.Walls.BottomWallBottomLeft = GridCellId(x0, y0);
+    cells.Walls.BottomWallTopRight = GridCellId(x1, y0);
+    cells.Walls.LeftWallBottomLeft = GridCellId(x0, y0);
+    cells.Walls.LeftWallTopRight = GridCellId(x0, y1);
+    cells.Walls.RightWallBottomLeft = GridCellId(x1, y0);
+    cells.Walls.RightWallTopRight = GridCellId(x1, y1);
     for (int x = x0; x <= x1; ++x) {
         cells.CellsWithBrambleOn.push_back(GridCellId(x, y1));
         CreateBlockingBrambleAtGridCellId(GridCellId(x, y1), tile);

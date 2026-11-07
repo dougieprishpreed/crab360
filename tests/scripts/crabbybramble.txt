@@ -1,0 +1,15 @@
+# Crabby Bramble check (crab360 <GameData> --headless --script tests/scripts/crabbybramble.txt)
+# title -> new run -> the Crabby Bramble carcinisation effect, then a Krabken fight: the bramble ring's walls snap
+# at whoever comes close (a pincer rises from the nearest wall cell, warns, strikes, sinks).
+70 tap A
+170 tap A
+500 god
+510 carcin 1
+520 boss 1180
+700 enemies
+720 shot crabbybramble_ring.png
+730 stick 0 1
+2000 stick 0 0
+2010 shot crabbybramble_wall.png
+2100 shot crabbybramble_later.png
+2120 quit

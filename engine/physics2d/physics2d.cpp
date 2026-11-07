@@ -227,13 +227,32 @@ static void ensure_ccw(ConvexShape& s) {
 
 // ======================================================================= colliders
 Collider2D::Collider2D()
-    : isTrigger(false), m_index(-1), m_shapeVersion(0), m_rbCache(0), m_rbCacheValid(false) {}
+    : isTrigger(false), includeLayers(0), excludeLayers(0), layerOverridePriority(0), m_index(-1), m_shapeVersion(0), m_rbCache(0),
+      m_rbCacheValid(false) {}
 
 void Collider2D::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
-    static const Key kTrig("m_IsTrigger"), kOff("m_Offset");
+    static const Key kTrig("m_IsTrigger"), kOff("m_Offset"), kInc("m_IncludeLayers"), kExc("m_ExcludeLayers"), kPri("m_LayerOverridePriority"),
+        kBits("m_Bits");
     isTrigger = d[kTrig].asBool();
     offset = d[kOff].asVec2();
+    includeLayers = (u32)d[kInc][kBits].asInt64(0);
+    excludeLayers = (u32)d[kExc][kBits].asInt64(0);
+    layerOverridePriority = d[kPri].asInt();
+}
+
+// whether two colliders may touch: the layer matrix, unless a collider's include/exclude layers name the other's layer;
+// when both decide differently the higher layerOverridePriority wins (exclusion on a tie)
+static bool colliders_contact(const Physics2D& phys, const Collider2D* a, const Collider2D* b, int la, int lb) {
+    bool contact = phys.layersCollide(la, lb);
+    int decA = (a->excludeLayers >> (lb & 31)) & 1 ? -1 : ((a->includeLayers >> (lb & 31)) & 1 ? 1 : 0);
+    int decB = (b->excludeLayers >> (la & 31)) & 1 ? -1 : ((b->includeLayers >> (la & 31)) & 1 ? 1 : 0);
+    if (!decA && !decB) return contact;
+    if (decA && decB && decA != decB) {
+        if (a->layerOverridePriority == b->layerOverridePriority) return false;
+        return (a->layerOverridePriority > b->layerOverridePriority ? decA : decB) > 0;
+    }
+    return (decA ? decA : decB) > 0;
 }
 
 void Collider2D::onEnable() { m_rbCacheValid = false; m_shapeVersion = 0; physics2d().addCollider(this); }
@@ -759,7 +778,7 @@ void Physics2D::step(float dt) {
                 // each pair once: if both have bodies, process from the lower instance id
                 if (rb && rb->simulated && b->instanceId() < a->instanceId()) continue;
                 int la = a->gameObject()->layer(), lb = b->gameObject()->layer();
-                if (!layersCollide(la, lb)) continue;
+                if (!colliders_contact(*this, a, b, la, lb)) continue;
                 std::pair<u32, u32> key(crab_min(a->instanceId(), b->instanceId()), crab_max(a->instanceId(), b->instanceId()));
                 if (!m_ignored.empty() && std::binary_search(m_ignored.begin(), m_ignored.end(), key, pair_less)) continue;
                 bool trig = a->isTrigger || b->isTrigger;

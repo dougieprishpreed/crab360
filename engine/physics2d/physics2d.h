@@ -41,6 +41,9 @@ public:
     void onDisable();
     bool isTrigger;
     Vec2 offset;
+    // Collider2D.includeLayers / excludeLayers / layerOverridePriority: per-collider additions to the layer matrix
+    u32 includeLayers, excludeLayers;
+    int layerOverridePriority;
     Rigidbody2D* attachedRigidbody() const;
     // world-space shape pieces (rebuilt lazily when the transform changes)
     const std::vector<ConvexShape>& shapes() const;

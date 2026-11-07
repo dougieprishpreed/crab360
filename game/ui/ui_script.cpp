@@ -28,6 +28,7 @@
 #include "../world/characters/enemies/crabbybara.h"
 #include "../world/characters/enemies/spiderfrog.h"
 #include "../ai/bd/bd.h"
+#include "../world/carcinisation/carcinisation_effects.h"
 #include "../flow/game_flow.h"
 #include "../world/characters/stat_character.h"
 #include "../world/evolutions/evolution.h"
@@ -325,6 +326,9 @@ bool ui_script_pre_frame(int frame) {
             std::vector<BossSpawnInfo> bosses;
             for (u32 i = 0; i < c.args.size(); ++i) bosses.push_back(BossSpawnInfo(atoi(c.args[i].c_str())));
             if (EnemyDirector* dir = EnemyDirector::instance()) dir->SpawnBosses(bosses, 0, 0);
+        } else if (c.cmd == "carcin" && c.args.size() >= 1) {
+            // carcin E: debug, carcinisation effect E becomes active
+            if (CarcinisationEffectsManager* cm = CarcinisationEffectsManager::instance()) cm->DebugAddEffect(atoi(c.args[0].c_str()));
         } else if (c.cmd == "god") {
             // god: debug, the player can't be hurt (to watch boss fights)
             if (p && p->health()) p->health()->Invulnerable = true;

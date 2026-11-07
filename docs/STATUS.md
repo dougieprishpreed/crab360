@@ -11,8 +11,8 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 
 | Area | Share | Notes |
 |---|---|---|
-| gameplay | 64% | 8,775 reachable methods, 4,740 ported, 399 waived |
-| engine | 25% | Low share by design: the port replaces Unity, BehaviorDesigner and Feel internals (waivers in `tools/dev/audit_waivers.txt`) |
+| gameplay | 67% | 8,775 reachable methods, 4,938 ported, 399 waived |
+| engine | 28% | Low share by design: the port replaces Unity, BehaviorDesigner and Feel internals (waivers in `tools/dev/audit_waivers.txt`) |
 | ui | 17% | |
 | audio | 25% | |
 | meta | 9% | saves, unlocks, codex |
@@ -26,15 +26,13 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 | Map | generation from the run seed, regions, terrain and water, day and night, food, trees, burrows, the 12 points of interest and the POI picker, mushrooms (seeded secret effects, all 14 effect logics) |
 | Player | stats, health/plating, eating + XP, evolution flow with affinities, specialisations and the apex level, charming and courting, burrowing |
 | Evolutions | all attack evolutions, all 7 ultimates, the passives' own behaviour (Cheek Pouch, Detachable Tail, Fungoid included) |
-| Enemies | BehaviorDesigner runtime + AI tasks, EnemyDirector spawning, melee/ranged/charge/deployable attacks, projectiles and splines, bosses, burrow hunters |
+| Enemies | BehaviorDesigner runtime + AI tasks, EnemyDirector spawning, melee/ranged/charge/deployable attacks, projectiles and splines, bosses (Aquaconda arenas terraformed, Krabken tentacles), burrow hunters, eating, facing and walking state, the crabbybara's moods, spiderfrog camouflage, Crabby Bramble walls |
 | HUD / UI | health/plating/XP bars, timer, evolution slots, floating damage text, evolution picker |
 | Saves | `crab360.sav` (settings + run records, little-endian + CRC-32), see `game/save/save_manager.h`; not yet the game's SaveManager data |
 
 ## Known gaps, in porting order
-1. **Enemies and world (package 2):** BasicEnemyCharacter and CharacterOrientation2D/CharacterRotation2D parts,
-   CrabbybaraMood, Camouflage_Spiderfrog, Crabby Bramble walls, Krabken tentacles, the rest of EnemyDirector
-   (boss spawning, enemies-on-screen budget) and MapGenerator (terraforming, enemy init per region),
-   WeatherController and mirages, NearbyNavMeshGenerator timing.
+1. **World visuals (rest of package 2):** the weather's full-screen biome pass (rain, heat haze, snowstorm over
+   the matching terrain) and its raindrop/sizzle effects, mirages; enemies are destroyed rather than pooled.
 2. **In-run UI:** HudUIManager/HudAbilityManager, keyword tooltips (KeywordMappingData, AAbilityIdInformationEntry
    descriptions), boss bar, trackers (TargetTrackingManager), temporary modifier visuals, pause and end-results
    screens, contextual death tips.

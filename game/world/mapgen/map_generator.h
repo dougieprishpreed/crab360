@@ -224,6 +224,13 @@ public:
     void ClearOverlaysAndBorders(const GridCellId& gridCellId);
     void DestroyBlockingBramble(u32 blockingBrambleId);
     Event1<u32> BlockingBrambleCreated;
+    // the four walls of a bramble ring (BrambleAffectedCells.TopWall... as inclusive cell boxes)
+    struct BrambleWalls {
+        GridCellId TopWallBottomLeft, TopWallTopRight, BottomWallBottomLeft, BottomWallTopRight;
+        GridCellId LeftWallBottomLeft, LeftWallTopRight, RightWallBottomLeft, RightWallTopRight;
+    };
+    // GetBrambleAffectedCells: the walls of every bramble ring in play
+    void GetBrambleAffectedCells(std::vector<BrambleWalls>& out) const;
     Event1<u32> BlockingBrambleDestroyed;
     Tilemap* GetAssociatedGroundTileMap(int terrainType) const;
     Tilemap* GetAssociatedPatchesTileMap(int terrainType) const;
@@ -352,7 +359,7 @@ private:
     int m_numBlockingBrambles;                       // _cellsAssociatedWithBlockingBramble.Count
     std::map<GridCellId, int> m_gridCellsInBlockingBramble;  // cell -> number of brambles covering it
     // MapGenerator.BrambleAffectedCells
-    struct BrambleAffectedCells { std::vector<GridCellId> CellsWithBrambleOn, CellsInsideBramble; };
+    struct BrambleAffectedCells { std::vector<GridCellId> CellsWithBrambleOn, CellsInsideBramble; BrambleWalls Walls; };
     std::map<u32, BrambleAffectedCells> m_cellsAssociatedWithBlockingBramble;
     u32 m_lastUsedBlockingBrambleId;
     BlockingBramble_BossVariants* m_blockingBrambleBossVariants;
