@@ -491,7 +491,7 @@ void DefendPoi_PoiChoiceData::load(const Node& d) {
     _enemiesAggroTime = d[kAggro].asFloat();
     load_curve_dict(d[kBabies], _landBabyBossSpawnChances);
     _enemyArchetypesToAvoidAttractingWhenProtecting.clear();
-    for (Node::Iter it = d[kAvoid].iter(); it.valid(); it.next()) _enemyArchetypesToAvoidAttractingWhenProtecting.push_back(it.value().asInt());
+    { Node l = d[kAvoid]; for (u32 k = 0; k < l.size(); ++k) _enemyArchetypesToAvoidAttractingWhenProtecting.push_back(l.i32(k)); }
 }
 
 // ======================================================================= POI data assets
@@ -578,7 +578,7 @@ void PoiMappingData::load(const Node& d) {
     _titleLocKey.load(d[kTitle]);
     _prefab = d[kPrefab].asRef();
     _supportedTerrainsToSpawnIn.clear();
-    for (Node::Iter it = d[kTerr].iter(); it.valid(); it.next()) _supportedTerrainsToSpawnIn.push_back(it.value().asInt());
+    { Node l = d[kTerr]; for (u32 k = 0; k < l.size(); ++k) _supportedTerrainsToSpawnIn.push_back(l.i32(k)); }
     _requireMinDepth = d[kReqMin].asBool();
     _minDepth = d[kMin].asInt();
     _requireMaxDepth = d[kReqMax].asBool();

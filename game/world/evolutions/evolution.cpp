@@ -289,11 +289,11 @@ void EvolutionAbilitiesData::load(const Node& d) {
         e.maxNumUpgrades = v[kMaxU].asInt();
         e.forceTreatAsNewEvolutionEachReroll = v[kForceNew].asBool();
         e.shadowBanOnReroll = v[kShadow].asBool();
-        for (Node::Iter it = v[kBan].iter(); it.valid(); it.next()) e.banList.push_back(it.value().asInt());
+        { Node l = v[kBan]; for (u32 k = 0; k < l.size(); ++k) e.banList.push_back(l.i32(k)); }
         e.primaryLinkedAffinity1 = v[kAff1].asInt();
         e.primaryLinkedAffinity2 = v[kAff2].asInt();
         e.linkedAffinityStrengthMultiplier = v[kAffStr].asFloat(1);
-        for (Node::Iter it = v[kHidden].iter(); it.valid(); it.next()) e.hiddenLinkedAffinities.push_back(it.value().asInt());
+        { Node l = v[kHidden]; for (u32 k = 0; k < l.size(); ++k) e.hiddenLinkedAffinities.push_back(l.i32(k)); }
         e.specialEvolutionRollChanceType = v[kSpecial].asInt();
         e.primaryAffinity1WeightedSpecialRollChance = v[kSpec1].asFloat();
         e.primaryAffinity2WeightedSpecialRollChance = v[kSpec2].asFloat();
@@ -362,7 +362,7 @@ void SpecializationAbilitiesData::load(const Node& d) {
         e.isIconFinal = v[kIconFinal].asBool();
         e.isCarcinisationAbility = v[kCarc].asBool();
         e.constraintData = load_so<ConstraintData>(v[kCD]);
-        for (Node::Iter it = v[kHidden].iter(); it.valid(); it.next()) e.hiddenLinkedAffinities.push_back(it.value().asInt());
+        { Node l = v[kHidden]; for (u32 k = 0; k < l.size(); ++k) e.hiddenLinkedAffinities.push_back(l.i32(k)); }
         e.raw = v;
         m_entries[e.id] = e;
     }

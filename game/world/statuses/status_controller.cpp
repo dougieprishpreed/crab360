@@ -59,7 +59,7 @@ void StatusController::load(LoadContext& ctx, const Node& d) {
         e._associatedGameObject = ctx.gameObject(v[kAssoc]);
         e._appearSfx.load(v[kAppear]);
         e._disappearSfx.load(v[kDisappear]);
-        _statusEffectDataMappings[keys.at(i).asInt()] = e;
+        _statusEffectDataMappings[keys.i32(i)] = e;
     }
     _charmedTracker = ctx.get<TargetCursor>(d[kCharmed]);
     _charmedAnimator = ctx.get<Animator>(d[kCharmedAnim]);
@@ -345,7 +345,7 @@ void HitReactionController::load(LoadContext& ctx, const Node& d) {
     _minDistanceNeededToTriggerAttack = d[kMinDist].asFloat(0.2f);
     _minNormalizedAngleToRegisterDirection = d[kMinAngle].asFloat(0.45f);
     Node keys = d[kMap][kKeys], values = d[kMap][kValues];
-    for (u32 i = 0; i < keys.size() && i < values.size(); ++i) _hitDirectionToAnimatorMappings[keys.at(i).asInt()] = ctx.get<Animator>(values.at(i));
+    for (u32 i = 0; i < keys.size() && i < values.size(); ++i) _hitDirectionToAnimatorMappings[keys.i32(i)] = ctx.get<Animator>(values.at(i));
 }
 
 void HitReactionController::awake() {

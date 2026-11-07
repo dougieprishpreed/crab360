@@ -126,7 +126,7 @@ void SpawnInRadiusAroundTarget_DetermineSpawnPosition::load(LoadContext&, const 
     _rangeSurroundingTarget = d[kRange].asVec2(Vec2(5, 10));
     Node avoid = d[kAvoid];
     _terrainTypesToTryToAvoid.clear();
-    for (u32 i = 0; i < avoid.size(); ++i) _terrainTypesToTryToAvoid.push_back(avoid.at(i).asInt());
+    for (u32 i = 0; i < avoid.size(); ++i) _terrainTypesToTryToAvoid.push_back(avoid.i32(i));
 }
 
 Vec2 SpawnInRadiusAroundTarget_DetermineSpawnPosition::GetRandomPosition(const Vec2& targetPosition, float radiusOfTarget) const {

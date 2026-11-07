@@ -429,7 +429,7 @@ public:
         AUtilityEvaluatorCondition::load(d);
         static const Key k("_allowedTerrains");
         Node t = d[k];
-        for (u32 i = 0; i < t.size(); ++i) _allowedTerrains.push_back(t.at(i).asInt());
+        for (u32 i = 0; i < t.size(); ++i) _allowedTerrains.push_back(t.i32(i));
     }
     int EvaluateUtility(EnemyAttackManager* am, EICCharacterAttack*, float& v) {
         StatCharacter* sc = am ? am->GetStatCharacter() : 0;

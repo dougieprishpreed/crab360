@@ -14,11 +14,11 @@ void BossTierData::load() {
     Node groups = GlobalGameData::field("_bossTierData")[kGroups];
     Node keys = groups[kKeys], values = groups[kValues];
     for (u32 i = 0; i < keys.size() && i < values.size(); ++i) {
-        int group = keys.at(i).asInt();
+        int group = keys.i32(i);
         Node linked = values.at(i)[kLinked];
         std::vector<int>& bosses = s_bossGroups[group];
         for (u32 j = 0; j < linked.size(); ++j) {
-            int boss = linked.at(j).asInt();
+            int boss = linked.i32(j);
             bosses.push_back(boss);
             s_reverseBossToBossGroupMappings[boss] = group;
         }

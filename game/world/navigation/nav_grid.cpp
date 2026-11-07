@@ -386,7 +386,7 @@ void NavMeshModifier::load(LoadContext&, const Node& d) {
     ignoreFromBuild = d[kIgnore].asBool();
     Node a = d[kAgents];
     affectedAgents.clear();
-    for (u32 i = 0; i < a.size(); ++i) affectedAgents.push_back(a.at(i).asInt());
+    for (u32 i = 0; i < a.size(); ++i) affectedAgents.push_back(a.i32(i));
 }
 
 void NavMeshModifier::onEnable() {

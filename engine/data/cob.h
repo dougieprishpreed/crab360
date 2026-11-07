@@ -68,6 +68,8 @@ public:
 
     // containers
     u32 size() const;
+    // an element of an array of values / object; packed numeric arrays (VT_I32A, VT_F32A, VT_U8A: how the converter
+    // stores int and float lists) have no element nodes: read them with i32(i) / f32(i) / u8at(i), and iter() is empty
     Node at(u32 i) const;                       // array element / object field value
     Node get(const Key& k) const;               // object field
     Node get(const char* name) const;

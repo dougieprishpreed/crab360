@@ -31,7 +31,7 @@ void EggsHaveBoss_CarcinisationEffectData::load(const Node& d) {
     _bossSpawnChanceWeights.clear();
     for (u32 i = 0; i < chances.size(); ++i) {
         _bossSpawnChanceBosses.push_back(chances.keys.i32(i));
-        _bossSpawnChanceWeights.push_back(chances.values.at(i).asFloat());
+        _bossSpawnChanceWeights.push_back(chances.values.f32(i));
     }
 }
 
