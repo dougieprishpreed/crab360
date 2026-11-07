@@ -151,7 +151,33 @@ struct StatIncreaseInfo {
     float DeltaPercentageValue;
     StatIncreaseInfo() : StatToAffect(EStat_Invalid), StatValueType(EStatIncrease_Flat), DeltaFlatValue(0), DeltaPercentageValue(0) {}
     void load(const Node& n);
-    void applyTo(class AEntityStats* stats, float multiplier = 1.0f) const;
+    // applies the delta (negated for stats where lower is better) and returns what actually changed; appends the
+    // change's popup text to statModificationBuilderInfo when given
+    struct StatChangedResult ApplyToStats(class AEntityStats* entityStats, std::string* statModificationBuilderInfo = 0) const;
+    StatIncreaseInfo operator*(float multiplier) const {
+        StatIncreaseInfo r(*this);
+        r.DeltaFlatValue *= multiplier;
+        r.DeltaPercentageValue *= multiplier;
+        return r;
+    }
+};
+
+struct StatChangedResult {
+    EStat StatToAffect;
+    EStatIncreaseType StatValueType;
+    float DeltaFlatValue;
+    float DeltaPercentageValue;
+    StatChangedResult(EStat stat = EStat_Invalid, EStatIncreaseType type = EStatIncrease_Flat)
+        : StatToAffect(stat), StatValueType(type), DeltaFlatValue(0), DeltaPercentageValue(0) {}
+    // the change that undoes this one
+    StatIncreaseInfo ToUndoStatIncreaseInfo() const {
+        StatIncreaseInfo r;
+        r.StatToAffect = StatToAffect;
+        r.StatValueType = StatValueType;
+        r.DeltaFlatValue = -DeltaFlatValue;
+        r.DeltaPercentageValue = -DeltaPercentageValue;
+        return r;
+    }
 };
 
 // Common stat block (AEntityStats)

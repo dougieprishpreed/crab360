@@ -418,11 +418,12 @@ public:
     virtual ~IHitAvoider() {}
     virtual bool OnTryAvoidHitCheck(float damage, GameObject* instigator, const std::vector<TypedDamage>* typed, int damageMode) = 0;
 };
-// Health.OnPreHit (MultiPreHitWrapper): modifies the requested damage before resistances
+// Health.OnPreHit (MultiPreHitWrapper): each callback in turn gets the requested damage and the damage so far and
+// returns the new damage, before resistances
 class IPreHitModifier {
 public:
     virtual ~IPreHitModifier() {}
-    virtual float ModifyPreHit(float damage, GameObject* instigator) = 0;
+    virtual float ModifyPreHit(float originalDamage, float currentDamage, GameObject* instigator) = 0;
 };
 
 class Health : public Component, public CoroutineHost {
@@ -742,6 +743,22 @@ struct TopDownEngineEvent {
     };
     static void Trigger(int eventType, Character* originCharacter) { Listeners.invoke(eventType, originCharacter); }
     static Event2<int, Character*> Listeners;    // (EventType, OriginCharacter)
+};
+
+// MoreMountains.TopDownEngine.MMDamageTakenEvent: a health took a hit (Health.Damage), broadcast through MMEventManager
+struct MMDamageTakenEvent {
+    Health* AffectedHealth;
+    float CurrentHealth, PreviousHealth;
+    crab::HitResponseInfo HitResponseInfo;
+    static void Trigger(Health* affectedHealth, float currentHealth, float previousHealth, const crab::HitResponseInfo& hit) {
+        MMDamageTakenEvent e;
+        e.AffectedHealth = affectedHealth;
+        e.CurrentHealth = currentHealth;
+        e.PreviousHealth = previousHealth;
+        e.HitResponseInfo = hit;
+        Listeners.invoke(e);
+    }
+    static Event1<const MMDamageTakenEvent&> Listeners;
 };
 
 void register_tde_components();

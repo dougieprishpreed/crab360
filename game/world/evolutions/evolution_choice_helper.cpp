@@ -11,6 +11,7 @@ float EvolutionChoiceHelper::TotalWeightedAmountOfEvolutionsAppearing = 0;
 float EvolutionChoiceHelper::HighestWeightedAmountOfEvolutionsAppearing = 0;
 std::map<int, float> EvolutionChoiceHelper::WeightedChancesOfEvolutionsAppearing;
 std::set<int> EvolutionChoiceHelper::s_banListCache;
+bool EvolutionChoiceHelper::DebugIgnoreConstraints = false;
 
 SeedIndexRandom& EvolutionChoiceHelper::RandomProvider() {
     static SeedIndexRandom s_randomProvider;
@@ -71,7 +72,7 @@ bool EvolutionChoiceHelper::IsAllowedEvolution(EvolutionHandler* evolutionHandle
             return false;
         }
     }
-    if (info->constraintData && !info->constraintData->PassesConstraints(evolutionHandler->statCharacter())) return false;
+    if (info->constraintData && !DebugIgnoreConstraints && !info->constraintData->PassesConstraints(evolutionHandler->statCharacter())) return false;
     bool allowed = false;
     if (evolutionApplyMode & ApplyMode_AllowNormalEvolutions)
         allowed = info->evolutionUnlockMode == UnlockMode_RegularLevelUp || (info->evolutionUnlockMode == UnlockMode_BossEvolution && level > 0);

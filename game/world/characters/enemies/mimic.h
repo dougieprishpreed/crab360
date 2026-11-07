@@ -10,6 +10,7 @@
 
 #include "../../../tde/tde.h"
 #include "../attackable.h"
+#include "../passive_charm.h"
 #include "../../heat_and_cold/thermometer.h"
 
 namespace crab {
@@ -34,7 +35,7 @@ public:
     float _maxTimeAsAFruit;
 };
 
-class MimicAsFruit : public CharacterAbility, public ISeeminglyEdibleItem, public ITemperatureDamageCloaker {
+class MimicAsFruit : public CharacterAbility, public ISeeminglyEdibleItem, public ITemperatureDamageCloaker, public IPreventPassiveCharming {
     CRAB_DECLARE_COMPONENT(MimicAsFruit)
 public:
     MimicAsFruit();

@@ -165,6 +165,64 @@ private:
     AEntityStats* m_boundStats;
 };
 
+// Spur: a kick that also fires (without its own animation) whenever another attack starts; Marking tracks what it
+// hits so it charms more easily, Primal hits harder with every unspent mutagen point
+class Spur_EvoAbility : public AAttackEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(Spur_EvoAbility)
+public:
+    Spur_EvoAbility() : _mainAttackTypeAnimationToPlay(0), m_boundMp(false) {}
+    int AttackAbilityId() const { return AttackId_Spur; }
+    void onDestroy();
+protected:
+    void OnLinkedToNewWeapon();
+    void OnUnlinkedFromOldWeapon();
+    void DoSetSpecialization(int specializationAbilityId);
+    void DoResetToInitialLevel();
+    float GetCurrentCustomDamageValue() const;
+private:
+    void RefreshSpecializationData();
+    void OnBeforeAttack(EICCharacterAttack* characterAttack);
+    void OnAttackedEnemy(Health* targetHealth);
+    void OnDealtDamage(AAttackHandler*, Health* targetHealth) { OnAttackedEnemy(targetHealth); }
+    void OnMpChangedChanged(int, int);
+    void TryRestoreAttackAnimationType();
+    void listenForHits();
+    void unlistenForHits();
+    void unbindWeapon();
+    u32 _mainAttackTypeAnimationToPlay;
+    Ref<AAttackHandler> m_hitHandler;
+    Ref<CharacterAttackManager> m_boundManager;
+    bool m_boundMp;
+};
+
+// Toe Beans: each hit tries to charm what it hits (more likely with each level); what resists takes a blow scaled
+// by the crab's Social stat when the attack ends
+class ToeBeans_EvoAbility : public AAttackEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(ToeBeans_EvoAbility)
+public:
+    ToeBeans_EvoAbility() : _charmChanceIncrease(0) {}
+    int AttackAbilityId() const { return AttackId_ToeBeans; }
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void OnLinkedToNewWeapon();
+    void OnUnlinkedFromOldWeapon();
+    void DoResetToInitialLevel();
+    float GetCurrentCustomDamageValue() const;
+private:
+    void OnAttackMade(Health* enemyHealth);
+    void OnDealtDamage(AAttackHandler*, Health* enemyHealth) { OnAttackMade(enemyHealth); }
+    void OnAfterAttack(EICCharacterAttack* attack);
+    bool TryCharm(AIDetectionController* aiController);
+    void DamageEnemy(Health* enemyHealth);
+    Vec2 GetDamageRangeForFailedCharmAttack() const;
+    void unbindWeapon();
+    float _charmChanceIncrease;
+    std::vector<Ref<Health> > _enemiesToDamage;
+    Ref<AAttackHandler> m_hitHandler;
+    Ref<CharacterAttackManager> m_boundManager;
+};
+
 } // namespace crab
 
 #endif

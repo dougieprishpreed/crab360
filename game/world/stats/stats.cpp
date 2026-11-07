@@ -1,5 +1,6 @@
 #include "stats.h"
 #include "world_stats.h"
+#include "stat_name_mappings.h"
 
 namespace crab {
 
@@ -125,18 +126,86 @@ void StatIncreaseInfo::load(const Node& n) {
     DeltaPercentageValue = n[kP].asFloat();
 }
 
-void StatIncreaseInfo::applyTo(AEntityStats* stats, float mul) const {
-    if (!stats) return;
-    AStatValue* v = stats->getStatValue(StatToAffect);
-    if (!v) return;
-    if (v->valueType() == EStatValueType_Hybrid) {
-        if (StatValueType == EStatIncrease_Flat) v->addDelta(DeltaFlatValue * mul, 0);
-        else v->addDelta(0, DeltaPercentageValue * mul);
-    } else if (v->valueType() == EStatValueType_Percentage) {
-        v->addDelta(0, (StatValueType == EStatIncrease_Flat ? DeltaFlatValue : DeltaPercentageValue) * mul);
-    } else {
-        v->addDelta((StatValueType == EStatIncrease_Flat ? DeltaFlatValue : DeltaPercentageValue) * mul, 0);
+// C#: StatIncreaseInfo.ApplyStatOverride (one per stat value type): the popup text, then the change itself
+static void append_stat_change_text(std::string* builder, int stat, float shownValue, bool isImproving, bool isPercentage) {
+    if (!builder) return;
+    StatNameMappings* names = StatNameMappings::Instance();
+    if (!names) return;
+    const LocalizedStringRef* displayName = 0;
+    std::string name;
+    if (names->TryGetFriendlyDisplayName(stat, displayName)) name = loc().get(*displayName);
+    std::vector<std::string> args;
+    args.push_back(csharp_format_number(fabsf(shownValue), 1));
+    args.push_back(name);
+    *builder += loc_format(loc().get(names->GetStatChangeLocString(isImproving, isPercentage)), args);
+}
+
+StatChangedResult StatIncreaseInfo::ApplyToStats(AEntityStats* entityStats, std::string* builder) const {
+    StatChangedResult r(StatToAffect, StatValueType);
+    AStatValue* statValue = entityStats ? entityStats->getStatValue(StatToAffect) : 0;
+    if (StatValueType != EStatIncrease_Flat && StatValueType != EStatIncrease_Percentage) {
+        CRAB_LOG("StatIncreaseInfo: doesn't support EStatIncreaseType %d\n", (int)StatValueType);
+        return r;
     }
+    float delta = StatValueType == EStatIncrease_Flat ? DeltaFlatValue : DeltaPercentageValue;
+    bool isImproving = 0.0f <= delta;
+    if (!statValue) return r;
+    if (statValue->isLowerStatValueBetter) {
+        isImproving = delta < 0.0f;
+        delta *= -1.0f;
+    }
+    bool pct = StatValueType == EStatIncrease_Percentage;
+    switch (statValue->valueType()) {
+    case EStatValueType_Hybrid: {
+        HybridStatValue* v = static_cast<HybridStatValue*>(statValue);
+        append_stat_change_text(builder, StatToAffect, pct ? delta * 100.0f : delta, isImproving, pct);
+        if (!pct) {
+            float old = v->flatValue();
+            v->setFlatValue(delta + old);
+            r.DeltaFlatValue = v->flatValue() - old;
+        } else {
+            float old = v->percentageMultiplier();
+            v->setPercentageMultiplier(delta + old);
+            r.DeltaPercentageValue = v->percentageMultiplier() - old;
+        }
+        break;
+    }
+    case EStatValueType_Flat: {
+        FlatStatValue* v = static_cast<FlatStatValue*>(statValue);
+        append_stat_change_text(builder, StatToAffect, pct ? delta * 100.0f : delta, isImproving, pct);
+        if (pct) delta = v->flatValue() * delta;
+        float old = v->flatValue();
+        v->setFlatValue(delta + old);
+        r.DeltaFlatValue = v->flatValue() - old;
+        break;
+    }
+    case EStatValueType_Int: {
+        FlatIntStatValue* v = static_cast<FlatIntStatValue*>(statValue);
+        int old = v->flatValue();
+        if (!pct) {
+            append_stat_change_text(builder, StatToAffect, (float)(int)delta, isImproving, false);
+            v->setFlatValue((int)delta + old);
+        } else {
+            append_stat_change_text(builder, StatToAffect, (float)old * delta * 100.0f, isImproving, true);
+            v->setFlatValue(v->flatValue() + Mathf::roundToInt((float)old * delta));
+        }
+        r.DeltaFlatValue = (float)v->flatValue() - (float)old;
+        break;
+    }
+    case EStatValueType_Percentage: {
+        SummedPercentageStatValue* v = static_cast<SummedPercentageStatValue*>(statValue);
+        if (!pct) {
+            CRAB_LOG("StatIncreaseInfo: unable to change stat %d by a flat value (SummedPercentageStatValue)\n", (int)StatToAffect);
+            return r;
+        }
+        append_stat_change_text(builder, StatToAffect, delta * 100.0f, isImproving, true);
+        float old = v->percentageValue();
+        v->setPercentageValue(delta + old);
+        r.DeltaPercentageValue = v->percentageValue() - old;
+        break;
+    }
+    }
+    return r;
 }
 
 // ---------------------------------------------------------------- AEntityStats

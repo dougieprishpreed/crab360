@@ -230,8 +230,8 @@ public:
 protected:
     void bindStats();
     void unbindStats();
-    void onStatusAdded(int s);
-    void onStatusRemoved(int s);
+    virtual void onStatusAdded(int s);
+    virtual void onStatusRemoved(int s);
     virtual void OnCurrentTerrainTypeDataChanged(WorldMapGridCellTrackable* gridPos, int terrainType);
     void OnStateMachineEventExited(const AnimatorStateEventInfo& stateEventInfo);
     bool m_terrainBound;

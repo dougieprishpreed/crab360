@@ -386,13 +386,21 @@ template <class T> void load_component_list(LoadContext& ctx, const Node& list, 
 inline Vec3 v3(const Vec2& v, float z = 0) { return Vec3(v.x, v.y, z); }
 inline float sqr(float x) { return x * x; }
 
+// float.ToString("0.#") style: at most maxDecimals decimals, halves away from zero, no trailing zeros
+std::string csharp_format_number(float value, int maxDecimals);
+
 // UnityEngine.Mathf
 struct Mathf {
     static float lerp(float a, float b, float t) { return a + (b - a) * clamp01(t); }
     static float lerpUnclamped(float a, float b, float t) { return a + (b - a) * t; }
     static float clamp(float v, float lo, float hi) { return crab_clamp(v, lo, hi); }
     static float clamp01(float v) { return crab::clamp01(v); }
-    static int roundToInt(float v) { return (int)floorf(v + 0.5f); }
+    // Math.Round: halves go to the even neighbour
+    static int roundToInt(float v) {
+        double f = floor((double)v), r = (double)v - f;
+        if (r > 0.5 || (r == 0.5 && fmod(f, 2.0) != 0.0)) f += 1.0;
+        return (int)f;
+    }
     static int floorToInt(float v) { return (int)floorf(v); }
     static int ceilToInt(float v) { return (int)ceilf(v); }
     // Unity: |b - a| < max(1e-6 * max(|a|, |b|), Epsilon * 8)

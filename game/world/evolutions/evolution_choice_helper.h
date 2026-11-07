@@ -11,6 +11,8 @@ namespace crab {
 
 class EvolutionChoiceHelper {
 public:
+    // port: test scripts' "evolve <id> <rarity> force" skips the evolutions' constraints
+    static bool DebugIgnoreConstraints;
     // seeded by the map generator with the run seed
     static SeedIndexRandom& RandomProvider();
     // desiredNumber choices for the apply mode: the special rolls first, then upgrades (by the upgrade chance) or new

@@ -299,4 +299,20 @@ int RoundingHelpers::RoundWithChanceToInt(float value) {
     return Random::range(0.0f, 1.0f) > value - f ? (int)f : (int)ceil((double)value);
 }
 
+std::string csharp_format_number(float value, int maxDecimals) {
+    double scale = 1.0;
+    for (int i = 0; i < maxDecimals; ++i) scale *= 10.0;
+    double v = (double)value * scale;
+    v = v < 0 ? -floor(-v + 0.5) : floor(v + 0.5);
+    char buf[64];
+    snprintf(buf, sizeof(buf), "%.*f", maxDecimals, v / scale);
+    std::string s(buf);
+    if (s.find('.') != std::string::npos) {
+        while (!s.empty() && s[s.size() - 1] == '0') s.erase(s.size() - 1);
+        if (!s.empty() && s[s.size() - 1] == '.') s.erase(s.size() - 1);
+    }
+    if (s == "-0") s = "0";
+    return s;
+}
+
 } // namespace crab

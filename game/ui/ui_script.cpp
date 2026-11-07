@@ -6,10 +6,14 @@
 //   trigger lt rt        triggers (0..1)
 //   shot out.png         screenshot after this frame is rendered
 //   xp N                 debug: give the player N evolution points
+//   evolve ID [R] [force] debug: gain or level evolution ID at rarity R ("force" skips its constraints)
 //   damage N             debug: damage the player
 //   kill                 debug: kill the player
 //   floattext N [ch]     debug: spawn a floating damage text above the player (feedback hook)
 //   log                  print scene / timeScale / selected UI object
+//   charm                debug: print the player's allies, cap, charm chances and open passive charm offers
+//   offercharm           debug: offer the nearest active enemy as passively charmable (PassiveCharmingManager)
+//   acceptcharm          debug: interact with every enemy currently offered (EnemyPassiveCharmController)
 //   quit                 end the run
 #include "ui_script.h"
 #include "ui_common.h"
@@ -17,6 +21,12 @@
 #include "../flow/game_flow.h"
 #include "../world/characters/stat_character.h"
 #include "../world/evolutions/evolution.h"
+#include "../world/evolutions/evolution_choice_helper.h"
+#include "../world/characters/player_charm.h"
+#include "../world/characters/passive_charm.h"
+#include "../world/characters/enemies/enemies.h"
+#include "../world/ai/ai_detection.h"
+#include "../world/stats/ai/ai_stats.h"
 #include "../feedbacks/mmf.h"
 #include "../../engine/core/file.h"
 #include "../../engine/scene/world.h"
@@ -78,6 +88,29 @@ static void log_state(int frame) {
              p ? (PlayerCharacter::IsPlayerAlive() ? "alive" : "dead") : "none", eh ? eh->EvolutionLevel : -1);
 }
 
+static EnemyPassiveCharmController* script_passive_charm_of(BasicEnemyCharacter* e) {
+    AIDetectionController* ai = e ? e->detection() : 0;
+    EnemyCharmController* cc = ai ? ai->enemyCharmController() : 0;
+    return cc ? cc->PassiveCharmController() : 0;
+}
+
+static void log_charm(int frame) {
+    PlayerCharmController* charm = player_charm_controller();
+    EnemyDirector* dir = EnemyDirector::instance();
+    int offered = 0, enemies = 0;
+    if (dir)
+        for (u32 i = 0; i < dir->ActiveEnemies().size(); ++i)
+            if (BasicEnemyCharacter* e = dir->ActiveEnemies()[i].get()) {
+                ++enemies;
+                if (e->Status().HasStatus(Status_PassiveCharmChance)) ++offered;
+            }
+    PlayerStats* ps = PlayerStats::Instance();
+    CRAB_LOG("script[%d]: charm %s allies %d/%d chance regular %.3f alpha %.3f offered %d of %d enemies; max hp %.1f regen %.2f speed %.2f dmg %.2f\n", frame,
+             charm ? "controller" : "NONE", charm ? charm->CurrentNumCharmedEnemies() : -1, charm ? charm->GetMaxNumCharmableEnemies() : -1,
+             charm ? charm->GetRegularEnemyCharmChance() : 0.0f, charm ? charm->GetAlphaEnemyCharmChance() : 0.0f, offered, enemies,
+             ps ? ps->MaxHp.value() : 0.0f, ps ? ps->HpRegeneration.value() : 0.0f, ps ? ps->MovementSpeed.value() : 0.0f, ps ? ps->BasePhysicalDamage.value() : 0.0f);
+}
+
 bool ui_script_pre_frame(int frame) {
     if (!s_active) return true;
     if (s_tapRelease >= 0 && frame >= s_tapRelease) { s_pad.buttons = 0; s_tapRelease = -1; }
@@ -102,7 +135,16 @@ bool ui_script_pre_frame(int frame) {
                 EvolutionUpgradeData up;
                 up.EvolutionAbilityId = atoi(c.args[0].c_str());
                 up.Rarity = c.args.size() > 1 ? atoi(c.args[1].c_str()) : 0;
+                AEvolutionAbility* ability = p->evolutionHandler()->TryGetEvolutionAbility(up.EvolutionAbilityId);
+                EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+                const EvolutionAbilityIdInformationEntry* info = data ? data->TryGetEvolutionDataEntry(up.EvolutionAbilityId) : 0;
+                CRAB_LOG("script[%d]: evolve %d: ability %s, constraints %s\n", frame, up.EvolutionAbilityId,
+                         ability ? ability->typeInfo()->name : "MISSING",
+                         !info ? "no data" : !info->constraintData ? "none" :
+                         info->constraintData->PassesConstraints(p) ? "pass" : "FAIL");
+                EvolutionChoiceHelper::DebugIgnoreConstraints = c.args.size() > 2 && c.args[2] == "force";
                 p->evolutionHandler()->ApplyEvolution(up, true);
+                EvolutionChoiceHelper::DebugIgnoreConstraints = false;
             }
         } else if (c.cmd == "xp" && c.args.size() >= 1) {
             if (p && p->evolutionHandler()) p->evolutionHandler()->AddEvolutionPoints((float)atof(c.args[0].c_str()), false);
@@ -117,6 +159,35 @@ bool ui_script_pre_frame(int frame) {
             if (p && p->health()) p->health()->Kill();
         } else if (c.cmd == "log") {
             log_state(frame);
+        } else if (c.cmd == "charm") {
+            log_charm(frame);
+        } else if (c.cmd == "offercharm") {
+            EnemyDirector* dir = EnemyDirector::instance();
+            PassiveCharmingManager* pcm = PassiveCharmingManager::instance();
+            BasicEnemyCharacter* best = 0;
+            float bestDist = 1e30f;
+            if (dir && p)
+                for (u32 i = 0; i < dir->ActiveEnemies().size(); ++i) {
+                    BasicEnemyCharacter* e = dir->ActiveEnemies()[i].get();
+                    if (!e || !e->health() || !e->health()->IsAlive()) continue;
+                    float d = (e->transform()->position2() - p->transform()->position2()).length();
+                    if (d < bestDist) { bestDist = d; best = e; }
+                }
+            bool ok = pcm && best && pcm->TryOfferCharmChance(best);
+            CRAB_LOG("script[%d]: offercharm %s (%.1f away): %s\n", frame, best ? best->gameObject()->name().c_str() : "-", bestDist,
+                     ok ? "offered" : pcm ? "refused" : "no PassiveCharmingManager");
+        } else if (c.cmd == "acceptcharm") {
+            EnemyDirector* dir = EnemyDirector::instance();
+            if (dir)
+                for (u32 i = 0; i < dir->ActiveEnemies().size(); ++i) {
+                    BasicEnemyCharacter* e = dir->ActiveEnemies()[i].get();
+                    EnemyPassiveCharmController* pc = script_passive_charm_of(e);
+                    if (!pc || !pc->CanInteract()) continue;
+                    pc->InteractWithPlayer();
+                    AiCharmEnhancementStats* bonus = e->detection() ? e->detection()->CharmEnhancementStats() : 0;
+                    CRAB_LOG("script[%d]: acceptcharm %s (charm stats %d)\n", frame, e->gameObject()->name().c_str(),
+                             bonus ? (int)bonus->_statsIncreaseInfos.size() : -1);
+                }
         } else if (c.cmd == "quit") {
             return false;
         }

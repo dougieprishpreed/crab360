@@ -34,7 +34,7 @@ enum EAttackAnimationType { AttackAnimation_Head = 0, AttackAnimation_Arms = 1, 
 // EStopNavMeshMovementForAttackMode (flags): stop when the AI starts the attack task, when it ends, and keep the
 // NavMeshController disabled while the attack runs
 enum { StopNavMesh_OnAttackTaskStart = 1, StopNavMesh_OnAttackTaskEnd = 2, StopNavMesh_DuringAttack = 4 };
-enum { AttackAbility_BasicStarting = 100, AttackAbility_Leech = 181, AttackAbility_NotARealAttack = 242 };
+enum { AttackAbility_BasicStarting = 100, AttackAbility_Leech = 181, AttackAbility_Spur = 242 };
 
 // CharacterAttackManager.AttackCooldownData
 struct AttackCooldownData {

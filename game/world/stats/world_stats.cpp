@@ -119,9 +119,24 @@ void WorldStats::load(const Node& d) {
         for (u32 i = 0; i < e.size(); ++i) _entityStatProgressMultiplierWhenHittingEndlessLevels.push_back(e.f32(i));
     }
     TrackedEnemiesFoodDropMultiplier = 1;
+    TrackedEnemiesCharmMultiplier = 1;
+    TrackedEnemiesDamageMultiplier = 1;
     _highlySimulatedRegionModifiers.load(d.get("_highlySimulatedRegionModifiers"));
     _lowlySimulatedRegionModifiers.load(d.get("_lowlySimulatedRegionModifiers"));
     F(InitialCharmChance, 0.2f); F(TerrainEnvironmentDamageModifier, 1);
+    {
+        Node m = d.get("_globalCharmChanceMultiplierWhenHittingEndlessLevels");
+        _globalCharmChanceMultiplierWhenHittingEndlessLevels.clear();
+        for (u32 i = 0; i < m.size(); ++i) _globalCharmChanceMultiplierWhenHittingEndlessLevels.push_back(m.f32(i));
+        Node c = d.get("_endlessLevelMaxCharmCap");
+        _endlessLevelMaxCharmCap.clear();
+        for (u32 i = 0; i < c.size(); ++i) _endlessLevelMaxCharmCap.push_back(c.i32(i));
+    }
+    C(EnemyCharmResistanceOverTime);
+    F(RegularEnemyResistanceToCharmMultiplier, 1); F(AlphaEnemyResistanceToCharmMultiplier, 1);
+    F(DefaultBossEnemyResistanceToCharmMultiplier, 1);
+    C(PlayerSocialStatToCharmImpact); C(PlayerSocialStatCharmCap);
+    I(_defaultMaxCharmCap, 0);
     F(TerrainEnvironmentTimeBetweenBuildupPlayerModifier, 1); F(TerrainEnvironmentTimeBetweenBuildupEnemyModifier, 1);
     MinDelayBeforeInitialWeatherEvents = 60;
     CritterToBossDamageMultiplier = 1;
@@ -189,6 +204,14 @@ void WorldStats::SetCurrentNumMutagenPoints(int value) {
     CRAB_LOG("[WorldStats] %s %d MutagenPoints. Now at %d\n", CurrentNumMutagenPoints > previous ? "Gained" : "Lost",
              CurrentNumMutagenPoints > previous ? CurrentNumMutagenPoints - previous : previous - CurrentNumMutagenPoints, CurrentNumMutagenPoints);
     WorldEvents::NumMutagenPointsAvailableChanged.invoke(previous, CurrentNumMutagenPoints);
+}
+
+// the cap on allies: the default, or per endless level (the last entry beyond)
+int WorldStats::GetMaxCharmCap(int endlessLevel) const {
+    if (endlessLevel < 1 || _endlessLevelMaxCharmCap.empty()) return _defaultMaxCharmCap;
+    int n = (int)_endlessLevelMaxCharmCap.size();
+    if (n - 1 <= endlessLevel - 1) endlessLevel = n;
+    return _endlessLevelMaxCharmCap[endlessLevel - 1];
 }
 
 } // namespace crab

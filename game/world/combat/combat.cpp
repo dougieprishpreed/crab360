@@ -732,7 +732,7 @@ void CharacterAttackManager::MarkAttackStarted(EICCharacterAttack* attack) {
     if (!attack) return;
     bool skip = false;
     if (CurrentActiveAttack()) {
-        if (attack->PlayerAttackAbilityId() == AttackAbility_NotARealAttack) skip = true;
+        if (attack->PlayerAttackAbilityId() == AttackAbility_Spur) skip = true;
         else CRAB_LOG("%s: tried using a second attack (%s) while still having an active one (%s)\n", typeInfo()->name,
                       attack->gameObject()->name().c_str(), CurrentActiveAttack()->gameObject()->name().c_str());
     }
@@ -747,7 +747,7 @@ void CharacterAttackManager::MarkAttackStarted(EICCharacterAttack* attack) {
 void CharacterAttackManager::MarkAttackEnded(EICCharacterAttack* attack) {
     if (!attack) { CRAB_LOG("%s: tried stopping a null attack\n", typeInfo()->name); return; }
     int id = attack->PlayerAttackAbilityId();
-    if (id != AttackAbility_NotARealAttack && !CurrentActiveAttack()) {
+    if (id != AttackAbility_Spur && !CurrentActiveAttack()) {
         StatCharacter* sc = GetStatCharacter();
         if (sc && sc->gameObject()->activeInHierarchy())
             CRAB_LOG("%s: tried stopping a different attack (%s) when no attack is active\n", typeInfo()->name, attack->gameObject()->name().c_str());
@@ -757,7 +757,7 @@ void CharacterAttackManager::MarkAttackEnded(EICCharacterAttack* attack) {
         RefreshAttackCooldownTime(attack, false, true);
         m_currentActiveAttack.reset();
         m_lastUsedAttack = attack;
-    } else if (id != AttackAbility_NotARealAttack) {
+    } else if (id != AttackAbility_Spur) {
         CRAB_LOG("%s: tried stopping a different attack (%s) while still having an active one\n", typeInfo()->name,
                  attack->gameObject()->name().c_str());
         return;
@@ -998,8 +998,8 @@ void PlayerAttackManager::EquipWeaponToFirstAvailableSlot(int attackAbilityId) {
         if (!HasAttackInSlot(AttackSlot_Tertiary)) EquipAttackToSlot(attackAbilityId, AttackSlot_Tertiary);
         return;
     }
-    if (attackAbilityId == AttackAbility_NotARealAttack && !HasAttackInSlot(AttackSlot_Secondary)) {
-        EquipAttackToSlot(AttackAbility_NotARealAttack, AttackSlot_Secondary);
+    if (attackAbilityId == AttackAbility_Spur && !HasAttackInSlot(AttackSlot_Secondary)) {
+        EquipAttackToSlot(AttackAbility_Spur, AttackSlot_Secondary);
         return;
     }
     int basicSlot = GetSlotAssociatedWithAttack(AttackAbility_BasicStarting);

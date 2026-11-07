@@ -926,7 +926,7 @@ HitResponseInfo Health::DamageFull(float requested, GameObject* instigator, floa
         return info;
     }
     float preHit = requested;
-    for (u32 i = 0; i < OnPreHit.size(); ++i) preHit = OnPreHit[i]->ModifyPreHit(preHit, instigator);
+    for (u32 i = 0; i < OnPreHit.size(); ++i) preHit = OnPreHit[i]->ModifyPreHit(requested, preHit, instigator);
     float damage = ComputeDamageOutput(preHit, typed, true);
     if (damage < 0) damage = 0;
     bool pierce = damageMode == 1;
@@ -976,6 +976,7 @@ HitResponseInfo Health::DamageFull(float requested, GameObject* instigator, floa
     if (LastDamageActuallyTaken > 0) OnTookHit.invoke(LastDamageActuallyTaken, instigator);
     OnTookHitInfo.invoke(info);
     if (invincibility > 0) _invulnerableUntil = Time::time + invincibility;
+    MMDamageTakenEvent::Trigger(this, CurrentHealth, before, info);
     if (TargetAnimator) TargetAnimator->setTrigger("Damage");
     if (LastDamageActuallyTaken > 0) {
         MMFeedbacks* fb = damageMode == 1 ? NonZeroPoisonDamageTakenMMFeedbacks
@@ -1485,6 +1486,7 @@ void GameManager::UnPause(bool pauseMenu) {
 }
 
 Event2<int, Character*> TopDownEngineEvent::Listeners;
+Event1<const MMDamageTakenEvent&> MMDamageTakenEvent::Listeners;
 
 void register_tde_components() {}
 

@@ -87,7 +87,20 @@ public:
     std::vector<float> _timeProgressMultiplierWhenHittingEndlessLevels, _entityStatProgressMultiplierWhenHittingEndlessLevels;
     // PENDING Tracker_EvoAbility raises it: food dropped by enemies the player tracked
     float TrackedEnemiesFoodDropMultiplier;
+    // Spur (Marking) raises it: PlayerCharmController's charm chance on tracked enemies
+    float TrackedEnemiesCharmMultiplier;
+    // Stoner (Marking) raises it: the player's damage to tracked enemies (BasicEnemyCharacter.CheckForTargetedDamageIncrease)
+    float TrackedEnemiesDamageMultiplier;
     float InitialCharmChance;
+    // charming (PlayerCharmController): the chance per endless level, resistance over the run, per enemy kind, the
+    // player's Social stat to chance and to ally cap, and the cap per endless level
+    std::vector<float> _globalCharmChanceMultiplierWhenHittingEndlessLevels;
+    AnimationCurve EnemyCharmResistanceOverTime;
+    float RegularEnemyResistanceToCharmMultiplier, AlphaEnemyResistanceToCharmMultiplier, DefaultBossEnemyResistanceToCharmMultiplier;
+    AnimationCurve PlayerSocialStatToCharmImpact, PlayerSocialStatCharmCap;
+    int _defaultMaxCharmCap;
+    std::vector<int> _endlessLevelMaxCharmCap;
+    int GetMaxCharmCap(int endlessLevel) const;
     float TerrainEnvironmentDamageModifier;
     float TerrainEnvironmentTimeBetweenBuildupPlayerModifier, TerrainEnvironmentTimeBetweenBuildupEnemyModifier;
     // set by the difficulty (DifficultyRuntimeLogic)

@@ -1,0 +1,24 @@
+# Evolutions check, second set (crab360 <GameData> --headless --script tests/scripts/evolutions2.txt)
+# title -> new run -> Spur, Toe Beans, Leech and Body Slam through the "evolve" command, attacking with each.
+70 tap A
+170 tap A
+520 evolve 242 1 force
+530 evolve 132 1 force
+540 log
+560 trigger 0 1
+700 trigger 0 0
+705 tap X
+730 tap Y
+760 charm
+765 shot evo2_01_spur_toebeans.png
+770 evolve 181 1
+780 evolve 241 1 force
+790 log
+800 trigger 0 1
+950 trigger 0 0
+955 tap X
+980 tap Y
+1000 tap RB
+1020 charm
+1030 shot evo2_02_leech_bodyslam.png
+1040 quit

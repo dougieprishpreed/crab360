@@ -5,6 +5,7 @@
 #include "../../../../engine/data/assets.h"
 #include <string.h>
 #include "../charm.h"
+#include "../passive_charm.h"
 #include "../../statuses/status_controller.h"
 #include "../../../core/spawning_pool.h"
 #include "../../ai/pack.h"
@@ -123,6 +124,21 @@ void NavMeshController::SetMovementType(int value) {
 
 bool NavMeshController::IsOnNavMesh() const { return _navMeshAgent && _navMeshAgent->isOnNavMesh(); }
 u32 NavMeshController::AreaMask() const { return _navMeshAgent ? _navMeshAgent->areaMask : 0; }
+
+bool NavMeshController::SamplePosition(const Vec2& position, Vec2& hitPosition, float maxDistanceOverride, const u32* areaMaskOverride) const {
+    hitPosition = Vec2(0, 0);
+    if (position.x != position.x || position.y != position.y) {
+        CRAB_LOG("[NavMeshController] SamplePosition position was NaN\n");
+        return false;
+    }
+    if (!_navMeshAgent) return false;
+    u32 mask = areaMaskOverride ? *areaMaskOverride : _navMeshAgent->areaMask;
+    float maxDistance = maxDistanceOverride >= 0 ? maxDistanceOverride : _navMeshAgent->height + _navMeshAgent->height;
+    NavHit hit;
+    if (!NavGrid::get().samplePosition(position, maxDistance, mask, hit)) return false;
+    hitPosition = hit.position;
+    return true;
+}
 
 bool NavMeshController::CalculatePath(const Vec2& ownerPosition, const Vec2& targetPosition, std::vector<Vec2>& path,
                                       const u32* areaMaskOverride) const {
@@ -564,21 +580,6 @@ int DropItemsOnDeath::DropItems() {
     return made;
 }
 
-// ======================================================================= EnemyPassiveCharmController
-CRAB_DEFINE_COMPONENT(EnemyPassiveCharmController, Component)
-CRAB_REGISTER_SCRIPT(EnemyPassiveCharmController, "World.Characters.EnemyPassiveCharmController")
-
-void EnemyPassiveCharmController::load(LoadContext& ctx, const Node& d) {
-    static const Key kS("_statusVisuals"), kI("_interactableRoot");
-    _statusVisuals = ctx.gameObject(d[kS]);
-    _interactableRoot = ctx.gameObject(d[kI]);
-}
-
-void EnemyPassiveCharmController::awake() {
-    if (_statusVisuals.valid()) _statusVisuals->setActive(false);
-    if (_interactableRoot.valid()) _interactableRoot->setActive(false);
-}
-
 // ======================================================================= BasicEnemyCharacter
 CRAB_DEFINE_COMPONENT(BasicEnemyCharacter, StatCharacter)
 CRAB_REGISTER_SCRIPT(BasicEnemyCharacter, "World.Characters.Enemies.BasicEnemyCharacter")
@@ -590,6 +591,44 @@ BasicEnemyCharacter::BasicEnemyCharacter()
       m_regionBound(false), m_deathTime(-1) {}
 
 BasicEnemyCharacter::~BasicEnemyCharacter() {}
+
+// the player's hits on a tracked enemy gain the tracked damage bonus (of the requested damage)
+float BasicEnemyCharacter::ModifyPreHit(float originalDamage, float currentDamage, GameObject* instigator) {
+    if (!(0.0f < currentDamage) || !PlayerCharacter::IsPlayerAlive() || !instigator) return currentDamage;
+    if (!Status().HasStatus(Status_Tracked)) return currentDamage;
+    IAttackableEntity* attacker = try_get_attackable(instigator);
+    if (!attacker || !attacker->IsCharmedByPlayer()) return currentDamage;
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return currentDamage;
+    return crab_max(0.0f, (ws->TrackedEnemiesDamageMultiplier - 1.0f) * originalDamage) + currentDamage;
+}
+
+// the player's hits gain the AdditionalDamageToAlphas bonus
+float BasicEnemyCharacter::CheckIfPlayerIsAttackingWithSpecialModifiers(float originalDamage, float currentDamage, GameObject* instigator) {
+    if (!(0.0f < currentDamage) || !PlayerCharacter::IsPlayerAlive() || !instigator) return currentDamage;
+    IAttackableEntity* attacker = try_get_attackable(instigator);
+    if (!attacker || !attacker->IsPlayer()) return currentDamage;
+    PlayerStats* ps = PlayerStats::Instance();
+    if (!ps) return currentDamage;
+    return crab_max(0.0f, (ps->AdditionalDamageToAlphas.value() - 1.0f) * originalDamage) + currentDamage;
+}
+
+static EnemyPassiveCharmController* passive_charm_of(AIDetectionController* ai) {
+    EnemyCharmController* cc = ai ? ai->enemyCharmController() : 0;
+    return cc ? cc->PassiveCharmController() : 0;
+}
+
+void BasicEnemyCharacter::onStatusAdded(int s) {
+    StatCharacter::onStatusAdded(s);
+    if (s == Status_PassiveCharmChance)
+        if (EnemyPassiveCharmController* p = passive_charm_of(_aiDetectionController)) p->SetIsPassiveCharmable(true);
+}
+
+void BasicEnemyCharacter::onStatusRemoved(int s) {
+    StatCharacter::onStatusRemoved(s);
+    if (s == Status_PassiveCharmChance)
+        if (EnemyPassiveCharmController* p = passive_charm_of(_aiDetectionController)) p->SetIsPassiveCharmable(false);
+}
 
 void BasicEnemyCharacter::load(LoadContext& ctx, const Node& d) {
     StatCharacter::load(ctx, d);
@@ -624,6 +663,10 @@ void BasicEnemyCharacter::Initialization() {
     if (CharacterHealth) {
         CharacterHealth->OnDeath.add<BasicEnemyCharacter, &BasicEnemyCharacter::onHealthDeath>(this);
         CharacterHealth->OnTookHit.add<BasicEnemyCharacter, &BasicEnemyCharacter::onTookHit>(this);
+        // C#-ok: IsUsingGenetic (PENDING genetics: an alpha also registers CheckIfPlayerIsAttackingWithSpecialModifiers
+        // under genetic 6)
+        std::vector<IPreHitModifier*>& preHit = CharacterHealth->OnPreHit;
+        if (std::find(preHit.begin(), preHit.end(), static_cast<IPreHitModifier*>(this)) == preHit.end()) preHit.push_back(this);
     }
     if (GridCellTrackable() && !m_regionBound) {
         GridCellTrackable()->OnCurrentRegionChanged.add<BasicEnemyCharacter, &BasicEnemyCharacter::OnCurrentRegionChanged>(this);

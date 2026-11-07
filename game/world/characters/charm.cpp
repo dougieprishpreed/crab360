@@ -1,6 +1,7 @@
 #include "charm.h"
 #include "stat_character.h"
 #include "enemies/enemies.h"
+#include "passive_charm.h"
 #include "../ai/ai_detection.h"
 #include "../ai/pack.h"
 #include "../../meta/challenges.h"

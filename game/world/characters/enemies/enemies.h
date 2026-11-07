@@ -99,6 +99,8 @@ public:
     u32 AreaMask() const;
     // NavMesh.CalculatePath with the agent's area mask: true only for a complete path
     bool CalculatePath(const Vec2& ownerPosition, const Vec2& targetPosition, std::vector<Vec2>& path, const u32* areaMaskOverride = 0) const;
+    // NavMesh.SamplePosition with the agent's area mask, within twice its height unless given (maxDistanceOverride < 0)
+    bool SamplePosition(const Vec2& position, Vec2& hitPosition, float maxDistanceOverride = -1, const u32* areaMaskOverride = 0) const;
     float RemainingDistance() const;
     float StoppingDistance() const;
     Vec2 Destination() const;
@@ -248,19 +250,9 @@ private:
     bool m_bound, m_dropped;
 };
 
-// World.Characters.EnemyPassiveCharmController: passive charming is not ported yet;
-// keeps the interaction prompt / chance visuals hidden.
-class EnemyPassiveCharmController : public Component {
-    CRAB_DECLARE_COMPONENT(EnemyPassiveCharmController)
-public:
-    void load(LoadContext& ctx, const Node& d);
-    void awake();
-private:
-    Ref<GameObject> _statusVisuals, _interactableRoot;
-};
 
 // ------------------------------------------------------------------ character
-class BasicEnemyCharacter : public StatCharacter {
+class BasicEnemyCharacter : public StatCharacter, public IPreHitModifier {
     CRAB_DECLARE_COMPONENT(BasicEnemyCharacter)
 public:
     BasicEnemyCharacter();
@@ -270,6 +262,13 @@ public:
     void start();
     void onDestroy();
     void Initialization();
+    // C#: CheckForTargetedDamageIncrease (Health.OnPreHit, registered in Initialization): a tracked enemy takes more
+    // from the player
+    float ModifyPreHit(float originalDamage, float currentDamage, GameObject* instigator);
+    float CheckIfPlayerIsAttackingWithSpecialModifiers(float originalDamage, float currentDamage, GameObject* instigator);
+    // C#: AEnemyCharacter.DoAddStatus, AEnemyCharacter.DoRemoveStatus (the passive charm offer opens and closes)
+    void onStatusAdded(int s);
+    void onStatusRemoved(int s);
     AEntityStats* EntityStats() { return &m_stats; }
     EnemyStats& Stats() { return m_stats; }
     void SetupInitialStats();

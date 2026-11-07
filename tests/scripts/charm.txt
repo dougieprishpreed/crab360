@@ -1,0 +1,15 @@
+# Charming check (crab360 <GameData> --headless --script tests/scripts/charm.txt)
+# title -> new run -> waits for enemies, offers the nearest one as passively charmable, accepts it, checks the ally
+# count and the stats it lends.
+70 tap A
+170 tap A
+900 charm
+905 offercharm
+910 charm
+960 shot charm_01_offered.png
+970 acceptcharm
+980 charm
+1040 shot charm_02_ally.png
+1600 charm
+1610 shot charm_03_later.png
+1620 quit

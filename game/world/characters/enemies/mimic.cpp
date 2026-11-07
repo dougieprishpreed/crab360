@@ -2,6 +2,7 @@
 #include "enemies.h"
 #include "../stat_character.h"
 #include "../charm.h"
+#include "../passive_charm.h"
 #include "../../ai/ai_detection.h"
 #include "../../ai/pack.h"
 #include "../../items/items.h"
@@ -14,6 +15,11 @@
 #include "../../../../engine/physics2d/physics2d.h"
 
 namespace crab {
+
+static EnemyPassiveCharmController* passive_charm_of_mimic(AIDetectionController* ai) {
+    EnemyCharmController* cc = ai ? ai->enemyCharmController() : 0;
+    return cc ? cc->PassiveCharmController() : 0;
+}
 
 static u32 is_hiding_animator_hash() { static const u32 h = crc32_str("IsHiding"); return h; }
 
@@ -188,7 +194,7 @@ void MimicAsFruit::StartHidingAsAnIndividual() {
     nav->StopCurrentMovement();
     nav->DisableMovement(this);
     e->RegisterVisibilityCloaker(this);
-    // PENDING passive charming: EnemyPassiveCharmController.RegisterPassiveCharmingCloaker(this)
+    if (EnemyPassiveCharmController* p = passive_charm_of_mimic(_aiDetectionController)) p->RegisterPassiveCharmingCloaker(this);
     SetPrimaryAttackPermitted(false);
     _aiDetectionController->SetPreventFleeing(true);
     if (ACharacterThermometer* t = e->Thermometer()) t->RegisterTemperatureDamageCloaker(this);
@@ -230,6 +236,7 @@ void MimicAsFruit::StopHidingAsAnIndividual(IAttackableEntity* entityToDrawAtten
     if (!_mimicAsFruitData) return;
     _timeToNextEvaluateHiding = Time::time + _mimicAsFruitData->_minTimeBetweenHiding;
     e->UnregisterVisibilityCloaker(this);
+    if (EnemyPassiveCharmController* p = passive_charm_of_mimic(_aiDetectionController)) p->UnregisterPassiveCharmingCloaker(this);
     SetPrimaryAttackPermitted(true);
     _aiDetectionController->SetPreventFleeing(false);
     if (ACharacterThermometer* t = e->Thermometer()) t->UnregisterTemperatureDamageCloaker(this);

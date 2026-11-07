@@ -9,6 +9,10 @@
 #include "../damage/damage_status.h"
 #include "../items/items.h"
 #include "../../meta/challenges.h"
+#include "../stats/world_stats.h"
+#include "../world_events.h"
+#include "../characters/attackable.h"
+#include "../characters/player_charm.h"
 
 namespace crab {
 
@@ -439,6 +443,262 @@ float BodySlam_EvoAbility::GetCurrentCustomDamageValue() const {
     float addon = GetValueForCurrentLevel(m_data[kHp]);
     AEntityStats* st = sc->EntityStats();
     return st ? st->MaxHp.value() * addon + base : base;
+}
+
+// ======================================================================= Spur_EvoAbility
+CRAB_DEFINE_COMPONENT(Spur_EvoAbility, AAttackEvolutionAbility)
+CRAB_REGISTER_SCRIPT(Spur_EvoAbility, "World.Evolutions.Abilities.Attacks.Spur_EvoAbility")
+
+void Spur_EvoAbility::OnLinkedToNewWeapon() {
+    AAttackEvolutionAbility::OnLinkedToNewWeapon();
+    EICCharacterAttack* w = CurrentLinkedWeapon();
+    StatCharacter* owner = w ? w->StatCharacterOwner() : 0;
+    if (!owner) return;
+    if (CharacterAttackManager* am = owner->AttackManager()) {
+        // C#-ok: bound with priority 0x7ffffff5 (after the other listeners); the port's events run in binding order
+        if (m_boundManager.get() != am) {
+            if (CharacterAttackManager* old = m_boundManager.get())
+                old->OnBeforeAttack.remove<Spur_EvoAbility, &Spur_EvoAbility::OnBeforeAttack>(this);
+            am->OnBeforeAttack.add<Spur_EvoAbility, &Spur_EvoAbility::OnBeforeAttack>(this);
+            m_boundManager = am;
+        }
+    }
+    if (CurrentLevel() > 0) RefreshSpecializationData();
+}
+
+void Spur_EvoAbility::OnUnlinkedFromOldWeapon() {
+    AAttackEvolutionAbility::OnUnlinkedFromOldWeapon();
+    unbindWeapon();
+    EICCharacterAttack* w = CurrentLinkedWeapon();
+    if (!w) return;
+    if (AAttackHandler* h = dynamic_cast<AAttackHandler*>(w->HandleWeapon())) h->CurrentWeapon = 0;
+    if (CurrentLevel() > 0) unlistenForHits();
+    TryRestoreAttackAnimationType();
+}
+
+// _linkedWeaponEventBinder.UnBindAll
+void Spur_EvoAbility::unbindWeapon() {
+    if (CharacterAttackManager* am = m_boundManager.get())
+        am->OnBeforeAttack.remove<Spur_EvoAbility, &Spur_EvoAbility::OnBeforeAttack>(this);
+    m_boundManager.reset();
+    if (m_boundMp) WorldEvents::NumMutagenPointsAvailableChanged.remove<Spur_EvoAbility, &Spur_EvoAbility::OnMpChangedChanged>(this);
+    m_boundMp = false;
+}
+
+void Spur_EvoAbility::onDestroy() {
+    unbindWeapon();
+    unlistenForHits();
+    AAttackEvolutionAbility::onDestroy();
+}
+
+void Spur_EvoAbility::listenForHits() {
+    unlistenForHits();
+    if (AAttackHandler* h = LinkedHandler()) {
+        h->OnDealtDamage.add<Spur_EvoAbility, &Spur_EvoAbility::OnDealtDamage>(this);
+        m_hitHandler = h;
+    }
+}
+
+void Spur_EvoAbility::unlistenForHits() {
+    if (AAttackHandler* h = m_hitHandler.get()) h->OnDealtDamage.remove<Spur_EvoAbility, &Spur_EvoAbility::OnDealtDamage>(this);
+    m_hitHandler.reset();
+}
+
+void Spur_EvoAbility::DoSetSpecialization(int specializationAbilityId) {
+    AAttackEvolutionAbility::DoSetSpecialization(specializationAbilityId);
+    RefreshSpecializationData();
+}
+
+void Spur_EvoAbility::RefreshSpecializationData() {
+    static const Key kCharm("_trackedEnemyCharmChanceMultiplierPerLevel");
+    if (!CurrentLinkedWeapon()) return;
+    unlistenForHits();
+    if (SpecializationAbilityId() == SpecId_Spur_Marking) {
+        WorldStats* ws = WorldStats::Instance();
+        if (!ws) return;
+        ws->TrackedEnemiesCharmMultiplier = GetValueForCurrentLevel(m_data[kCharm]);
+        listenForHits();
+    }
+    if (SpecializationAbilityId() == SpecId_Spur_Primal) {
+        // C#-ok: bound with priority 1000 through _linkedWeaponEventBinder
+        if (!m_boundMp) {
+            WorldEvents::NumMutagenPointsAvailableChanged.add<Spur_EvoAbility, &Spur_EvoAbility::OnMpChangedChanged>(this);
+            m_boundMp = true;
+        }
+        OnDamageChanged();
+    }
+}
+
+// Spur fires along with every other non-ultimate attack: the other attack keeps the animation (Spur's handler gives
+// up its animation type until Spur's own attack comes round again)
+void Spur_EvoAbility::OnBeforeAttack(EICCharacterAttack* characterAttack) {
+    if (!characterAttack || !characterAttack->IsConsideredAnActualAttack) return;
+    if (EEvolutionAbilityIdExt::IsUltimateAttack(characterAttack->PlayerAttackAbilityId())) return;
+    if (characterAttack->PlayerAttackAbilityId() == AttackId_Spur) {
+        TryRestoreAttackAnimationType();
+        return;
+    }
+    EICCharacterAttack* w = CurrentLinkedWeapon();
+    AAttackHandler* h = w ? w->AttackHandler() : 0;
+    if (h && h->MainAttackTypeAnimationToPlay != 0) {
+        _mainAttackTypeAnimationToPlay = h->MainAttackTypeAnimationToPlay;
+        h->MainAttackTypeAnimationToPlay = 0;
+    }
+    AAttackHandler* spurHandler = w ? dynamic_cast<AAttackHandler*>(w->HandleWeapon()) : 0;
+    if (!spurHandler) return;
+    spurHandler->ForceAllowAbilityToBeAuthorised = true;
+    spurHandler->ShootStop();
+    spurHandler->ShootStart();
+    spurHandler->ForceAllowAbilityToBeAuthorised = false;
+}
+
+// Marking: what the spur hits becomes tracked (unless the player already charmed it)
+void Spur_EvoAbility::OnAttackedEnemy(Health* targetHealth) {
+    if (!targetHealth || !targetHealth->IsAlive()) return;
+    IAttackableEntity* e = 0;
+    for (Transform* t = targetHealth->gameObject()->transform(); t && !e; t = t->parent())
+        e = t->gameObject()->getInterface<IAttackableEntity>();
+    if (!e || e->IsCharmedByPlayer()) return;
+    StatCharacter* sc = e->EntityStatCharacter();
+    if (sc) sc->Status().AddStatus(Status_Tracked, PlayerCharacter::Instance());
+}
+
+void Spur_EvoAbility::OnMpChangedChanged(int, int) {
+    Vec2 range = GetDamageRangeForCurrentAttack();
+    if (EICCharacterAttack* w = CurrentLinkedWeapon()) w->SetDamage(range);
+}
+
+// Primal: each unspent mutagen point adds to the kick's damage
+float Spur_EvoAbility::GetCurrentCustomDamageValue() const {
+    static const Key kMode("_attackMainDamageMode"), kMp("_spurExtraDamagePerMpPerLevel");
+    StatCharacter* sc = statCharacter();
+    if (!sc) return 0;
+    float base = sc->CalculateDamageValue(CurrentLinkedWeapon(), AttackDamage_Physical, m_data[kMode].asInt(), 0);
+    if (SpecializationAbilityId() != SpecId_Spur_Primal) return base;
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return 0;
+    float mult = (float)ws->CurrentNumMutagenPoints * GetValueForCurrentLevel(m_data[kMp]) + 1.0f;
+    return base * (mult < 1.0f ? 1.0f : mult);
+}
+
+void Spur_EvoAbility::TryRestoreAttackAnimationType() {
+    if (!_mainAttackTypeAnimationToPlay) return;
+    EICCharacterAttack* w = CurrentLinkedWeapon();
+    AAttackHandler* h = w ? w->AttackHandler() : 0;
+    if (h && h->MainAttackTypeAnimationToPlay == 0) {
+        h->MainAttackTypeAnimationToPlay = _mainAttackTypeAnimationToPlay;
+        _mainAttackTypeAnimationToPlay = 0;
+    }
+}
+
+void Spur_EvoAbility::DoResetToInitialLevel() {
+    AAttackEvolutionAbility::DoResetToInitialLevel();
+    if (WorldStats* ws = WorldStats::Instance()) ws->TrackedEnemiesCharmMultiplier = 1;
+}
+
+// ======================================================================= ToeBeans_EvoAbility
+CRAB_DEFINE_COMPONENT(ToeBeans_EvoAbility, AAttackEvolutionAbility)
+CRAB_REGISTER_SCRIPT(ToeBeans_EvoAbility, "World.Evolutions.Abilities.Attacks.ToeBeans_EvoAbility")
+
+void ToeBeans_EvoAbility::OnAddedLevel(int rarity) {
+    static const Key kCharm("_charmChanceIncreasePerLevel");
+    AAttackEvolutionAbility::OnAddedLevel(rarity);
+    _charmChanceIncrease = GetValueForCurrentLevel(m_data[kCharm]);
+}
+
+// only the player's toe beans charm: hits are listened to and the attack's end settles the failed charms
+void ToeBeans_EvoAbility::OnLinkedToNewWeapon() {
+    AAttackEvolutionAbility::OnLinkedToNewWeapon();
+    unbindWeapon();
+    EICCharacterAttack* w = CurrentLinkedWeapon();
+    StatCharacter* owner = w ? w->StatCharacterOwner() : 0;
+    if (!owner || !owner->IsPlayerCharacter()) return;
+    if (AAttackHandler* h = LinkedHandler()) {
+        h->OnDealtDamage.add<ToeBeans_EvoAbility, &ToeBeans_EvoAbility::OnDealtDamage>(this);
+        m_hitHandler = h;
+    }
+    AAttackHandler* handler = w->AttackHandler();
+    // C#-ok: _linkedWeaponEventBinder (Bind priority 1000; removed in unbindWeapon)
+    if (CharacterAttackManager* am = handler ? handler->AttackManager() : 0) {
+        am->OnAfterAttack.add<ToeBeans_EvoAbility, &ToeBeans_EvoAbility::OnAfterAttack>(this);
+        m_boundManager = am;
+    }
+}
+
+void ToeBeans_EvoAbility::OnUnlinkedFromOldWeapon() {
+    AAttackEvolutionAbility::OnUnlinkedFromOldWeapon();
+    unbindWeapon();
+    _enemiesToDamage.clear();
+}
+
+void ToeBeans_EvoAbility::unbindWeapon() {
+    if (AAttackHandler* h = m_hitHandler.get()) h->OnDealtDamage.remove<ToeBeans_EvoAbility, &ToeBeans_EvoAbility::OnDealtDamage>(this);
+    if (CharacterAttackManager* am = m_boundManager.get()) am->OnAfterAttack.remove<ToeBeans_EvoAbility, &ToeBeans_EvoAbility::OnAfterAttack>(this);
+    m_hitHandler.reset();
+    m_boundManager.reset();
+}
+
+void ToeBeans_EvoAbility::onDestroy() {
+    unbindWeapon();
+    AAttackEvolutionAbility::onDestroy();
+}
+
+// a hit charms the enemy, or marks it to be hurt when the attack ends
+void ToeBeans_EvoAbility::OnAttackMade(Health* enemyHealth) {
+    if (!enemyHealth || !(0.0f < enemyHealth->CurrentHealth)) return;
+    AIDetectionController* ai = enemyHealth->getComponentInParent<AIDetectionController>();
+    if (!ai) return;
+    if (TryCharm(ai)) return;
+    for (u32 i = 0; i < _enemiesToDamage.size(); ++i)
+        if (_enemiesToDamage[i].get() == enemyHealth) return;
+    _enemiesToDamage.push_back(Ref<Health>(enemyHealth));
+}
+
+bool ToeBeans_EvoAbility::TryCharm(AIDetectionController* aiController) {
+    if (!aiController || aiController->IsCharmedByPlayer()) return false;
+    PlayerCharmController* charm = player_charm_controller();
+    return charm && charm->TryCharm(aiController, _charmChanceIncrease, false);
+}
+
+void ToeBeans_EvoAbility::OnAfterAttack(EICCharacterAttack* attack) {
+    if (!attack || attack->PlayerAttackAbilityId() != AttackId_ToeBeans) return;
+    for (u32 i = 0; i < _enemiesToDamage.size(); ++i) DamageEnemy(_enemiesToDamage[i].get());
+    _enemiesToDamage.clear();
+}
+
+void ToeBeans_EvoAbility::DamageEnemy(Health* enemyHealth) {
+    static const Key kMult("_failedCharmDamageMultiplierPerLevel"), kType("_attackDamageType"), kMode("_attackMainDamageMode");
+    if (!enemyHealth || enemyHealth->CurrentHealth <= 0) return;
+    Vec2 mult = GetRangeValueForCurrentLevel(m_data[kMult], Vec2(1, 1));
+    StatCharacter* sc = statCharacter();
+    if (!sc) return;
+    float base = sc->CalculateDamageValue(CurrentLinkedWeapon(), m_data[kType].asInt(), m_data[kMode].asInt(), this);
+    float lo = mult.x * base, hi = crab_max(mult.y * base, lo);
+    float damage = Random::range(lo, hi);
+    CharacterAttackManager* am = sc->AttackManager();
+    if (!am || !enemyHealth->CanTakeDamageThisFrame()) return;
+    enemyHealth->Damage(am->GlobalAttackDamageMultiplier * damage, CharacterGameObject(), 0.5f, 0, Vec3());
+}
+
+Vec2 ToeBeans_EvoAbility::GetDamageRangeForFailedCharmAttack() const {
+    static const Key kMult("_failedCharmDamageMultiplierPerLevel"), kType("_attackDamageType"), kMode("_attackMainDamageMode");
+    Vec2 mult = GetRangeValueForCurrentLevel(m_data[kMult], Vec2(1, 1));
+    StatCharacter* sc = statCharacter();
+    if (!sc) return mult;
+    float base = sc->CalculateDamageValue(CurrentLinkedWeapon(), m_data[kType].asInt(), m_data[kMode].asInt(), this);
+    return Vec2(mult.x * base, mult.y * base);
+}
+
+// the failed charm's blow (custom damage) is the crab's Social stat
+float ToeBeans_EvoAbility::GetCurrentCustomDamageValue() const {
+    PlayerStats* ps = PlayerStats::Instance();
+    return ps ? ps->Social.value() : 0;
+}
+
+void ToeBeans_EvoAbility::DoResetToInitialLevel() {
+    AAttackEvolutionAbility::DoResetToInitialLevel();
+    _charmChanceIncrease = 0;
+    _enemiesToDamage.clear();
 }
 
 } // namespace crab

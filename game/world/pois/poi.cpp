@@ -18,6 +18,8 @@
 #include "../../ui/ui_common.h"
 #include "../heat_and_cold/thermometer.h"
 #include "../../meta/challenges.h"
+#include "../world_helpers.h"
+#include "../../settings/game_settings.h"
 #include "../../tde/temporary_damage_resistance.h"
 #include "../../../engine/anim/animator.h"
 #include "../../../engine/physics2d/physics2d.h"
@@ -234,7 +236,7 @@ void IncreaseStat_PoiChoiceData::AccountForSize(std::vector<StatIncreaseInfo>& s
 }
 
 void IncreaseStat_PoiChoiceData::DoApply() {
-    // C#-ok: IsUsingGenetic, StringBuilder, AppendLine, TriggerStatChanged, GenericFloatingTextInfo, _popupTextLevel (PENDING genetics' Opportunistic (doubles the deltas) and the stat change popup text)
+    // C#-ok: IsUsingGenetic (PENDING genetics' Opportunistic: doubles the deltas)
     PlayerStats* entityStats = PlayerStats::Instance();
     std::vector<StatIncreaseInfo> stats(_statsToAffect.begin(), _statsToAffect.end());
     if (_applyMode == ApplyToAll) {
@@ -244,13 +246,21 @@ void IncreaseStat_PoiChoiceData::DoApply() {
         int number = rnd.nextInt(_numberOfStatsToApplyMin, _numberOfStatsToApplyMax + 1);
         AccountForWounded(stats);
         shuffle_deterministic(stats, rnd);
-        while ((int)stats.size() > number) stats.pop_back();
+        while ((int)stats.size() > number) stats.erase(stats.begin());
     } else {
         CRAB_LOG("[IncreaseStat_PoiChoiceData] Doesn't support EApplyMode %d\n", _applyMode);
         return;
     }
     AccountForSize(stats);
-    for (u32 i = 0; i < stats.size(); ++i) stats[i].applyTo(entityStats);
+    std::string builder;
+    for (u32 i = 0; i < stats.size(); ++i) {
+        stats[i].ApplyToStats(entityStats, &builder);
+        builder += '\n';
+    }
+    PlayerCharacter* player = PlayerCharacter::Instance();
+    if (Settings::PopupTextLevel() > PopupText_None && player)
+        if (GenericFloatingTextInfo* info = player->gameObject()->getComponentInChildren<GenericFloatingTextInfo>(true))
+            info->TriggerStatChanged(builder, true);
 }
 
 // ======================================================================= TemporaryResistance

@@ -65,7 +65,7 @@ void EntityStatChanger_EntityDataModifier::load(const Node& d) {
 
 void EntityStatChanger_EntityDataModifier::ModifyData(AEntityStats* stats, int targetCharacterType) const {
     if (_targetCharacterType != targetCharacterType) return;
-    for (u32 i = 0; i < _statsToAffect.size(); ++i) _statsToAffect[i].applyTo(stats);
+    for (u32 i = 0; i < _statsToAffect.size(); ++i) _statsToAffect[i].ApplyToStats(stats);
 }
 
 CRAB_DEFINE_SO(EntityDataModifierData, ScriptableObject)
@@ -143,7 +143,7 @@ void EnemyStatsProgressionThroughRunData::EnemyProgressionStatChange::ApplyTo(AI
     info.StatToAffect = (EStat)_stat;
     info.StatValueType = (EStatIncreaseType)_statValueType;
     info.DeltaFlatValue = info.DeltaPercentageValue = delta;
-    info.applyTo(instanceStats);
+    info.ApplyToStats(instanceStats);
 }
 
 void EnemyStatsProgressionThroughRunData::load(const Node& d) {
