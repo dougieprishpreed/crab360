@@ -14,6 +14,7 @@
 #include "../../navigation/nav_grid.h"
 #include "../../time/time_manager.h"
 #include "../../stats/world_stats.h"
+#include "../../mapgen/terraform.h"
 #include "../../evolutions/evolution.h"
 #include "../../../feedbacks/mmf.h"
 #include "../../../meta/challenges.h"
@@ -902,7 +903,7 @@ EnemyDirector::EnemyDirector()
       HasSpawnedInitialWaveOfEnemies(false), PlayerHasTracker(false), BossSpawnedTime(0), ForcePreventDroppingBossFruit(false), ProtectBossDurationTimeAfterSpawn(0),
       ProtectBossDurationTimeAfterEnragement(0), WasFinalBossDeathCausedByMeteor(false), IsInFinalBossFight(false), _enemyParentTransform(0),
       _timeBetweenAiUpdates(0.075f), _extinctionLevelToForceAttackPlayerOnSight(1), _playerMovementPredictionStrength(0), _isSpawnListDirty(false),
-      m_bossGeneratorSeeded(false), m_enemyToBossGeneratorSeeded(false),
+      m_bossGeneratorSeeded(false), m_enemyToBossGeneratorSeeded(false), m_terraformingSeeded(false),
       _fightingAreaGridCellsWidth(9), _fightingAreaGridCellsHeight(9), _bossFruitDropRadius(1), _pursueDynamicLookAheadLimitedRangeDuringBossCombat(0.5f),
       _initialPursueDynamicLookAheadValue(0), _triggerRealBossState(TriggerBoss_NotStarted), _remainingTimeBeforeForceSpawningBoss(0),
       _bossTimeOutOrDeathResult(BossResult_Nothing), _bossTimeoutDuration(0), _bossRequestStartTime(0), _isBossCountdownTicking(false),
@@ -1345,6 +1346,15 @@ SeedIndexRandom& EnemyDirector::bossGeneratorRandom() {
     return m_bossGeneratorRandomValue;
 }
 
+SeedIndexRandom& EnemyDirector::terraformingRandom() {
+    if (!m_terraformingSeeded) {
+        static const int IDX_TERRAFORMING[] = { 120, 261, 1 };
+        m_terraformingRandomValue.init(RunSeed::current(), IDX_TERRAFORMING, 3);
+        m_terraformingSeeded = true;
+    }
+    return m_terraformingRandomValue;
+}
+
 SeedIndexRandom& EnemyDirector::enemyToBossGeneratorRandom() {
     if (!m_enemyToBossGeneratorSeeded) {
         static const int IDX_ENEMY_TO_BOSS[] = { 6, 2, 5, 12 };
@@ -1506,52 +1516,83 @@ public:
             return afterSpawn(d);
         case 2:
             return waitForTime(d);
+        case 3:
+            return afterTerraform(d);
         }
         return false;
     }
 private:
+    // each boss in turn: a real boss of a fight first reshapes the arena with one of its terraform patterns (a pattern for
+    // two real bosses when the fight has a second one), waiting for that to finish
     bool spawnNext(EnemyDirector* d) {
         while (m_i < (int)m_bosses.size()) {
             const BossSpawnInfo& info = m_bosses[m_i];
-            ObjRef prefab;
-            if (!d->TryGetEnemyCharacterPrefab(info.BossArchetype, EnemyRank_Alpha, info.ShinyState, prefab)) {
+            if (!d->TryGetEnemyCharacterPrefab(info.BossArchetype, EnemyRank_Alpha, info.ShinyState, m_prefab)) {
                 CRAB_LOG("EnemyDirector: no boss prefab for %d\n", info.BossArchetype);
                 return false;
             }
             if (!m_isWildBoss) {
                 // the ring of a lone boss may be sized by the boss
-                // PENDING terraforming: TerraformPatternsDataContainer / MapGenerator.Terraform reshape the arena first
-                Node prefabBoss = boss_entity_on_prefab(prefab);
-                static const Key kOverride("_overrideRingSize"), kRing("_overwrittenRingSize"), kX("x"), kY("y");
+                Node prefabBoss = boss_entity_on_prefab(m_prefab);
+                static const Key kOverride("_overrideRingSize"), kRing("_overwrittenRingSize"), kX("x"), kY("y"),
+                    kPatterns("_possibleTerraformPatternsDatas");
                 if (m_bosses.size() == 1 && prefabBoss.valid() && prefabBoss[kOverride].asBool()) {
                     m_ringW = prefabBoss[kRing][kX].asInt();
                     m_ringH = prefabBoss[kRing][kY].asInt();
                 }
+                TerraformPatternsDataContainer* patterns = prefabBoss.valid() ? load_so<TerraformPatternsDataContainer>(prefabBoss[kPatterns]) : 0;
+                MapGenerator* mg = MapGenerator::instance();
+                if (patterns && !boss_is_baby_boss(info.BossArchetype) && mg) {
+                    bool isDualBoss = m_bosses.size() >= 2 && !boss_is_baby_boss(m_bosses[1].BossArchetype);
+                    TerraformPatternData* pattern = patterns->GetRandomTerraformPattern(d->terraformingRandom(), isDualBoss);
+                    if (mg->Terraform(pattern, m_centerOfArena, m_ringW + 1, m_ringH + 1)) {
+                        state = 3;
+                        waitFrame();
+                        return true;
+                    }
+                }
             }
-            EnemySpawnInfo spawn;
-            spawn.cell = m_targetSpawnCell;
-            spawn.archetype = info.BossArchetype;
-            spawn.rank = EnemyRank_Alpha;
-            spawn.shiny = info.ShinyState;
-            BasicEnemyCharacter* e = d->CreateEnemy(spawn, true);
-            if (!e) {
-                CRAB_LOG("EnemyDirector: unable to spawn boss %d\n", info.BossArchetype);
-                ++m_i;
-                continue;
-            }
-            m_instance = e->getComponent<BossEntity>();
-            BossEntity* boss = m_instance.get();
-            if (!boss) { ++m_i; continue; }
-            if (!m_isWildBoss) {
-                d->_currentActiveBosses.push_back(Ref<BossEntity>(boss));
-                if (d->ProtectBossDurationTimeAfterSpawn > 0) e->Status().AddStatusForTime(Status_Shielded, d, d->ProtectBossDurationTimeAfterSpawn, e);
-            }
-            boss->InitializeBoss(m_isWildBoss);
-            state = 1;
+            if (createBoss(d)) return true;
+        }
+        return finish(d);
+    }
+    // the arena is ready: the boss itself (false when it could not be made: the next one is up)
+    bool createBoss(EnemyDirector* d) {
+        const BossSpawnInfo& info = m_bosses[m_i];
+        EnemySpawnInfo spawn;
+        spawn.cell = m_targetSpawnCell;
+        spawn.archetype = info.BossArchetype;
+        spawn.rank = EnemyRank_Alpha;
+        spawn.shiny = info.ShinyState;
+        BasicEnemyCharacter* e = d->CreateEnemy(spawn, true);
+        if (!e) {
+            CRAB_LOG("EnemyDirector: unable to spawn boss %d\n", info.BossArchetype);
+            ++m_i;
+            return false;
+        }
+        m_instance = e->getComponent<BossEntity>();
+        BossEntity* boss = m_instance.get();
+        if (!boss) {
+            ++m_i;
+            return false;
+        }
+        if (!m_isWildBoss) {
+            d->_currentActiveBosses.push_back(Ref<BossEntity>(boss));
+            if (d->ProtectBossDurationTimeAfterSpawn > 0) e->Status().AddStatusForTime(Status_Shielded, d, d->ProtectBossDurationTimeAfterSpawn, e);
+        }
+        boss->InitializeBoss(m_isWildBoss);
+        state = 1;
+        waitFrame();
+        return true;
+    }
+    bool afterTerraform(EnemyDirector* d) {
+        MapGenerator* mg = MapGenerator::instance();
+        if (mg && mg->IsTerraforming()) {
             waitFrame();
             return true;
         }
-        return finish(d);
+        if (createBoss(d)) return true;
+        return spawnNext(d);
     }
     // the main boss of a multi-boss fight and the extra bosses get their health scaled
     bool afterSpawn(EnemyDirector* d) {
@@ -1624,6 +1665,7 @@ private:
     int m_ringW, m_ringH;
     int m_i;
     Ref<BossEntity> m_instance, m_mainBoss;
+    ObjRef m_prefab;
     int m_bossGroup;
 };
 

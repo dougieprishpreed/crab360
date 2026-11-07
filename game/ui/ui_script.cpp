@@ -320,6 +320,11 @@ bool ui_script_pre_frame(int frame) {
             }
             if (e) s_enemy = e;
             CRAB_LOG("script[%d]: spawn %s: %s\n", frame, c.args[0].c_str(), e ? e->gameObject()->name().c_str() : "failed");
+        } else if (c.cmd == "boss" && c.args.size() >= 1) {
+            // boss A [B]: debug, a boss fight against EBoss A (and B) starts above the player
+            std::vector<BossSpawnInfo> bosses;
+            for (u32 i = 0; i < c.args.size(); ++i) bosses.push_back(BossSpawnInfo(atoi(c.args[i].c_str())));
+            if (EnemyDirector* dir = EnemyDirector::instance()) dir->SpawnBosses(bosses, 0, 0);
         } else if (c.cmd == "god") {
             // god: debug, the player can't be hurt (to watch boss fights)
             if (p && p->health()) p->health()->Invulnerable = true;

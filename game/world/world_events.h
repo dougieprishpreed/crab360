@@ -111,6 +111,7 @@ struct WorldEvents {
     static Event1<int> CarcinisationLevelChanged;
     // something changed the walkable area (traps, nests, webs): rebuild the navmesh
     static Event0 RequestRebuildNavMesh;
+    static Event0 TerraformComplete;
     // boss fights (EnemyDirector)
     static Event1<BossEntity*> BossSpawned;
     static Event1<BossEntity*> BossKilled;

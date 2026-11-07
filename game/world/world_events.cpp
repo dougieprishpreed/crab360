@@ -5,6 +5,7 @@ namespace crab {
 
 Event3<int, int, EICCharacterAttack*> WorldEvents::PlayerAttackAbilityChanged;
 Event0 WorldEvents::RequestRebuildNavMesh;
+Event0 WorldEvents::TerraformComplete;
 Event1<BossEntity*> WorldEvents::BossSpawned;
 Event1<BossEntity*> WorldEvents::BossKilled;
 Event1<BossEntity*> WorldEvents::BossSurvived;

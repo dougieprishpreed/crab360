@@ -10,6 +10,9 @@
 #include "../ai/ai_detection.h"
 #include "../burrows/burrows.h"
 #include "../mushrooms/mushrooms.h"
+#include "terraform.h"
+#include "../../meta/challenges.h"
+#include "../../core/spawning_pool.h"
 #include "../../../engine/core/noise.h"
 #include <algorithm>
 
@@ -37,7 +40,7 @@ MapGenerator::MapGenerator()
     : ForceStartingSafeAreaToBeGrass(true), m_brambleMap(0), m_patchesDensity(0.6f), m_numCellsAboveBelow(10), m_numCellsToSides(16), m_regionWidth(15), m_regionHeight(10),
       m_halfRegionWidth(7), m_halfRegionHeight(5), m_foodSpawnerParent(0), m_poiParent(0), m_decorationsDensity(0.075f),
       m_heatScale(73), m_humidityScale(43), m_heatPower(1), m_humidityPower(1), m_safetyMin(11), m_safetyMax(20),
-      m_numSquaresOfSafety(0), m_forcedStartingArea(0), m_forcedTerrainType(0), m_isMapInitialized(false), m_haveLastRegion(false), m_numBlockingBrambles(0),
+      m_numSquaresOfSafety(0), m_forcedStartingArea(0), m_forcedTerrainType(0), m_isMapInitialized(false), m_haveLastRegion(false), m_numBlockingBrambles(0), m_numTerraformsRunning(0),
       m_lastUsedBlockingBrambleId(0), m_blockingBrambleBossVariants(0), m_needsRebuildingNavMeshAfterCreatingRegions(false),
       m_poiPityTimerSpawnChanceBuff(0) {
     memset(m_groundMaps, 0, sizeof(m_groundMaps));
@@ -139,11 +142,12 @@ void MapGenerator::load(LoadContext& ctx, const Node& d) {
         kFSP("_foodSpawnerTransform"), kPOIP("_poiParentTransform"), kGTTN("_groundTerrainTileNoiseData"), kPOIN("_poiTypeNoiseData"),
         kMEN("_mapElementsNoiseData"), kDN("_decorationsNoiseData"), kDD("_decorationsDensity"), kBram("_blockingBrambleTilemap"),
         kShore("_numTilesToShoreToWaterDepth"), kSpeed("_waterDepthInfluenceToWaterSpeedImpact"), kBV("_blockingBrambleBossVariants"),
-        kBAS("_brambleAppearSfx"), kBDS("_brambleDisappearSfx"), kTVfx("_terrainTerrformingVfxPrefab");
+        kBAS("_brambleAppearSfx"), kBDS("_brambleDisappearSfx"), kTVfx("_terrainTerrformingVfxPrefab"), kTSfx("_terraformingStartedSfx");
     m_blockingBrambleBossVariants = load_so<BlockingBramble_BossVariants>(d[kBV]);
     m_brambleAppearSfx.load(d[kBAS]);
     m_brambleDisappearSfx.load(d[kBDS]);
     m_terrainTerraformingVfxPrefab = d[kTVfx].asRef();
+    m_terraformingStartedSfx.load(d[kTSfx]);
     m_groundMaps[TT_Grass] = ctx.get<Tilemap>(d[kGrass]);
     m_groundMaps[TT_Sand] = ctx.get<Tilemap>(d[kSand]);
     m_groundMaps[TT_Snow] = ctx.get<Tilemap>(d[kSnow]);
@@ -416,6 +420,143 @@ TileBase* BlockingBramble_BossVariants::GetRuleTile(int bossGroup) const {
     for (u32 i = 0; i < m_groups.size(); ++i)
         if (m_groups[i] == 10) return m_tiles[i];
     return 0;
+}
+
+// MapGenerator.DoTerraform: the started sound and terraform dust on every cell of the box, then
+// (WaitForTerraformFrameToCoverMap: 0.3 s, once the dust hides the ground) the box is retiled
+class TerraformTask : public Task {
+public:
+    TerraformTask(MapGenerator* mg, const TerraformPatternData* pattern, const GridCellId& center, int w, int h, const ObjRef& vfx)
+        : m_mg(mg), m_pattern(pattern), m_center(center), m_bottomLeft(center.X - w, center.Y - h), m_topRight(center.X + w, center.Y + h),
+          m_wait(0.3f), m_started(false) {
+        SpawningPoolManager* pool = SpawningPoolManager::instance();
+        if (!pool || vfx.isNull()) return;
+        for (int x = m_bottomLeft.X; x <= m_topRight.X; ++x)
+            for (int y = m_bottomLeft.Y; y <= m_topRight.Y; ++y) {
+                Vec2 w2 = mg->GetWorldPosFromGridCellId(GridCellId(x, y), true);
+                Vec3 wp(w2.x, w2.y, 0);
+                pool->GetInstance<Component>(vfx, 0, &wp);
+            }
+    }
+    bool step(float dt) {
+        if (!m_started) { m_started = true; return false; }
+        m_wait -= dt;
+        if (m_wait > 0) return false;
+        if (MapGenerator* mg = m_mg.get()) {
+            mg->DoTerraform(m_pattern, m_bottomLeft, m_topRight, m_center);
+            mg->FinishTerraform();
+        }
+        return true;
+    }
+private:
+    Ref<MapGenerator> m_mg;
+    const TerraformPatternData* m_pattern;
+    GridCellId m_center, m_bottomLeft, m_topRight;
+    float m_wait;
+    bool m_started;
+};
+
+bool MapGenerator::Terraform(const TerraformPatternData* terraformPatternData, const GridCellId& centerGridCell, int numGridCellsWidth,
+                             int numGridCellsHeight) {
+    if (!terraformPatternData) {
+        CRAB_LOG("[MapGenerator] Not allowed to have null terraformPatternData\n");
+        return false;
+    }
+    m_terraformingStartedSfx.post(gameObject());
+    ++m_numTerraformsRunning;
+    start_coroutine(new TerraformTask(this, terraformPatternData, centerGridCell, numGridCellsWidth, numGridCellsHeight, m_terrainTerraformingVfxPrefab));
+    return true;
+}
+
+// the pattern's blobs (Dry Age / Ice Age turn the non-default ones to sand / snow) over the default terrain; the box and
+// a ring of one cell around it lose their borders and decorations, the box is retiled and its water depth recalculated,
+// map elements on it go, and every cell gets its borders again
+void MapGenerator::DoTerraform(const TerraformPatternData* pattern, const GridCellId& bottomLeft, const GridCellId& topRight,
+                               const GridCellId& centerGridCell) {
+    int defaultTerrain = pattern->DefaultTerrainType();
+    int forcedTerrain = 0;
+    if (ChallengeRuntimeManager::IsInChallenge(Challenge_IceAge)) forcedTerrain = TT_Snow;
+    else if (ChallengeRuntimeManager::IsInChallenge(Challenge_DryAge)) forcedTerrain = TT_Sand;
+    std::map<GridCellId, int> terrainPerCell;
+    std::vector<LandMassTerrainBlob> blobs;
+    for (u32 s = 0; s < pattern->LandMassSegments().size(); ++s) {
+        blobs.clear();
+        pattern->LandMassSegments()[s]->GetLandMassTerrainBlobs(blobs);
+        for (u32 i = 0; i < blobs.size(); ++i) {
+            int terrain = blobs[i].TerrainType;
+            if (terrain != defaultTerrain && forcedTerrain) terrain = forcedTerrain;
+            terrainPerCell[GridCellId(centerGridCell.X + blobs[i].OffsetX, centerGridCell.Y + blobs[i].OffsetY)] = terrain;
+        }
+    }
+    std::vector<RegionId> regions;
+    for (int x = bottomLeft.X - 1; x <= topRight.X + 1; ++x) {
+        bool inX = bottomLeft.X <= x && x <= topRight.X;
+        for (int y = bottomLeft.Y - 1; y <= topRight.Y + 1; ++y) {
+            GridCellId c(x, y);
+            ClearOverlaysAndBorders(c);
+            if (!inX || y < bottomLeft.Y || y > topRight.Y) continue;
+            m_noDecorations.erase(c);
+            m_depthCache.erase(c.pack());     // C#: _closestNumTilesToDifferentBiome, _remainingGridCellsToCalculateTerrainDepthFor
+            RegionId rid = GetRegionIdFromGridCellId(c);
+            if (std::find(regions.begin(), regions.end(), rid) == regions.end()) regions.push_back(rid);
+            int terrain = defaultTerrain;
+            std::map<GridCellId, int>::const_iterator it = terrainPerCell.find(c);
+            if (it != terrainPerCell.end()) terrain = it->second;
+            int existing = 0;
+            if (TryGetExistingTerrainTypeAtCell(c, existing, 0))
+                if (Tilemap* old = GetAssociatedGroundTileMap(existing)) old->setTile(c.X, c.Y, 0);
+            TileBase* tile = GetBaseGroundTerrainTileForCell(terrain, c.X, c.Y);
+            Tilemap* ground = GetAssociatedGroundTileMap(terrain);
+            if (!ground) return;
+            ground->setTile(c.X, c.Y, tile);
+            CellInfo ci;
+            ci.terrain = terrain;
+            ci.tile = tile;
+            if (CellInfo* known = m_cells.find(c.pack())) *known = ci;
+            else m_cells.insert(c.pack(), ci);
+        }
+    }
+    // map elements with a corner of their cells in the box
+    const float k = 0.70710678f;
+    for (u32 ri = 0; ri < regions.size(); ++ri) {
+        Region* r = GetRegionFromRegionId(regions[ri], false);
+        if (!r) continue;
+        for (int i = (int)r->mapElements.size() - 1; i >= 0; --i) {
+            GameObject* go = r->mapElements[i].get();
+            if (!go) continue;
+            AMapElement* me = go->getComponent<AMapElement>();
+            float radius = me ? me->RadiusOfSpaceToNextObjectNeeded() : 0.0f;
+            Vec2 p = go->transform()->position2();
+            GridCellId lo = GetGridCellIdFromWorldPos(p + Vec2(-k, -k) * radius), hi = GetGridCellIdFromWorldPos(p + Vec2(k, k) * radius);
+            bool inside = false;
+            const GridCellId corners[4] = { lo, hi, GridCellId(lo.X, hi.Y), GridCellId(hi.X, lo.Y) };
+            for (int q = 0; q < 4 && !inside; ++q)
+                inside = bottomLeft.X <= corners[q].X && corners[q].X <= topRight.X && bottomLeft.Y <= corners[q].Y && corners[q].Y <= topRight.Y;
+            if (!inside) continue;
+            r->mapElements.erase(r->mapElements.begin() + i);
+            if (me) return_to_spawning_pool(me);
+            else world().destroy(go);
+        }
+    }
+    for (int x = bottomLeft.X - 1; x <= topRight.X + 1; ++x)
+        for (int y = bottomLeft.Y - 1; y <= topRight.Y + 1; ++y) {
+            GridCellId c(x, y);
+            const CellInfo* ci = m_cells.find(c.pack());
+            if (ci) DoCreateCellVisualsFromKnownData(c, ci->terrain, ci->tile);    // C#: GenerateTileBordersForGridCell    // C#: GenerateTileBordersForGridCell
+        }
+    WorldEvents::RequestRebuildNavMesh.invoke();
+    WorldEvents::TerraformComplete.invoke();
+}
+
+// the cell's border overlays and decorations go
+void MapGenerator::ClearOverlaysAndBorders(const GridCellId& gridCellId) {
+    for (int i = 0; i < 16; ++i)
+        if (m_overlayMaps[i]) m_overlayMaps[i]->setTile(gridCellId.X, gridCellId.Y, 0);
+    for (int t = 1; t < 5; ++t)
+        if (m_patchMaps[t]) m_patchMaps[t]->setTile(gridCellId.X, gridCellId.Y, 0);
+    for (int t = 1; t < 5; ++t)
+        if (const TerrainTileMapData* data = GetTerrainTileData(t))
+            if (data->decorationsTilemap) data->decorationsTilemap->setTile(gridCellId.X, gridCellId.Y, 0);
 }
 
 // MapGenerator.CoDestroyMapElements: terraform dust over every cell the elements cover, then (once the dust hides

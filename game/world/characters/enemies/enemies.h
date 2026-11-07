@@ -490,6 +490,11 @@ private:
     SeedIndexRandom m_enemyToBossGeneratorRandomValue;
     bool m_enemyToBossGeneratorSeeded;
     SeedIndexRandom& enemyToBossGeneratorRandom();
+    SeedIndexRandom m_terraformingRandomValue;     // _terraformingRandomValue
+    bool m_terraformingSeeded;
+public:
+    SeedIndexRandom& terraformingRandom();
+private:
     std::vector<Ref<StatCharacter> > m_bossDeathBindings;
     bool m_bossEventsBound;
     Transform* _enemyParentTransform;

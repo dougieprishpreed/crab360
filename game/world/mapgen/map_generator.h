@@ -67,6 +67,7 @@ struct RectInt {
 };
 
 class BasicEnemyCharacter;
+class TerraformPatternData;
 class EdibleItem;
 
 class Region {
@@ -211,6 +212,16 @@ public:
     // A bramble ring of half size (numGridCellsWidth, numGridCellsHeight) around the cell, in the boss group's
     // variant; map elements in its way are cleared.  Returns its id for DestroyBlockingBramble.
     u32 CreateBlockingBramble(const GridCellId& targetGridCellId, int numGridCellsWidth, int numGridCellsHeight, int bossGroup);
+    // Terraform: the box of centre +- (numGridCellsWidth, numGridCellsHeight) takes the pattern's shape under a cloud
+    // of terraform dust; false (nothing started) without a pattern.  IsTerraforming() until it is done.
+    bool Terraform(const TerraformPatternData* terraformPatternData, const GridCellId& centerGridCell, int numGridCellsWidth,
+                   int numGridCellsHeight);
+    bool IsTerraforming() const { return m_numTerraformsRunning > 0; }
+    // DoTerraform once the dust covers the box
+    void DoTerraform(const TerraformPatternData* terraformPatternData, const GridCellId& bottomLeft, const GridCellId& topRight,
+                     const GridCellId& centerGridCell);
+    void FinishTerraform() { --m_numTerraformsRunning; }
+    void ClearOverlaysAndBorders(const GridCellId& gridCellId);
     void DestroyBlockingBramble(u32 blockingBrambleId);
     Event1<u32> BlockingBrambleCreated;
     Event1<u32> BlockingBrambleDestroyed;
@@ -345,7 +356,8 @@ private:
     std::map<u32, BrambleAffectedCells> m_cellsAssociatedWithBlockingBramble;
     u32 m_lastUsedBlockingBrambleId;
     BlockingBramble_BossVariants* m_blockingBrambleBossVariants;
-    AkEventRef m_brambleAppearSfx, m_brambleDisappearSfx;
+    AkEventRef m_brambleAppearSfx, m_brambleDisappearSfx, m_terraformingStartedSfx;
+    int m_numTerraformsRunning;
     ObjRef m_terrainTerraformingVfxPrefab;
     void CreateBlockingBrambleAtGridCellId(const GridCellId& c, TileBase* blockingBrambleRuleTileToUse);
     std::vector<std::pair<RegionId, int> > m_pendingStates;         // _remainingRegionsToSetState

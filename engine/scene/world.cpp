@@ -541,6 +541,8 @@ void World::tick(float unscaledDt) {
         ++i;
     }
     if (m_animHook) m_animHook(Time::deltaTime);
+    // objects made during Update or a coroutine start before their first LateUpdate (Unity never runs one before Start)
+    startPending();
     std::vector<Component*>& lu = m_updates[1];
     for (u32 i = 0; i < lu.size(); ++i)
         if (lu[i]) lu[i]->lateUpdate();
