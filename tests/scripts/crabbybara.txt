@@ -1,0 +1,26 @@
+# Crabbybara mood check (crab360 <GameData> --headless --script tests/scripts/crabbybara.txt)
+# title -> new run -> a crabbybara spawns beside the player: calm (smiley) at first, the player's attacks and hits
+# near it make it annoyed, angry, then enraged (it may attack); the rage decays again over time.
+70 tap A
+170 tap A
+520 spawn 110 0 2.5 0
+540 mood
+550 shot crabbybara_calm.png
+560 trigger 0 1
+600 trigger 0 0
+610 mood
+620 trigger 0 1
+700 trigger 0 0
+710 mood
+720 trigger 0 1
+800 trigger 0 0
+810 mood
+820 trigger 0 1
+900 trigger 0 0
+910 mood
+920 shot crabbybara_angry.png
+1500 mood
+2400 mood
+3600 mood
+3620 shot crabbybara_later.png
+3640 quit

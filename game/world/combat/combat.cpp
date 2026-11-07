@@ -87,7 +87,10 @@ void EICCharacterAttack::onDisable() {
 
 void EICCharacterAttack::onDestroy() { m_statCharacterOwner.reset(); }
 
-IAttackableEntity* EICCharacterAttack::AttackableEntityOwner() const { return dynamic_cast<IAttackableEntity*>(StatCharacterOwner()); }
+IAttackableEntity* EICCharacterAttack::AttackableEntityOwner() const {
+    StatCharacter* o = StatCharacterOwner();
+    return o ? o->AttackableEntity() : 0;
+}
 
 float EICCharacterAttack::NormalizedCooldownTime() const { return GetAttackCooldownData().NormalizedCooldownTime(); }
 

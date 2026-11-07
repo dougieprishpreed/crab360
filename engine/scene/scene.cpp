@@ -286,17 +286,29 @@ void GameObject::setActive(bool a) {
     updateActiveInHierarchy(p ? p->gameObject()->activeInHierarchy() : true);
 }
 
+// Like Unity, the whole subtree changes state before any Awake / OnEnable / OnDisable runs (a parent's Awake sees
+// its children active), then the callbacks run in hierarchy order on the objects still in the new state
 void GameObject::updateActiveInHierarchy(bool parentActive) {
+    std::vector<GameObject*> changed;
+    collectActiveChanges(parentActive, changed);
+    if (changed.empty() || !m_world) return;
+    bool activated = changed[0]->m_activeInHierarchy;
+    for (u32 i = 0; i < changed.size(); ++i) {
+        GameObject* go = changed[i];
+        if (go->m_activeInHierarchy != activated) continue;     // a callback changed it back meanwhile
+        if (activated) m_world->onGameObjectActivated(go);
+        else m_world->onGameObjectDeactivated(go);
+    }
+}
+
+void GameObject::collectActiveChanges(bool parentActive, std::vector<GameObject*>& changed) {
     bool now = parentActive && m_activeSelf && !isDestroyed();
     if (now == m_activeInHierarchy) return;
     m_activeInHierarchy = now;
-    if (m_world) {
-        if (now) m_world->onGameObjectActivated(this);
-        else m_world->onGameObjectDeactivated(this);
-    }
+    changed.push_back(this);
     if (!m_transform) return;
     for (u32 i = 0; i < m_transform->childCount(); ++i)
-        m_transform->child(i)->gameObject()->updateActiveInHierarchy(now);
+        m_transform->child(i)->gameObject()->collectActiveChanges(now, changed);
 }
 
 void GameObject::sendMessage(const char* fn, const Node& param) {

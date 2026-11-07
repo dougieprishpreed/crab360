@@ -580,7 +580,7 @@ AEICProjectile* CharacterRangedAttack::FireProjectile(const Vec2& direction) {
     } else return p;
     StatCharacter* o = StatCharacterOwner();
     if (!o) return p;
-    p->Initialize(dynamic_cast<IAttackableEntity*>(o), spawnPos, direction, m_hasDamageRangeOverrideToUse ? &_lastSetDamageRangeOverrideToUse : 0,
+    p->Initialize(o->AttackableEntity(), spawnPos, direction, m_hasDamageRangeOverrideToUse ? &_lastSetDamageRangeOverrideToUse : 0,
                   _sizeModifier, MaxDistance);
     return p;
 }

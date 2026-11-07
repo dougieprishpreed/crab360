@@ -1,0 +1,15 @@
+# Enemy eating check (crab360 <GameData> --headless --script tests/scripts/enemy_eating.txt)
+# title -> new run -> a snow hare spawns away from the player; it walks to food near it and eats it (the food
+# target changes or clears as each item is eaten).
+70 tap A
+170 tap A
+520 spawn 20 0 9 0
+540 mood
+900 mood
+1200 mood
+1500 mood
+1800 mood
+2100 mood
+2400 mood
+2420 shot enemy_eating.png
+2440 quit

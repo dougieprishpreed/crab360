@@ -263,7 +263,8 @@ void CharacterAbility::InternalHandleInput() {
 
 // ======================================================================= TopDownController
 TopDownController::TopDownController()
-    : Gravity(40), GravityActive(true), Grounded(true), JustGotGrounded(false), Friction(0), FreeMovement(true) {}
+    : Gravity(40), GravityActive(true), Grounded(true), JustGotGrounded(false), Friction(0), FreeMovement(true),
+      m_directionFromMovement(true) {}
 
 void TopDownController::load(LoadContext& ctx, const Node& d) {
     (void)ctx;

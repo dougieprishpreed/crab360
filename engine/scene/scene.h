@@ -251,6 +251,7 @@ private:
     friend class LoadContext;
     friend struct WorldBuild;
     void updateActiveInHierarchy(bool parentActive);
+    void collectActiveChanges(bool parentActive, std::vector<GameObject*>& changed);
     std::string m_name;
     std::string m_tag;
     int m_layer;

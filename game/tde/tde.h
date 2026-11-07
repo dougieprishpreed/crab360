@@ -205,7 +205,14 @@ public:
     void update();
     void lateUpdate();
     int updateFlags() const { return WANT_UPDATE | WANT_LATE_UPDATE | WANT_FIXED_UPDATE; }
-    virtual void SetMovement(const Vec3& m) { CurrentMovement = m; if (m.x != 0 || m.y != 0) CurrentDirection = m.normalized(); }
+    virtual void SetMovement(const Vec3& m) {
+        CurrentMovement = m;
+        m_directionFromMovement = true;
+        if (m.x != 0 || m.y != 0) CurrentDirection = m.normalized();
+    }
+    // port: an enemy's NavMeshAgent velocity moves its body through the controller, but its facing direction is
+    // AEnemyCharacter's (the game's agent moves the transform itself and never sets the controller's movement)
+    void SetMovementKeepingDirection(const Vec3& m) { CurrentMovement = m; m_directionFromMovement = false; }
     virtual void AddForce(const Vec3& f) { AddedForce += f; }
     virtual void Impact(const Vec3& direction, float force) { _impact = direction.normalized() * force; }
     virtual void ClearKnockbackImpact() { _impact = Vec3(); }
@@ -233,11 +240,12 @@ public:
 protected:
     virtual void HandleFriction() {}
     virtual void DetermineDirection() {
-        if (CurrentMovement.x != 0 || CurrentMovement.y != 0) CurrentDirection = CurrentMovement.normalized();
+        if (m_directionFromMovement && (CurrentMovement.x != 0 || CurrentMovement.y != 0)) CurrentDirection = CurrentMovement.normalized();
     }
     virtual void ComputeSpeed();
     Vec3 _positionLastFrame;
     Vec3 _impact;
+    bool m_directionFromMovement;
 };
 
 class TopDownController2D : public TopDownController {

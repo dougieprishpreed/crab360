@@ -204,6 +204,8 @@ public:
     void HideTemporaryModifier(int type) { OnHideTemporaryModifier.invoke(type); }
 
     Health* health() const { return CharacterHealth; }
+    // IStatCharacter.AttackableEntity: the player itself; an enemy's AIDetectionController
+    virtual IAttackableEntity* AttackableEntity() { return dynamic_cast<IAttackableEntity*>(this); }
     StatusSet& Status() { return m_status; }
     CharacterAttackManager* AttackManager() const { return _attackManager; }
     CharacterDashManager* DashManager() const { return _dashManager; }

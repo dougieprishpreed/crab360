@@ -77,7 +77,7 @@ NavMeshController::NavMeshController()
       _enemyCharacter(0), _activeRegionTimeBetweenRecheckingTransformDestinationRecalculations(0.2f),
       _otherRegionsTimeBetweenRecheckingTransformDestinationRecalculations(1), _distanceNeededToMoveToRetriggerPathing(0.25f),
       m_navigationType(NavigationType_None), _timeLastSetDestination(0), m_currentMovementRequester(0), __movementType(Move_Wander),
-      _frequencyToUpdateReturnToOwnerSpeed(0.25f), _timeLastRecalculatedMovementSpeed(0), m_moving(false) {}
+      _frequencyToUpdateReturnToOwnerSpeed(0.25f), _timeLastRecalculatedMovementSpeed(0) {}
 
 void NavMeshController::load(LoadContext& ctx, const Node& d) {
     static const Key kAI("_aiDetectionController"), kAgent("_navMeshAgent"), kMS("_movementSpeedModificationController"),
@@ -376,14 +376,7 @@ void NavMeshController::update() {
     // port: feed the agent's steering velocity to the TDE controller (moves the rigidbody, drives the orientation)
     if (!_navMeshAgent) return;
     Vec2 v = (IsMovementDisabled() || !_navMeshAgent->enabled() || (_enemyCharacter && _enemyCharacter->IsDead())) ? Vec2() : _navMeshAgent->velocity;
-    if (_enemyCharacter && _enemyCharacter->controller()) _enemyCharacter->controller()->SetMovement(Vec3(v.x, v.y, 0));
-    bool moving = v.sqrLength() > 0.01f;
-    if (_enemyCharacter && _enemyCharacter->animator()) {
-        Animator* a = _enemyCharacter->animator();
-        if (moving != m_moving) a->setBool("Walking", moving);
-        a->setFloat("Speed", v.length());
-    }
-    m_moving = moving;
+    if (_enemyCharacter && _enemyCharacter->controller()) _enemyCharacter->controller()->SetMovementKeepingDirection(Vec3(v.x, v.y, 0));
 }
 
 // ======================================================================= attacks
@@ -589,7 +582,8 @@ BasicEnemyCharacter::BasicEnemyCharacter()
     : _basicEnemyStats(0), _enemyAttackManager(0), _aiDetectionController(0), _navMeshAgent(0), _navMeshController(0),
       _behaviourTree(0), _regularMass(0.8f, 1.0f), _alphaMass(1.1f, 1.4f),
       _lastNormalizedTimeEnemyStatsWereUpdated(0), m_statsReady(false), m_instanceStatsGenerated(false), m_dead(false), m_registered(false),
-      m_regionBound(false), m_btReadyBound(false), m_deathTime(-1) {}
+      m_regionBound(false), m_btReadyBound(false), m_deathTime(-1), _angleOffset2D(0), m_isWalking(false),
+      _delayRemainingBeforeConsideredStationary(0) {}
 
 BasicEnemyCharacter::~BasicEnemyCharacter() {}
 
@@ -635,7 +629,8 @@ void BasicEnemyCharacter::load(LoadContext& ctx, const Node& d) {
     StatCharacter::load(ctx, d);
     static const Key kStats("_basicEnemyStats"), kEAM("_enemyAttackManager"), kAI("_aiDetectionController"), kAgent("_navMeshAgent"),
         kNav("_navMeshController"), kBT("_behaviourTree"), kShiny("_shinyVfxRoot"),
-        kRM("_regularEnemyDynamicMassVariation"), kAM("_alphaEnemyDynamicMassVariation");
+        kRM("_regularEnemyDynamicMassVariation"), kAM("_alphaEnemyDynamicMassVariation"), kStart("_startMovingEvent"),
+        kStop("_stopMovingEvent");
     _basicEnemyStats = load_so<BasicEnemyStatsData>(d[kStats]);
     _enemyAttackManager = ctx.get<EnemyAttackManager>(d[kEAM]);
     _aiDetectionController = ctx.get<AIDetectionController>(d[kAI]);
@@ -645,6 +640,8 @@ void BasicEnemyCharacter::load(LoadContext& ctx, const Node& d) {
     _shinyVfxRoot = ctx.gameObject(d[kShiny]);
     _regularMass = d[kRM].asVec2(Vec2(0.8f, 1.0f));
     _alphaMass = d[kAM].asVec2(Vec2(1.1f, 1.4f));
+    _startMovingEvent.load(d[kStart]);
+    _stopMovingEvent.load(d[kStop]);
     if (_navMeshController) _movementController = _navMeshController;
     if (_enemyAttackManager) _attackManager = _enemyAttackManager;
 }
@@ -689,7 +686,8 @@ void BasicEnemyCharacter::start() {
     if (!m_registered)
         if (EnemyDirector* d = EnemyDirector::instance()) d->RegisterEnemy(this);
     if (animator()) animator()->setBool("Alive", true);
-    // C#: AEnemyCharacter.OnAiBtReady (PENDING its behaviour tree variable lookup and the virtual it calls)
+    // C#: AEnemyCharacter.OnEnable (the position it last stopped at)
+    _lastPos = _lastStoppedPosition = transform()->position();
     if (_aiDetectionController && !m_btReadyBound) {
         _aiDetectionController->TriggerWhenBehaviourTreeReady.TriggerWhenReady<BasicEnemyCharacter, &BasicEnemyCharacter::OnAiBtReady>(this);
         m_btReadyBound = true;
@@ -698,7 +696,65 @@ void BasicEnemyCharacter::start() {
 
 void BasicEnemyCharacter::OnAiBtReady() {
     m_btReadyBound = false;
+    _angleOffset2D = _behaviourTree ? _behaviourTree->GetVariable("AngleOffset2D") : 0;
+    RecalculateMovementSpeed();
     if (EnemyDirector* d = EnemyDirector::instance()) d->FinaliseEnemyInit(this);
+}
+
+// C#: AEnemyCharacter.Update.  Once its tree runs, an enemy that moved faces left or right by its horizontal motion
+// (not while attacking) and tells its tree the angle it moves at (AngleOffset2D, from straight up, negative facing left)
+void BasicEnemyCharacter::update() {
+    Character::update();
+    if (!_aiDetectionController || !_aiDetectionController->HasInitializedBt()) return;
+    if (!_navMeshController || !_navMeshController->IsMovementEnabled()) {
+        CheckMovementState(false);
+        return;
+    }
+    Vec3 pos = transform()->position();
+    float dt = Time::deltaTime;
+    float dx = pos.x - _lastPos.x, dy = pos.y - _lastPos.y;
+    // (a zero time step: any motion counts, as dividing by it would)
+    float speedX = dt != 0 ? fabsf(dx / dt) : (dx != 0 ? 1e30f : 0.0f);
+    float speedY = dt != 0 ? fabsf(dy / dt) : (dy != 0 ? 1e30f : 0.0f);
+    bool isMoving = speedX >= 0.01f || speedY >= 0.01f;
+    if (isMoving) {
+        TopDownController* c = controller();
+        if (speedX >= 0.01f && !(AttackManager() && AttackManager()->IsCurrentlyAttacking()) && c)
+            c->CurrentDirection = dx > 0 ? Vec3(1, 0, 0) : Vec3(-1, 0, 0);
+        _lastPos = pos;
+        // Vector3.Angle(Vector3.up, delta)
+        float len = sqrtf(dx * dx + dy * dy);
+        float angle = len < 1e-15f ? 0.0f : acosf(crab_clamp(dy / len, -1.0f, 1.0f)) * RAD2DEG;
+        if (!(c && c->CurrentDirection.x > 0)) angle = -angle;
+        if (_angleOffset2D) _angleOffset2D->f = angle;
+    }
+    CheckMovementState(isMoving);
+}
+
+// walking starts once it moved 0.1 from where it last stopped, and stops after 0.1 s without motion (start/stop sounds,
+// the Walking animator bool, the walking/idle movement state)
+void BasicEnemyCharacter::CheckMovementState(bool isMoving) {
+    Animator* a = animator();
+    if (!m_isWalking) {
+        if (isMoving && (transform()->position() - _lastStoppedPosition).length() >= 0.1f) {
+            _startMovingEvent.post(gameObject());
+            _delayRemainingBeforeConsideredStationary = 0.1f;
+            m_isWalking = true;
+            if (a) a->setBool("Walking", true);
+        }
+    } else if (isMoving) {
+        _delayRemainingBeforeConsideredStationary = 0.1f;
+    } else if (_delayRemainingBeforeConsideredStationary > 0) {
+        _delayRemainingBeforeConsideredStationary -= Time::deltaTime;
+        if (_delayRemainingBeforeConsideredStationary < 0) {
+            m_isWalking = false;
+            _lastStoppedPosition = transform()->position();
+            _stopMovingEvent.post(gameObject());
+            MovementState.ChangeState(CharacterStates::Idle);
+            if (a) a->setBool("Walking", false);
+        }
+    }
+    MovementState.ChangeState(m_isWalking ? CharacterStates::Walking : CharacterStates::Idle);
 }
 
 // OnReturnedBackToSpawningPool: the enemy leaves its region (the one it was associated to: its trackable may be gone)
@@ -734,6 +790,8 @@ float BasicEnemyCharacter::CalculateDamageValue(EICCharacterAttack* owningAttack
     if (_aiDetectionController->IsShiny()) damage *= ws->GetShinyDamageMultiplier(_aiDetectionController->EnemyRank());
     return ws->GetDamageMultiplierBasedOnCarcinisationLevel(_aiDetectionController->IsBossOrBabyBoss()) * damage;
 }
+
+IAttackableEntity* BasicEnemyCharacter::AttackableEntity() { return _aiDetectionController; }
 
 int BasicEnemyCharacter::Archetype() const { return _aiDetectionController ? _aiDetectionController->EnemyArchetype() : 0; }
 int BasicEnemyCharacter::Rank() const { return _aiDetectionController ? _aiDetectionController->EnemyRank() : 0; }

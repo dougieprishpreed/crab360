@@ -155,7 +155,6 @@ private:
     float _frequencyToUpdateReturnToOwnerSpeed;
     float _timeLastRecalculatedMovementSpeed;
     std::vector<std::pair<const void*, float> > _movementSpeedModifiers;
-    bool m_moving;     // port: Walking animator bool edge
 };
 
 // ------------------------------------------------------------------ attacks
@@ -278,6 +277,8 @@ public:
     void RecalculateMovementSpeed();
     void OnDeath();
     void UpdateAnimators();
+    void update();
+    bool IsWalking() const { return m_isWalking; }
 
     // EnemyDirector.CreateEnemy -> InitEnemy
     void InitEnemy(int archetype, int rank, int shiny);
@@ -287,6 +288,7 @@ public:
     int Archetype() const;
     int Rank() const;
     AIDetectionController* detection() const { return _aiDetectionController; }
+    IAttackableEntity* AttackableEntity();
     NavMeshController* navigation() const { return _navMeshController; }
     EnemyAttackManager* enemyAttackManager() const { return _enemyAttackManager; }
     BehaviorTree* behaviourTree() const { return _behaviourTree; }
@@ -297,6 +299,7 @@ private:
     void OnCurrentRegionChanged(WorldMapGridCellTrackable* trackable, RegionId oldRegion, RegionId newRegion);
     void OnDeathAnimFinished();
     void OnAiBtReady();
+    void CheckMovementState(bool isMoving);
     void onHealthDeath(Health* h);
     void onTookHit(float damage, GameObject* instigator);
     void InitEnemyInstanceStatsIfNeeded();
@@ -308,6 +311,11 @@ private:
     BehaviorTree* _behaviourTree;
     Ref<GameObject> _shinyVfxRoot;
     Vec2 _regularMass, _alphaMass;
+    AkEventRef _startMovingEvent, _stopMovingEvent;
+    bd::SharedVar* _angleOffset2D;
+    Vec3 _lastPos, _lastStoppedPosition;
+    bool m_isWalking;
+    float _delayRemainingBeforeConsideredStationary;
     EnemyStats m_stats;             // _enemyStatsForThisInstance
     float _lastNormalizedTimeEnemyStatsWereUpdated;
     bool m_statsReady, m_instanceStatsGenerated, m_dead, m_registered, m_regionBound, m_btReadyBound;

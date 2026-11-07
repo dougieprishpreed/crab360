@@ -4,6 +4,7 @@
 //   tap A                press for 2 frames, then release
 //   stick lx ly          left stick
 //   rstick rx ry         right stick (aim)
+//   spawn A [R] [dx dy]  debug: spawn an enemy of archetype A (rank R) beside the player; mood logs a crabbybara's mood
 //   trigger lt rt        triggers (0..1)
 //   shot out.png         screenshot after this frame is rendered
 //   xp N                 debug: give the player N evolution points
@@ -24,6 +25,9 @@
 #include "ui_common.h"
 #include "../input/input_actions.h"
 #include "../input/game_input.h"
+#include "../world/characters/enemies/crabbybara.h"
+#include "../world/characters/enemies/spiderfrog.h"
+#include "../ai/bd/bd.h"
 #include "../flow/game_flow.h"
 #include "../world/characters/stat_character.h"
 #include "../world/evolutions/evolution.h"
@@ -302,6 +306,44 @@ bool ui_script_pre_frame(int frame) {
                      e ? (int)e->Status().HasStatus(Status_Stunned) : 0, e && e->detection() ? (int)e->detection()->IsCharmedByPlayer() : 0,
                      e && pc && pc->CourtedAlly() == e->detection() ? 1 : 0, e ? e->transform()->position().x : 0.0f,
                      e ? e->transform()->position().y : 0.0f);
+        } else if (c.cmd == "spawn" && c.args.size() >= 1 && p) {
+            // spawn <EEnemyArchetype> [rank] [dx dy]: an enemy next to the player (becomes the "enemy" of later commands)
+            EnemyDirector* dir = EnemyDirector::instance();
+            MapGenerator* mg = MapGenerator::instance();
+            Vec2 at = p->transform()->position2();
+            if (c.args.size() >= 4) at = at + Vec2((float)atof(c.args[2].c_str()), (float)atof(c.args[3].c_str()));
+            else at.x += 3.0f;
+            BasicEnemyCharacter* e = 0;
+            if (dir && mg) {
+                EnemySpawnInfo info(mg->GetGridCellIdFromWorldPos(at), atoi(c.args[0].c_str()), c.args.size() > 1 ? atoi(c.args[1].c_str()) : 0, 0);
+                e = dir->CreateEnemy(info, true);
+            }
+            if (e) s_enemy = e;
+            CRAB_LOG("script[%d]: spawn %s: %s\n", frame, c.args[0].c_str(), e ? e->gameObject()->name().c_str() : "failed");
+        } else if (c.cmd == "mood") {
+            BasicEnemyCharacter* e = s_enemy.get();
+            CrabbybaraMood* m = e ? e->getComponentInChildren<CrabbybaraMood>(true) : 0;
+            AIDetectionController* ai = e ? e->detection() : 0;
+            CRAB_LOG("script[%d]: mood %s: mood %d enragement %.1f, may attack %d, ai enabled %d, attacking %d, sprint %d\n", frame,
+                     e ? e->gameObject()->name().c_str() : "no enemy", m ? m->Mood() : -1, m ? m->EnragementLevel() : -1.0f,
+                     ai ? (int)ai->AllowAiToStartAttacking() : -1, ai ? (int)ai->IsAiEnabled() : -1, ai ? (int)ai->IsAttacking() : -1,
+                     e ? e->SprintMode() : -1);
+            if (ISeeminglyEdibleItem* food = ai ? ai->CurrentFoodTarget() : 0) {
+                GameObject* f = food->EdibleGameObject();
+                CRAB_LOG("script[%d]: mood %s: food target %s, %.2f away, state %d, on ground %d, ai may eat %d, active %d\n", frame,
+                         e->gameObject()->name().c_str(), f ? f->name().c_str() : "?",
+                         f ? (f->transform()->position2() - e->transform()->position2()).length() : -1.0f, food->EdibleCurrentState(),
+                         (int)food->IsOnGround(), (int)food->CanBeEatenByAi(), f ? (int)f->activeInHierarchy() : -1);
+                EdibleItemConsumer* consumer = e->getComponentInChildren<EdibleItemConsumer>(true);
+                bd::Instance* bt = e->behaviourTree() ? e->behaviourTree()->instance() : 0;
+                CRAB_LOG("script[%d]: mood %s: consumer %d, may eat now %d, eating %d, tree running %s\n", frame, e->gameObject()->name().c_str(),
+                         consumer != 0, consumer ? (int)consumer->CanCurrentlyEat() : -1, consumer ? consumer->RemainingFoodBeingConsumed() : -1,
+                         bt ? bt->runningLeaves().c_str() : "-");
+            }
+            Camouflage_Spiderfrog* camo = e ? e->getComponentInChildren<Camouflage_Spiderfrog>(true) : 0;
+            if (camo)
+                CRAB_LOG("script[%d]: mood %s: hiding %d, walking %d, visible %d, condition %d\n", frame, e->gameObject()->name().c_str(),
+                         (int)camo->IsHiding(), (int)e->IsWalking(), (int)e->IsVisibleToEnemies(), (int)e->ConditionState.CurrentState);
         } else if (c.cmd == "burrow" || c.cmd == "useburrow") {
             BurrowManager* bm = BurrowManager::instance();
             Burrow* b = 0;

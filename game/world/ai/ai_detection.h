@@ -53,6 +53,8 @@ public:
         return false;
     }
     void clear() { m.clear(); }
+    u32 size() const { return (u32)m.size(); }
+    const Entry& at(u32 i) const { return m[i]; }
     void purge() {
         for (u32 i = 0; i < m.size();)
             if (!m[i].go.valid()) m.erase(m.begin() + i);
@@ -64,6 +66,8 @@ private:
 
 class AIDetectionController : public Component, public IAttackableEntity {
     CRAB_DECLARE_COMPONENT(AIDetectionController)
+    friend class CrabbybaraMood;          // C#: reads and resets the aggro bookkeeping directly
+    friend class Camouflage_Spiderfrog;   // C#: reads which targets the tree considers attacking
 public:
     AIDetectionController();
     void load(LoadContext& ctx, const Node& d);

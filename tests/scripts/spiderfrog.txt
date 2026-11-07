@@ -1,0 +1,22 @@
+# Spiderfrog camouflage check (crab360 <GameData> --headless --script tests/scripts/spiderfrog.txt)
+# title -> new run -> a mid spiderfrog (the basic one has no camouflage) spawns away from the player.  Idle and with
+# no food to walk to, it blends in now and then (hidden: unseen, not passively charmable, Camouflaged condition);
+# then the player walks up and it reveals itself to strike.
+70 tap A
+170 tap A
+520 spawn 101 0 9 0
+540 mood
+1200 mood
+1800 mood
+2400 mood
+3000 mood
+3600 mood
+4200 mood
+4800 mood
+4820 shot spiderfrog_idle.png
+4840 stick 1 0
+4900 stick 0 0
+5000 mood
+5200 mood
+5220 shot spiderfrog_near.png
+5240 quit

@@ -172,7 +172,7 @@ void PincerChaseAttack_Sandshark::SpawnProjectile(const Vec2& position) {
     p->OnReturnedToPool.add<PincerChaseAttack_Sandshark, &PincerChaseAttack_Sandshark::OnProjectileReturnedToPool>(this);
     StatCharacter* owner = StatCharacterOwner();
     if (!owner) return;
-    p->Initialize(dynamic_cast<IAttackableEntity*>(owner), position, Vec2(0, 0), m_hasDamageRangeOverride ? &_lastSetDamageRangeOverride : 0,
+    p->Initialize(owner->AttackableEntity(), position, Vec2(0, 0), m_hasDamageRangeOverride ? &_lastSetDamageRangeOverride : 0,
                   _sizeModifier, 0);
     _activeProjectiles.push_back(Ref<AEICProjectile>(p));
 }
