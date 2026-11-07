@@ -1,0 +1,17 @@
+# Krabken tentacle check (crab360 <GameData> --headless --script tests/scripts/krabken.txt)
+# title -> new run -> the final boss Krabken spawns near the player: tentacle enemies rise around the player every
+# so often (up to its maximum), slam, and sink again after a while.
+70 tap A
+170 tap A
+510 god
+520 spawn 1180 2 12 0
+540 enemies
+900 enemies
+910 log
+1300 enemies
+1800 enemies
+1810 log
+1820 shot krabken_tentacles.png
+2400 enemies
+3000 enemies
+3020 quit

@@ -320,6 +320,27 @@ bool ui_script_pre_frame(int frame) {
             }
             if (e) s_enemy = e;
             CRAB_LOG("script[%d]: spawn %s: %s\n", frame, c.args[0].c_str(), e ? e->gameObject()->name().c_str() : "failed");
+        } else if (c.cmd == "god") {
+            // god: debug, the player can't be hurt (to watch boss fights)
+            if (p && p->health()) p->health()->Invulnerable = true;
+        } else if (c.cmd == "enemies") {
+            // enemies: the active enemies by name ("Name xN")
+            EnemyDirector* dir = EnemyDirector::instance();
+            std::map<std::string, int> counts;
+            if (dir)
+                for (u32 i = 0; i < dir->ActiveEnemies().size(); ++i)
+                    if (BasicEnemyCharacter* e = dir->ActiveEnemies()[i].get()) {
+                        std::string n = e->gameObject()->name();
+                        size_t hash = n.find(" #");
+                        ++counts[hash == std::string::npos ? n : n.substr(0, hash)];
+                    }
+            std::string line;
+            for (std::map<std::string, int>::iterator it = counts.begin(); it != counts.end(); ++it) {
+                char buf[96];
+                crab_snprintf(buf, sizeof(buf), "%s%s x%d", line.empty() ? "" : ", ", it->first.c_str(), it->second);
+                line += buf;
+            }
+            CRAB_LOG("script[%d]: enemies %s\n", frame, line.c_str());
         } else if (c.cmd == "mood") {
             BasicEnemyCharacter* e = s_enemy.get();
             CrabbybaraMood* m = e ? e->getComponentInChildren<CrabbybaraMood>(true) : 0;

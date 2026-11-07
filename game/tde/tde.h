@@ -134,6 +134,11 @@ protected:
     Animator* m_animator;
     InputBridge* m_input;
     bool m_initialized;
+    void InitializeAnimatorParameters();
+    u32 _groundedAnimationParameter, _currentSpeedAnimationParameter, _xSpeedAnimationParameter, _ySpeedAnimationParameter,
+        _zSpeedAnimationParameter, _idleAnimationParameter, _aliveAnimationParameter, _randomAnimationParameter,
+        _randomConstantAnimationParameter, _xVelocityAnimationParameter, _yVelocityAnimationParameter, _zVelocityAnimationParameter;
+    float _animatorRandomNumber;
 };
 
 // ------------------------------------------------------------------ CharacterAbility

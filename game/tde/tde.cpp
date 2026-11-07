@@ -102,6 +102,7 @@ void Character::Initialization() {
     if (!CharacterModel.valid()) CharacterModel = gameObject();
     m_animator = CharacterAnimator;
     if (!m_animator && CharacterModel.valid()) m_animator = CharacterModel->getComponent<Animator>();
+    InitializeAnimatorParameters();
     CacheAbilities();
     m_orientation2D = FindAbility<CharacterOrientation2D>();
     if (CharacterType == Player) SetInputManager(&PlayerInputBridge::get());
@@ -155,10 +156,46 @@ void Character::LateProcessAbilities() {
     }
 }
 
+// the default parameters the character's animator has (MMAnimatorExtensions.AddAnimatorParameterIfExists)
+void Character::InitializeAnimatorParameters() {
+    _groundedAnimationParameter = animator_parameter_if_exists(m_animator, "Grounded");
+    _currentSpeedAnimationParameter = animator_parameter_if_exists(m_animator, "CurrentSpeed");
+    _xSpeedAnimationParameter = animator_parameter_if_exists(m_animator, "xSpeed");
+    _ySpeedAnimationParameter = animator_parameter_if_exists(m_animator, "ySpeed");
+    _zSpeedAnimationParameter = animator_parameter_if_exists(m_animator, "zSpeed");
+    _idleAnimationParameter = animator_parameter_if_exists(m_animator, "Idle");
+    _aliveAnimationParameter = animator_parameter_if_exists(m_animator, "Alive");
+    _randomAnimationParameter = animator_parameter_if_exists(m_animator, "Random");
+    _randomConstantAnimationParameter = animator_parameter_if_exists(m_animator, "RandomConstant");
+    _xVelocityAnimationParameter = animator_parameter_if_exists(m_animator, "xVelocity");
+    _yVelocityAnimationParameter = animator_parameter_if_exists(m_animator, "yVelocity");
+    _zVelocityAnimationParameter = animator_parameter_if_exists(m_animator, "zVelocity");
+    int randomConstant = Random::range(0, 1000);
+    if (m_animator && _randomConstantAnimationParameter) m_animator->setInteger(_randomConstantAnimationParameter, randomConstant);
+}
+
+// Grounded, Alive (not Dead), the movement speeds, Idle and a random number every frame (UseDefaultMecanim), then the
+// abilities' parameters.  (An enemy's CurrentMovement is its nav velocity in the port, zero in the game.)
 void Character::UpdateAnimators() {
-    for (u32 i = 0; i < _characterAbilities.size(); ++i) {
-        CharacterAbility* a = _characterAbilities[i];
-        if (a->enabled() && a->AbilityInitialized()) a->UpdateAnimator();
+    _animatorRandomNumber = Random::range(0.0f, 1.0f);
+    if (UseDefaultMecanim && m_animator && _controller) {
+        Animator* a = m_animator;
+        const TopDownController* c = _controller;
+        if (_groundedAnimationParameter) a->setBool(_groundedAnimationParameter, c->Grounded);
+        if (_aliveAnimationParameter) a->setBool(_aliveAnimationParameter, ConditionState.CurrentState != CharacterStates::Dead);
+        if (_currentSpeedAnimationParameter) a->setFloat(_currentSpeedAnimationParameter, c->CurrentMovement.length());
+        if (_xSpeedAnimationParameter) a->setFloat(_xSpeedAnimationParameter, c->CurrentMovement.x);
+        if (_ySpeedAnimationParameter) a->setFloat(_ySpeedAnimationParameter, c->CurrentMovement.y);
+        if (_zSpeedAnimationParameter) a->setFloat(_zSpeedAnimationParameter, c->CurrentMovement.z);
+        if (_idleAnimationParameter) a->setBool(_idleAnimationParameter, MovementState.CurrentState == CharacterStates::Idle);
+        if (_randomAnimationParameter) a->setFloat(_randomAnimationParameter, _animatorRandomNumber);
+        if (_xVelocityAnimationParameter) a->setFloat(_xVelocityAnimationParameter, c->Velocity.x);
+        if (_yVelocityAnimationParameter) a->setFloat(_yVelocityAnimationParameter, c->Velocity.y);
+        if (_zVelocityAnimationParameter) a->setFloat(_zVelocityAnimationParameter, c->Velocity.z);
+        for (u32 i = 0; i < _characterAbilities.size(); ++i) {
+            CharacterAbility* ability = _characterAbilities[i];
+            if (ability->enabled() && ability->AbilityInitialized()) ability->UpdateAnimator();
+        }
     }
 }
 
