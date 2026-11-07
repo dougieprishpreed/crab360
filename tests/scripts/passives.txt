@@ -1,0 +1,40 @@
+# Passive evolutions check (crab360 <GameData> --headless --script tests/scripts/passives.txt)
+# title -> new run -> every passive with behaviour through "evolve" (force), then hits taken, time passing, a POI-free walk.
+70 tap A
+170 tap A
+520 evolve 920 1 force
+521 evolve 921 1 force
+522 evolve 1210 1 force
+523 evolve 1513 1 force
+524 evolve 1540 1 force
+525 evolve 784 1 force
+526 evolve 1013 1 force
+527 evolve 1202 1 force
+528 evolve 1005 1 force
+529 evolve 1512 1 force
+530 evolve 1520 1 force
+531 evolve 1503 1 force
+532 evolve 1204 1 force
+533 evolve 1521 1 force
+534 evolve 1522 1 force
+535 evolve 907 1 force
+536 evolve 911 1 force
+537 evolve 1006 1 force
+538 evolve 1203 1 force
+539 evolve 1310 1 force
+540 evolve 1541 1 force
+541 evolve 1304 1 force
+542 evolve 1303 1 force
+543 evolve 786 1 force
+544 evolve 1030 1 force
+545 evolve 912 1 force
+546 evolve 1530 1 force
+560 log
+600 nearenemy
+610 damage 5
+700 log
+720 shot passives_01.png
+800 charm
+900 log
+1500 log
+1510 quit

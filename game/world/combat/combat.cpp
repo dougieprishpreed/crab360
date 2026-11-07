@@ -1122,6 +1122,12 @@ static Vec2 level_damage_range(const Node& levels, int level, int rarity) {
 CRAB_DEFINE_COMPONENT(AUltimateAttackEvolutionAbility, AAttackEvolutionAbility)
 CRAB_DEFINE_COMPONENT(BasicStarting_EvoAbilityAttack, AAttackEvolutionAbility)
 CRAB_REGISTER_SCRIPT(BasicStarting_EvoAbilityAttack, "World.Evolutions.Abilities.Attacks.BasicStarting_EvoAbilityAttack")
+CRAB_DEFINE_COMPONENT(Claws_EvoAbilityAttack, AAttackEvolutionAbility)
+CRAB_REGISTER_SCRIPT(Claws_EvoAbilityAttack, "World.Evolutions.Abilities.Attacks.Claws_EvoAbilityAttack")
+CRAB_DEFINE_COMPONENT(Pincer_EvoAbilityAttack, AAttackEvolutionAbility)
+CRAB_REGISTER_SCRIPT(Pincer_EvoAbilityAttack, "World.Evolutions.Abilities.Attacks.Pincer_EvoAbilityAttack")
+CRAB_DEFINE_COMPONENT(Horns_EvoAbility, AAttackEvolutionAbility)
+CRAB_REGISTER_SCRIPT(Horns_EvoAbility, "World.Evolutions.Abilities.Attacks.Horns_EvoAbility")
 
 void AAttackEvolutionAbility::load(LoadContext& ctx, const Node& d) {
     AEvolutionAbility::load(ctx, d);

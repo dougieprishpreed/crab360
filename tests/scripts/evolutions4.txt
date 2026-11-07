@@ -1,0 +1,12 @@
+# Evolutions check, fourth set (crab360 <GameData> --headless --script tests/scripts/evolutions4.txt)
+# title -> new run -> Claws, Pincer and Horns through the "evolve" command, attacking with each.
+70 tap A
+170 tap A
+520 evolve 130 1 force
+530 evolve 131 1 force
+540 log
+550 trigger 0 1
+556 trigger 0 0
+600 tap X
+640 shot evo4_01_claws_pincer.png
+650 quit

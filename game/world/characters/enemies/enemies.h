@@ -293,6 +293,7 @@ private:
     // joins the simulated region it walked into; one that is not simulated returns it
     void OnCurrentRegionChanged(WorldMapGridCellTrackable* trackable, RegionId oldRegion, RegionId newRegion);
     void OnDeathAnimFinished();
+    void OnAiBtReady();
     void onHealthDeath(Health* h);
     void onTookHit(float damage, GameObject* instigator);
     void InitEnemyInstanceStatsIfNeeded();
@@ -306,7 +307,7 @@ private:
     Vec2 _regularMass, _alphaMass;
     EnemyStats m_stats;             // _enemyStatsForThisInstance
     float _lastNormalizedTimeEnemyStatsWereUpdated;
-    bool m_statsReady, m_instanceStatsGenerated, m_dead, m_registered, m_regionBound;
+    bool m_statsReady, m_instanceStatsGenerated, m_dead, m_registered, m_regionBound, m_btReadyBound;
     float m_deathTime;
 };
 
@@ -380,6 +381,11 @@ public:
     bool HasSpawnedInitialWaveOfEnemies;
     // inside the camera view (with its spawning radius) and in an active region
     bool IsEnemyOnScreen(BasicEnemyCharacter* e) const;
+    // Tracker: living alphas (not bosses) get the Tracked status
+    bool PlayerHasTracker;
+    void SetTrackedIfAlpha(BasicEnemyCharacter* enemyCharacter);
+    // an enemy whose AI is ready: tracked if it is an alpha and the player has Tracker
+    void FinaliseEnemyInit(BasicEnemyCharacter* enemyCharacter);
     // the main camera's view (centre and half extents)
     void GetCameraBounds(Vec2& center, Vec2& extents) const;
     // the square of half size around the position overlaps the bounds on both axes

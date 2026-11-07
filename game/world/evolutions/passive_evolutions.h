@@ -6,11 +6,22 @@
 
 #include "evolution.h"
 #include "ability_ids.h"
+#include "../characters/stat_character.h"
+#include "../characters/effect_area.h"
+#include "../../tde/tde.h"
+#include "../../../engine/audio/ak_components.h"
+#include <deque>
 
 namespace crab {
 
 class EICCharacterAttack;
 class Health;
+class AutoRetaliate;
+class APointOfInterestChoiceData;
+class AIDetectionController;
+class ACharmController;
+class Animator;
+class MMFeedbacks;
 
 // A passive with a class of its own: the generated stat part (if any) by its Unity class name
 class APassiveEvoAbility : public StatPassiveEvoAbility {
@@ -34,6 +45,545 @@ protected:
 // The poison an attack evolution adds to a hit while the character has Poisonous Saliva (Jaws_EvoAbilityAttack,
 // and the other attacks' DamageEnemy): the poison multiplier's random roll of the attack's base damage
 void apply_poisonous_saliva(AEvolutionAbility* attackAbility, EICCharacterAttack* weapon, Health* enemyHealth);
+
+// The passives whose every level adds the whole per-level value to one stat (C#: GetValueForCurrentLevel, not the delta)
+// and take the total back out on a reset
+class Aggressive_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Aggressive_EvoAbility)
+public:
+    Aggressive_EvoAbility() : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Aggressive_EvoAbility"), _bpdChangedSoFar(0) {}
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    float _bpdChangedSoFar;
+};
+
+class Cunning_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Cunning_EvoAbility)
+public:
+    Cunning_EvoAbility() : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Cunning_EvoAbility"), _badChangedSoFar(0) {}
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    float _badChangedSoFar;
+};
+
+class Sturdy_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Sturdy_EvoAbility)
+public:
+    Sturdy_EvoAbility() : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Sturdy_EvoAbility"), _maxHpChangedSoFar(0) {}
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    float _maxHpChangedSoFar;
+};
+
+class Resourceful_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Resourceful_EvoAbility)
+public:
+    Resourceful_EvoAbility() : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Resourceful_EvoAbility"), _foodContributionChangedSoFar(0) {}
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    float _foodContributionChangedSoFar;
+};
+
+// Extremophile: each level adds its entry of a plain percentage list to the cataclysm resistance
+class Extremophile_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Extremophile_EvoAbility)
+public:
+    Extremophile_EvoAbility() : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Extremophile_EvoAbility"), _cataclysmContributionChangedSoFar(0) {}
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    float _cataclysmContributionChangedSoFar;
+};
+
+// Vegan: the vegetation stat (generated part); the player's first level makes non-vegetable food inedible
+class Vegan_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Vegan_EvoAbility)
+public:
+    Vegan_EvoAbility() : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Vegan_EvoAbility") {}
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+};
+
+// Shifty: smaller than at the start of the run, the player dodges more and deals more damage (by how much smaller)
+class Shifty_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Shifty_EvoAbility)
+public:
+    Shifty_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Shifty_EvoAbility"), _dodgeMultiplier(0), _damageMultiplier(0), _currentDodgeModifier(0),
+          _currentDamageModifier(0), m_bound(false) {}
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void OnSizeChanged();
+    void unbind();
+    float _dodgeMultiplier, _damageMultiplier, _currentDodgeModifier, _currentDamageModifier;
+    bool m_bound;
+};
+
+// Robust: bigger than at the start of the run, the player has more max HP (by how much bigger)
+class Robust_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Robust_EvoAbility)
+public:
+    Robust_EvoAbility() : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Robust_EvoAbility"), _currentHpModifier(0), m_bound(false) {}
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void OnSizeChanged();
+    void unbind();
+    float _currentHpModifier;
+    bool m_bound;
+};
+
+// Spines: the character's AutoRetaliate returns a share of the damage taken; Poisonous spines poison, Detachable ones
+// also retaliate around the player through dodges
+class Spines_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Spines_EvoAbility)
+public:
+    Spines_EvoAbility() : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Spines_EvoAbility"), _autoRetaliate(0), _damageReturnedChangedSoFar(0) {}
+    void Initialize();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoSetSpecialization(int specializationAbilityId);
+    void DoResetToInitialLevel();
+private:
+    void RefreshSpecializationData();
+    AutoRetaliate* _autoRetaliate;
+    float _damageReturnedChangedSoFar;
+};
+
+// Convergent Evolution: each level adds to the score of the (random among the) highest primary affinity, and raises the
+// carcinisation evolutions bonus
+class ConvergentEvolution_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(ConvergentEvolution_EvoAbility)
+public:
+    ConvergentEvolution_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.ConvergentEvolution_EvoAbility"), _carcinisationEvolutionsBonusChangedSoFar(0) {}
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    float _carcinisationEvolutionsBonusChangedSoFar;
+};
+
+// Nomadic: every POI used gives a share of the points to the next level, 0.2 s later
+class Nomadic_EvoAbility : public APassiveEvoAbility, public CoroutineHost {
+    CRAB_DECLARE_COMPONENT(Nomadic_EvoAbility)
+public:
+    Nomadic_EvoAbility() : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Nomadic_EvoAbility"), _deltaEvoPointsPercentage(0), m_bound(false) {}
+    void Initialize();
+    void onDestroy();
+    void AwardXp();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void OnPoiUsed(int poi, APointOfInterestChoiceData* choice);
+    float _deltaEvoPointsPercentage;
+    bool m_bound;
+};
+
+// Tracker: alphas (every living one now, and each one as it spawns) are tracked, and tracked enemies drop more food
+class Tracker_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Tracker_EvoAbility)
+public:
+    Tracker_EvoAbility() : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Tracker_EvoAbility"), _foodDropIncreaseChangedSoFar(0) {}
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void SetTrackerOnAllAlphas();
+    float _foodDropIncreaseChangedSoFar;
+};
+
+// Hyperkeratosis: every so much HP healed adds to the max HP
+class Hyperkeratosis_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Hyperkeratosis_EvoAbility)
+public:
+    Hyperkeratosis_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Hyperkeratosis_EvoAbility"), _maxHpIncrease(0), _hpHealedBonusInterval(0), _hpHealed(0),
+          _lastPlayerHealth(0) {}
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void OnHealthChanged(Health* health);
+    void GrantHpBonus();
+    void unbind();
+    float _maxHpIncrease;
+    int _hpHealedBonusInterval;
+    float _hpHealed;
+    float _lastPlayerHealth;
+    Ref<Health> m_boundHealth;
+};
+
+// A passive that adjusts every damage value the character calculates (IStatCharacter.RegisterDamageValueAdjustment)
+// from its first level until it is reset or destroyed
+class ADamageAdjustingPassive : public APassiveEvoAbility, public IDamageValueAdjustment {
+    CRAB_DECLARE_COMPONENT(ADamageAdjustingPassive)
+public:
+    explicit ADamageAdjustingPassive(const char* unityClass = "") : APassiveEvoAbility(unityClass), m_adjusting(false) {}
+    void onDestroy();
+protected:
+    void RegisterAdjustment();
+    void UnregisterAdjustment();
+    // CharacterAttackManager.RecalculateDamage
+    void RecalculateDamage();
+    void DoResetToInitialLevel();
+private:
+    Ref<StatCharacter> m_adjusted;
+    bool m_adjusting;
+};
+
+// Diurnal: longer days and shorter nights; more damage by day, less by night
+class Diurnal_EvoAbility : public ADamageAdjustingPassive {
+    CRAB_DECLARE_COMPONENT(Diurnal_EvoAbility)
+public:
+    Diurnal_EvoAbility()
+        : ADamageAdjustingPassive("World.Evolutions.Abilities.Passive.Diurnal_EvoAbility"), _dayDamageIncrease(0), _nightDamageDecrease(0),
+          _daytimeChangedSoFar(0), _nightChangedSoFar(0), _isDaytime(true), m_bound(false) {}
+    void onDestroy();
+    float AdjustDamageValue(EICCharacterAttack* owningAttack, int damageType, AEntityStats* stats, float originalDamage, float currentAdjustedDamage,
+                            int damageMode);
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void OnTimeOfDayChanged(int timeOfDay);
+    void unbind();
+    float _dayDamageIncrease, _nightDamageDecrease, _daytimeChangedSoFar, _nightChangedSoFar;
+    bool _isDaytime, m_bound;
+};
+
+// Nocturnal: longer nights and shorter days, more senses (generated part); more damage at night
+class Nocturnal_EvoAbility : public ADamageAdjustingPassive {
+    CRAB_DECLARE_COMPONENT(Nocturnal_EvoAbility)
+public:
+    Nocturnal_EvoAbility()
+        : ADamageAdjustingPassive("World.Evolutions.Abilities.Passive.Nocturnal_EvoAbility"), _nightDamageIncrease(0), _nightChangedSoFar(0),
+          _dayChangedSoFar(0), _isDaytime(true), m_bound(false) {}
+    void onDestroy();
+    float AdjustDamageValue(EICCharacterAttack* owningAttack, int damageType, AEntityStats* stats, float originalDamage, float currentAdjustedDamage,
+                            int damageMode);
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void OnTimeOfDayChanged(int timeOfDay);
+    void unbind();
+    float _nightDamageIncrease, _nightChangedSoFar, _dayChangedSoFar;
+    bool _isDaytime, m_bound;
+};
+
+// Ambush: leaving a burrow raises the damage for a while
+class Ambush_EvoAbility : public ADamageAdjustingPassive {
+    CRAB_DECLARE_COMPONENT(Ambush_EvoAbility)
+public:
+    Ambush_EvoAbility()
+        : ADamageAdjustingPassive("World.Evolutions.Abilities.Passive.Ambush_EvoAbility"), _ambushPercentageDamageAddon(0), _ambushDuration(0),
+          _timeAmbushExpires(0), _shouldApplyAdjustment(false), _wasInBurrow(false) {}
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void onDestroy();
+    float AdjustDamageValue(EICCharacterAttack* owningAttack, int damageType, AEntityStats* stats, float originalDamage, float currentAdjustedDamage,
+                            int damageMode);
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void OnStateChanged(CharacterStates::CharacterConditions newState, CharacterStates::CharacterConditions previousState);
+    void unbind();
+    float _ambushPercentageDamageAddon, _ambushDuration, _timeAmbushExpires;
+    bool _shouldApplyAdjustment, _wasInBurrow;
+    Ref<Character> m_boundPlayer;
+};
+
+// Revenge: each hit taken adds a damage stack (up to a cap) that wears off one at a time
+class Revenge_EvoAbility : public ADamageAdjustingPassive {
+    CRAB_DECLARE_COMPONENT(Revenge_EvoAbility)
+public:
+    Revenge_EvoAbility()
+        : ADamageAdjustingPassive("World.Evolutions.Abilities.Passive.Revenge_EvoAbility"), _maxNumStacks(0), _damageIncreasePerStack(0), _stackDuration(0),
+          _stackDurationRemaining(0), _lastAddedTime(0), _stackCount(0) {}
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void onDestroy();
+    float AdjustDamageValue(EICCharacterAttack* owningAttack, int damageType, AEntityStats* stats, float originalDamage, float currentAdjustedDamage,
+                            int damageMode);
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void OnTookHit(const HitResponseInfo& hitResponseInfo);
+    void RecalculateRevengeDamage();
+    void unbindHealth();
+    int _maxNumStacks;
+    float _damageIncreasePerStack, _stackDuration, _stackDurationRemaining, _lastAddedTime;
+    int _stackCount;
+    Ref<Health> m_boundHealth;
+};
+
+// Overwhelm: the current plating adds to every non-poison hit
+class Overwhelm_EvoAbility : public ADamageAdjustingPassive {
+    CRAB_DECLARE_COMPONENT(Overwhelm_EvoAbility)
+public:
+    Overwhelm_EvoAbility()
+        : ADamageAdjustingPassive("World.Evolutions.Abilities.Passive.Overwhelm_EvoAbility"), _platingPercentageDamageAddon(0), _lastKnownPlating(0),
+          m_boundEvents(false) {}
+    void onDestroy();
+    float AdjustDamageValue(EICCharacterAttack* owningAttack, int damageType, AEntityStats* stats, float originalDamage, float currentAdjustedDamage,
+                            int damageMode);
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void TryRecalculateCurrentPlatingAddon();
+    void RecalculateCurrentPlatingAddon(bool force);
+    void OnPlayerEvolutionFinished(PlayerCharacter*) { TryRecalculateCurrentPlatingAddon(); }
+    void OnTookHit(const HitResponseInfo&) { TryRecalculateCurrentPlatingAddon(); }
+    void unbind();
+    float _platingPercentageDamageAddon, _lastKnownPlating;
+    Ref<Health> m_boundHealth;
+    Ref<StatCharacter> m_boundStats;
+    bool m_boundEvents;
+};
+
+// The charmed-ally passives: they follow the player's charm controller and adjust a stat on each charmed ally
+class ACharmedAlliesPassive : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(ACharmedAlliesPassive)
+public:
+    explicit ACharmedAlliesPassive(const char* unityClass = "") : APassiveEvoAbility(unityClass) {}
+    void onDestroy();
+protected:
+    void BindCharmController();
+    void UnbindCharmController();
+    virtual void OnCharmedEnemy(AIDetectionController* charmedEnemy) = 0;
+    virtual void OnUncharmedEnemy(AIDetectionController* charmedEnemy) = 0;
+    // the stat on the ally's entity stats this passive adjusts
+    static SummedPercentageStatValue* AllyStat(AIDetectionController* ally, bool resistance);
+    // moves every tracked ally's stat by (target - current addon) and makes the target the current addon
+    void AdjustAllies(float targetAddon, float& currentAddon, bool resistance);
+    std::vector<Ref<AIDetectionController> > _charmedEnemies;
+private:
+    void onCharmed(AIDetectionController* e) { OnCharmedEnemy(e); }
+    void onUncharmed(AIDetectionController* e) { OnUncharmedEnemy(e); }
+    Ref<ACharmController> m_boundCharm;
+};
+
+// Pack: each charmed ally raises the player's damage, and the allies' damage
+class Pack_EvoAbility : public ACharmedAlliesPassive {
+    CRAB_DECLARE_COMPONENT(Pack_EvoAbility)
+public:
+    Pack_EvoAbility()
+        : ACharmedAlliesPassive("World.Evolutions.Abilities.Passive.Pack_EvoAbility"), _playerDamageIncreasePerCharmedAlly(0), _charmedEnemiesDamageModifier(0),
+          _currentPlayerDamageAddon(0), _currentEnemiesDamageAddon(0) {}
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+    void OnCharmedEnemy(AIDetectionController* charmedEnemy);
+    void OnUncharmedEnemy(AIDetectionController* charmedEnemy);
+private:
+    void AdjustPlayerDamage();
+    void AdjustEnemiesDamage() { AdjustAllies(_charmedEnemiesDamageModifier, _currentEnemiesDamageAddon, false); }
+    float _playerDamageIncreasePerCharmedAlly, _charmedEnemiesDamageModifier, _currentPlayerDamageAddon, _currentEnemiesDamageAddon;
+};
+
+// Commanding: the charmed allies deal more damage (each level adds to it)
+class Commanding_EvoAbility : public ACharmedAlliesPassive {
+    CRAB_DECLARE_COMPONENT(Commanding_EvoAbility)
+public:
+    Commanding_EvoAbility()
+        : ACharmedAlliesPassive("World.Evolutions.Abilities.Passive.Commanding_EvoAbility"), _charmedEnemiesDamageModifier(0), _currentEnemiesDamageAddon(0) {}
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+    void OnCharmedEnemy(AIDetectionController* charmedEnemy);
+    void OnUncharmedEnemy(AIDetectionController* charmedEnemy);
+private:
+    void AdjustEnemiesDamage() { AdjustAllies(_charmedEnemiesDamageModifier, _currentEnemiesDamageAddon, false); }
+    float _charmedEnemiesDamageModifier, _currentEnemiesDamageAddon;
+};
+
+// Strength in Numbers: each charmed ally raises the player's cataclysm resistance, and the allies' too
+class StrengthInNumbers_EvoAbility : public ACharmedAlliesPassive {
+    CRAB_DECLARE_COMPONENT(StrengthInNumbers_EvoAbility)
+public:
+    StrengthInNumbers_EvoAbility()
+        : ACharmedAlliesPassive("World.Evolutions.Abilities.Passive.StrengthInNumbers_EvoAbility"), _playerResistanceIncreasePerCharmedAlly(0),
+          _charmedAlliesResistanceModifier(0), _currentPlayerResistanceAddon(0), _currentEnemiesResistanceAddon(0) {}
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+    void OnCharmedEnemy(AIDetectionController* charmedEnemy);
+    void OnUncharmedEnemy(AIDetectionController* charmedEnemy);
+private:
+    void AdjustPlayerResistance();
+    void AdjustEnemiesResistance() { AdjustAllies(_charmedAlliesResistanceModifier, _currentEnemiesResistanceAddon, true); }
+    float _playerResistanceIncreasePerCharmedAlly, _charmedAlliesResistanceModifier, _currentPlayerResistanceAddon, _currentEnemiesResistanceAddon;
+};
+
+// Whining: a hit taken tries to charm every enemy around (the attacker with twice the chance)
+class Whining_EvoAbility : public APassiveEvoAbility, public IAreaOfEffectUser {
+    CRAB_DECLARE_COMPONENT(Whining_EvoAbility)
+public:
+    Whining_EvoAbility() : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Whining_EvoAbility"), _animator(0), _effectArea(0), _charmChanceIncrease(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void OnTookHit(const HitResponseInfo& hitResponseInfo);
+    void TryCharm(AIDetectionController* damageInstigator);
+    void PlayAnimation();
+    void unbind();
+    Animator* _animator;
+    EffectArea* _effectArea;
+    AkEventRef _whiningSuccessSfx;
+    float _charmChanceIncrease;
+    Ref<Health> m_boundHealth;
+};
+
+// Tail Wag: every so often, tries to charm the living enemies around (the effect area grows with the generated part)
+class TailWag_EvoAbility : public APassiveEvoAbility, public IAreaOfEffectUser {
+    CRAB_DECLARE_COMPONENT(TailWag_EvoAbility)
+public:
+    TailWag_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.TailWag_EvoAbility"), _tailWagSuccessFeedback(0), _tailWagFailFeedback(0), _effectArea(0),
+          _timeBetweenTailWags(0), _charmChanceIncrease(0), _nextTailWagTime(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void Initialize();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void TryCharm();
+    void PlayAnimation(bool hasCharmed);
+    MMFeedbacks *_tailWagSuccessFeedback, *_tailWagFailFeedback;
+    EffectArea* _effectArea;
+    float _timeBetweenTailWags, _charmChanceIncrease, _nextTailWagTime;
+};
+
+// Ruminant: unhurt for a while, the player gains evolution points by its herbivore affinity score (more with vegetation
+// food contribution, by data)
+class Ruminant_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Ruminant_EvoAbility)
+public:
+    Ruminant_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Ruminant_EvoAbility"), _canGainProgress(false), _affinityMultiplierProgressIncrease(0),
+          _timeUntilProgressIncrease(0), _abilityCooldown(1), _cooldownOnHit(0), _timeLastProgressGained(0) {}
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void GainProgress();
+    void OnTookHit(const HitResponseInfo& hitResponseInfo);
+    void unbind();
+    bool _canGainProgress;
+    float _affinityMultiplierProgressIncrease, _timeUntilProgressIncrease, _abilityCooldown, _cooldownOnHit, _timeLastProgressGained;
+    Ref<Health> m_boundHealth;
+};
+
+// Impervious: hits from attackers land in part now and in part (shielding remembered) a while later
+class Impervious_EvoAbility : public APassiveEvoAbility, public IPreHitModifier {
+    CRAB_DECLARE_COMPONENT(Impervious_EvoAbility)
+public:
+    Impervious_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Impervious_EvoAbility"), _immediateDamageTakenPercentage(0), _delayedDamageTakenPercentage(0),
+          _timeBetweenDamage(0), _isApplyingDelayedDamage(false) {}
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void onDestroy();
+    float ModifyPreHit(float originalDamage, float currentDamage, GameObject* instigator);
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    struct DelayedDamage {
+        float Damage;
+        bool ShouldBeShielded;
+    };
+    void ApplyDelayedDamage(const DelayedDamage& delayedDamage);
+    void unregisterPreHit();
+    float _immediateDamageTakenPercentage, _delayedDamageTakenPercentage, _timeBetweenDamage;
+    bool _isApplyingDelayedDamage;
+    std::vector<std::pair<float, DelayedDamage> > _delayedDamages;
+    Ref<Health> m_preHitHealth;
+};
+
+// Poisonous Spores: a hit taken poisons the enemies around (not the player's allies), then a cooldown
+class PoisonousSpores_EvoAbility : public APassiveEvoAbility, public IAreaOfEffectUser {
+    CRAB_DECLARE_COMPONENT(PoisonousSpores_EvoAbility)
+public:
+    PoisonousSpores_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.PoisonousSpores_EvoAbility"), _animator(0), _effectArea(0), _canPoison(false),
+          _cooldownEndTime(0), _cooldown(0), _damageMultiplier(0, 0), _durationOfPoison(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void OnTookHit(const HitResponseInfo& hitResponseInfo);
+    void PoisonNearbyEnemies();
+    void ApplyPoison(Health* enemyHealth);
+    void PlayAnimation();
+    void unbind();
+    Animator* _animator;
+    EffectArea* _effectArea;
+    AkEventRef _sporesSfx;
+    bool _canPoison;
+    float _cooldownEndTime, _cooldown;
+    Vec2 _damageMultiplier;
+    float _durationOfPoison;
+    Ref<Health> m_boundHealth;
+};
+
+// Pollinator: each level, and every so many POIs used, more vegetation spawns and a random stat boost (weighted by the
+// player's affinities) is gained half a second later
+class Pollinator_EvoAbility : public APassiveEvoAbility, public CoroutineHost {
+    CRAB_DECLARE_COMPONENT(Pollinator_EvoAbility)
+public:
+    Pollinator_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Pollinator_EvoAbility"), _animator(0), _numPoisRemainingToTriggerNextBonus(0), m_bound(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onDestroy();
+    void TriggerBonusNow();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void OnPoiUsed(int poi, APointOfInterestChoiceData* choice);
+    void TriggerNextBonus();
+    void PlayAnimation();
+    void unbind();
+    Animator* _animator;
+    AkEventRef _pollinatorSfx;
+    int _numPoisRemainingToTriggerNextBonus;
+    bool m_bound;
+};
 
 } // namespace crab
 

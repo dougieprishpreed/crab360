@@ -588,7 +588,7 @@ BasicEnemyCharacter::BasicEnemyCharacter()
     : _basicEnemyStats(0), _enemyAttackManager(0), _aiDetectionController(0), _navMeshAgent(0), _navMeshController(0),
       _behaviourTree(0), _regularMass(0.8f, 1.0f), _alphaMass(1.1f, 1.4f),
       _lastNormalizedTimeEnemyStatsWereUpdated(0), m_statsReady(false), m_instanceStatsGenerated(false), m_dead(false), m_registered(false),
-      m_regionBound(false), m_deathTime(-1) {}
+      m_regionBound(false), m_btReadyBound(false), m_deathTime(-1) {}
 
 BasicEnemyCharacter::~BasicEnemyCharacter() {}
 
@@ -688,10 +688,23 @@ void BasicEnemyCharacter::start() {
     if (!m_registered)
         if (EnemyDirector* d = EnemyDirector::instance()) d->RegisterEnemy(this);
     if (animator()) animator()->setBool("Alive", true);
+    // C#: AEnemyCharacter.OnAiBtReady (PENDING its behaviour tree variable lookup and the virtual it calls)
+    if (_aiDetectionController && !m_btReadyBound) {
+        _aiDetectionController->TriggerWhenBehaviourTreeReady.TriggerWhenReady<BasicEnemyCharacter, &BasicEnemyCharacter::OnAiBtReady>(this);
+        m_btReadyBound = true;
+    }
+}
+
+void BasicEnemyCharacter::OnAiBtReady() {
+    m_btReadyBound = false;
+    if (EnemyDirector* d = EnemyDirector::instance()) d->FinaliseEnemyInit(this);
 }
 
 // OnReturnedBackToSpawningPool: the enemy leaves its region (the one it was associated to: its trackable may be gone)
 void BasicEnemyCharacter::onDestroy() {
+    if (m_btReadyBound && _aiDetectionController)
+        _aiDetectionController->TriggerWhenBehaviourTreeReady.Unsubscribe<BasicEnemyCharacter, &BasicEnemyCharacter::OnAiBtReady>(this);
+    m_btReadyBound = false;
     if (EnemyDirector* d = EnemyDirector::instance()) {
         std::map<BasicEnemyCharacter*, Region*>::iterator it = d->CurrentRegionAssociatedToEnemy.find(this);
         if (it != d->CurrentRegionAssociatedToEnemy.end() && it->second) it->second->UnassociateEnemyToRegion(this);
@@ -818,7 +831,7 @@ float EnemyDirector::s_timeBetweenAiUpdatesOverride = -1;
 
 EnemyDirector::EnemyDirector()
     : TotalEnemiesSpawned(0), TotalEnemiesKilled(0), AdditionalApexRankFromEndless(0), ForceAttackPlayerOnSightDueToExtinctionLevel(false),
-      HasSpawnedInitialWaveOfEnemies(false), BossSpawnedTime(0), ForcePreventDroppingBossFruit(false), ProtectBossDurationTimeAfterSpawn(0),
+      HasSpawnedInitialWaveOfEnemies(false), PlayerHasTracker(false), BossSpawnedTime(0), ForcePreventDroppingBossFruit(false), ProtectBossDurationTimeAfterSpawn(0),
       ProtectBossDurationTimeAfterEnragement(0), WasFinalBossDeathCausedByMeteor(false), IsInFinalBossFight(false), _enemyParentTransform(0),
       _timeBetweenAiUpdates(0.075f), _extinctionLevelToForceAttackPlayerOnSight(1), _playerMovementPredictionStrength(0), _isSpawnListDirty(false),
       m_bossGeneratorSeeded(false), m_enemyToBossGeneratorSeeded(false),
@@ -1156,6 +1169,16 @@ bool EnemyDirector::IsEnemyOnScreen(BasicEnemyCharacter* e) const {
     bool inY = (p.y + rad >= c.y - ey && p.y + rad <= c.y + ey) || (p.y - rad >= c.y - ey && p.y - rad <= c.y + ey);
     return inX && inY;
 }
+
+void EnemyDirector::SetTrackedIfAlpha(BasicEnemyCharacter* enemyCharacter) {
+    if (!PlayerHasTracker || !enemyCharacter) return;
+    AIDetectionController* ai = enemyCharacter->detection();
+    Health* h = enemyCharacter->health();
+    if (!h || !h->IsAlive() || !ai || !ai->IsAlpha() || ai->IsBossOrBabyBoss()) return;
+    enemyCharacter->Status().AddStatus(Status_Tracked, this);
+}
+
+void EnemyDirector::FinaliseEnemyInit(BasicEnemyCharacter* enemyCharacter) { SetTrackedIfAlpha(enemyCharacter); }
 
 void EnemyDirector::GetCameraBounds(Vec2& center, Vec2& extents) const {
     center = Vec2(0, 0);

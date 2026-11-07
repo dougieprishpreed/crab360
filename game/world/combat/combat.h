@@ -422,6 +422,25 @@ public:
     int AttackAbilityId() const { return AttackAbility_BasicStarting; }
 };
 
+// the attack evolutions whose whole behaviour is the base class's (damage, cooldown, movement penalty from their data)
+class Claws_EvoAbilityAttack : public AAttackEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(Claws_EvoAbilityAttack)
+public:
+    int AttackAbilityId() const { return 130; }    // EAttackAbilityId.Claws
+};
+
+class Pincer_EvoAbilityAttack : public AAttackEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(Pincer_EvoAbilityAttack)
+public:
+    int AttackAbilityId() const { return 131; }    // EAttackAbilityId.Pincer
+};
+
+class Horns_EvoAbility : public AAttackEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(Horns_EvoAbility)
+public:
+    int AttackAbilityId() const { return 184; }    // EAttackAbilityId.Horns
+};
+
 // aim direction of a character: right stick, else last movement direction, else facing
 Vec2 character_aim_direction(Character* c);
 
