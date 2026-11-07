@@ -237,6 +237,8 @@ public:
     void onDestroy();
     // the HUD's "ammo/max"
     bool GetContextualAbilityInfo(std::string& contextualInfo) const;
+    // the ammo cap and damage from Cheek Pouch and Prehensile Tail
+    void RefreshWeaponStats();
 protected:
     void Initialize();
     void OnAddedLevel(int levelUpRarity);
@@ -250,7 +252,6 @@ private:
     void SetSpecializationData();
     void OnDamagedEnemy(Health* targetHealth);
     void OnDealtDamage(AAttackHandler*, Health* targetHealth) { OnDamagedEnemy(targetHealth); }
-    void RefreshWeaponStats();
     void OnChargeStateChange(int state);
     void RefreshAmmoCount();
     void OnAmmoChanged(AmmoHandler*) { RefreshAmmoCount(); }

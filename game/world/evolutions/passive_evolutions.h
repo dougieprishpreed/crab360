@@ -22,6 +22,11 @@ class AIDetectionController;
 class ACharmController;
 class Animator;
 class MMFeedbacks;
+class ADashCharacterAbility;
+class CharacterDashManager;
+class HealthAutoRefill;
+class FoodDropChancesData;
+class WorldMapGridCellTrackable;
 
 // A passive with a class of its own: the generated stat part (if any) by its Unity class name
 class APassiveEvoAbility : public StatPassiveEvoAbility {
@@ -583,6 +588,208 @@ private:
     AkEventRef _pollinatorSfx;
     int _numPoisRemainingToTriggerNextBonus;
     bool m_bound;
+};
+
+// Legs: speed (generated part); Bipedal trades some speed for the Arms at a set level; the specialisation RTPCs
+class Legs_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Legs_EvoAbility)
+public:
+    Legs_EvoAbility() : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Legs_EvoAbility"), _bipedalSpeedDecreaseInEffect(0) {}
+    void load(LoadContext& ctx, const Node& d);
+protected:
+    void DoSetSpecialization(int specializationAbilityId);
+    void ResetRtpcs();
+private:
+    float _bipedalSpeedDecreaseInEffect;
+    AkRtpcRef _bipedalRtpc, _arthropodRtpc;
+};
+
+// Hibernation: hiding in a burrow gives a share of the points to the next level every so often (Hibernation status)
+class Hibernation_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Hibernation_EvoAbility)
+public:
+    Hibernation_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Hibernation_EvoAbility"), _evoPointsPercentage(0), _timeInBurrowBetweenProgressIncrease(0),
+          _timeUntilProgressIncrease(0), _isInBurrow(false) {}
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void OnStateChanged(CharacterStates::CharacterConditions newState, CharacterStates::CharacterConditions previousState);
+    void ChangeStatusEffect();
+    void GainProgress();
+    void unbind();
+    float _evoPointsPercentage, _timeInBurrowBetweenProgressIncrease, _timeUntilProgressIncrease;
+    bool _isInBurrow;
+    Ref<Character> m_boundPlayer;
+};
+
+// Wings: terrain adaptation and speed (generated part); the strongest affinity at the first level picks the wings' sound;
+// hiding (the Hide dash) keeps the water effects on while it lasts
+class Wings_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Wings_EvoAbility)
+public:
+    Wings_EvoAbility() : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Wings_EvoAbility"), _lastUsedDashWasHide(false), m_wingsAffinity(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onDestroy();
+    // the RTPC of the affinity the wings took (C#: LevelRtpc)
+    const AkRtpcRef* LevelRtpc() const;
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+    void ResetRtpcs();
+private:
+    void AssignWingsAffinity();
+    void OnPlayerDashStarted();
+    void OnPlayerDashStopped(ADashCharacterAbility*);
+    void AdjustWaterEffects(bool areEnabled);
+    void unbind();
+    bool _lastUsedDashWasHide;
+    std::map<int, AkRtpcRef> _affinityBasedRtpcLevelOverrides;
+    int m_wingsAffinity;
+    Ref<CharacterDashManager> m_boundDash;
+};
+
+// Virulent: poison damage (generated part); Fast Ticks speeds the poison ticks up, Regenerative makes each poison tick
+// taken bring the next health regeneration burst closer
+class Virulent_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Virulent_EvoAbility)
+public:
+    Virulent_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Virulent_EvoAbility"), _poisonTickSpeedChangedSoFar(0), _poisonTicksSpeedMultiplier(0),
+          _regenerationSpeedDecreasePerPoisonTick(0), _originalDurationBetweenBursts(0) {}
+    void onDestroy();
+protected:
+    void DoSetSpecialization(int specializationAbilityId);
+    void DoResetToInitialLevel();
+private:
+    void RefreshSpecializationData();
+    void OnTookHit(const HitResponseInfo& hitResponseInfo);
+    void OnHealthRegenerated();
+    void unbindHealth();
+    void releaseRefill();
+    float _poisonTickSpeedChangedSoFar, _poisonTicksSpeedMultiplier, _regenerationSpeedDecreasePerPoisonTick, _originalDurationBetweenBursts;
+    Ref<HealthAutoRefill> _healthAutoRefill;
+    Ref<Health> m_boundHealth;
+};
+
+// Fur: damage reduction, cold and snow adaptation (generated part); Snowy fur can drop food when a dash ends on snow, Wool
+// turns part of each cold adaptation gain into heat adaptation
+class Fur_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Fur_EvoAbility)
+public:
+    Fur_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Fur_EvoAbility"), _percentageOfColdAdaptationToBeAppliedToHeat(0),
+          _heatAdaptationChangedSoFar(0), _previousColdAdaptation(0), _isOnSnow(false), _dropTypesData(0), _foodSpawnChance(0), m_coldBound(false) {}
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoSetSpecialization(int specializationAbilityId);
+    void DoResetToInitialLevel();
+private:
+    void RefreshSpecializationData();
+    void ApplyWoolHeatResistance();
+    void RefreshTerrain();
+    void OnCurrentTerrainChanged(WorldMapGridCellTrackable*, int) { RefreshTerrain(); }
+    void OnPlayerDashStopped(ADashCharacterAbility* dashAbility);
+    void SpawnFood();
+    void unbindSpecialization();
+    float _percentageOfColdAdaptationToBeAppliedToHeat, _heatAdaptationChangedSoFar, _previousColdAdaptation;
+    bool _isOnSnow;
+    FoodDropChancesData* _dropTypesData;
+    float _foodSpawnChance;
+    bool m_coldBound;
+    Ref<CharacterDashManager> m_boundDash;
+    Ref<WorldMapGridCellTrackable> m_boundTrackable;
+};
+
+// Scales: damage reduction, heat and sand adaptation (generated part); Basking scales give points on sand by day (by the
+// heat adaptation), Hardened scales stun physical attackers (longer with more plating)
+class Scales_EvoAbility : public APassiveEvoAbility, public IPreHitModifier {
+    CRAB_DECLARE_COMPONENT(Scales_EvoAbility)
+public:
+    Scales_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Scales_EvoAbility"), _getsProgressOnSand(false), _isOnSand(false),
+          _timeIntervalToGainProgress(1), _percentageOfHeatAdaptation(0), _timeSinceLastProgress(0), _baseTimeToStunAttacker(0), _currentStunDuration(0),
+          _platingMultiplier(1) {}
+    void load(LoadContext& ctx, const Node& d);
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    void onDestroy();
+    float ModifyPreHit(float originalDamage, float currentDamage, GameObject* instigator);
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoSetSpecialization(int specializationAbilityId);
+    void DoResetToInitialLevel();
+private:
+    void RefreshSpecializationData();
+    void RefreshTerrain();
+    void OnCurrentTerrainChanged(WorldMapGridCellTrackable*, int) { RefreshTerrain(); }
+    void GrantBaskingProgress();
+    void OnTookHit(const HitResponseInfo& hitResponseInfo);
+    void HardStunAttacker(AIDetectionController* aiController);
+    void unbindSpecialization();
+    bool _getsProgressOnSand, _isOnSand;
+    float _timeIntervalToGainProgress, _percentageOfHeatAdaptation, _timeSinceLastProgress, _baseTimeToStunAttacker, _currentStunDuration,
+        _platingMultiplier;
+    AnimationCurve m_stunDurationMultiplier;
+    Ref<WorldMapGridCellTrackable> m_boundTrackable;
+    Ref<Health> m_boundHealth;
+};
+
+// Snout: senses (generated part); Whiskers turn senses gained over the start of the run into speed at night; Truffle
+// makes poisonous mushrooms raise the poison damage
+class Snout_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Snout_EvoAbility)
+public:
+    Snout_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Snout_EvoAbility"), _sensesNightSpeedGainInterval(1), _everyXthSensesNightSpeedGain(0),
+          _intendedNightSpeedBonus(0), _sensesSpeedBonusAppliedSoFar(0), _isNightTime(false), _poisonDamageIncreasePerPoisonousMushroom(0),
+          _poisonMushroomsEaten(0), _poisonDamageChangedSoFar(0), m_sensesBound(false), m_timeBound(false) {}
+    void onDestroy();
+    void OnPoisonousMushroomEaten();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoSetSpecialization(int specializationAbilityId);
+private:
+    void RefreshSpecializationData();
+    void RefreshSpawnedMushroomsTracking();
+    void OnSensesChanged();
+    void OnTimeOfDayChanged(int timeOfDay);
+    void RecalculateWhiskersSpeedBonus();
+    void RecalculatePoisonDamage();
+    void unbindSpecialization();
+    float _sensesNightSpeedGainInterval, _everyXthSensesNightSpeedGain, _intendedNightSpeedBonus, _sensesSpeedBonusAppliedSoFar;
+    bool _isNightTime;
+    float _poisonDamageIncreasePerPoisonousMushroom;
+    int _poisonMushroomsEaten;
+    float _poisonDamageChangedSoFar;
+    bool m_sensesBound, m_timeBound;
+};
+
+// Prehensile Tail: feeding distance (generated part); Arboreal: trees in the effect area raise the speed (capped), easing
+// towards the target; the Stoner's damage follows its level
+class PrehensileTail_EvoAbility : public APassiveEvoAbility, public IAreaOfEffectUser {
+    CRAB_DECLARE_COMPONENT(PrehensileTail_EvoAbility)
+public:
+    PrehensileTail_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.PrehensileTail_EvoAbility"), _effectArea(0), _speedMultiplierPerTree(0),
+          _currentSpeedMultiplier(0), _targetSpeedMultiplier(0), _increaseToTargetSpeedPerSecond(0), _decreaseToTargetSpeedPerSecond(0), _cappedNumTrees(0),
+          _lastNumberOfTrees(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoSetSpecialization(int specializationAbilityId);
+private:
+    void RefreshSpecializationData();
+    EffectArea* _effectArea;
+    float _speedMultiplierPerTree, _currentSpeedMultiplier, _targetSpeedMultiplier, _increaseToTargetSpeedPerSecond, _decreaseToTargetSpeedPerSecond;
+    int _cappedNumTrees, _lastNumberOfTrees;
 };
 
 } // namespace crab

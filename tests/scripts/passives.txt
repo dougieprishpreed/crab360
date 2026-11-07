@@ -29,6 +29,13 @@
 544 evolve 1030 1 force
 545 evolve 912 1 force
 546 evolve 1530 1 force
+547 evolve 705 4 force
+548 evolve 1523 1 force
+549 evolve 704 4 force
+550 evolve 913 1 force
+551 evolve 1003 1 force
+553 evolve 1502 1 force
+554 evolve 751 1 force
 560 log
 600 nearenemy
 610 damage 5

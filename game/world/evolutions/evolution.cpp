@@ -456,6 +456,7 @@ void AEvolutionAbility::ResetToInitialLevel() {
         if (WorldStats* ws = WorldStats::Instance()) ws->SetCarcinisationLevel(ws->CarcinisationLevel - 1);
     m_currentLevel = 0;
     m_currentRarity = 0;
+    ResetRtpcs();
     DoResetToInitialLevel();
 }
 

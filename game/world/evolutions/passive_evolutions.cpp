@@ -17,6 +17,13 @@
 #include "../../feedbacks/mmf.h"
 #include "../../settings/game_settings.h"
 #include "../../../engine/anim/animator.h"
+#include "../combat/dashes.h"
+#include "../characters/water_level.h"
+#include "../items/items.h"
+#include "../mapgen/map_generator.h"
+#include "../mapgen/map_elements.h"
+#include "attack_evolutions.h"
+#include <algorithm>
 
 namespace crab {
 
@@ -1573,6 +1580,736 @@ void Pollinator_EvoAbility::PlayAnimation() {
 void Pollinator_EvoAbility::DoResetToInitialLevel() {
     APassiveEvoAbility::DoResetToInitialLevel();
     unbind();
+}
+
+// ======================================================================= Legs_EvoAbility
+CRAB_DEFINE_COMPONENT(Legs_EvoAbility, APassiveEvoAbility)
+CRAB_REGISTER_SCRIPT(Legs_EvoAbility, "World.Evolutions.Abilities.Passive.Legs_EvoAbility")
+
+static const int SPEC_LEGS_ARTHROPOD = 60, SPEC_LEGS_BIPEDAL = 61;
+
+void Legs_EvoAbility::load(LoadContext& ctx, const Node& d) {
+    static const Key kBip("_bipedalRtpc"), kArth("_arthropodRtpc");
+    APassiveEvoAbility::load(ctx, d);
+    _bipedalRtpc.load(d[kBip]);
+    _arthropodRtpc.load(d[kArth]);
+}
+
+void Legs_EvoAbility::DoSetSpecialization(int specializationAbilityId) {
+    APassiveEvoAbility::DoSetSpecialization(specializationAbilityId);
+    PlayerStats* ps = PlayerStats::Instance();
+    static const Key kDec("_movementSpeedDecreaseAtLevel"), kArms("_armsLevelToSet"), kId("EvolutionAbilityId"), kRarity("Rarity"),
+        kLevels("NumLevels");
+    float decrease = GetValueForCurrentLevel(m_data[kDec]);
+    float bipedal = 0;
+    if (SpecializationAbilityId() == SPEC_LEGS_BIPEDAL) {
+        _bipedalSpeedDecreaseInEffect = decrease;
+        if (!ps) return;
+        ps->MovementSpeed.setFlatValue(ps->MovementSpeed.flatValue() - decrease);
+        if (!_evolutionHandler) return;
+        Node arms = m_data[kArms];
+        EvolutionUpgradeData up;
+        up.EvolutionAbilityId = arms[kId].asInt();
+        up.Rarity = arms[kRarity].asInt();
+        up.NumLevels = arms[kLevels].asInt(1);
+        _evolutionHandler->ApplyEvolution(up, false);
+        bipedal = 1;
+    } else {
+        if (!ps) return;
+        ps->MovementSpeed.setFlatValue(ps->MovementSpeed.flatValue() + _bipedalSpeedDecreaseInEffect);
+        _bipedalSpeedDecreaseInEffect = 0;
+    }
+    // C#: RTPC.SetGlobalValue
+    _bipedalRtpc.set(bipedal);
+    _arthropodRtpc.set(SpecializationAbilityId() == SPEC_LEGS_ARTHROPOD ? 1.0f : 0.0f);
+}
+
+void Legs_EvoAbility::ResetRtpcs() {
+    APassiveEvoAbility::ResetRtpcs();
+    _bipedalRtpc.set(0);
+    _arthropodRtpc.set(0);
+}
+
+// ======================================================================= Hibernation_EvoAbility
+CRAB_DEFINE_COMPONENT(Hibernation_EvoAbility, APassiveEvoAbility)
+CRAB_REGISTER_SCRIPT(Hibernation_EvoAbility, "World.Evolutions.Abilities.Passive.Hibernation_EvoAbility")
+
+void Hibernation_EvoAbility::unbind() {
+    if (Character* p = m_boundPlayer.get()) p->ConditionState.OnStateChange.remove<Hibernation_EvoAbility, &Hibernation_EvoAbility::OnStateChanged>(this);
+    m_boundPlayer.reset();
+}
+
+void Hibernation_EvoAbility::onDestroy() {
+    APassiveEvoAbility::onDestroy();
+    unbind();
+    _isInBurrow = false;
+    ChangeStatusEffect();
+}
+
+void Hibernation_EvoAbility::update() {
+    if (CurrentLevel() <= 0 || !_isInBurrow || Time::time < _timeUntilProgressIncrease) return;
+    _timeUntilProgressIncrease = Time::time + _timeInBurrowBetweenProgressIncrease;
+    GainProgress();
+}
+
+void Hibernation_EvoAbility::OnAddedLevel(int) {
+    if (CurrentLevel() == 1) {
+        PlayerCharacter* p = _evolutionHandler ? _evolutionHandler->playerCharacter() : 0;
+        if (p && !m_boundPlayer.valid()) {
+            p->ConditionState.OnStateChange.add<Hibernation_EvoAbility, &Hibernation_EvoAbility::OnStateChanged>(this);
+            m_boundPlayer = p;
+        }
+    }
+    static const Key kPct("_evolutionProgressPercentagePerLevel"), kTime("_timeInBurrowBetweenProgressIncreasePerLevel");
+    _evoPointsPercentage = GetValueForCurrentLevel(m_data[kPct]);
+    _timeInBurrowBetweenProgressIncrease = GetValueForCurrentLevel(m_data[kTime]);
+}
+
+void Hibernation_EvoAbility::OnStateChanged(CharacterStates::CharacterConditions, CharacterStates::CharacterConditions) {
+    PlayerCharacter* p = _evolutionHandler ? _evolutionHandler->playerCharacter() : 0;
+    if (!p) return;
+    _isInBurrow = p->IsInBurrow();
+    _timeUntilProgressIncrease = Time::time + _timeInBurrowBetweenProgressIncrease;
+    ChangeStatusEffect();
+}
+
+void Hibernation_EvoAbility::ChangeStatusEffect() {
+    StatCharacter* sc = statCharacter();
+    if (!sc) return;
+    if (_isInBurrow) sc->Status().AddStatus(Status_Hibernation, this);
+    else sc->Status().RemoveStatus(Status_Hibernation, this);
+}
+
+void Hibernation_EvoAbility::GainProgress() {
+    if (!_isInBurrow || !_evolutionHandler) return;
+    float points = (float)_evolutionHandler->NumPointsTillNextLevel() * _evoPointsPercentage;
+    if (points <= 0) return;
+    WorldStats* ws = WorldStats::Instance();
+    TimeManager* tm = TimeManager::instance();
+    if (!ws) return;
+    // C#: WorldStats.CalculatePercentageBasedXPGainMultiplier (the curve over the extinction level)
+    float multiplier = tm && !ws->TimeToPercentageBasedXpContributionImpact.empty()
+                           ? ws->TimeToPercentageBasedXpContributionImpact.evaluate((float)tm->ExtinctionLevel)
+                           : 1.0f;
+    _evolutionHandler->AddEvolutionPoints(multiplier * points, true);
+}
+
+void Hibernation_EvoAbility::DoResetToInitialLevel() {
+    APassiveEvoAbility::DoResetToInitialLevel();
+    unbind();
+    _isInBurrow = false;
+    _evoPointsPercentage = 0;
+    ChangeStatusEffect();
+}
+
+// ======================================================================= Wings_EvoAbility
+CRAB_DEFINE_COMPONENT(Wings_EvoAbility, APassiveEvoAbility)
+CRAB_REGISTER_SCRIPT(Wings_EvoAbility, "World.Evolutions.Abilities.Passive.Wings_EvoAbility")
+
+void Wings_EvoAbility::load(LoadContext& ctx, const Node& d) {
+    static const Key kMap("_affinityBasedRtpcLevelOverrides");
+    APassiveEvoAbility::load(ctx, d);
+    SerializedDict map;
+    map.load(d[kMap]);
+    for (u32 i = 0; i < map.size(); ++i) _affinityBasedRtpcLevelOverrides[map.keys.i32(i)].load(map.values.at(i));
+}
+
+void Wings_EvoAbility::unbind() {
+    if (CharacterDashManager* dm = m_boundDash.get()) {
+        dm->OnDashStarted.remove<Wings_EvoAbility, &Wings_EvoAbility::OnPlayerDashStarted>(this);
+        dm->OnDashStopped.remove<Wings_EvoAbility, &Wings_EvoAbility::OnPlayerDashStopped>(this);
+    }
+    m_boundDash.reset();
+}
+
+void Wings_EvoAbility::onDestroy() {
+    APassiveEvoAbility::onDestroy();
+    unbind();
+}
+
+// (C#: the base class's _levelRtpc when no affinity override applies; the port has no base level RTPC)
+const AkRtpcRef* Wings_EvoAbility::LevelRtpc() const {
+    std::map<int, AkRtpcRef>::const_iterator it = _affinityBasedRtpcLevelOverrides.find(m_wingsAffinity);
+    return m_wingsAffinity != 0 && it != _affinityBasedRtpcLevelOverrides.end() ? &it->second : 0;
+}
+
+void Wings_EvoAbility::OnAddedLevel(int levelUpRarity) {
+    if (CurrentLevel() == 1) {
+        AssignWingsAffinity();
+        AdjustWaterEffects(false);
+        PlayerCharacter* p = PlayerCharacter::Instance();
+        CharacterDashManager* dm = p ? p->DashManager() : 0;
+        if (dm && !m_boundDash.valid()) {
+            // C#-ok: _eventBinder (Bind priority 1000)
+            dm->OnDashStarted.add<Wings_EvoAbility, &Wings_EvoAbility::OnPlayerDashStarted>(this);
+            dm->OnDashStopped.add<Wings_EvoAbility, &Wings_EvoAbility::OnPlayerDashStopped>(this);
+            m_boundDash = dm;
+        }
+    }
+    APassiveEvoAbility::OnAddedLevel(levelUpRarity);   // terrain adaptation and speed (generated part)
+}
+
+// C#: the "Wings" string fact of the run's FactDB (the port keeps it on the ability)
+void Wings_EvoAbility::AssignWingsAffinity() {
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return;
+    const std::vector<int>& primary = AffinityMappings::PrimaryPickableAffinities();
+    int best = -0x7fffffff - 1, bestAffinity = 0;
+    for (u32 i = 0; i < primary.size(); ++i) {
+        if (primary[i] == 0) continue;
+        int score = ws->CurrentAffinityPoints()->GetAffinityScore(primary[i]);
+        if (best < score) {
+            best = score;
+            bestAffinity = primary[i];
+        }
+    }
+    m_wingsAffinity = bestAffinity;
+}
+
+static const int DASH_ABILITY_HIDE = 403;
+
+void Wings_EvoAbility::OnPlayerDashStarted() {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    CharacterDashManager* dm = p ? p->DashManager() : 0;
+    if (!dm || !dm->IsDashing() || !dm->CurrentDashEvolutionAbility()) return;
+    if (dm->CurrentDashEvolutionAbility()->EvolutionAbilityId() != DASH_ABILITY_HIDE) return;
+    _lastUsedDashWasHide = true;
+    AdjustWaterEffects(true);
+}
+
+void Wings_EvoAbility::OnPlayerDashStopped(ADashCharacterAbility*) {
+    if (!_lastUsedDashWasHide) return;
+    _lastUsedDashWasHide = false;
+    AdjustWaterEffects(false);
+}
+
+// flying: no water level effects (PENDING WaterSplishSplash.CanCreateWaterSplishSplash: the splash component is not ported)
+void Wings_EvoAbility::AdjustWaterEffects(bool areEnabled) {
+    GameObject* go = CharacterGameObject();
+    if (WaterLevelController* w = go ? go->getComponentInChildren<WaterLevelController>(true) : 0) w->setEnabled(areEnabled);
+}
+
+void Wings_EvoAbility::ResetRtpcs() {
+    APassiveEvoAbility::ResetRtpcs();
+    for (std::map<int, AkRtpcRef>::iterator it = _affinityBasedRtpcLevelOverrides.begin(); it != _affinityBasedRtpcLevelOverrides.end(); ++it)
+        if (it->second.valid()) it->second.set(0);
+}
+
+void Wings_EvoAbility::DoResetToInitialLevel() {
+    unbind();
+    _lastUsedDashWasHide = false;
+    AdjustWaterEffects(true);
+    APassiveEvoAbility::DoResetToInitialLevel();
+}
+
+// ======================================================================= Virulent_EvoAbility
+CRAB_DEFINE_COMPONENT(Virulent_EvoAbility, APassiveEvoAbility)
+CRAB_REGISTER_SCRIPT(Virulent_EvoAbility, "World.Evolutions.Abilities.Passive.Virulent_EvoAbility")
+
+static const int SPEC_VIRULENT_FAST_TICKS = 130, SPEC_VIRULENT_REGENERATIVE = 131;
+
+void Virulent_EvoAbility::unbindHealth() {
+    if (Health* h = m_boundHealth.get()) h->OnTookHitInfo.remove<Virulent_EvoAbility, &Virulent_EvoAbility::OnTookHit>(this);
+    m_boundHealth.reset();
+}
+
+void Virulent_EvoAbility::releaseRefill() {
+    HealthAutoRefill* refill = _healthAutoRefill.get();
+    if (!refill) return;
+    refill->OnHealthRegenerated.remove<Virulent_EvoAbility, &Virulent_EvoAbility::OnHealthRegenerated>(this);
+    refill->DurationBetweenBursts = _originalDurationBetweenBursts;
+    _healthAutoRefill.reset();
+}
+
+void Virulent_EvoAbility::onDestroy() {
+    APassiveEvoAbility::onDestroy();
+    unbindHealth();
+    releaseRefill();
+}
+
+void Virulent_EvoAbility::DoSetSpecialization(int specializationAbilityId) {
+    APassiveEvoAbility::DoSetSpecialization(specializationAbilityId);
+    RefreshSpecializationData();
+}
+
+void Virulent_EvoAbility::RefreshSpecializationData() {
+    static const Key kRegen("_regenerationSpeedDecreasePerPoisonTickPerLevel"), kTicks("_poisonTicksSpeedIncreasePerLevel");
+    _regenerationSpeedDecreasePerPoisonTick = GetValueForCurrentLevel(m_data[kRegen]);
+    _poisonTicksSpeedMultiplier = GetValueForCurrentLevel(m_data[kTicks]);
+    PlayerStats* ps = PlayerStats::Instance();
+    if (!ps) return;
+    ResetStat(&ps->PoisonTicksSpeedModifier, _poisonTickSpeedChangedSoFar);
+    if (SpecializationAbilityId() == SPEC_VIRULENT_FAST_TICKS) {
+        float before = ps->PoisonTicksSpeedModifier.percentageValue();
+        ps->PoisonTicksSpeedModifier.setPercentageValue(before - _poisonTicksSpeedMultiplier);
+        _poisonTickSpeedChangedSoFar = ps->PoisonTicksSpeedModifier.percentageValue() - before;
+    }
+    unbindHealth();
+    if (SpecializationAbilityId() != SPEC_VIRULENT_REGENERATIVE) return;
+    StatCharacter* sc = statCharacter();
+    if (Health* h = sc ? sc->health() : 0) {
+        h->OnTookHitInfo.add<Virulent_EvoAbility, &Virulent_EvoAbility::OnTookHit>(this);
+        m_boundHealth = h;
+    }
+    if (!_healthAutoRefill.valid()) {
+        PlayerCharacter* p = PlayerCharacter::Instance();
+        _healthAutoRefill = p ? p->HpRegenerator() : 0;
+        if (HealthAutoRefill* refill = _healthAutoRefill.get()) {
+            _originalDurationBetweenBursts = refill->DurationBetweenBursts;
+            refill->OnHealthRegenerated.add<Virulent_EvoAbility, &Virulent_EvoAbility::OnHealthRegenerated>(this);
+        }
+    }
+}
+
+// each poison tick taken brings the next regeneration burst closer (at least 0.1 s apart); a burst resets it
+void Virulent_EvoAbility::OnTookHit(const HitResponseInfo& hitResponseInfo) {
+    HealthAutoRefill* refill = _healthAutoRefill.get();
+    if (hitResponseInfo.DamageMode != 1 || !refill) return;
+    refill->DurationBetweenBursts = crab_max(0.1f, refill->DurationBetweenBursts - _regenerationSpeedDecreasePerPoisonTick);
+}
+
+void Virulent_EvoAbility::OnHealthRegenerated() {
+    if (HealthAutoRefill* refill = _healthAutoRefill.get()) refill->DurationBetweenBursts = _originalDurationBetweenBursts;
+}
+
+void Virulent_EvoAbility::DoResetToInitialLevel() {
+    APassiveEvoAbility::DoResetToInitialLevel();
+    unbindHealth();
+    releaseRefill();
+    if (PlayerStats* ps = PlayerStats::Instance()) ResetStat(&ps->PoisonTicksSpeedModifier, _poisonTickSpeedChangedSoFar);
+}
+
+// ======================================================================= Fur_EvoAbility
+CRAB_DEFINE_COMPONENT(Fur_EvoAbility, APassiveEvoAbility)
+CRAB_REGISTER_SCRIPT(Fur_EvoAbility, "World.Evolutions.Abilities.Passive.Fur_EvoAbility")
+
+static const int SPEC_FUR_SNOWY = 80, SPEC_FUR_WOOL = 81;
+
+void Fur_EvoAbility::unbindSpecialization() {
+    if (m_coldBound)
+        if (PlayerStats* ps = PlayerStats::Instance()) ps->ColdAdaptation.OnChanged.remove<Fur_EvoAbility, &Fur_EvoAbility::ApplyWoolHeatResistance>(this);
+    m_coldBound = false;
+    if (CharacterDashManager* dm = m_boundDash.get()) dm->OnDashStopped.remove<Fur_EvoAbility, &Fur_EvoAbility::OnPlayerDashStopped>(this);
+    m_boundDash.reset();
+    if (WorldMapGridCellTrackable* t = m_boundTrackable.get()) t->OnCurrentTerrainChanged.remove<Fur_EvoAbility, &Fur_EvoAbility::OnCurrentTerrainChanged>(this);
+    m_boundTrackable.reset();
+}
+
+void Fur_EvoAbility::onDestroy() {
+    APassiveEvoAbility::onDestroy();
+    unbindSpecialization();
+}
+
+// the food a Snowy dash drops depends on the rarity of the last level
+void Fur_EvoAbility::OnAddedLevel(int levelUpRarity) {
+    APassiveEvoAbility::OnAddedLevel(levelUpRarity);   // damage reduction, cold and snow adaptation (generated part)
+    static const Key kCommon("_commonFoodDropChances"), kRare("_rareFoodDropChances"), kEpic("_epicFoodDropChances"),
+        kLegendary("_legendaryFoodDropChances");
+    const Key* key = levelUpRarity == 0 ? &kCommon : levelUpRarity == 1 ? &kRare : levelUpRarity == 2 ? &kEpic : &kLegendary;
+    if (levelUpRarity < 0 || levelUpRarity > 3) {
+        CRAB_LOG("Fur_EvoAbility: Unsupported rarity %d\n", levelUpRarity);
+        return;
+    }
+    _dropTypesData = load_so<FoodDropChancesData>(m_data[*key]);
+    RefreshSpecializationData();
+}
+
+void Fur_EvoAbility::DoSetSpecialization(int specializationAbilityId) {
+    APassiveEvoAbility::DoSetSpecialization(specializationAbilityId);
+    unbindSpecialization();
+    PlayerStats* ps = PlayerStats::Instance();
+    if (SpecializationAbilityId() == SPEC_FUR_WOOL && ps) {
+        // C#-ok: _specializationEventBinder (Bind priority 1000)
+        ps->ColdAdaptation.OnChanged.add<Fur_EvoAbility, &Fur_EvoAbility::ApplyWoolHeatResistance>(this);
+        m_coldBound = true;
+    }
+    if (SpecializationAbilityId() != SPEC_FUR_SNOWY) {
+        RefreshSpecializationData();
+        return;
+    }
+    StatCharacter* sc = statCharacter();
+    if (!sc) return;
+    if (CharacterDashManager* dm = sc->DashManager()) {
+        dm->OnDashStopped.add<Fur_EvoAbility, &Fur_EvoAbility::OnPlayerDashStopped>(this);
+        m_boundDash = dm;
+    }
+    if (WorldMapGridCellTrackable* t = sc->GridCellTrackable()) {
+        t->OnCurrentTerrainChanged.add<Fur_EvoAbility, &Fur_EvoAbility::OnCurrentTerrainChanged>(this);
+        m_boundTrackable = t;
+        _isOnSnow = t->CurrentTerrainType() == TT_Snow;
+    }
+}
+
+void Fur_EvoAbility::RefreshSpecializationData() {
+    static const Key kPct("_percentageOfColdAdaptationToBeAppliedToHeatPerLevel"), kChance("_foodSpawnChancePerLevel");
+    _percentageOfColdAdaptationToBeAppliedToHeat = GetValueForCurrentLevel(m_data[kPct]);
+    _foodSpawnChance = GetValueForCurrentLevel(m_data[kChance]);
+    if (SpecializationAbilityId() == SPEC_FUR_WOOL) ApplyWoolHeatResistance();
+}
+
+// a share of each cold adaptation gain (since the last look) goes to heat adaptation too
+void Fur_EvoAbility::ApplyWoolHeatResistance() {
+    PlayerStats* ps = PlayerStats::Instance();
+    if (!ps) return;
+    float cold = ps->ColdAdaptation.percentageValue();
+    float gained = cold - _previousColdAdaptation;
+    _previousColdAdaptation = cold;
+    if (gained <= 0) return;
+    float before = ps->HeatAdaptation.percentageValue();
+    ps->HeatAdaptation.setPercentageValue(gained * _percentageOfColdAdaptationToBeAppliedToHeat + before);
+    _heatAdaptationChangedSoFar += ps->HeatAdaptation.percentageValue() - before;
+}
+
+void Fur_EvoAbility::RefreshTerrain() {
+    StatCharacter* sc = statCharacter();
+    WorldMapGridCellTrackable* t = sc ? sc->GridCellTrackable() : 0;
+    if (t) _isOnSnow = t->CurrentTerrainType() == TT_Snow;
+}
+
+// on snow, a dash can leave food behind (Leap: by its own multiplier)
+void Fur_EvoAbility::OnPlayerDashStopped(ADashCharacterAbility* dashAbility) {
+    if (!_isOnSnow) return;
+    static const Key kLeap("_dashLeapChanceMultiplier");
+    float chance = _foodSpawnChance;
+    if (dashAbility && dashAbility->typeInfo()->isA(&LeapDashCharacterAbility::s_type)) chance *= m_data[kLeap].asFloat();
+    if (Random::range(0.0f, 1.0f) < chance) SpawnFood();
+}
+
+void Fur_EvoAbility::SpawnFood() {
+    if (!_dropTypesData) return;
+    static const Key kRadius("_dropRadius"), kX("x"), kY("y");
+    Node r = m_data[kRadius];
+    Vec2 radius(r[kX].asFloat(), r[kY].asFloat());
+    int n = FoodSpawningHelpers::CalculateNumFoodItemsToDrop(_dropTypesData->NumFoodItemsToDrop(), 1);
+    for (int i = 0; i < n; ++i) {
+        Vec2 dropPoint;
+        if (FoodSpawningHelpers::TryCalculateDropPoint(transform()->position2(), radius, dropPoint, true))
+            FoodSpawningHelpers::CreateRandomFood(_dropTypesData, dropPoint, true);
+    }
+}
+
+void Fur_EvoAbility::DoResetToInitialLevel() {
+    APassiveEvoAbility::DoResetToInitialLevel();
+    unbindSpecialization();
+    if (PlayerStats* ps = PlayerStats::Instance()) ResetStat(&ps->HeatAdaptation, _heatAdaptationChangedSoFar);
+    _previousColdAdaptation = 0;
+}
+
+// ======================================================================= Scales_EvoAbility
+CRAB_DEFINE_COMPONENT(Scales_EvoAbility, APassiveEvoAbility)
+CRAB_REGISTER_SCRIPT(Scales_EvoAbility, "World.Evolutions.Abilities.Passive.Scales_EvoAbility")
+
+static const int SPEC_SCALES_BASKING = 70, SPEC_SCALES_HARDENED = 71;
+
+void Scales_EvoAbility::load(LoadContext& ctx, const Node& d) {
+    static const Key kCurve("_stunDurationMultiplier");
+    APassiveEvoAbility::load(ctx, d);
+    m_stunDurationMultiplier.load(m_data[kCurve]);
+}
+
+void Scales_EvoAbility::unbindSpecialization() {
+    if (WorldMapGridCellTrackable* t = m_boundTrackable.get())
+        t->OnCurrentTerrainChanged.remove<Scales_EvoAbility, &Scales_EvoAbility::OnCurrentTerrainChanged>(this);
+    m_boundTrackable.reset();
+    if (Health* h = m_boundHealth.get()) {
+        h->OnTookHitInfo.remove<Scales_EvoAbility, &Scales_EvoAbility::OnTookHit>(this);
+        std::vector<IPreHitModifier*>& list = h->OnPreHit;
+        std::vector<IPreHitModifier*>::iterator it = std::find(list.begin(), list.end(), static_cast<IPreHitModifier*>(this));
+        if (it != list.end()) list.erase(it);
+    }
+    m_boundHealth.reset();
+}
+
+void Scales_EvoAbility::onDestroy() {
+    APassiveEvoAbility::onDestroy();
+    unbindSpecialization();
+}
+
+// basking: by day on sand the HUD fills up to the next points; at night it starts over
+void Scales_EvoAbility::update() {
+    if (!_getsProgressOnSand || !_isOnSand) return;
+    DayAndNightCycleManager* dn = DayAndNightCycleManager::instance();
+    StatCharacter* sc = _evolutionHandler ? _evolutionHandler->statCharacter() : 0;
+    if (!dn || !sc) return;
+    if (!dn->IsDaytime()) {
+        _timeSinceLastProgress = 0;
+        sc->HideTemporaryModifier(TempMod_ScalesBasking);
+        return;
+    }
+    _timeSinceLastProgress += Time::deltaTime;
+    sc->SetTemporaryModifierFill(TempMod_ScalesBasking, clamp01(_timeSinceLastProgress / _timeIntervalToGainProgress));
+    if (_timeSinceLastProgress > _timeIntervalToGainProgress) GrantBaskingProgress();
+}
+
+void Scales_EvoAbility::GrantBaskingProgress() {
+    _timeSinceLastProgress = 0;
+    PlayerStats* ps = PlayerStats::Instance();
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    if (!ps || !data || !_evolutionHandler) return;
+    float points = ps->HeatAdaptation.value() * _percentageOfHeatAdaptation * (float)data->GetPointsNeededToLevelUp(_evolutionHandler->EvolutionLevel, false);
+    if (points <= 0) return;
+    WorldStats* ws = WorldStats::Instance();
+    TimeManager* tm = TimeManager::instance();
+    // C#: WorldStats.CalculatePercentageBasedXPGainMultiplier, then EvolutionHandler.AddEvolutionPoints (inlined)
+    float multiplier = ws && tm && !ws->TimeToPercentageBasedXpContributionImpact.empty()
+                           ? ws->TimeToPercentageBasedXpContributionImpact.evaluate((float)tm->ExtinctionLevel)
+                           : 1.0f;
+    _evolutionHandler->AddEvolutionPoints(multiplier * points, true);
+}
+
+void Scales_EvoAbility::OnAddedLevel(int levelUpRarity) {
+    APassiveEvoAbility::OnAddedLevel(levelUpRarity);   // damage reduction, heat and sand adaptation (generated part)
+    RefreshSpecializationData();
+}
+
+void Scales_EvoAbility::DoSetSpecialization(int specializationAbilityId) {
+    APassiveEvoAbility::DoSetSpecialization(specializationAbilityId);
+    unbindSpecialization();
+    StatCharacter* sc = _evolutionHandler ? _evolutionHandler->statCharacter() : 0;
+    if (!sc) return;
+    if (SpecializationAbilityId() == SPEC_SCALES_BASKING) {
+        _getsProgressOnSand = true;
+        if (WorldMapGridCellTrackable* t = sc->GridCellTrackable()) {
+            // C#-ok: _specializationEventBinder (Bind priority 1000)
+            t->OnCurrentTerrainChanged.add<Scales_EvoAbility, &Scales_EvoAbility::OnCurrentTerrainChanged>(this);
+            m_boundTrackable = t;
+            _isOnSand = t->CurrentTerrainType() == TT_Sand;
+        }
+        _timeSinceLastProgress = 0;
+        if (!_isOnSand) sc->HideTemporaryModifier(TempMod_ScalesBasking);
+    } else {
+        _getsProgressOnSand = false;
+    }
+    if (SpecializationAbilityId() == SPEC_SCALES_HARDENED) {
+        if (Health* h = sc->health()) {
+            // C#: MultiPreHitWrapper.Register
+            h->OnPreHit.push_back(this);
+            h->OnTookHitInfo.add<Scales_EvoAbility, &Scales_EvoAbility::OnTookHit>(this);
+            m_boundHealth = h;
+        }
+    }
+    RefreshSpecializationData();
+}
+
+void Scales_EvoAbility::RefreshSpecializationData() {
+    static const Key kTime("_timeBetweenProgressIncreasePerLevel"), kPct("_heatAdaptationPercentageConversionPerLevel"), kStun("_timeToStunAttackerPerLevel");
+    _timeIntervalToGainProgress = GetValueForCurrentLevel(m_data[kTime]);
+    _percentageOfHeatAdaptation = GetValueForCurrentLevel(m_data[kPct]);
+    _baseTimeToStunAttacker = GetValueForCurrentLevel(m_data[kStun]);
+}
+
+void Scales_EvoAbility::RefreshTerrain() {
+    StatCharacter* sc = statCharacter();
+    WorldMapGridCellTrackable* t = sc ? sc->GridCellTrackable() : 0;
+    if (!t) return;
+    _isOnSand = t->CurrentTerrainType() == TT_Sand;
+    _timeSinceLastProgress = 0;
+    if (_isOnSand) return;
+    if (StatCharacter* owner = _evolutionHandler ? _evolutionHandler->statCharacter() : 0) owner->HideTemporaryModifier(TempMod_ScalesBasking);
+}
+
+// the plating at the moment of the hit sets how long the attacker is stunned
+float Scales_EvoAbility::ModifyPreHit(float, float currentDamage, GameObject*) {
+    StatCharacter* sc = statCharacter();
+    Health* h = sc ? sc->health() : 0;
+    if (h) _platingMultiplier = m_stunDurationMultiplier.evaluate(h->CurrentPlating);
+    return currentDamage;
+}
+
+// an attacker hitting with a physical attack that can be stunned (or not attacking at all) is stunned
+void Scales_EvoAbility::OnTookHit(const HitResponseInfo& hitResponseInfo) {
+    if (!hitResponseInfo.Instigator || hitResponseInfo.DamageMode == 1) return;
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    if (!p || p->IsInBurrow()) return;
+    AIDetectionController* ai = hitResponseInfo.Instigator->getComponentInParent<AIDetectionController>();
+    if (!ai) return;
+    BasicEnemyCharacter* enemy = ai->EnemyCharacter();
+    CharacterAttackManager* am = enemy ? enemy->AttackManager() : 0;
+    if (!am) return;
+    if (EICCharacterAttack* attack = am->CurrentActiveAttack())
+        if (!attack->IsConsideredAPhysicalContactAttack() || !attack->CanBeStunnedDuringAttack()) return;
+    HardStunAttacker(ai);
+}
+
+void Scales_EvoAbility::HardStunAttacker(AIDetectionController* aiController) {
+    PlayerStats* ps = PlayerStats::Instance();
+    if (!ps) return;
+    _currentStunDuration = ps->StunDurationMultiplier.value() * _platingMultiplier * _baseTimeToStunAttacker;
+    BasicEnemyCharacter* enemy = aiController ? aiController->EnemyCharacter() : 0;
+    if (enemy) enemy->Status().AddStatusForTime(Status_Stunned, this, _currentStunDuration, enemy);
+}
+
+void Scales_EvoAbility::DoResetToInitialLevel() {
+    APassiveEvoAbility::DoResetToInitialLevel();
+    StatCharacter* sc = _evolutionHandler ? _evolutionHandler->statCharacter() : 0;
+    if (sc) sc->HideTemporaryModifier(TempMod_ScalesBasking);
+    unbindSpecialization();
+}
+
+// ======================================================================= Snout_EvoAbility
+CRAB_DEFINE_COMPONENT(Snout_EvoAbility, APassiveEvoAbility)
+CRAB_REGISTER_SCRIPT(Snout_EvoAbility, "World.Evolutions.Abilities.Passive.Snout_EvoAbility")
+
+static const int SPEC_SNOUT_WHISKERS = 100, SPEC_SNOUT_TRUFFLE = 101;
+
+void Snout_EvoAbility::unbindSpecialization() {
+    if (m_sensesBound)
+        if (PlayerStats* ps = PlayerStats::Instance()) ps->Senses.OnChanged.remove<Snout_EvoAbility, &Snout_EvoAbility::OnSensesChanged>(this);
+    m_sensesBound = false;
+    if (m_timeBound)
+        if (DayAndNightCycleManager* dn = DayAndNightCycleManager::instance())
+            dn->TimeOfDayChanged.remove<Snout_EvoAbility, &Snout_EvoAbility::OnTimeOfDayChanged>(this);
+    m_timeBound = false;
+}
+
+void Snout_EvoAbility::onDestroy() {
+    APassiveEvoAbility::onDestroy();
+    unbindSpecialization();
+}
+
+void Snout_EvoAbility::OnAddedLevel(int levelUpRarity) {
+    if (CurrentLevel() == 1) RefreshSpawnedMushroomsTracking();
+    APassiveEvoAbility::OnAddedLevel(levelUpRarity);   // the senses (generated part)
+    RefreshSpecializationData();
+}
+
+// PENDING MushroomManager: the spawned mushrooms refresh their tracking (EdibleMushroom.RefreshMushroomTracking)
+void Snout_EvoAbility::RefreshSpawnedMushroomsTracking() {}
+
+void Snout_EvoAbility::DoSetSpecialization(int specializationAbilityId) {
+    APassiveEvoAbility::DoSetSpecialization(specializationAbilityId);
+    unbindSpecialization();
+    if (specializationAbilityId != SPEC_SNOUT_WHISKERS) {
+        RefreshSpecializationData();
+        return;
+    }
+    PlayerStats* ps = PlayerStats::Instance();
+    DayAndNightCycleManager* dn = DayAndNightCycleManager::instance();
+    if (!ps) return;
+    // C#-ok: _specializationEventBinder (WorldEvents.TimeOfDayChanged is the cycle manager's event in the port; Bind priority 1000)
+    ps->Senses.OnChanged.add<Snout_EvoAbility, &Snout_EvoAbility::OnSensesChanged>(this);
+    m_sensesBound = true;
+    if (!dn) return;
+    dn->TimeOfDayChanged.add<Snout_EvoAbility, &Snout_EvoAbility::OnTimeOfDayChanged>(this);
+    m_timeBound = true;
+    _isNightTime = !dn->IsDaytime();
+    OnSensesChanged();
+}
+
+void Snout_EvoAbility::RefreshSpecializationData() {
+    static const Key kInterval("_sensesNightSpeedGainInterval"), kGain("_everyXthSensesNightSpeedGain"), kPoison("_poisonDamageIncreasePerPoisonousMushroom");
+    _sensesNightSpeedGainInterval = GetValueForCurrentLevel(m_data[kInterval]);
+    _everyXthSensesNightSpeedGain = GetValueForCurrentLevel(m_data[kGain]);
+    _poisonDamageIncreasePerPoisonousMushroom = GetValueForCurrentLevel(m_data[kPoison]);
+}
+
+// every interval of senses over the start of the run is worth a step of night speed
+void Snout_EvoAbility::OnSensesChanged() {
+    PlayerStats* ps = PlayerStats::Instance();
+    WorldStats* ws = WorldStats::Instance();
+    if (!ps || !ws) return;
+    float gained = ps->Senses.value() - ws->_originalPlayerStats.Senses.value();
+    _intendedNightSpeedBonus = crab_max(0.0f, (float)(int)floor(gained / _sensesNightSpeedGainInterval) * _everyXthSensesNightSpeedGain);
+    RecalculateWhiskersSpeedBonus();
+}
+
+void Snout_EvoAbility::OnTimeOfDayChanged(int timeOfDay) {
+    _isNightTime = timeOfDay == 1;
+    RecalculateWhiskersSpeedBonus();
+}
+
+void Snout_EvoAbility::RecalculateWhiskersSpeedBonus() {
+    PlayerStats* ps = PlayerStats::Instance();
+    if (!ps) return;
+    if (!Mathf::approximately(_sensesSpeedBonusAppliedSoFar, 0.0f)) {
+        ps->MovementSpeed.setFlatValue(ps->MovementSpeed.flatValue() - _sensesSpeedBonusAppliedSoFar);
+        _sensesSpeedBonusAppliedSoFar = 0;
+    }
+    if (!_isNightTime || Mathf::approximately(_intendedNightSpeedBonus, 0.0f)) return;
+    float before = ps->MovementSpeed.flatValue();
+    ps->MovementSpeed.setFlatValue(_intendedNightSpeedBonus + before);
+    _sensesSpeedBonusAppliedSoFar = ps->MovementSpeed.flatValue() - before;
+}
+
+// Truffle (PENDING MushroomManager: nothing reports a poisonous mushroom eaten yet)
+void Snout_EvoAbility::OnPoisonousMushroomEaten() {
+    if (SpecializationAbilityId() != SPEC_SNOUT_TRUFFLE) return;
+    ++_poisonMushroomsEaten;
+    RecalculatePoisonDamage();
+}
+
+void Snout_EvoAbility::RecalculatePoisonDamage() {
+    PlayerStats* ps = PlayerStats::Instance();
+    if (!ps) return;
+    if (!Mathf::approximately(_poisonDamageChangedSoFar, 0.0f)) {
+        ps->PoisonDamageMultiplier.setPercentageValue(ps->PoisonDamageMultiplier.percentageValue() - _poisonDamageChangedSoFar);
+        _poisonDamageChangedSoFar = 0;
+    }
+    float increase = (float)_poisonMushroomsEaten * _poisonDamageIncreasePerPoisonousMushroom;
+    if (Mathf::approximately(increase, 0.0f)) return;
+    float before = ps->PoisonDamageMultiplier.value();
+    ps->PoisonDamageMultiplier.setPercentageValue(increase + ps->PoisonDamageMultiplier.percentageValue());
+    _poisonDamageChangedSoFar = ps->PoisonDamageMultiplier.value() - before;
+}
+
+// ======================================================================= PrehensileTail_EvoAbility
+CRAB_DEFINE_COMPONENT(PrehensileTail_EvoAbility, APassiveEvoAbility)
+CRAB_REGISTER_SCRIPT(PrehensileTail_EvoAbility, "World.Evolutions.Abilities.Passive.PrehensileTail_EvoAbility")
+
+static const int SPEC_PREHENSILE_ARBOREAL = 40;
+
+void PrehensileTail_EvoAbility::load(LoadContext& ctx, const Node& d) {
+    static const Key kArea("_effectArea");
+    APassiveEvoAbility::load(ctx, d);
+    _effectArea = ctx.get<EffectArea>(d[kArea]);
+}
+
+// the speed eases towards (trees in reach, capped) x the bonus per tree
+void PrehensileTail_EvoAbility::update() {
+    if (SpecializationAbilityId() != SPEC_PREHENSILE_ARBOREAL || !_effectArea) return;
+    std::vector<AMapElement*> trees;
+    _effectArea->GetTreesWithinArea(trees);
+    int numTrees = (int)trees.size();
+    if (numTrees != _lastNumberOfTrees) {
+        _lastNumberOfTrees = numTrees;
+        _targetSpeedMultiplier = (float)crab_min(numTrees, _cappedNumTrees) * _speedMultiplierPerTree;
+    }
+    if (Mathf::approximately(_currentSpeedMultiplier, _targetSpeedMultiplier)) return;
+    float step;
+    if (_currentSpeedMultiplier < _targetSpeedMultiplier) step = crab_min(Time::deltaTime * _increaseToTargetSpeedPerSecond, _targetSpeedMultiplier - _currentSpeedMultiplier);
+    else step = crab_max(Time::deltaTime * _decreaseToTargetSpeedPerSecond * -1.0f, _targetSpeedMultiplier - _currentSpeedMultiplier);
+    PlayerStats* ps = PlayerStats::Instance();
+    if (!ps) return;
+    ps->MovementSpeed.setPercentageMultiplier(step + ps->MovementSpeed.percentageMultiplier());
+    _currentSpeedMultiplier += step;
+}
+
+void PrehensileTail_EvoAbility::OnAddedLevel(int levelUpRarity) {
+    APassiveEvoAbility::OnAddedLevel(levelUpRarity);   // the feeding distance (generated part)
+    RefreshSpecializationData();
+}
+
+void PrehensileTail_EvoAbility::DoSetSpecialization(int specializationAbilityId) {
+    APassiveEvoAbility::DoSetSpecialization(specializationAbilityId);
+    if (_effectArea) {
+        if (SpecializationAbilityId() == SPEC_PREHENSILE_ARBOREAL) _effectArea->RegisterUser(this);
+        else _effectArea->UnregisterUser(this);
+    }
+    RefreshSpecializationData();
+}
+
+// (C#-ok: the per-tree bonus is the delta added onto itself, as the game does)
+void PrehensileTail_EvoAbility::RefreshSpecializationData() {
+    static const Key kPerTree("_speedMultiplierPerTreePerLevel"), kCap("_maxTreeContributionCapPerLevel"), kUp("_increaseToTargetSpeedPerSecondPerLevel"),
+        kDown("_decreaseToTargetSpeedPerSecondPerLevel");
+    float old = _speedMultiplierPerTree;
+    _speedMultiplierPerTree = GetDeltaValueForCurrentLevel(m_data[kPerTree], _speedMultiplierPerTree, true) + old;
+    _cappedNumTrees = (int)GetValueForCurrentLevel(m_data[kCap]);
+    _increaseToTargetSpeedPerSecond = GetValueForCurrentLevel(m_data[kUp]);
+    _decreaseToTargetSpeedPerSecond = GetValueForCurrentLevel(m_data[kDown]);
+    if (!_evolutionHandler) return;
+    AEvolutionAbility* stoner = _evolutionHandler->TryGetEvolutionAbility(EvoId_Attack_Stoner);
+    if (stoner && stoner->typeInfo()->isA(&Stoner_EvoAbility::s_type)) static_cast<Stoner_EvoAbility*>(stoner)->RefreshWeaponStats();
 }
 
 } // namespace crab

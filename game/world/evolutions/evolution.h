@@ -175,6 +175,8 @@ protected:
     virtual void OnAddedLevel(int levelUpRarity) { (void)levelUpRarity; }
     virtual void DoSetSpecialization(int specializationAbilityId) { (void)specializationAbilityId; }
     virtual void DoResetToInitialLevel() {}
+    // the ability's audio RTPCs back to their defaults (ResetToInitialLevel)
+    virtual void ResetRtpcs() {}
     // AbilityDataHelper.GetDeltaValueForCurrentLevel over a level array of rarity mappings
     float GetDeltaValueForCurrentLevel(const Node& levels, float& lastSetValue, bool isIncrease) const;
     float GetValueForCurrentLevel(const Node& levels) const;

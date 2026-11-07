@@ -248,10 +248,12 @@ void HealthAutoRefill::update() {
             float whole = floorf(_healthToGive);
             _healthToGive -= whole;
             TargetHealth->ReceiveHealth(whole, gameObject());
+            OnHealthRegenerated.invoke();
         }
     } else if (Time::time - _lastBurstTimestamp > DurationBetweenBursts) {
         if (HealthPerBurst > 0) TargetHealth->ReceiveHealth(HealthPerBurst, gameObject());
         _lastBurstTimestamp = Time::time;
+        OnHealthRegenerated.invoke();
     }
 }
 

@@ -152,6 +152,7 @@ public:
     float CooldownAfterHit;
     bool RefillHealth;
     float HealthPerSecond, HealthPerBurst, DurationBetweenBursts;
+    Event0 OnHealthRegenerated;
 private:
     float _lastHitTime, _healthToGive, _lastBurstTimestamp;
 };
