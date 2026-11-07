@@ -6,6 +6,8 @@
 
 namespace crab {
 
+class AAttackEvolutionAbility;
+
 class APointOfInterest;
 class APointOfInterestChoiceData;
 
@@ -69,6 +71,8 @@ struct WorldEvents {
     static Event0 PlayerUpgradedAvailableEvolutions;
     // a picker card hovered (the gamepad selection) / left
     static Event1<EvolutionChoiceCardUI*> EvolutionChoiceCardStartHover, EvolutionChoiceCardFinishedHover;
+    // (EAttackSlot, ability): an ability's HUD text (GetContextualAbilityInfo) changed
+    static Event2<int, AAttackEvolutionAbility*> OnRefreshContextualAbilityInfoRequested;
     // (previous, current) mutagen points (WorldStats.CurrentNumMutagenPoints)
     static Event2<int, int> NumMutagenPointsAvailableChanged;
     static Event1<PlayerThermometer*> PlayerThermometerStateChanged;

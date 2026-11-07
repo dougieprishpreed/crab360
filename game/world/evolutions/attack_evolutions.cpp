@@ -12,6 +12,10 @@
 #include "../stats/world_stats.h"
 #include "../world_events.h"
 #include "../characters/attackable.h"
+#include "../../settings/game_settings.h"
+#include "../world_helpers.h"
+#include "../characters/ammo_handler.h"
+#include "../combat/charged_ranged_attack.h"
 #include "../characters/player_charm.h"
 
 namespace crab {
@@ -699,6 +703,438 @@ void ToeBeans_EvoAbility::DoResetToInitialLevel() {
     AAttackEvolutionAbility::DoResetToInitialLevel();
     _charmChanceIncrease = 0;
     _enemiesToDamage.clear();
+}
+
+// ======================================================================= Stoner_EvoAbility
+CRAB_DEFINE_COMPONENT(Stoner_EvoAbility, AAttackEvolutionAbility)
+CRAB_REGISTER_SCRIPT(Stoner_EvoAbility, "World.Evolutions.Abilities.Attacks.Stoner_EvoAbility")
+
+Stoner_EvoAbility::Stoner_EvoAbility()
+    : _ammoHandler(0), _colliderChild(0), _damageIncrease(0), _adChangedSoFar(0), _pdChangedSoFar(0), _extraAmmoFromStorageSoFar(0),
+      _startingRadius(0), _extraReachFromFeedingDistanceSoFar(0), m_feedingDistanceBound(false) {}
+
+void Stoner_EvoAbility::load(LoadContext& ctx, const Node& d) {
+    static const Key kAmmo("_ammoHandler"), kCol("_colliderChild"), kSfx("_triedUsingUnathorizedAttackSfx"),
+        kDistCurve("_distanceChargeCurve"), kDmgCurve("_damageMultiplierChargeCurve");
+    AAttackEvolutionAbility::load(ctx, d);
+    _ammoHandler = ctx.get<AmmoHandler>(d[kAmmo]);
+    _colliderChild = ctx.get<CircleCollider2D>(d[kCol]);
+    _triedUsingUnathorizedAttackSfx.load(d[kSfx]);
+    m_distanceChargeCurve.load(m_data[kDistCurve]);
+    m_damageMultiplierChargeCurve.load(m_data[kDmgCurve]);
+}
+
+void Stoner_EvoAbility::Initialize() {
+    AAttackEvolutionAbility::Initialize();
+    if (!_colliderChild) return;
+    _colliderChild->gameObject()->setActive(false);
+    _startingRadius = _colliderChild->radius;
+}
+
+void Stoner_EvoAbility::bindFeedingDistance() {
+    // C#-ok: _eventBinder (Bind priority 1000; removed in unbindFeedingDistance)
+    PlayerStats* ps = PlayerStats::Instance();
+    if (!ps || m_feedingDistanceBound) return;
+    ps->FeedingDistance.OnChanged.add<Stoner_EvoAbility, &Stoner_EvoAbility::OnFeedingDistanceChanged>(this);
+    m_feedingDistanceBound = true;
+}
+
+void Stoner_EvoAbility::unbindFeedingDistance() {
+    if (m_feedingDistanceBound)
+        if (PlayerStats* ps = PlayerStats::Instance()) ps->FeedingDistance.OnChanged.remove<Stoner_EvoAbility, &Stoner_EvoAbility::OnFeedingDistanceChanged>(this);
+    m_feedingDistanceBound = false;
+}
+
+// the stone pickup reach becomes active at the first level and the throw's numbers follow the level
+void Stoner_EvoAbility::OnAddedLevel(int rarity) {
+    AAttackEvolutionAbility::OnAddedLevel(rarity);
+    if (CurrentLevel() == 1 && statCharacter()) bindFeedingDistance();
+    if (!_colliderChild) return;
+    _colliderChild->gameObject()->setActive(true);
+    RefreshWeaponStats();
+}
+
+void Stoner_EvoAbility::OnLinkedToNewWeapon() {
+    AAttackEvolutionAbility::OnLinkedToNewWeapon();
+    unbindWeapon();
+    if (!_ammoHandler) return;
+    // C#-ok: _linkedWeaponEventBinder (Bind priority 1000; removed in unbindWeapon)
+    _ammoHandler->OnAmmoChanged.add<Stoner_EvoAbility, &Stoner_EvoAbility::OnAmmoChanged>(this);
+    m_boundAmmo = _ammoHandler;
+    RefreshAmmoCount();
+    RefreshWeaponStats();
+    EICCharacterAttack* w = CurrentLinkedWeapon();
+    CharacterChargedRangedAttack* charged = w && w->typeInfo()->isA(&CharacterChargedRangedAttack::s_type) ? static_cast<CharacterChargedRangedAttack*>(w) : 0;
+    if (!charged) return;
+    charged->OnChargeStateChange.add<Stoner_EvoAbility, &Stoner_EvoAbility::OnChargeStateChange>(this);
+    charged->OnTriedUsingUnauthorizedAbility.add<Stoner_EvoAbility, &Stoner_EvoAbility::OnTriedUsingUnauthorizedAbility>(this);
+    m_boundWeapon = charged;
+    if (CurrentLevel() < 1) return;
+    unbindFeedingDistance();
+    if (statCharacter()) {
+        bindFeedingDistance();
+        OnFeedingDistanceChanged();
+        // C#-ok: AchievementsRuntimeManager (PENDING the achievements: without a specialisation, hits are only listened
+        // to while the stone achievements are locked; the port has none unlocked)
+        ListenToHitDamageable();
+    }
+}
+
+void Stoner_EvoAbility::OnUnlinkedFromOldWeapon() {
+    AAttackEvolutionAbility::OnUnlinkedFromOldWeapon();
+    unbindWeapon();
+    if (CurrentLevel() > 0) {
+        unbindFeedingDistance();
+        UnlistenToHitDamageable();
+    }
+}
+
+void Stoner_EvoAbility::unbindWeapon() {
+    if (AmmoHandler* a = m_boundAmmo.get()) a->OnAmmoChanged.remove<Stoner_EvoAbility, &Stoner_EvoAbility::OnAmmoChanged>(this);
+    if (EICCharacterAttack* w = m_boundWeapon.get()) {
+        static_cast<CharacterChargedRangedAttack*>(w)->OnChargeStateChange.remove<Stoner_EvoAbility, &Stoner_EvoAbility::OnChargeStateChange>(this);
+        w->OnTriedUsingUnauthorizedAbility.remove<Stoner_EvoAbility, &Stoner_EvoAbility::OnTriedUsingUnauthorizedAbility>(this);
+    }
+    m_boundAmmo.reset();
+    m_boundWeapon.reset();
+}
+
+void Stoner_EvoAbility::onDestroy() {
+    unbindWeapon();
+    unbindFeedingDistance();
+    UnlistenToHitDamageable();
+    AAttackEvolutionAbility::onDestroy();
+}
+
+void Stoner_EvoAbility::ListenToHitDamageable() {
+    UnlistenToHitDamageable();
+    EICCharacterAttack* w = CurrentLinkedWeapon();
+    if (!w || !w->typeInfo()->isA(&CharacterChargedRangedAttack::s_type)) return;
+    if (AAttackHandler* h = LinkedHandler()) {
+        h->OnDealtDamage.add<Stoner_EvoAbility, &Stoner_EvoAbility::OnDealtDamage>(this);
+        m_hitHandler = h;
+    }
+}
+
+void Stoner_EvoAbility::UnlistenToHitDamageable() {
+    if (AAttackHandler* h = m_hitHandler.get()) h->OnDealtDamage.remove<Stoner_EvoAbility, &Stoner_EvoAbility::OnDealtDamage>(this);
+    m_hitHandler.reset();
+}
+
+void Stoner_EvoAbility::DoSetSpecialization(int specializationAbilityId) {
+    AAttackEvolutionAbility::DoSetSpecialization(specializationAbilityId);
+    SetSpecializationData();
+}
+
+void Stoner_EvoAbility::SetSpecializationData() {
+    static const Key kInc("_pdAdIncreasePerLevel"), kTracked("_extraTrackedDamagePerLevel");
+    _damageIncrease = GetValueForCurrentLevel(m_data[kInc]);
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return;
+    ws->TrackedEnemiesDamageMultiplier = GetValueForCurrentLevel(m_data[kTracked]) + ws->TrackedEnemiesDamageMultiplier;
+    UnlistenToHitDamageable();
+    ListenToHitDamageable();
+}
+
+void Stoner_EvoAbility::OnDamagedEnemy(Health* targetHealth) {
+    // C#-ok: AchievementsRuntimeManager, get_LastDamage (PENDING the achievements: a 200 damage stone, a kill with an
+    // unaware target, a kill at full charge)
+    if (!targetHealth) return;
+    if (SpecializationAbilityId() == SpecId_Stoner_Training && !targetHealth->IsAlive()) {
+        // Training: each kill adds to both base damages
+        PlayerStats* entityStats = PlayerStats::Instance();
+        std::string builder;
+        StatIncreaseInfo ad;
+        ad.StatToAffect = EStat_BaseAbilityDamage;
+        ad.StatValueType = EStatIncrease_Flat;
+        ad.DeltaFlatValue = _damageIncrease;
+        float delta = ad.ApplyToStats(entityStats, &builder).DeltaFlatValue;
+        if (0.0f < delta) {
+            _adChangedSoFar += delta;
+            builder += '\n';
+        }
+        StatIncreaseInfo pd = ad;
+        pd.StatToAffect = EStat_BasePhysicalDamage;
+        delta = pd.ApplyToStats(entityStats, &builder).DeltaFlatValue;
+        if (0.0f < delta) _pdChangedSoFar += delta;
+        PlayerCharacter* player = PlayerCharacter::Instance();
+        if (Settings::PopupTextLevel() > PopupText_None && player)
+            if (GenericFloatingTextInfo* info = player->gameObject()->getComponentInChildren<GenericFloatingTextInfo>(true))
+                info->TriggerStatChanged(builder, true);
+    }
+    if (SpecializationAbilityId() == SpecId_Stoner_Signal && targetHealth->IsAlive()) {
+        // Signal: what the stone hits is tracked and the player's allies turn on it
+        IAttackableEntity* e = 0;
+        for (Transform* t = targetHealth->gameObject()->transform(); t && !e; t = t->parent())
+            e = t->gameObject()->getInterface<IAttackableEntity>();
+        if (e && !e->IsCharmedByPlayer()) {
+            PlayerCharacter* player = PlayerCharacter::Instance();
+            StatCharacter* sc = e->EntityStatCharacter();
+            if (sc) sc->Status().AddStatus(Status_Tracked, player);
+            if (PlayerCharmController* charm = player_charm_controller()) {
+                charm->CurrentFocusedAttackableEntity = e;
+                charm->RefreshAlliesAttackTarget();
+            }
+        }
+    }
+}
+
+// the ammo cap (plus Cheek Pouch's extra), the charge's reach and damage (Prehensile Tail scales the damage)
+void Stoner_EvoAbility::RefreshWeaponStats() {
+    static const Key kAmmo("_maxAmmoPerLevel"), kCharge("_chargeTimeToMaxPerLevel"), kDist("_distanceRangeBasedOnChargePerLevel"),
+        kDmg("_damageMultiplierRangeBasedOnChargePerLevel"), kPouch("_extraStonerAmmoCapPerLevel"), kTail("_stonerDamageMultiplierPerLevel"),
+        kX("x"), kY("y");
+    static const char* rarities[5] = { "_common", "_rare", "_epic", "_legendary", "_boss" };
+    EICCharacterAttack* w = CurrentLinkedWeapon();
+    if (!w || !w->typeInfo()->isA(&CharacterChargedRangedAttack::s_type)) return;
+    CharacterChargedRangedAttack* charged = static_cast<CharacterChargedRangedAttack*>(w);
+    int value = (int)GetValueForCurrentLevel(m_data[kAmmo]);
+    EvolutionHandler* eh = evolutionHandler();
+    if (eh && eh->HasEvolution(EvoId_Passive_CheekPouch))
+        if (AEvolutionAbility* pouch = eh->TryGetEvolutionAbility(EvoId_Passive_CheekPouch)) {
+            float soFar = (float)_extraAmmoFromStorageSoFar;
+            GetDeltaValueForCurrentLevel(pouch->EvolutionAbilityData()[kPouch], soFar, true);
+            _extraAmmoFromStorageSoFar = (int)soFar;
+            value += _extraAmmoFromStorageSoFar;
+        }
+    if (!_ammoHandler) return;
+    _ammoHandler->SetMaxAmmo(value);
+    float maxChargeTime = GetValueForCurrentLevel(m_data[kCharge]);
+    // Vector2 rarity mappings: the level's entry at the ability's rarity
+    Vec2 distanceRange, damageMultiplierRange;
+    Node distLevels = m_data[kDist], dmgLevels = m_data[kDmg];
+    if (distLevels.size() && CurrentLevel() > 0) {
+        Node r = distLevels.at((u32)(crab_min(CurrentLevel(), (int)distLevels.size()) - 1))[rarities[crab_clamp(CurrentRarity(), 0, 4)]];
+        distanceRange = Vec2(r[kX].asFloat(), r[kY].asFloat());
+    }
+    if (dmgLevels.size() && CurrentLevel() > 0) {
+        Node r = dmgLevels.at((u32)(crab_min(CurrentLevel(), (int)dmgLevels.size()) - 1))[rarities[crab_clamp(CurrentRarity(), 0, 4)]];
+        damageMultiplierRange = Vec2(r[kX].asFloat(), r[kY].asFloat());
+    }
+    if (eh && eh->HasEvolution(EvoId_Passive_PrehensileTail))
+        if (AEvolutionAbility* tail = eh->TryGetEvolutionAbility(EvoId_Passive_PrehensileTail)) {
+            // (the tail's multiplier at this ability's level, as the game reads it)
+            float m = GetValueForCurrentLevel(tail->EvolutionAbilityData()[kTail]);
+            damageMultiplierRange = Vec2(damageMultiplierRange.x * m, damageMultiplierRange.y * m);
+        }
+    charged->SetData(maxChargeTime, distanceRange, m_distanceChargeCurve, damageMultiplierRange, m_damageMultiplierChargeCurve);
+    RefreshAmmoCount();
+}
+
+// a released throw uses up a stone
+void Stoner_EvoAbility::OnChargeStateChange(int state) {
+    if (state != CharacterChargedRangedAttack::ChargeState_Released || !_ammoHandler) return;
+    _ammoHandler->ConsumeAmmo(1);
+    RefreshAmmoCount();
+}
+
+bool Stoner_EvoAbility::GetContextualAbilityInfo(std::string& contextualInfo) const {
+    if (!_ammoHandler) return false;
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%d/%d", _ammoHandler->CurrentAmmo(), _ammoHandler->MaxAmmo());
+    contextualInfo = buf;
+    return true;
+}
+
+// the throw is allowed while stones are left; the HUD refreshes its count
+void Stoner_EvoAbility::RefreshAmmoCount() {
+    EICCharacterAttack* w = CurrentLinkedWeapon();
+    if (!w || !_ammoHandler) return;
+    w->InputAuthorized = 0 < _ammoHandler->CurrentAmmo();
+    AAttackHandler* h = w->AttackHandler();
+    if (h) WorldEvents::OnRefreshContextualAbilityInfoRequested.invoke(h->AttackSlot(), this);
+}
+
+void Stoner_EvoAbility::OnTriedUsingUnauthorizedAbility() {
+    if (!_ammoHandler || _ammoHandler->CurrentAmmo() != 0) return;
+    StatCharacter* sc = statCharacter();
+    if (_triedUsingUnathorizedAttackSfx.valid() && sc) _triedUsingUnathorizedAttackSfx.post(sc->gameObject());
+}
+
+// the pickup reach grows by what the feeding distance gained over the original
+void Stoner_EvoAbility::OnFeedingDistanceChanged() {
+    PlayerStats* ps = PlayerStats::Instance();
+    WorldStats* ws = WorldStats::Instance();
+    if (!ps || !ws || !_colliderChild) return;
+    float extra = ps->FeedingDistance.value() - ws->_originalPlayerStats.FeedingDistance.value();
+    _extraReachFromFeedingDistanceSoFar = (extra - _extraReachFromFeedingDistanceSoFar) + _extraReachFromFeedingDistanceSoFar;
+    _colliderChild->radius = _extraReachFromFeedingDistanceSoFar + _startingRadius;
+}
+
+void Stoner_EvoAbility::DoResetToInitialLevel() {
+    AAttackEvolutionAbility::DoResetToInitialLevel();
+    if (!_colliderChild) return;
+    _colliderChild->gameObject()->setActive(false);
+    _colliderChild->radius = _startingRadius;
+    _extraReachFromFeedingDistanceSoFar = 0;
+    _extraAmmoFromStorageSoFar = 0;
+    if (PlayerStats* ps = PlayerStats::Instance()) {
+        ResetHybridStat_Flat(&ps->BaseAbilityDamage, _adChangedSoFar);
+        ResetHybridStat_Flat(&ps->BasePhysicalDamage, _pdChangedSoFar);
+    }
+}
+
+// ======================================================================= Beak_EvoAbilityAttack
+CRAB_DEFINE_COMPONENT(Beak_EvoAbilityAttack, AAttackEvolutionAbility)
+CRAB_REGISTER_SCRIPT(Beak_EvoAbilityAttack, "World.Evolutions.Abilities.Attacks.Beak_EvoAbilityAttack")
+
+// faster eating, and the food the Long beak scoops out of burrows by the level's rarity
+void Beak_EvoAbilityAttack::OnAddedLevel(int rarity) {
+    static const Key kFeed("_feedingSpeedIncreasePerLevel"), kCommon("_commonFoodDropChances"), kRare("_rareFoodDropChances"),
+        kEpic("_epicFoodDropChances"), kLegendary("_legendaryFoodDropChances");
+    AAttackEvolutionAbility::OnAddedLevel(rarity);
+    PlayerStats* ps = PlayerStats::Instance();
+    float delta = GetDeltaValueForCurrentLevel(m_data[kFeed], _feedingSpeedIncreaseChangedSoFar, true);
+    if (!ps) return;
+    ps->FeedingSpeed.setPercentageValue(delta + ps->FeedingSpeed.percentageValue());
+    const Key* key = &kLegendary;
+    if (rarity == 0) key = &kCommon;
+    else if (rarity == 1) key = &kRare;
+    else if (rarity == 2) key = &kEpic;
+    else if (rarity != 3) CRAB_LOG("Beak_EvoAbilityAttack: unsupported rarity %d for %d\n", rarity, AttackId_Beak);
+    _dropTypesData = load_so<FoodDropChancesData>(m_data[*key]);
+    if (SpecializationAbilityId() == SpecId_Beak_Long) SetupSpecializationFoodData();
+}
+
+void Beak_EvoAbilityAttack::OnLinkedToNewWeapon() {
+    AAttackEvolutionAbility::OnLinkedToNewWeapon();
+    unlistenForHits();
+    if (AAttackHandler* h = LinkedHandler()) {
+        h->OnDealtDamage.add<Beak_EvoAbilityAttack, &Beak_EvoAbilityAttack::OnDealtDamage>(this);
+        m_hitHandler = h;
+    }
+    SetupSpecialization();
+}
+
+void Beak_EvoAbilityAttack::OnUnlinkedFromOldWeapon() {
+    AAttackEvolutionAbility::OnUnlinkedFromOldWeapon();
+    unlistenForHits();
+    unbindSpecialization();
+}
+
+void Beak_EvoAbilityAttack::unlistenForHits() {
+    if (AAttackHandler* h = m_hitHandler.get()) h->OnDealtDamage.remove<Beak_EvoAbilityAttack, &Beak_EvoAbilityAttack::OnDealtDamage>(this);
+    m_hitHandler.reset();
+}
+
+// _specializationEventBinder.UnBind
+void Beak_EvoAbilityAttack::unbindSpecialization() {
+    if (CharacterAttackManager* am = m_specializationManager.get()) {
+        am->OnBeforeAttack.remove<Beak_EvoAbilityAttack, &Beak_EvoAbilityAttack::OnBeforeAttack>(this);
+        am->OnAfterAttack.remove<Beak_EvoAbilityAttack, &Beak_EvoAbilityAttack::OnAfterAttack>(this);
+    }
+    m_specializationManager.reset();
+}
+
+void Beak_EvoAbilityAttack::onDestroy() {
+    unlistenForHits();
+    unbindSpecialization();
+    AAttackEvolutionAbility::onDestroy();
+}
+
+void Beak_EvoAbilityAttack::DoSetSpecialization(int specializationAbilityId) {
+    AAttackEvolutionAbility::DoSetSpecialization(specializationAbilityId);
+    SetupSpecialization();
+}
+
+// Sharp: the peck pierces plating (a zero-damage typed damage that pierces); Long: the long damage area replaces the
+// regular one, and the scooper comes out during its attacks
+void Beak_EvoAbilityAttack::SetupSpecialization() {
+    EICCharacterAttack* w = CurrentLinkedWeapon();
+    if (!w || !w->typeInfo()->isA(&CharacterMeleeAttack::s_type)) return;
+    CharacterMeleeAttack* melee = static_cast<CharacterMeleeAttack*>(w);
+    DamageOnTouch* damageArea = melee->ExistingDamageArea;
+    if (!damageArea) return;
+    if (SpecializationAbilityId() == SpecId_Beak_Sharp) {
+        TypedDamage pierce;
+        pierce.AssociatedDamageType = 0;
+        pierce.MinDamageCaused = pierce.MaxDamageCaused = 0;
+        pierce.PiercePlating = true;
+        pierce.IsDodgeable = true;
+        pierce.ForceCharacterCondition = false;
+        pierce.ForcedCondition = 0;
+        pierce.ForcedConditionDuration = 3.0f;
+        pierce.ApplyMovementMultiplier = false;
+        pierce.MovementMultiplier = 0.5f;
+        pierce.MovementMultiplierDuration = 2.0f;
+        if (damageArea->TypedDamages.empty()) damageArea->TypedDamages.push_back(pierce);
+        else damageArea->TypedDamages[0] = pierce;
+    } else if (!damageArea->TypedDamages.empty()) {
+        damageArea->TypedDamages.erase(damageArea->TypedDamages.begin());
+    }
+    const std::vector<DamageOnTouch*>& extra = melee->AdditionalDamageOnTouchPoints();
+    if (extra.empty()) return;
+    DamageOnTouch* longArea = extra[0];
+    bool isLong = SpecializationAbilityId() == SpecId_Beak_Long;
+    damageArea->gameObject()->setActive(!isLong);
+    if (!longArea) return;
+    longArea->gameObject()->setActive(isLong);
+    unbindSpecialization();
+    if (isLong) {
+        StatCharacter* owner = w->StatCharacterOwner();
+        CharacterAttackManager* am = owner ? owner->AttackManager() : 0;
+        if (!am) return;
+        // C#-ok: _specializationEventBinder (Bind priority 1000; removed in unbindSpecialization)
+        am->OnBeforeAttack.add<Beak_EvoAbilityAttack, &Beak_EvoAbilityAttack::OnBeforeAttack>(this);
+        am->OnAfterAttack.add<Beak_EvoAbilityAttack, &Beak_EvoAbilityAttack::OnAfterAttack>(this);
+        m_specializationManager = am;
+        SetupSpecializationFoodData();
+    }
+    ToggleBurrowScooperAbility(w, false);
+}
+
+void Beak_EvoAbilityAttack::OnBeforeAttack(EICCharacterAttack* characterAttack) {
+    if (characterAttack && characterAttack->PlayerAttackAbilityId() == AttackId_Beak) ToggleBurrowScooperAbility(characterAttack, true);
+}
+
+void Beak_EvoAbilityAttack::OnAfterAttack(EICCharacterAttack* characterAttack) {
+    if (characterAttack && characterAttack->PlayerAttackAbilityId() == AttackId_Beak) ToggleBurrowScooperAbility(characterAttack, false);
+}
+
+void Beak_EvoAbilityAttack::ToggleBurrowScooperAbility(EICCharacterAttack* characterAttack, bool isOn) {
+    BeakLongBurrowScooper* scooper = characterAttack ? characterAttack->gameObject()->getComponentInChildren<BeakLongBurrowScooper>(true) : 0;
+    if (scooper) scooper->gameObject()->setActive(isOn);
+}
+
+void Beak_EvoAbilityAttack::SetupSpecializationFoodData() {
+    EICCharacterAttack* w = CurrentLinkedWeapon();
+    BeakLongBurrowScooper* scooper = w ? w->gameObject()->getComponentInChildren<BeakLongBurrowScooper>(true) : 0;
+    if (scooper) scooper->SetupFoodData(_dropTypesData);
+}
+
+void Beak_EvoAbilityAttack::OnAttackedEnemy(Health* enemyHealth) {
+    apply_poisonous_saliva(this, CurrentLinkedWeapon(), enemyHealth);
+}
+
+void Beak_EvoAbilityAttack::DoResetToInitialLevel() {
+    AAttackEvolutionAbility::DoResetToInitialLevel();
+    if (PlayerStats* ps = PlayerStats::Instance()) ResetStat(&ps->FeedingSpeed, _feedingSpeedIncreaseChangedSoFar);
+}
+
+// ======================================================================= BeakLongBurrowScooper
+CRAB_DEFINE_COMPONENT(BeakLongBurrowScooper, Component)
+CRAB_REGISTER_SCRIPT(BeakLongBurrowScooper, "World.Evolutions.Abilities.Attacks.BeakLongBurrowScooper")
+
+void BeakLongBurrowScooper::load(LoadContext& ctx, const Node& d) {
+    (void)ctx;
+    static const Key kR("_dropRadius"), kX("x"), kY("y");
+    Node r = d[kR];
+    _dropRadius = Vec2(r[kX].asFloat(0.5f), r[kY].asFloat(0.8f));
+}
+
+void BeakLongBurrowScooper::onTriggerEnter2D(Collider2D* other) {
+    // PENDING World.Burrows.Burrow (the Burrow package): an available burrow is evicted and decays, then SpawnFood
+    (void)other;
+}
+
+void BeakLongBurrowScooper::SpawnFood() {
+    if (!_dropTypesData) return;
+    int n = FoodSpawningHelpers::CalculateNumFoodItemsToDrop(_dropTypesData->NumFoodItemsToDrop(), 1);
+    for (int i = 0; i < n; ++i) {
+        Vec2 dropPoint;
+        if (FoodSpawningHelpers::TryCalculateDropPoint(transform()->position2(), _dropRadius, dropPoint, true))
+            FoodSpawningHelpers::CreateRandomFood(_dropTypesData, dropPoint, true);
+    }
 }
 
 } // namespace crab

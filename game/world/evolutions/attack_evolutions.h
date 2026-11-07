@@ -10,6 +10,9 @@
 namespace crab {
 
 class DropItemsOnDeath;
+class AmmoHandler;
+class CircleCollider2D;
+class FoodDropChancesData;
 
 // Jaws: a bite whose hits deal extra damage of their own, more on stunned targets; Neck Bite trades damage for
 // more food from what it bites, Stalker bites harder at night. Eating is faster with each level.
@@ -221,6 +224,96 @@ private:
     std::vector<Ref<Health> > _enemiesToDamage;
     Ref<AAttackHandler> m_hitHandler;
     Ref<CharacterAttackManager> m_boundManager;
+};
+
+// Stoner: thrown stones, charged for reach and damage, from an ammo supply picked up off the ground (the pickup reach
+// grows with the feeding distance); Training makes each kill raise the base damages, Signal tracks what it hits
+class Stoner_EvoAbility : public AAttackEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(Stoner_EvoAbility)
+public:
+    Stoner_EvoAbility();
+    void load(LoadContext& ctx, const Node& d);
+    int AttackAbilityId() const { return AttackId_Stoner; }
+    void onDestroy();
+    // the HUD's "ammo/max"
+    bool GetContextualAbilityInfo(std::string& contextualInfo) const;
+protected:
+    void Initialize();
+    void OnAddedLevel(int levelUpRarity);
+    void OnLinkedToNewWeapon();
+    void OnUnlinkedFromOldWeapon();
+    void DoSetSpecialization(int specializationAbilityId);
+    void DoResetToInitialLevel();
+private:
+    void UnlistenToHitDamageable();
+    void ListenToHitDamageable();
+    void SetSpecializationData();
+    void OnDamagedEnemy(Health* targetHealth);
+    void OnDealtDamage(AAttackHandler*, Health* targetHealth) { OnDamagedEnemy(targetHealth); }
+    void RefreshWeaponStats();
+    void OnChargeStateChange(int state);
+    void RefreshAmmoCount();
+    void OnAmmoChanged(AmmoHandler*) { RefreshAmmoCount(); }
+    void OnTriedUsingUnauthorizedAbility();
+    void OnFeedingDistanceChanged();
+    void bindFeedingDistance();
+    void unbindFeedingDistance();
+    void unbindWeapon();
+    AmmoHandler* _ammoHandler;
+    CircleCollider2D* _colliderChild;
+    AkEventRef _triedUsingUnathorizedAttackSfx;
+    float _damageIncrease, _adChangedSoFar, _pdChangedSoFar;
+    int _extraAmmoFromStorageSoFar;
+    float _startingRadius, _extraReachFromFeedingDistanceSoFar;
+    AnimationCurve m_distanceChargeCurve, m_damageMultiplierChargeCurve;
+    Ref<AAttackHandler> m_hitHandler;
+    Ref<EICCharacterAttack> m_boundWeapon;
+    Ref<AmmoHandler> m_boundAmmo;
+    bool m_feedingDistanceBound;
+};
+
+// Beak: a peck that speeds up eating with each level; Sharp pierces plating, Long reaches further and scoops food
+// out of the burrows it pecks (BeakLongBurrowScooper)
+class Beak_EvoAbilityAttack : public AAttackEvolutionAbility {
+    CRAB_DECLARE_COMPONENT(Beak_EvoAbilityAttack)
+public:
+    Beak_EvoAbilityAttack() : _feedingSpeedIncreaseChangedSoFar(0), _dropTypesData(0) {}
+    int AttackAbilityId() const { return AttackId_Beak; }
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void OnLinkedToNewWeapon();
+    void OnUnlinkedFromOldWeapon();
+    void DoSetSpecialization(int specializationAbilityId);
+    void DoResetToInitialLevel();
+private:
+    void OnAttackedEnemy(Health* enemyHealth);
+    void OnDealtDamage(AAttackHandler*, Health* enemyHealth) { OnAttackedEnemy(enemyHealth); }
+    void SetupSpecialization();
+    void OnBeforeAttack(EICCharacterAttack* characterAttack);
+    void OnAfterAttack(EICCharacterAttack* characterAttack);
+    void ToggleBurrowScooperAbility(EICCharacterAttack* characterAttack, bool isOn);
+    void SetupSpecializationFoodData();
+    void unbindSpecialization();
+    void unlistenForHits();
+    float _feedingSpeedIncreaseChangedSoFar;
+    FoodDropChancesData* _dropTypesData;
+    Ref<AAttackHandler> m_hitHandler;
+    Ref<CharacterAttackManager> m_specializationManager;
+};
+
+// the Long beak's tip: an available burrow it touches is evicted and gives up food from the beak's drop chances
+class BeakLongBurrowScooper : public Component {
+    CRAB_DECLARE_COMPONENT(BeakLongBurrowScooper)
+public:
+    BeakLongBurrowScooper() : _dropRadius(0.5f, 0.8f), _dropTypesData(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void SetupFoodData(FoodDropChancesData* dropTypesData) { _dropTypesData = dropTypesData; }
+    void onTriggerEnter2D(Collider2D* other);
+private:
+    void SpawnFood();
+    Vec2 _dropRadius;
+    FoodDropChancesData* _dropTypesData;
 };
 
 } // namespace crab

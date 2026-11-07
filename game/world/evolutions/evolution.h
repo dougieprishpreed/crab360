@@ -183,6 +183,8 @@ protected:
     // ResetStat: takes the change this ability made so far back out of the stat
     void ResetStat(AStatValue* stat, float& lastSetValue);
     void ResetStat(AStatValue* stat, int& lastSetValue);
+    // a hybrid stat's flat part loses what was added so far
+    void ResetHybridStat_Flat(HybridStatValue* stat, float& lastSetValue);
     EvolutionHandler* _evolutionHandler;
     Node m_data;                  // the TAbilityData ScriptableObject
     const EvolutionAbilityIdInformationEntry* m_info;

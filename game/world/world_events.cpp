@@ -40,6 +40,7 @@ Event0 WorldEvents::PlayerUpgradedAvailableEvolutions;
 Event1<EvolutionChoiceCardUI*> WorldEvents::EvolutionChoiceCardStartHover;
 Event1<EvolutionChoiceCardUI*> WorldEvents::EvolutionChoiceCardFinishedHover;
 Event2<int, int> WorldEvents::NumMutagenPointsAvailableChanged;
+Event2<int, AAttackEvolutionAbility*> WorldEvents::OnRefreshContextualAbilityInfoRequested;
 Event1<PlayerThermometer*> WorldEvents::PlayerThermometerStateChanged;
 Event1<PlayerThermometer*> WorldEvents::PlayerSoakStateChanged;
 Event2<int, int> WorldEvents::PlayerChoseSpecializationLogic;

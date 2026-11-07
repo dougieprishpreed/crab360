@@ -459,6 +459,12 @@ Vec2 AEvolutionAbility::GetRangeValueForCurrentLevel(const Node& levels, const V
     return Vec2(r[kX].asFloat(def.x), r[kY].asFloat(def.y));
 }
 
+void AEvolutionAbility::ResetHybridStat_Flat(HybridStatValue* stat, float& lastSetValue) {
+    if (Mathf::approximately(lastSetValue, 0.0f) || !stat) return;
+    stat->setFlatValue(stat->flatValue() - lastSetValue);
+    lastSetValue = 0;
+}
+
 void AEvolutionAbility::ResetStat(AStatValue* stat, float& lastSetValue) {
     if (stat) {
         switch (stat->valueType()) {

@@ -1,0 +1,22 @@
+# Evolutions check, third set (crab360 <GameData> --headless --script tests/scripts/evolutions3.txt)
+# title -> new run -> Stoner and Beak through the "evolve" command, attacking with each.
+70 tap A
+170 tap A
+520 evolve 133 1 force
+530 evolve 180 1 force
+540 log
+560 trigger 0 1
+700 trigger 0 0
+705 tap X
+720 pad X
+800 pad
+830 tap Y
+860 tap RB
+900 shot evo3_01_stoner_beak.png
+910 evolve 133 1 force
+920 evolve 180 2 force
+930 log
+940 tap X
+960 tap Y
+1000 shot evo3_02_levelled.png
+1010 quit
