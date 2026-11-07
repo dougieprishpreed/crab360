@@ -2,6 +2,7 @@
 #include "../characters/stat_character.h"
 #include "../evolutions/evolution.h"
 #include "../evolutions/passive_evolutions.h"
+#include "../mushrooms/mushrooms.h"
 #include "../mapgen/map_generator.h"
 #include "../time/time_manager.h"
 #include "../target_cursor.h"
@@ -609,7 +610,8 @@ static Transform* food_parent() {
     return parent.valid() ? parent->transform() : 0;
 }
 
-bool FoodSpawningHelpers::TryCalculateDropPoint(const Vec2& currentPosition, const Vec2& dropRadius, Vec2& dropPoint, bool ensureItStaysInSameRegion) {
+bool FoodSpawningHelpers::TryCalculateDropPoint(const Vec2& currentPosition, const Vec2& dropRadius, Vec2& dropPoint, bool ensureItStaysInSameRegion,
+                                                bool (*onCheckIsValidPos)(const Vec2& worldPos)) {
     // C#-ok: m_Distance (unused hit distance)
     dropPoint = currentPosition;
     MapGenerator* mg = MapGenerator::instance();
@@ -625,6 +627,7 @@ bool FoodSpawningHelpers::TryCalculateDropPoint(const Vec2& currentPosition, con
         if (!nav.samplePosition(p, tries - 1 < 1 ? 4.0f : 1.0f, 0xFFFFFFFFu, hit)) continue;
         Vec2 found(hit.position.x, hit.position.y);
         if (ensureItStaysInSameRegion && mg->GetRegionIdFromWorldPos(found) != region) continue;
+        if (onCheckIsValidPos && !onCheckIsValidPos(found)) continue;
         dropPoint = found;
         return true;
     }
@@ -733,6 +736,23 @@ MutagenPickup* FoodSpawningHelpers::CreateMutagenPickup(const Vec2& worldPos) {
 BossFruit* FoodSpawningHelpers::CreateBossFruit(const Vec2& worldPos) {
     // C#-ok: Instance, GetRegionFromWorldPos, _foodParent (item_prefab, create_edible)
     return create_edible<BossFruit>(item_prefab(EdibleType_BossFruit), worldPos);
+}
+
+// C#-ok: GetInstance (no parent: the mushrooms sit at the scene root), AssociateMapElementToRegion (EdibleMushroom.onEnable)
+EdibleMushroom* FoodSpawningHelpers::CreateMushroom(int mushroomVariant, const Vec2& worldPos) {
+    MapGenerator* mg = MapGenerator::instance();
+    ObjRef prefab = mg ? mg->TryGetMushroomPrefab(mushroomVariant) : ObjRef();
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    if (prefab.isNull()) {
+        CRAB_LOG("[FoodSpawningHelpers] Unable to spawn mushroom %d at (%.1f, %.1f) due to no valid prefab\n", mushroomVariant, worldPos.x, worldPos.y);
+        return 0;
+    }
+    if (!pool) return 0;
+    Vec3 position(worldPos.x, worldPos.y, 0);
+    EdibleMushroom* mushroom = pool->GetInstance<EdibleMushroom>(prefab, 0, &position);
+    if (!mushroom || !mg) return mushroom;
+    mg->AssociateMapElementToRegion(mushroom->gameObject(), mushroom->transform()->position2());
+    return mushroom;
 }
 
 int FoodSpawningHelpers::CalculateNumFoodItemsToDrop(int originalAmount, int min) {
@@ -1045,8 +1065,103 @@ void EdibleItemConsumer::OnPlayerSizeChanged() {
 void EdibleItemConsumer::update() {
     if (!_canCurrentlyEat || !AbilityAuthorized()) return;
     UpdateConsumptionTimes();
-    // PENDING mushrooms (MushroomManager): UpdateMushroomConsumptionTimes inlined here; nothing calls
-    // StartConsumingMushroom until EdibleMushroom is ported
+    if (_canConsumeMushrooms) UpdateMushroomConsumptionTimes();
+}
+
+// each due bite of a mushroom grants its points; the last one sets off the variant's effects
+void EdibleItemConsumer::UpdateMushroomConsumptionTimes() {
+    float now = Time::time;
+    for (int index = (int)_remainingMushroomsToConsume.size() - 1; index >= 0; --index) {
+        MushroomConsumptionData data = _remainingMushroomsToConsume[index];
+        if (now < data.TimeOfNextBite) continue;
+        GrantMushroomXp(data);
+        if (--data.BitesRemaining == 0) {
+            MushroomManager* mm = MushroomManager::instance();
+            if (!mm) return;
+            mm->ConsumeMushroom(data.Variant);
+            _remainingMushroomsToConsume.erase(_remainingMushroomsToConsume.begin() + index);
+            TryStopEatingSfx();
+        } else {
+            data.TimeOfNextBite = GetMushroomConsumptionTime() + now;
+            _remainingMushroomsToConsume[index] = data;
+        }
+    }
+}
+
+void EdibleItemConsumer::StartConsumingMushroom(int mushroomVariant) {
+    float consumptionTime = GetMushroomConsumptionTime();
+    float now = Time::time;
+    MushroomManager* mm = MushroomManager::instance();
+    MushroomManagerData* data = mm ? mm->Data() : 0;
+    EvolutionHandler* evolutions = evolutionHandler();
+    WorldStats* ws = WorldStats::Instance();
+    if (!data || !m_statCharacter || !evolutions || !ws) return;
+    MushroomConsumptionData c;
+    c.Variant = mushroomVariant;
+    c.BitesRemaining = data->_mushroomNumBitesRequired;
+    c.TimeOfNextBite = now + consumptionTime;
+    c.DynamicXpToAwardEachTime = RoundingHelpers::RoundWithChanceToInt(ws->CalculatePercentageBasedXPGainMultiplier() *
+                                                                      (float)evolutions->NumPointsTillNextLevel() * data->_mushroomDynamicXpPerBite);
+    _remainingMushroomsToConsume.push_back(c);
+    SetIsPlayingEatingSFX(true);
+}
+
+// a share of the points still needed for the next level (by the time of the run), rounded up by the fraction's chance
+int EdibleItemConsumer::CalculateDynamicMushroomXpPerBite() const {
+    MushroomManager* mm = MushroomManager::instance();
+    MushroomManagerData* data = mm ? mm->Data() : 0;
+    EvolutionHandler* evolutions = data && m_statCharacter ? evolutionHandler() : 0;
+    WorldStats* ws = WorldStats::Instance();
+    if (!evolutions || !ws) return 0;
+    float xp = ws->CalculatePercentageBasedXPGainMultiplier() * (float)evolutions->NumPointsTillNextLevel() * data->_mushroomDynamicXpPerBite;
+    return Random::range(0.0f, 1.0f) <= xp - floorf(xp) ? (int)ceilf(xp) : (int)floorf(xp);
+}
+
+float EdibleItemConsumer::GetMushroomConsumptionTime() const {
+    MushroomManager* mm = MushroomManager::instance();
+    MushroomManagerData* data = mm ? mm->Data() : 0;
+    if (!data || !m_statCharacter) return 0;
+    float time = data->_mushroomConsumptionTimePerBite;
+    AEntityStats* stats = m_statCharacter->EntityStats();
+    if (!stats) return time;
+    return crab_max(0.05f, time / crab_max(0.1f, stats->FeedingSpeed.value()));
+}
+
+// the static points (the player's by the food multipliers, through the diminishing returns) plus the dynamic ones (by
+// the data's choice of multipliers)
+void EdibleItemConsumer::GrantMushroomXp(const MushroomConsumptionData& data) {
+    MushroomManager* mm = MushroomManager::instance();
+    MushroomManagerData* d = mm ? mm->Data() : 0;
+    if (!d || !m_statCharacter) return;
+    float staticXp;
+    if (!m_statCharacter->IsPlayerCharacter()) {
+        staticXp = (float)d->_mushroomStaticXpPerBite;
+    } else {
+        PlayerStats* ps = PlayerStats::Instance();
+        WorldStats* ws = WorldStats::Instance();
+        if (!ps || !ws) return;
+        float multiplier = ws->_foodContributionMultiplierForDiminishingReturnsCurve.evaluate(ps->VegetationFoodContributionMultiplier.value() +
+                                                                                             ps->FoodContributionMultiplier.value());
+        staticXp = (float)d->_mushroomStaticXpPerBite * ws->_globalFoodContributionMultiplier * multiplier;
+    }
+    float dynamicXp = CalculateMushroomXp(data.DynamicXpToAwardEachTime, d->_shouldApplyFoodMultiplierToDynamicXp, d->_shouldApplyVegetationMultiplierToDynamicXp,
+                                          d->_shouldApplyDiminishingReturnsToDynamicXp, d->_shouldApplyGlobalFoodMultiplierToDynamicXp);
+    if (EvolutionHandler* evolutions = evolutionHandler()) evolutions->AddEvolutionPoints(dynamicXp + staticXp, true);
+}
+
+float EdibleItemConsumer::CalculateMushroomXp(int baseXp, bool shouldApplyFoodMultiplier, bool shouldApplyVegetationMultiplier,
+                                              bool shouldApplyDiminishingReturns, bool shouldApplyGlobalFoodMultiplier) const {
+    if (!m_statCharacter) return 0;
+    if (!m_statCharacter->IsPlayerCharacter()) return (float)baseXp;
+    PlayerStats* ps = PlayerStats::Instance();
+    WorldStats* ws = WorldStats::Instance();
+    if (!ps || !ws) return 0;
+    float food = shouldApplyFoodMultiplier ? ps->FoodContributionMultiplier.value() : 1.0f;
+    float vegetation = shouldApplyVegetationMultiplier ? ps->VegetationFoodContributionMultiplier.value() : 0.0f;
+    float multiplier = vegetation + food;
+    if (shouldApplyDiminishingReturns) multiplier = ws->_foodContributionMultiplierForDiminishingReturnsCurve.evaluate(multiplier);
+    float global = shouldApplyGlobalFoodMultiplier ? ws->_globalFoodContributionMultiplier : 1.0f;
+    return (float)baseXp * global * multiplier;
 }
 
 void EdibleItemConsumer::UpdateConsumptionTimes() {
@@ -1238,9 +1353,9 @@ bool EdibleItemConsumer::RemoveFromCoyoteEdibles(ISeeminglyEdibleItem* edible) {
 
 void EdibleItemConsumer::TryStopEatingSfx() {
     if (!_isPlayingEatingSfx) return;
-    // PENDING mushrooms: also waits for _remainingMushroomsToConsume to empty
+    bool noMushrooms = !_canConsumeMushrooms || _remainingMushroomsToConsume.empty();
     bool noCoyoteEdibles = !_allowCoyoteEatingEffect || _coyoteEffectEdiblesBeingConsumed.empty();
-    if (_ediblesBeingConsumed.empty() && noCoyoteEdibles) SetIsPlayingEatingSFX(false);
+    if (noMushrooms && _ediblesBeingConsumed.empty() && noCoyoteEdibles) SetIsPlayingEatingSFX(false);
 }
 
 void EdibleItemConsumer::SetIsPlayingEatingSFX(bool isEating) {

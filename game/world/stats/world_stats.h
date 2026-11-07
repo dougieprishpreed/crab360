@@ -111,6 +111,10 @@ public:
     // the POIs' run counters / multipliers (C#: NumUsedCalendarStonePois, NumMushroomsPerRegionToSpawnMultiplier)
     int NumUsedCalendarStonePois;
     float NumMushroomsPerRegionToSpawnMultiplier;
+    AnimationCurve _mushroomPerRegionDiminishingReturns;
+    float CalculateNumberOfMushroomsPerRegion() const;
+    // TimeToPercentageBasedXpContributionImpact at the extinction level
+    float CalculatePercentageBasedXPGainMultiplier() const;
     float LastStandChanceDifficultyMultiplier, CooldownsBetweenLastStand;
     // boss fights (set by difficulties and challenges)
     float HealthMultiplierOfMainBossOnLastRegularBossFight, HealthMultiplierOfExtraBossesOnLastRegularBossFight;

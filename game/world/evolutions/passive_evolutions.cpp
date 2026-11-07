@@ -19,11 +19,13 @@
 #include "../../../engine/anim/animator.h"
 #include "../combat/dashes.h"
 #include "../characters/water_level.h"
+#include "../characters/water_splash.h"
 #include "../items/items.h"
 #include "../mapgen/map_generator.h"
 #include "../mapgen/map_elements.h"
 #include "attack_evolutions.h"
 #include "../mapgen/seeds.h"
+#include "../mushrooms/mushrooms.h"
 #include <algorithm>
 
 namespace crab {
@@ -1784,10 +1786,11 @@ void Wings_EvoAbility::OnPlayerDashStopped(ADashCharacterAbility*) {
     AdjustWaterEffects(false);
 }
 
-// flying: no water level effects (PENDING WaterSplishSplash.CanCreateWaterSplishSplash: the splash component is not ported)
+// flying: no water level effects and no splashes
 void Wings_EvoAbility::AdjustWaterEffects(bool areEnabled) {
     GameObject* go = CharacterGameObject();
     if (WaterLevelController* w = go ? go->getComponentInChildren<WaterLevelController>(true) : 0) w->setEnabled(areEnabled);
+    if (WaterSplishSplash* s = go ? go->getComponentInChildren<WaterSplishSplash>(true) : 0) s->SetCanCreateWaterSplishSplash(areEnabled);
 }
 
 void Wings_EvoAbility::ResetRtpcs() {
@@ -2174,8 +2177,14 @@ void Snout_EvoAbility::OnAddedLevel(int levelUpRarity) {
     RefreshSpecializationData();
 }
 
-// PENDING MushroomManager: the spawned mushrooms refresh their tracking (EdibleMushroom.RefreshMushroomTracking)
-void Snout_EvoAbility::RefreshSpawnedMushroomsTracking() {}
+// the mushrooms out start being tracked
+void Snout_EvoAbility::RefreshSpawnedMushroomsTracking() {
+    MushroomManager* mm = MushroomManager::instance();
+    if (!mm) return;
+    const std::vector<Ref<EdibleMushroom> >& mushrooms = mm->ActiveMushrooms();
+    for (u32 i = 0; i < mushrooms.size(); ++i)
+        if (EdibleMushroom* m = mushrooms[i].get()) m->RefreshMushroomTracking();
+}
 
 void Snout_EvoAbility::DoSetSpecialization(int specializationAbilityId) {
     APassiveEvoAbility::DoSetSpecialization(specializationAbilityId);
@@ -2232,7 +2241,7 @@ void Snout_EvoAbility::RecalculateWhiskersSpeedBonus() {
     _sensesSpeedBonusAppliedSoFar = ps->MovementSpeed.flatValue() - before;
 }
 
-// Truffle (PENDING MushroomManager: nothing reports a poisonous mushroom eaten yet)
+// Toxic Diet: each poisonous mushroom eaten (APoisonRelatedEffect_Logic) raises the poison damage
 void Snout_EvoAbility::OnPoisonousMushroomEaten() {
     if (SpecializationAbilityId() != SPEC_SNOUT_TRUFFLE) return;
     ++_poisonMushroomsEaten;
@@ -2670,6 +2679,145 @@ void DetachableTail_EvoAbility::DeployDetachableTail() {
 void DetachableTail_EvoAbility::DoResetToInitialLevel() {
     APassiveEvoAbility::DoResetToInitialLevel();
     // C#-ok: the cooldown stat binding stays until OnDestroy there (the port drops it too: level 1 binds it again)
+    unbind();
+}
+
+// ======================================================================= Fungoid_EvoAbility
+CRAB_DEFINE_COMPONENT(Fungoid_EvoAbility, APassiveEvoAbility)
+CRAB_REGISTER_SCRIPT(Fungoid_EvoAbility, "World.Evolutions.Abilities.Passive.Fungoid_EvoAbility")
+
+static const char* FUNGOID_EJECTION_ANIM_HASH = "Reaction_Ejection";
+static const int SPEC_FUNGOID_SPORES = 110, SPEC_FUNGOID_EJECTION = 111;
+static const int FUNGOID_MAX_MINS_FOR_CURRENT_DEVELOPMENT = 16;   // WorldConsts.MAX_MINS_FOR_CURRENT_DEVELOPMENT
+
+void Fungoid_EvoAbility::load(LoadContext& ctx, const Node& d) {
+    static const Key kAnim("_animator");
+    APassiveEvoAbility::load(ctx, d);
+    _animator = ctx.get<Animator>(d[kAnim]);
+}
+
+void Fungoid_EvoAbility::unbind() {
+    if (Health* h = m_boundHealth.get()) h->OnTookHitInfo.remove<Fungoid_EvoAbility, &Fungoid_EvoAbility::OnTookHit>(this);
+    m_boundHealth.reset();
+    if (m_listening) MMDamageTakenEvent::Listeners.remove<Fungoid_EvoAbility, &Fungoid_EvoAbility::OnMMEvent>(this);
+    m_listening = false;
+}
+
+void Fungoid_EvoAbility::onDestroy() {
+    APassiveEvoAbility::onDestroy();
+    unbind();
+}
+
+void Fungoid_EvoAbility::update() {
+    if (CurrentLevel() < 1) return;
+    TimeManager* tm = TimeManager::instance();
+    if (!tm || tm->ProgressTime_TotalSecondsPassedSoFar(false) >= FUNGOID_MAX_MINS_FOR_CURRENT_DEVELOPMENT * 60) return;
+    _timePassedSinceLastSpawningFood += Time::deltaTime;
+    if (_timeUntilNextSpawn <= _timePassedSinceLastSpawningFood) SpawnFood();
+}
+
+// Vector2RarityMappings: the level's range at the ability's rarity
+Vec2 Fungoid_EvoAbility::TimeBetweenSpawnsForCurrentLevel() const {
+    static const Key kTime("_timeBetweenSpawnsPerLevel"), kX("x"), kY("y");
+    static const char* rarities[5] = { "_common", "_rare", "_epic", "_legendary", "_boss" };
+    Node levels = m_data[kTime];
+    if (!levels.size() || CurrentLevel() < 1) return Vec2(0, 0);
+    Node r = levels.at((u32)(crab_min(CurrentLevel(), (int)levels.size()) - 1))[rarities[crab_clamp(CurrentRarity(), 0, 4)]];
+    return Vec2(r[kX].asFloat(), r[kY].asFloat());
+}
+
+void Fungoid_EvoAbility::OnAddedLevel(int levelUpRarity) {
+    static const Key kNum("_numMushroomsToSpawnPerLevel");
+    APassiveEvoAbility::OnAddedLevel(levelUpRarity);
+    _numMushroomsToBeDropped = (int)GetValueForCurrentLevel(m_data[kNum]);
+    ResetTime();
+}
+
+void Fungoid_EvoAbility::ResetTime() {
+    Vec2 range = TimeBetweenSpawnsForCurrentLevel();
+    _timeUntilNextSpawn = Random::range(range.x, range.y);
+    _timePassedSinceLastSpawningFood = 0;
+}
+
+void Fungoid_EvoAbility::DoSetSpecialization(int specializationAbilityId) {
+    APassiveEvoAbility::DoSetSpecialization(specializationAbilityId);
+    StatCharacter* sc = _evolutionHandler ? _evolutionHandler->statCharacter() : 0;
+    if (!sc) return;
+    unbind();
+    if (SpecializationAbilityId() == SPEC_FUNGOID_SPORES) {
+        MMDamageTakenEvent::Listeners.add<Fungoid_EvoAbility, &Fungoid_EvoAbility::OnMMEvent>(this);
+        m_listening = true;
+    } else if (SpecializationAbilityId() == SPEC_FUNGOID_EJECTION) {
+        if (Health* h = sc->health()) {
+            h->OnTookHitInfo.add<Fungoid_EvoAbility, &Fungoid_EvoAbility::OnTookHit>(this);
+            m_boundHealth = h;
+        }
+    }
+    RefreshSpecializationData();
+}
+
+void Fungoid_EvoAbility::RefreshSpecializationData() {
+    static const Key kCooldown("_damagedCooldownReductionPerLevel"), kCharm("_charmChanceMultiplierPerPoisonTickPerLevel");
+    _ejectionDamagedCooldownReduction = GetValueForCurrentLevel(m_data[kCooldown]);
+    _charmChanceMultiplierPerPoisonTick = GetValueForCurrentLevel(m_data[kCharm]);
+}
+
+// Ejection: a real hit taken brings the next drop closer
+void Fungoid_EvoAbility::OnTookHit(const HitResponseInfo& hitResponseInfo) {
+    if (SpecializationAbilityId() != SPEC_FUNGOID_EJECTION) return;
+    if (!hitResponseInfo.Instigator || hitResponseInfo.DamageMode == 1 || hitResponseInfo.DidAvoidDamage) return;
+    _timeUntilNextSpawn -= _ejectionDamagedCooldownReduction;
+    PlayAnimation();
+}
+
+// Spores: each poison tick the player deals to an enemy may charm it
+void Fungoid_EvoAbility::OnMMEvent(const MMDamageTakenEvent& eventData) {
+    int damageMode = eventData.HitResponseInfo.DamageMode;
+    GameObject* instigator = eventData.HitResponseInfo.Instigator;
+    Health* affected = eventData.AffectedHealth;
+    if (!instigator || !affected) return;
+    StatCharacter* sc = statCharacter();
+    if (!sc || affected == sc->health() || damageMode != 1) return;
+    IAttackableEntity* attacker = try_get_attackable(instigator);
+    if (!attacker || attacker->EntityStatCharacter() != sc) return;
+    AIDetectionController* ai = affected->getComponentInParent<AIDetectionController>();
+    if (!ai || ai->IsCharmedByPlayer()) return;
+    if (PlayerCharmController* charm = player_charm_controller()) charm->TryCharm(ai, _charmChanceMultiplierPerPoisonTick, false);
+}
+
+// the mushrooms land around the player's root, out of the water
+void Fungoid_EvoAbility::SpawnFood() {
+    static const Key kDrop("_dropRadius"), kX("x"), kY("y");
+    Node drop = m_data[kDrop];
+    Vec2 dropRadius(drop[kX].asFloat(), drop[kY].asFloat());
+    MushroomManager* mm = MushroomManager::instance();
+    for (int i = 0; i < _numMushroomsToBeDropped; ++i) {
+        Transform* parent = transform()->parent();
+        if (!parent) return;
+        Vec2 dropPoint;
+        if (!FoodSpawningHelpers::TryCalculateDropPoint(parent->position2(), dropRadius, dropPoint, true, &Fungoid_EvoAbility::VerifySpawnablePositionIsNotWater))
+            continue;
+        EdibleMushroom* mushroom = 0;
+        if (mm) mm->TryCreateRandomMushroom(dropPoint, mushroom);
+    }
+    ResetTime();
+}
+
+bool Fungoid_EvoAbility::VerifySpawnablePositionIsNotWater(const Vec2& targetWorldPos) {
+    MapGenerator* map = MapGenerator::instance();
+    if (!map) return false;
+    return map->GetTerrainTypeAtGridCell(map->GetGridCellIdFromWorldPos(targetWorldPos)) != TT_Water;
+}
+
+void Fungoid_EvoAbility::PlayAnimation() {
+    if (_animator) _animator->setTrigger(FUNGOID_EJECTION_ANIM_HASH);
+}
+
+void Fungoid_EvoAbility::DoResetToInitialLevel() {
+    APassiveEvoAbility::DoResetToInitialLevel();
+    _timeUntilNextSpawn = _timePassedSinceLastSpawningFood = _timeAdjustment = 0;
+    _numMushroomsToBeDropped = 0;
+    _charmChanceMultiplierPerPoisonTick = _ejectionDamagedCooldownReduction = 0;
     unbind();
 }
 

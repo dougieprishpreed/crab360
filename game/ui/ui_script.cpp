@@ -34,6 +34,7 @@
 #include "../world/burrows/burrows.h"
 #include "../world/items/items.h"
 #include "../world/evolutions/passive_evolutions.h"
+#include "../world/mushrooms/mushrooms.h"
 #include "../world/stats/stats.h"
 #include "../world/characters/player_charm.h"
 #include "../feedbacks/mmf.h"
@@ -164,6 +165,39 @@ bool ui_script_pre_frame(int frame) {
             // damage <amount> [enemy]: a hit from nowhere, or from the last enemy nearenemy picked
             GameObject* instigator = c.args.size() > 1 && c.args[1] == "enemy" && s_enemy.get() ? s_enemy.get()->gameObject() : 0;
             if (p && p->health()) p->health()->Damage((float)atof(c.args[0].c_str()), instigator, 0, 0, Vec3());
+        } else if (c.cmd == "mushrooms") {
+            // mushrooms: how many are out, and each variant's effects
+            MushroomManager* mm = MushroomManager::instance();
+            CRAB_LOG("script[%d]: mushrooms: manager %s, %u out\n", frame, mm ? "yes" : "MISSING", mm ? (unsigned)mm->ActiveMushrooms().size() : 0u);
+            for (int v = 0; mm && v < EMushroomVariantExt::Count; ++v) {
+                const std::vector<int>& effects = mm->MushroomEffects(v);
+                std::string list;
+                char buf[16];
+                for (u32 k = 0; k < effects.size(); ++k) {
+                    snprintf(buf, sizeof(buf), "%s%d", k ? " " : "", effects[k]);
+                    list += buf;
+                }
+                CRAB_LOG("script[%d]:   variant %d: effects [%s]\n", frame, v, list.c_str());
+            }
+        } else if (c.cmd == "eatmushroom") {
+            // eatmushroom: the player stands on the nearest mushroom, looks at it and eats it (as Interact would)
+            MushroomManager* mm = MushroomManager::instance();
+            EdibleMushroom* best = 0;
+            float bestDist = 1e30f;
+            for (u32 i = 0; mm && p && i < mm->ActiveMushrooms().size(); ++i) {
+                EdibleMushroom* m = mm->ActiveMushrooms()[i].get();
+                if (!m) continue;
+                float d = (m->transform()->position2() - p->transform()->position2()).length();
+                if (d < bestDist) { bestDist = d; best = m; }
+            }
+            EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
+            CRAB_LOG("script[%d]: eatmushroom %s variant %d at %.1f, level %d, points %d\n", frame, best ? best->gameObject()->name().c_str() : "none",
+                     best ? best->Variant() : -1, bestDist, eh ? eh->EvolutionLevel : -1, eh ? eh->NumEvolutionPointsInLevel : -1);
+            if (best && p) {
+                p->transform()->setPosition(best->transform()->position());
+                best->SetIsFocusedInteractable(true);
+                best->InteractWithPlayer();
+            }
         } else if (c.cmd == "tail") {
             // tail: the dropped detachable tails and who targets them
             std::vector<DeployedDetachableTail*> tails;

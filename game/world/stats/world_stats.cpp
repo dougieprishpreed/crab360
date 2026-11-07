@@ -1,5 +1,6 @@
 #include "world_stats.h"
 #include "../world_events.h"
+#include "../time/time_manager.h"
 
 namespace crab {
 
@@ -93,6 +94,7 @@ void WorldStats::load(const Node& d) {
     C(TimeToAllXpContributionImpact); C(TimeToPercentageBasedXpContributionImpact);
     F(_dodgePityChanceIncrease, 0); F(_dodgePityMaxBonusChance, 0);
     MushroomIdentificationChanceMultiplier = MushroomDamageLethalityMultiplier = MushroomHealingPotencyMultiplier = 1;
+    C(_mushroomPerRegionDiminishingReturns);
     MaxHpGainPerLevel = 1;
     F(ChanceToUpgradeFoodRarityDropsIncreasePerCarcinisationPoint, 0);
     CarcinisationEvolutionsBonus = 0;
@@ -212,6 +214,16 @@ int WorldStats::GetMaxCharmCap(int endlessLevel) const {
     int n = (int)_endlessLevelMaxCharmCap.size();
     if (n - 1 <= endlessLevel - 1) endlessLevel = n;
     return _endlessLevelMaxCharmCap[endlessLevel - 1];
+}
+
+// the vegetation spawning bonus and the mushroom density, through the diminishing returns
+float WorldStats::CalculateNumberOfMushroomsPerRegion() const {
+    return _mushroomPerRegionDiminishingReturns.evaluate((VegetationSpawningPercentageIncrease.percentageValue() + 1.0f) * NumMushroomsPerRegionToSpawnMultiplier);
+}
+
+float WorldStats::CalculatePercentageBasedXPGainMultiplier() const {
+    TimeManager* tm = TimeManager::instance();
+    return TimeToPercentageBasedXpContributionImpact.evaluate(tm ? (float)tm->ExtinctionLevel : 0.0f);
 }
 
 } // namespace crab

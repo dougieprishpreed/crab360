@@ -9,6 +9,7 @@
 #include "../bosses/boss_entity.h"
 #include "../ai/ai_detection.h"
 #include "../burrows/burrows.h"
+#include "../mushrooms/mushrooms.h"
 #include "../../../engine/core/noise.h"
 #include <algorithm>
 
@@ -1009,7 +1010,7 @@ void MapGenerator::InitializeRegion(Region* r) {
     InitializePoisInRegion(r);
     InitializeFoodSpawnersInRegion(r);
     InitializeMapElementsInRegion(r);
-    // PENDING MushroomManager: InitializeMushroomsInRegion
+    InitializeMushroomsInRegion(r);
     InitializeTileDecorationsInRegion(r);
     r->highestState = r->state;
     OnRegionInitialized.invoke(r);
@@ -1290,6 +1291,36 @@ ObjRef MapGenerator::GetMapElementPrefab(int mapElement) const {
     maps.load(m_mapElementsMappings[kMappings]);
     Node mapping = maps.findInt(mapElement);
     return mapping.valid() ? mapping[kPrefab].asRef() : ObjRef();
+}
+
+ObjRef MapGenerator::TryGetMushroomPrefab(int mushroomVariant) const {
+    static const Key kMushrooms("_mushroomVariantMappings");
+    if (!m_mapElementsMappings.valid()) return ObjRef();
+    SerializedDict maps;
+    maps.load(m_mapElementsMappings[kMushrooms]);
+    Node mapping = maps.findInt(mushroomVariant);
+    return mapping.valid() ? mapping.asRef() : ObjRef();
+}
+
+// a draw of the time bracket's mushrooms per region (by the vegetation and density bonuses), each on the last free
+// cell out of the water
+void MapGenerator::InitializeMushroomsInRegion(Region*) {
+    // C#-ok: _mushroomManager (MushroomManager::instance)
+    TimeManager* tm = TimeManager::instance();
+    WorldStats* ws = WorldStats::Instance();
+    MushroomManager* mm = MushroomManager::instance();
+    if (!tm || !ws) return;
+    MinMaxFloat range = tm->GetCurrentNumMushroomsToSpawnPerRegion();
+    float numToSpawn = (float)RoundingHelpers::RoundWithChanceToInt(ws->CalculateNumberOfMushroomsPerRegion() * Random::range(range.min, range.max));
+    if (!(0.0f < numToSpawn) || !mm) return;
+    for (int index = (int)m_reusableCells.size() - 1; index > 0 && 0.0f < numToSpawn; --index) {
+        const GridCellId cell = m_reusableCells[index];
+        if (GetTerrainTypeAtGridCell(cell) == TT_Water) continue;
+        EdibleMushroom* mushroom = 0;
+        if (!mm->TrySpawnRandomMushroom(cell, mushroom)) continue;
+        numToSpawn -= 1.0f;
+        m_reusableCells.erase(m_reusableCells.begin() + index);
+    }
 }
 
 // the terrain's food spawners, picked by HashCode.Combine(x, y) (which changes from one launch to the next)

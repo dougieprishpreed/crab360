@@ -19,6 +19,7 @@ class SpriteRenderer;
 class TargetCursor;
 class EvolutionHandler;
 class CheekPouch_EvoAbility;
+class EdibleMushroom;
 struct EvolutionUpgradeData;
 class MapGenerator;
 class Animator;
@@ -257,14 +258,18 @@ public:
 
 // World.Items.FoodSpawningHelpers.  Everything comes from the SpawningPoolManager under the "Food" object.
 struct FoodSpawningHelpers {
-    // a random spot within dropRadius (x..y) that the navmesh can reach, optionally in the same region; 4 tries
-    static bool TryCalculateDropPoint(const Vec2& currentPosition, const Vec2& dropRadius, Vec2& dropPoint, bool ensureItStaysInSameRegion);
+    // a random spot within dropRadius (x..y) that the navmesh can reach, optionally in the same region and passing
+    // onCheckIsValidPos; 4 tries
+    static bool TryCalculateDropPoint(const Vec2& currentPosition, const Vec2& dropRadius, Vec2& dropPoint, bool ensureItStaysInSameRegion,
+                                      bool (*onCheckIsValidPos)(const Vec2& worldPos) = 0);
     static BasicFood* CreateRandomFood(const FoodDropChancesData* dropChancesData, const Vec2& worldPos, bool allowHpFood);
     static BasicFood* CreateBasicFood(const Vec2& worldPos, int foodType, int rarity);
     static HpFood* CreateHpFood(const Vec2& worldPos, int foodType);
     // the BossFruit / MutagenPickup prefabs of the ItemMappings (GlobalGameDataHolder._itemMappings)
     static BossFruit* CreateBossFruit(const Vec2& worldPos);
     static MutagenPickup* CreateMutagenPickup(const Vec2& worldPos);
+    // the variant's prefab of the MapElementsMappings, in the region at worldPos
+    static EdibleMushroom* CreateMushroom(int mushroomVariant, const Vec2& worldPos);
     // endless levels scale the drops (WorldStats._endlessLevelFoodDropAmountMultiplier), never under min
     static int CalculateNumFoodItemsToDrop(int originalAmount, int min);
     static void ResetHpFoodPityTimer() { _numUnsuccesfulHpSpawns = 0; }
@@ -350,6 +355,9 @@ public:
     StatCharacter* statCharacter() const { return m_statCharacter; }
     // C#: get_RemainingFoodBeingConsumed (the edibles being eaten, and the coyote ones when allowed)
     int RemainingFoodBeingConsumed() const;
+    // a mushroom eaten with Interact: its bites come one after another, each worth evolution points
+    void StartConsumingMushroom(int mushroomVariant);
+    int CalculateDynamicMushroomXpPerBite() const;
     Event1<ISeeminglyEdibleItem*> OnEdibleEaten;
 private:
     // an edible being tracked (null once its component is destroyed)
@@ -374,6 +382,17 @@ private:
     void OnMMEvent(int eventType, Character* originCharacter);
     void SetConsumptionTime(ISeeminglyEdibleItem* edible, float time);
     EvolutionHandler* evolutionHandler() const;
+    // World.Mushrooms.MushroomConsumptionData
+    struct MushroomConsumptionData {
+        int Variant, BitesRemaining;
+        float TimeOfNextBite;
+        int DynamicXpToAwardEachTime;
+    };
+    float GetMushroomConsumptionTime() const;
+    void UpdateMushroomConsumptionTimes();
+    void GrantMushroomXp(const MushroomConsumptionData& data);
+    float CalculateMushroomXp(int baseXp, bool shouldApplyFoodMultiplier, bool shouldApplyVegetationMultiplier, bool shouldApplyDiminishingReturns,
+                              bool shouldApplyGlobalFoodMultiplier) const;
     CircleCollider2D* _feedingCollider;
     bool _canConsumeSpecialEdibles, _canCurrentlyEat;
     AkEventRef _startEatingSfx, _stopEatingSfx;
@@ -386,6 +405,7 @@ private:
     std::vector<EdibleRef> _ediblesBeingStoredInCheekPouch;
     std::vector<EdibleRef> _edibleConsumptionTimes;                // (edible, time of its next bite)
     bool _canConsumeMushrooms;
+    std::vector<MushroomConsumptionData> _remainingMushroomsToConsume;
     bool m_bound;
 };
 

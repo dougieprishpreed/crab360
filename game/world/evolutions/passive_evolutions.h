@@ -33,6 +33,7 @@ class BasicFood;
 class ActivateOnPlayerConstraint;
 class CircleCollider2D;
 struct TypedDamage;
+struct MMDamageTakenEvent;
 
 // A passive with a class of its own: the generated stat part (if any) by its Unity class name
 class APassiveEvoAbility : public StatPassiveEvoAbility {
@@ -903,6 +904,40 @@ private:
     bool _hasPrehansileTail;
     Ref<Health> m_boundHealth;
     Ref<StatCharacter> m_boundStats;
+};
+
+// Fungoid: mushrooms drop around the player every so often (for the first 16 minutes); Ejection hits taken bring the next
+// drop closer, Spores poison ticks the player deals may charm the poisoned enemy
+class Fungoid_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(Fungoid_EvoAbility)
+public:
+    Fungoid_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.Fungoid_EvoAbility"), _animator(0), _timeUntilNextSpawn(0), _timePassedSinceLastSpawningFood(0),
+          _timeAdjustment(0), _numMushroomsToBeDropped(0), _charmChanceMultiplierPerPoisonTick(0), _ejectionDamagedCooldownReduction(0), m_listening(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    int updateFlags() const { return WANT_UPDATE; }
+    void update();
+    void onDestroy();
+    void OnMMEvent(const MMDamageTakenEvent& eventData);
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoSetSpecialization(int specializationAbilityId);
+    void DoResetToInitialLevel();
+private:
+    void RefreshSpecializationData();
+    void OnTookHit(const HitResponseInfo& hitResponseInfo);
+    void ResetTime();
+    void SpawnFood();
+    static bool VerifySpawnablePositionIsNotWater(const Vec2& targetWorldPos);
+    void PlayAnimation();
+    Vec2 TimeBetweenSpawnsForCurrentLevel() const;
+    void unbind();
+    Animator* _animator;
+    float _timeUntilNextSpawn, _timePassedSinceLastSpawningFood, _timeAdjustment;
+    int _numMushroomsToBeDropped;
+    float _charmChanceMultiplierPerPoisonTick, _ejectionDamagedCooldownReduction;
+    Ref<Health> m_boundHealth;
+    bool m_listening;
 };
 
 } // namespace crab

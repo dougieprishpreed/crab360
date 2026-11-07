@@ -228,6 +228,8 @@ public:
     void UnassociateMapElementToRegion(GameObject* go);
     // MapElementsMappings.GetMapElement: the prefab of an EMapElement (null if unmapped)
     ObjRef GetMapElementPrefab(int mapElement) const;
+    // MapElementsMappings.TryGetMushroomPrefab: the EdibleMushroom prefab of a variant (null if unmapped)
+    ObjRef TryGetMushroomPrefab(int mushroomVariant) const;
 
     // --- enemies of the regions
     // tops the region up to a draw of the time bracket's enemies per region: seeded archetype and rank picks, each
@@ -264,6 +266,7 @@ private:
     void InitializeTileDecorationsInRegion(Region* r);
     void InitializeFoodSpawnersInRegion(Region* r);
     void InitializeMapElementsInRegion(Region* r);
+    void InitializeMushroomsInRegion(Region* r);
     void InitializePoisInRegion(Region* r);
 public:
     // a POI type that no longer spawns this run (C#: BannedPOIs)

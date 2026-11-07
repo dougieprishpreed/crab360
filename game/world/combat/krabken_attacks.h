@@ -97,6 +97,7 @@ protected:
     UnityEvent _onAttackStarted, _onAttackFinished;
 private:
     void SpawnMushrooms();
+    void TrySpawnMushroom();
     AMovementController* OwnerMovementController() const;
     AIDetectionController* _aiDetectionController;
     DamageOnTouch* _existingDamageArea;

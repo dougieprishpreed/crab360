@@ -6,6 +6,7 @@
 #include "../mapgen/map_generator.h"
 #include "../mapgen/seeds.h"
 #include "../mapgen/throwable_stone.h"
+#include "../mushrooms/mushrooms.h"
 #include "../carcinisation/carcinisation_effects.h"
 #include "../bosses/final_boss_cataclysm.h"
 #include "../../audio/audio_manager.h"
@@ -395,10 +396,33 @@ void FungalBreath_Krabken::TurnWeaponOff() {
     if (AMovementController* mc = OwnerMovementController()) mc->TryEnableMovement(this);
 }
 
-// PENDING MushroomManager: while fewer than _maxAllowedActiveMushroomsOnMap mushrooms are out, each of
-// Random(_numMushroomsToSpawnRange) tries to grow a random mushroom _mushroomSpawningDistanceRangeEpicenter away, up to
-// _mushroomSpawningMaxAngleFromEpicenter off the aim, and makes it unidentifiable
-void FungalBreath_Krabken::SpawnMushrooms() {}
+// while fewer than _maxAllowedActiveMushroomsOnMap mushrooms are out, each of Random(_numMushroomsToSpawnRange) tries
+// to grow a mushroom
+void FungalBreath_Krabken::SpawnMushrooms() {
+    MushroomManager* mm = MushroomManager::instance();
+    int numToSpawn = Random::range(_numMushroomsToSpawnMin, _numMushroomsToSpawnMax + 1);
+    for (int i = 0; i < numToSpawn; ++i) {
+        if (!mm) return;
+        if ((int)mm->ActiveMushrooms().size() < _maxAllowedActiveMushroomsOnMap) TrySpawnMushroom();
+    }
+}
+
+// a random mushroom _mushroomSpawningDistanceRangeEpicenter away, up to _mushroomSpawningMaxAngleFromEpicenter off the
+// aim; it can't be identified
+void FungalBreath_Krabken::TrySpawnMushroom() {
+    float angle = Random::range(-_mushroomSpawningMaxAngleFromEpicenter, _mushroomSpawningMaxAngleFromEpicenter);
+    float distance = Random::range(_mushroomSpawningDistanceRangeEpicenter.x, _mushroomSpawningDistanceRangeEpicenter.y);
+    if (!_weaponAim) return;
+    const Vec3& aim = _weaponAim->CurrentAim();
+    // C#: Vector2Extensions.RotateByDegrees
+    float rad = angle * 0.017453292f, cs = cosf(rad), sn = sinf(rad);
+    Vec2 dir(aim.x * cs - aim.y * sn, aim.x * sn + aim.y * cs);
+    Vec3 pos = transform()->position();
+    MushroomManager* mm = MushroomManager::instance();
+    if (!mm) return;
+    EdibleMushroom* mushroom = 0;
+    if (mm->TryCreateRandomMushroom(Vec2(dir.x * distance + pos.x, dir.y * distance + pos.y), mushroom) && mushroom) mushroom->PreventIdentification();
+}
 
 void FungalBreath_Krabken::SetDamage(const Vec2& damageRange) {
     if (!_damageOnTouch) return;

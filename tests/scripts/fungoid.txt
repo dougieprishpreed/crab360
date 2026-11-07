@@ -1,0 +1,19 @@
+# Fungoid check (crab360 <GameData> --headless --script tests/scripts/fungoid.txt)
+# title -> new run -> Fungoid with the Ejection specialisation: mushrooms drop around the player every so often, and
+# hits taken from an enemy bring the next drop closer.
+70 tap A
+170 tap A
+520 mushrooms
+530 evolve 1510 1 force
+540 evolve 1510 2 force
+550 spec 1510 111
+560 nearenemy
+600 damage 2 enemy
+900 damage 2 enemy
+1200 mushrooms
+1500 mushrooms
+1800 mushrooms
+2400 mushrooms
+2420 log
+2440 shot fungoid_01.png
+2460 quit
