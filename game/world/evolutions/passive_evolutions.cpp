@@ -23,6 +23,7 @@
 #include "../mapgen/map_generator.h"
 #include "../mapgen/map_elements.h"
 #include "attack_evolutions.h"
+#include "../mapgen/seeds.h"
 #include <algorithm>
 
 namespace crab {
@@ -2310,6 +2311,366 @@ void PrehensileTail_EvoAbility::RefreshSpecializationData() {
     if (!_evolutionHandler) return;
     AEvolutionAbility* stoner = _evolutionHandler->TryGetEvolutionAbility(EvoId_Attack_Stoner);
     if (stoner && stoner->typeInfo()->isA(&Stoner_EvoAbility::s_type)) static_cast<Stoner_EvoAbility*>(stoner)->RefreshWeaponStats();
+}
+
+// ======================================================================= CheekPouch_EvoAbility
+CRAB_DEFINE_COMPONENT(CheekPouch_EvoAbility, APassiveEvoAbility)
+CRAB_REGISTER_SCRIPT(CheekPouch_EvoAbility, "World.Evolutions.Abilities.Passive.CheekPouch_EvoAbility")
+
+static const int CHEEK_POUCH_MODIFIER_TYPE = TempMod_CheekPouch;
+
+void CheekPouch_EvoAbility::load(LoadContext& ctx, const Node& d) {
+    static const Key kMouth("_mouthTransform"), kSfx("_storeFoodInCheekSfx"), kArea("_effectArea");
+    APassiveEvoAbility::load(ctx, d);
+    _mouthTransform = ctx.get<Transform>(d[kMouth]);
+    _storeFoodInCheekSfx.load(d[kSfx]);
+    _effectArea = ctx.get<EffectArea>(d[kArea]);
+}
+
+void CheekPouch_EvoAbility::onDestroy() {
+    APassiveEvoAbility::onDestroy();
+    // (port: the area keeps plain pointers to its users)
+    if (_effectArea) _effectArea->UnregisterUser(this);
+}
+
+static BasicFood* as_basic_food(ISeeminglyEdibleItem* edible) {
+    Component* c = edible ? edible->EdibleComponent() : 0;
+    return c && c->typeInfo()->isA(&BasicFood::s_type) ? static_cast<BasicFood*>(c) : 0;
+}
+
+void CheekPouch_EvoAbility::RefreshPouchModifier() {
+    StatCharacter* sc = _evolutionHandler ? _evolutionHandler->statCharacter() : 0;
+    if (sc) sc->SetTemporaryModifier(CHEEK_POUCH_MODIFIER_TYPE, (int)_storedFood.size());
+}
+
+void CheekPouch_EvoAbility::OnAddedLevel(int) {
+    static const Key kCap("_cheekPouchCapacityPerLevel"), kShould("_shouldIncreaseFeedingSpeed"), kSpeed("_feedingSpeedIncreasePerLevel"),
+        kCharm("_charmChanceMultiplierPerLevel"), kHeal("_gregariousHealingPointsMultiplierPerLevel");
+    _cheekPouchCapacity = (int)GetValueForCurrentLevel(m_data[kCap]);
+    if (m_data[kShould].asBool()) {
+        float delta = GetDeltaValueForCurrentLevel(m_data[kSpeed], _feedingSpeedIncreaseChangedSoFar, true);
+        if (PlayerStats* ps = PlayerStats::Instance()) ps->FeedingSpeed.setPercentageValue(ps->FeedingSpeed.percentageValue() + delta);
+    }
+    _charmChanceOnConsumptionMultiplier = GetValueForCurrentLevel(m_data[kCharm]);
+    _gregariousHealingPointsMultiplier = GetValueForCurrentLevel(m_data[kHeal]);
+    RefreshSpecializationData();
+}
+
+// food lying on the ground goes into the pouch: it follows the mouth, hidden, until it's eaten
+bool CheekPouch_EvoAbility::TryStoreFood(ISeeminglyEdibleItem* edible) {
+    if ((int)_storedFood.size() >= _cheekPouchCapacity) return false;
+    BasicFood* food = as_basic_food(edible);
+    if (!food) return false;
+    food->MarkPickedUpByPlayerCheekPouch();
+    if (_mouthTransform) {
+        food->transform()->setPosition(_mouthTransform->position());
+        food->transform()->setParent(_mouthTransform, true);
+    }
+    if (GameObject* vis = food->VisibilitySpritesGo()) vis->setActive(false);
+    for (u32 k = 0; k < _storedFood.size(); ++k)
+        if (_storedFood[k].get() == food) return true;
+    _storedFood.push_back(Ref<BasicFood>(food));
+    RefreshPouchModifier();
+    if (_storeFoodInCheekSfx.valid()) _storeFoodInCheekSfx.post(gameObject());
+    return true;
+}
+
+void CheekPouch_EvoAbility::ReleaseStoredFood(ISeeminglyEdibleItem* edible) {
+    if (_storedFood.empty()) return;
+    BasicFood* food = as_basic_food(edible);
+    if (!food) return;
+    for (u32 k = 0; k < _storedFood.size(); ++k)
+        if (_storedFood[k].get() == food) {
+            _storedFood.erase(_storedFood.begin() + k);
+            break;
+        }
+    if (GameObject* vis = food->VisibilitySpritesGo()) {
+        vis->setActive(true);
+        RefreshPouchModifier();
+    }
+}
+
+void CheekPouch_EvoAbility::FullyEatenFood(ISeeminglyEdibleItem*) {
+    static const Key kHealOn("_healOnConsumption"), kCharmOn("_charmOnConsumption");
+    if (SpecializationAbilityId() != SpecId_CheekPouch_Provider) return;
+    if (m_data[kHealOn].asBool()) HealNearbyAllies();
+    if (m_data[kCharmOn].asBool()) TryCharmNearbyEnemies();
+}
+
+void CheekPouch_EvoAbility::DoSetSpecialization(int specializationAbilityId) {
+    APassiveEvoAbility::DoSetSpecialization(specializationAbilityId);
+    if (!_effectArea) return;
+    if (SpecializationAbilityId() == SpecId_CheekPouch_Provider) _effectArea->RegisterUser(this);
+    else _effectArea->UnregisterUser(this);
+    RefreshSpecializationData();
+}
+
+// Storage cheeks hold more stones: Stoner rereads its ammo cap
+void CheekPouch_EvoAbility::RefreshSpecializationData() {
+    AEvolutionAbility* a = _evolutionHandler ? _evolutionHandler->TryGetEvolutionAbility(EvoId_Attack_Stoner) : 0;
+    if (a && a->typeInfo()->isA(&Stoner_EvoAbility::s_type)) static_cast<Stoner_EvoAbility*>(a)->RefreshWeaponStats();
+}
+
+static AIDetectionController* as_detection(IAttackableEntity* e) {
+    Component* c = e ? e->EntityComponent() : 0;
+    return c && c->typeInfo()->isA(&AIDetectionController::s_type) ? static_cast<AIDetectionController*>(c) : 0;
+}
+
+// each living charmed ally around gets the gregarious points (times the multiplier) as health
+void CheekPouch_EvoAbility::HealNearbyAllies() {
+    if (!_effectArea) return;
+    std::vector<IAttackableEntity*> enemies;
+    _effectArea->GetEnemiesWithinArea(enemies);
+    for (u32 k = 0; k < enemies.size(); ++k) {
+        AIDetectionController* ai = as_detection(enemies[k]);
+        if (!ai || !enemies[k]->IsCharmedByPlayer()) continue;
+        Health* h = enemies[k]->EntityHealth();
+        if (!h || !h->IsAlive()) continue;
+        WorldStats* ws = WorldStats::Instance();
+        if (!ws) break;
+        int points = ws->CurrentAffinityPoints()->GetAffinityScore(Affinity_Gregarious);
+        h->ReceiveHealth((float)round_half_even((float)points * _gregariousHealingPointsMultiplier), CharacterGameObject());
+    }
+}
+
+void CheekPouch_EvoAbility::TryCharmNearbyEnemies() {
+    if (!_effectArea) return;
+    std::vector<IAttackableEntity*> enemies;
+    _effectArea->GetEnemiesWithinArea(enemies);
+    if (enemies.empty()) return;
+    PlayerCharmController* charm = player_charm_controller();
+    for (u32 k = 0; k < enemies.size(); ++k) {
+        AIDetectionController* ai = as_detection(enemies[k]);
+        if (!ai || enemies[k]->IsCharmedByPlayer()) continue;
+        Health* h = enemies[k]->EntityHealth();
+        if (!h || !h->IsAlive()) continue;
+        if (!charm) break;
+        charm->TryCharm(ai, _charmChanceOnConsumptionMultiplier, false);
+    }
+}
+
+void CheekPouch_EvoAbility::DoResetToInitialLevel() {
+    APassiveEvoAbility::DoResetToInitialLevel();
+    if (PlayerStats* ps = PlayerStats::Instance()) ResetStat(&ps->FeedingSpeed, _feedingSpeedIncreaseChangedSoFar);
+    _cheekPouchCapacity = 0;
+    _charmChanceOnConsumptionMultiplier = 0;
+    _gregariousHealingPointsMultiplier = 1;
+    _storedFood.clear();
+}
+
+// ======================================================================= DeployedDetachableTail
+CRAB_DEFINE_COMPONENT(DeployedDetachableTail, Component)
+CRAB_REGISTER_SCRIPT(DeployedDetachableTail, "World.Evolutions.Abilities.Passive.DeployedDetachableTail")
+
+static const float DETACHED_TAIL_AGGRO_ADDON = 10;
+static const char* DETACHED_TAIL_IS_DEPLOYED_ANIM_HASH = "IsDeployed";
+static const u32 DETACHED_TAIL_ENEMIES_LAYER_MASK = 1u << 13;   // LayerMaskHelper.EnemiesLayerMask ("Enemies")
+
+void DeployedDetachableTail::load(LoadContext& ctx, const Node& d) {
+    static const Key kBoss("_bossDurationMultiplier"), kAnim("_animator"), kVis("_visualConstraints"), kCol("_circleCollider"),
+        kGrid("_gridCellTrackable");
+    _bossDurationMultiplier = d[kBoss].asFloat();
+    _animator = ctx.get<Animator>(d[kAnim]);
+    _visualConstraints.clear();
+    for (Node::Iter it = d[kVis].iter(); it.valid(); it.next())
+        _visualConstraints.push_back(ctx.get<ActivateOnPlayerConstraint>(it.value()));
+    _circleCollider = ctx.get<CircleCollider2D>(d[kCol]);
+    _gridCellTrackable = ctx.get<WorldMapGridCellTrackable>(d[kGrid]);
+}
+
+int DeployedDetachableTail::ApexRank() const { return owner() ? owner()->ApexRank() : 0; }
+int DeployedDetachableTail::EntityCharacterType() const { return owner() ? owner()->EntityCharacterType() : 0; }
+bool DeployedDetachableTail::IsPlayer() const { return owner() && owner()->IsPlayer(); }
+StatCharacter* DeployedDetachableTail::CharmedBy() const { return owner() ? owner()->CharmedBy() : 0; }
+StatCharacter* DeployedDetachableTail::RootCharmedBy() const { return owner() ? owner()->RootCharmedBy() : 0; }
+bool DeployedDetachableTail::IsCharmedByPlayer() const {
+    StatCharacter* by = owner() ? owner()->CharmedBy() : 0;
+    return by && by->IsPlayerCharacter();
+}
+StatCharacter* DeployedDetachableTail::EntityStatCharacter() const { return owner() ? owner()->EntityStatCharacter() : 0; }
+int DeployedDetachableTail::EnemyArchetype() const { return owner() ? owner()->EnemyArchetype() : 0; }
+int DeployedDetachableTail::EnemyRank() const { return owner() ? owner()->EnemyRank() : 0; }
+float DeployedDetachableTail::EntityRadius() const { return _circleCollider ? _circleCollider->radius : 0.0f; }
+
+void DeployedDetachableTail::update() {
+    float now = Time::time;
+    if (!_bossEnemies.empty() && now > _bossTailAggroEndTime) {
+        LoseBossAggro();
+        return;
+    }
+    if (now > _detachedTailEndTime) return_to_spawning_pool(this);
+}
+
+static bool detached_tail_closer(const std::pair<float, Collider2D*>& a, const std::pair<float, Collider2D*>& b) { return a.first < b.first; }
+
+// the enemies around (but the owner's allies) turn on the tail
+void DeployedDetachableTail::Initialize(IAttackableEntity* owner, float aggroDuration, float aggroRadius) {
+    float now = Time::time;
+    _ownerCharacter = EntityRef(owner);
+    _detachedTailEndTime = now + aggroDuration;
+    _bossTailAggroEndTime = aggroDuration * _bossDurationMultiplier + now;
+    for (u32 k = 0; k < _visualConstraints.size(); ++k)
+        if (_visualConstraints[k]) _visualConstraints[k]->CheckActivationState(owner ? owner->EntityStatCharacter() : 0);
+    // C#-ok: PhysicsHelpers.OverlapSphereNonAllocSorted (overlapCircle, nearest first)
+    std::vector<Collider2D*> hits;
+    Vec2 at = transform()->position2();
+    if (Physics2D::get().overlapCircle(at, aggroRadius, DETACHED_TAIL_ENEMIES_LAYER_MASK, hits) > 0) {
+        std::vector<std::pair<float, Collider2D*> > sorted;
+        for (u32 k = 0; k < hits.size(); ++k)
+            if (hits[k]) sorted.push_back(std::make_pair((hits[k]->transform()->position2() - at).length(), hits[k]));
+        std::stable_sort(sorted.begin(), sorted.end(), detached_tail_closer);
+        StatCharacter* ownerRoot = owner ? owner->RootCharmedBy() : 0;
+        for (u32 k = 0; k < sorted.size(); ++k) {
+            AIDetectionController* ai = sorted[k].second->getComponentInParent<AIDetectionController>();
+            if (!ai) continue;
+            if (ownerRoot && ai->RootCharmedBy() == ownerRoot) continue;
+            ai->DrawAttention(this, ai->GetCurrentAggro(owner) + DETACHED_TAIL_AGGRO_ADDON);
+            if (ai->IsBossOrBabyBoss()) _bossEnemies.push_back(Ref<AIDetectionController>(ai));
+        }
+    }
+    WorldEvents::RequestRebuildNavMesh.invoke();
+}
+
+void DeployedDetachableTail::LoseBossAggro() {
+    for (u32 k = 0; k < _bossEnemies.size(); ++k)
+        if (AIDetectionController* ai = _bossEnemies[k].get())
+            if (ai->isActiveAndEnabled()) ai->ForgetAboutCharacter(this);
+    _bossEnemies.clear();
+}
+
+void DeployedDetachableTail::OnPulledFromSpawningPool() {
+    if (_animator) _animator->setBool(DETACHED_TAIL_IS_DEPLOYED_ANIM_HASH, true);
+}
+
+void DeployedDetachableTail::OnReturnedBackToSpawningPool() {
+    if (_animator) _animator->setBool(DETACHED_TAIL_IS_DEPLOYED_ANIM_HASH, false);
+    _bossEnemies.clear();
+    WorldEvents::RequestRebuildNavMesh.invoke();
+}
+
+// ======================================================================= DetachableTail_EvoAbility
+CRAB_DEFINE_COMPONENT(DetachableTail_EvoAbility, APassiveEvoAbility)
+CRAB_REGISTER_SCRIPT(DetachableTail_EvoAbility, "World.Evolutions.Abilities.Passive.DetachableTail_EvoAbility")
+
+void DetachableTail_EvoAbility::load(LoadContext& ctx, const Node& d) {
+    static const Key kPrefab("_deployablePrefab"), kTail("_tailRoot"), kPre("_prehansileTailRoot");
+    APassiveEvoAbility::load(ctx, d);
+    _deployablePrefab = d[kPrefab].asRef();
+    _tailRoot = ctx.get<Transform>(d[kTail]);
+    _prehansileTailRoot = ctx.get<Transform>(d[kPre]);
+}
+
+// C#: GetComponentInParent<IAttackableEntity>(true)
+static IAttackableEntity* attackable_in_parent(GameObject* go) {
+    for (Transform* t = go ? go->transform() : 0; t; t = t->parent())
+        if (IAttackableEntity* e = get_attackable(t->gameObject())) return e;
+    return 0;
+}
+
+void DetachableTail_EvoAbility::unbind() {
+    if (Health* h = m_boundHealth.get()) {
+        h->OnTookHitInfo.remove<DetachableTail_EvoAbility, &DetachableTail_EvoAbility::OnTookHit>(this);
+        h->OnSuccessfulDodge.remove<DetachableTail_EvoAbility, &DetachableTail_EvoAbility::OnSuccessfulDodge>(this);
+    }
+    m_boundHealth.reset();
+    if (StatCharacter* sc = m_boundStats.get())
+        if (AEntityStats* st = sc->EntityStats()) st->CooldownModifier.OnChanged.remove<DetachableTail_EvoAbility, &DetachableTail_EvoAbility::OnCooldownChanged>(this);
+    m_boundStats.reset();
+}
+
+void DetachableTail_EvoAbility::onDestroy() {
+    APassiveEvoAbility::onDestroy();
+    unbind();
+}
+
+// the tail grows back once the cooldown is over
+void DetachableTail_EvoAbility::update() {
+    if (CurrentLevel() < 1 || _canBeDeployed || Time::time <= _lastDetachedTailCooldownTime) return;
+    _canBeDeployed = true;
+    if (_tailRoot) _tailRoot->gameObject()->setActive(true);
+    if (_hasPrehansileTail && _prehansileTailRoot) _prehansileTailRoot->gameObject()->setActive(true);
+}
+
+void DetachableTail_EvoAbility::OnAddedLevel(int levelUpRarity) {
+    static const Key kAggro("_aggroDurationPerLevel"), kRadius("_aggroRadiusPerLevel");
+    APassiveEvoAbility::OnAddedLevel(levelUpRarity);
+    StatCharacter* sc = _evolutionHandler ? _evolutionHandler->statCharacter() : 0;
+    if (CurrentLevel() == 1 && sc) {
+        unbind();
+        if (Health* h = sc->health()) {
+            h->OnTookHitInfo.add<DetachableTail_EvoAbility, &DetachableTail_EvoAbility::OnTookHit>(this);
+            h->OnSuccessfulDodge.add<DetachableTail_EvoAbility, &DetachableTail_EvoAbility::OnSuccessfulDodge>(this);
+            m_boundHealth = h;
+        }
+        // C#-ok: _eventBinder (Bind priority 1000)
+        if (AEntityStats* st = sc->EntityStats()) {
+            st->CooldownModifier.OnChanged.add<DetachableTail_EvoAbility, &DetachableTail_EvoAbility::OnCooldownChanged>(this);
+            m_boundStats = sc;
+        }
+    }
+    _aggroDuration = GetValueForCurrentLevel(m_data[kAggro]);
+    _aggroRadius = GetValueForCurrentLevel(m_data[kRadius]);
+    OnCooldownChanged();
+}
+
+void DetachableTail_EvoAbility::OnCooldownChanged() {
+    static const Key kCooldown("_cooldownPerLevel");
+    float perLevel = GetValueForCurrentLevel(m_data[kCooldown]);
+    StatCharacter* sc = _evolutionHandler ? _evolutionHandler->statCharacter() : 0;
+    AEntityStats* st = sc ? sc->EntityStats() : 0;
+    if (!st) return;
+    _cooldown = crab_max(0.1f, sc->CooldownMultiplierDueToSoak() * st->CooldownModifier.value() * perLevel);
+}
+
+void DetachableTail_EvoAbility::OnSuccessfulDodge(float, GameObject*, const std::vector<TypedDamage>*) {
+    if (!_canBeDeployed) return;
+    DeployDetachableTail();
+}
+
+// an enemy's hit (not the player's own doing) drops the tail
+void DetachableTail_EvoAbility::OnTookHit(const HitResponseInfo& hitResponseInfo) {
+    if (!_canBeDeployed || !hitResponseInfo.Instigator || hitResponseInfo.DamageMode == 1) return;
+    IAttackableEntity* attacker = attackable_in_parent(hitResponseInfo.Instigator);
+    Health* attackerHealth = attacker ? attacker->EntityHealth() : 0;
+    if (!attackerHealth) return;
+    StatCharacter* sc = _evolutionHandler ? _evolutionHandler->statCharacter() : 0;
+    if (!sc || attackerHealth == sc->health()) return;
+    DeployDetachableTail();
+}
+
+void DetachableTail_EvoAbility::DeployDetachableTail() {
+    if (!_canBeDeployed) return;
+    _canBeDeployed = false;
+    _lastDetachedTailCooldownTime = Time::time + _cooldown;
+    if (!_tailRoot) return;
+    _tailRoot->gameObject()->setActive(false);
+    if (!_hasPrehansileTail) {
+        if (!_evolutionHandler) return;
+        if (_evolutionHandler->HasEvolution(EvoId_Passive_PrehensileTail)) {
+            _hasPrehansileTail = true;
+            if (_prehansileTailRoot) _prehansileTailRoot->gameObject()->setActive(false);
+        }
+    } else if (_prehansileTailRoot) {
+        _prehansileTailRoot->gameObject()->setActive(false);
+    }
+    SpawningPoolManager* pools = SpawningPoolManager::instance();
+    if (!pools) return;
+    Vec3 position = _tailRoot->position();
+    DeployedDetachableTail* tail = pools->GetInstance<DeployedDetachableTail>(_deployablePrefab, 0, &position);
+    if (!tail) return;
+    tail->transform()->setRotation(_tailRoot->rotation());
+    tail->transform()->setLocalScale(_tailRoot->lossyScale());
+    StatCharacter* sc = _evolutionHandler ? _evolutionHandler->statCharacter() : 0;
+    if (!sc) return;
+    // C#: GetComponentInParent<IAttackableEntity>(true) (the player)
+    IAttackableEntity* owner = attackable_in_parent(sc->gameObject());
+    tail->Initialize(owner, _aggroDuration, _aggroRadius);
+}
+
+void DetachableTail_EvoAbility::DoResetToInitialLevel() {
+    APassiveEvoAbility::DoResetToInitialLevel();
+    // C#-ok: the cooldown stat binding stays until OnDestroy there (the port drops it too: level 1 binds it again)
+    unbind();
 }
 
 } // namespace crab

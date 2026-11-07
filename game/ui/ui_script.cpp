@@ -32,6 +32,9 @@
 #include "../world/ai/ai_detection.h"
 #include "../world/stats/ai/ai_stats.h"
 #include "../world/burrows/burrows.h"
+#include "../world/items/items.h"
+#include "../world/evolutions/passive_evolutions.h"
+#include "../world/stats/stats.h"
 #include "../world/characters/player_charm.h"
 #include "../feedbacks/mmf.h"
 #include "../../engine/core/file.h"
@@ -83,6 +86,8 @@ bool ui_script_load(const char* path) {
 }
 
 bool ui_script_active() { return s_active; }
+
+static Ref<BasicEnemyCharacter> s_enemy;   // the last enemy nearenemy picked
 
 static void log_state(int frame) {
     GameObject* sel = EventSystem::get().selectedObject();
@@ -156,7 +161,25 @@ bool ui_script_pre_frame(int frame) {
         } else if (c.cmd == "xp" && c.args.size() >= 1) {
             if (p && p->evolutionHandler()) p->evolutionHandler()->AddEvolutionPoints((float)atof(c.args[0].c_str()), false);
         } else if (c.cmd == "damage" && c.args.size() >= 1) {
-            if (p && p->health()) p->health()->Damage((float)atof(c.args[0].c_str()), 0, 0, 0, Vec3());
+            // damage <amount> [enemy]: a hit from nowhere, or from the last enemy nearenemy picked
+            GameObject* instigator = c.args.size() > 1 && c.args[1] == "enemy" && s_enemy.get() ? s_enemy.get()->gameObject() : 0;
+            if (p && p->health()) p->health()->Damage((float)atof(c.args[0].c_str()), instigator, 0, 0, Vec3());
+        } else if (c.cmd == "tail") {
+            // tail: the dropped detachable tails and who targets them
+            std::vector<DeployedDetachableTail*> tails;
+            World::get().findObjectsOfType<DeployedDetachableTail>(tails);
+            EnemyDirector* dir = EnemyDirector::instance();
+            for (u32 i = 0; i < tails.size(); ++i) {
+                int targeting = 0;
+                if (dir)
+                    for (u32 k = 0; k < dir->ActiveEnemies().size(); ++k) {
+                        BasicEnemyCharacter* e = dir->ActiveEnemies()[k].get();
+                        if (e && e->detection() && e->detection()->CurrentAttackTarget() == tails[i]) ++targeting;
+                    }
+                CRAB_LOG("script[%d]: tail %u at (%.1f, %.1f), %d enemies targeting it\n", frame, i, tails[i]->transform()->position().x,
+                         tails[i]->transform()->position().y, targeting);
+            }
+            if (tails.empty()) CRAB_LOG("script[%d]: tail: none out\n", frame);
         } else if (c.cmd == "floattext" && c.args.size() >= 1) {
             FeedbackHooks& fh = feedback_hooks();
             if (p && fh.floatingText)
@@ -183,8 +206,29 @@ bool ui_script_pre_frame(int frame) {
             bool ok = pcm && best && pcm->TryOfferCharmChance(best);
             CRAB_LOG("script[%d]: offercharm %s (%.1f away): %s\n", frame, best ? best->gameObject()->name().c_str() : "-", bestDist,
                      ok ? "offered" : pcm ? "refused" : "no PassiveCharmingManager");
+        } else if (c.cmd == "spec" && c.args.size() >= 2) {
+            // spec <EEvolutionAbilityId> <ESpecializationAbilityId>: picks an owned evolution's specialisation
+            AEvolutionAbility* ability = p && p->evolutionHandler() ? p->evolutionHandler()->TryGetEvolutionAbility(atoi(c.args[0].c_str())) : 0;
+            if (ability) ability->SetSpecialization(atoi(c.args[1].c_str()));
+            CRAB_LOG("script[%d]: spec %s %s\n", frame, c.args[0].c_str(), ability ? c.args[1].c_str() : "(evolution missing)");
+        } else if (c.cmd == "nearfood" || c.cmd == "food") {
+            // nearfood: the player stands on the nearest uneaten basic food; food: that food's state
+            static Ref<EdibleItem> s_food;
+            EdibleManager* em = EdibleManager::instance();
+            if (c.cmd == "nearfood") {
+                EdibleItem* best = 0;
+                if (em && p) em->TryFindClosestEdibleItem(p->transform()->position2(), best, 3.4028235e38f, EdibleType_BasicFood);
+                s_food = best;
+                if (best && p) p->transform()->setPosition(best->transform()->position());
+            }
+            EdibleItem* e = s_food.get();
+            BasicFood* bf = e && e->typeInfo()->isA(&BasicFood::s_type) ? static_cast<BasicFood*>(e) : 0;
+            Transform* parent = e ? e->transform()->parent() : 0;
+            CRAB_LOG("script[%d]: %s %s: state %d, on ground %d, parent '%s', sprites shown %d, feeding speed %.2f\n", frame, c.cmd.c_str(),
+                     e ? e->gameObject()->name().c_str() : "no food", e ? e->EdibleCurrentState() : -1, e ? (int)e->IsOnGround() : 0,
+                     parent ? parent->gameObject()->name().c_str() : "", bf && bf->VisibilitySpritesGo() ? (int)bf->VisibilitySpritesGo()->activeSelf() : -1,
+                     PlayerStats::Instance() ? PlayerStats::Instance()->FeedingSpeed.value() : -1.0f);
         } else if (c.cmd == "nearenemy" || c.cmd == "enemy") {
-            static Ref<BasicEnemyCharacter> s_enemy;
             if (c.cmd == "nearenemy") {
                 EnemyDirector* dir = EnemyDirector::instance();
                 BasicEnemyCharacter* best = 0;

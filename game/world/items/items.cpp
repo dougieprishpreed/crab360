@@ -1,6 +1,7 @@
 #include "items.h"
 #include "../characters/stat_character.h"
 #include "../evolutions/evolution.h"
+#include "../evolutions/passive_evolutions.h"
 #include "../mapgen/map_generator.h"
 #include "../time/time_manager.h"
 #include "../target_cursor.h"
@@ -1141,6 +1142,15 @@ void EdibleItemConsumer::onTriggerExit2D(Collider2D* other) {
     if (e && find(_ediblesBeingStoredInCheekPouch, e) < 0) StopConsumingEdibleItem(e, false);
 }
 
+bool EdibleItemConsumer::TryGetCheekPouchAbility(CheekPouch_EvoAbility*& cheekPouchAbility) const {
+    cheekPouchAbility = 0;
+    EvolutionHandler* evolutions = m_statCharacter ? evolutionHandler() : 0;
+    if (!evolutions || !evolutions->HasEvolution(EvolutionAbility_Passive_CheekPouch)) return false;
+    AEvolutionAbility* a = evolutions->TryGetEvolutionAbility(EvolutionAbility_Passive_CheekPouch);
+    if (a && a->typeInfo()->isA(&CheekPouch_EvoAbility::s_type)) cheekPouchAbility = static_cast<CheekPouch_EvoAbility*>(a);
+    return cheekPouchAbility != 0;
+}
+
 bool EdibleItemConsumer::CanConsumeTypeOfFood(ISeeminglyEdibleItem* edible) const {
     if (!edible) return false;
     if (edible->EdibleType() != EdibleType_BasicFood && edible->EdibleType() != EdibleType_HpFood) return false;
@@ -1156,8 +1166,11 @@ bool EdibleItemConsumer::TryStartConsumingEdible(ISeeminglyEdibleItem* edible) {
     if (!edible || edible->EdibleCurrentState() == Edible_FullyEaten || !m_statCharacter) return false;
     if (evolutionHandler() && (edible->EdibleType() == EdibleType_BasicFood || edible->EdibleType() == EdibleType_HpFood)) {
         if (!CanConsumeTypeOfFood(edible)) return false;
-        // PENDING CheekPouch_EvoAbility: food lying on the ground (IsOnGround) goes into the cheek pouch
-        // (TryGetCheekPouchAbility, TryStoreFood, then _ediblesBeingStoredInCheekPouch)
+        // food lying on the ground goes into the cheek pouch
+        CheekPouch_EvoAbility* pouch = 0;
+        if (edible->IsOnGround() && TryGetCheekPouchAbility(pouch) && pouch->TryStoreFood(edible) &&
+            find(_ediblesBeingStoredInCheekPouch, edible) < 0)
+            _ediblesBeingStoredInCheekPouch.push_back(EdibleRef(edible, 0));
     }
     if (find(_ediblesBeingConsumed, edible) < 0) _ediblesBeingConsumed.push_back(EdibleRef(edible, 0));
     // back in range before its coyote window ended: carry on with the bite schedule it had
@@ -1196,9 +1209,14 @@ void EdibleItemConsumer::StopConsumingEdibleItem(ISeeminglyEdibleItem* edible, b
             return;
         }
         RemoveFromCoyoteEdibles(edible);
-        // PENDING CheekPouch_EvoAbility (TryGetCheekPouchAbility): a stored edible is released (ReleaseStoredFood),
-        // a fully eaten one reported (FullyEatenFood)
-        remove(_ediblesBeingStoredInCheekPouch, edible);
+        CheekPouch_EvoAbility* pouch = 0;
+        if (TryGetCheekPouchAbility(pouch)) {
+            if (find(_ediblesBeingStoredInCheekPouch, edible) >= 0) {
+                remove(_ediblesBeingStoredInCheekPouch, edible);
+                pouch->ReleaseStoredFood(edible);
+            }
+            if (edible->EdibleCurrentState() == Edible_FullyEaten) pouch->FullyEatenFood(edible);
+        }
     }
     // (port: forget the edibles whose component was destroyed)
     for (int i = (int)_ediblesBeingConsumed.size() - 1; i >= 0; --i)

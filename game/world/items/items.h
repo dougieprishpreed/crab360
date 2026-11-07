@@ -18,6 +18,7 @@ class Region;
 class SpriteRenderer;
 class TargetCursor;
 class EvolutionHandler;
+class CheekPouch_EvoAbility;
 struct EvolutionUpgradeData;
 class MapGenerator;
 class Animator;
@@ -337,6 +338,7 @@ public:
     void onTriggerExit2D(Collider2D* other);
     bool TryStartConsumingEdible(ISeeminglyEdibleItem* edible);
     bool CanConsumeTypeOfFood(ISeeminglyEdibleItem* edible) const;
+    bool TryGetCheekPouchAbility(CheekPouch_EvoAbility*& cheekPouchAbility) const;
     float GetConsumptionTime(ISeeminglyEdibleItem* edible) const;
     void StopConsumingEdibleItem(ISeeminglyEdibleItem* edible, bool removedFromCoyoteEdibles);
     void OnFeedingDistanceChanged();

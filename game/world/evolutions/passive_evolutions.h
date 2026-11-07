@@ -10,6 +10,7 @@
 #include "../characters/effect_area.h"
 #include "../../tde/tde.h"
 #include "../../../engine/audio/ak_components.h"
+#include "../../core/spawning_pool.h"
 #include <deque>
 
 namespace crab {
@@ -27,6 +28,11 @@ class CharacterDashManager;
 class HealthAutoRefill;
 class FoodDropChancesData;
 class WorldMapGridCellTrackable;
+class ISeeminglyEdibleItem;
+class BasicFood;
+class ActivateOnPlayerConstraint;
+class CircleCollider2D;
+struct TypedDamage;
 
 // A passive with a class of its own: the generated stat part (if any) by its Unity class name
 class APassiveEvoAbility : public StatPassiveEvoAbility {
@@ -790,6 +796,113 @@ private:
     EffectArea* _effectArea;
     float _speedMultiplierPerTree, _currentSpeedMultiplier, _targetSpeedMultiplier, _increaseToTargetSpeedPerSecond, _decreaseToTargetSpeedPerSecond;
     int _cappedNumTrees, _lastNumberOfTrees;
+};
+
+// Cheek Pouch: food the player starts eating off the ground waits in the pouch (up to its capacity) while it's eaten,
+// and feeding gets faster; Provider cheeks heal the charmed allies around and try to charm the other enemies around
+// whenever a food is finished, Storage cheeks add Stoner ammo (read by Stoner_EvoAbility)
+class CheekPouch_EvoAbility : public APassiveEvoAbility, public IAreaOfEffectUser {
+    CRAB_DECLARE_COMPONENT(CheekPouch_EvoAbility)
+public:
+    // the feeding speed stat is applied here, only with _shouldIncreaseFeedingSpeed (so no generated part)
+    CheekPouch_EvoAbility()
+        : APassiveEvoAbility(), _mouthTransform(0), _effectArea(0), _cheekPouchCapacity(0), _feedingSpeedIncreaseChangedSoFar(0),
+          _charmChanceOnConsumptionMultiplier(0), _gregariousHealingPointsMultiplier(1) {}
+    int EvolutionAbilityId() const { return EvoId_Passive_CheekPouch; }
+    void load(LoadContext& ctx, const Node& d);
+    void onDestroy();
+    bool TryStoreFood(ISeeminglyEdibleItem* edible);
+    void ReleaseStoredFood(ISeeminglyEdibleItem* edible);
+    void FullyEatenFood(ISeeminglyEdibleItem* edible);
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoSetSpecialization(int specializationAbilityId);
+    void DoResetToInitialLevel();
+private:
+    void RefreshSpecializationData();
+    void HealNearbyAllies();
+    void TryCharmNearbyEnemies();
+    void RefreshPouchModifier();
+    Transform* _mouthTransform;
+    AkEventRef _storeFoodInCheekSfx;
+    EffectArea* _effectArea;
+    int _cheekPouchCapacity;
+    std::vector<Ref<BasicFood> > _storedFood;
+    float _feedingSpeedIncreaseChangedSoFar, _charmChanceOnConsumptionMultiplier, _gregariousHealingPointsMultiplier;
+};
+
+// The tail Detachable Tail leaves behind: a decoy the enemies around turn on (their aggro on the owner plus 10) until it
+// times out (bosses lose interest sooner); its other attackable traits are its owner's
+class DeployedDetachableTail : public Component, public ISpawningPoolBehaviour, public IAttackableEntity {
+    CRAB_DECLARE_COMPONENT(DeployedDetachableTail)
+public:
+    DeployedDetachableTail()
+        : _bossDurationMultiplier(0), _animator(0), _circleCollider(0), _gridCellTrackable(0), _detachedTailEndTime(0), _bossTailAggroEndTime(0),
+          _ownerCharacter(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    int updateFlags() const { return WANT_UPDATE; }
+    void update();
+    void Initialize(IAttackableEntity* owner, float aggroDuration, float aggroRadius);
+    void OnPulledFromSpawningPool();
+    void OnReturnedBackToSpawningPool();
+    // IAttackableEntity
+    Component* EntityComponent() const { return const_cast<DeployedDetachableTail*>(this); }
+    int ApexRank() const;
+    bool ShouldConsiderFleeingFrom() const { return false; }
+    int EntityCharacterType() const;
+    bool IsPlayer() const;
+    StatCharacter* CharmedBy() const;
+    StatCharacter* RootCharmedBy() const;
+    bool IsCharmed() const { return owner() && owner()->CharmedBy() != 0; }
+    bool IsCharmedByPlayer() const;
+    StatCharacter* EntityStatCharacter() const;
+    int EnemyArchetype() const;
+    int EnemyRank() const;
+    Health* EntityHealth() const { return 0; }
+    float EntityRadius() const;
+    WorldMapGridCellTrackable* EntityGridCellTrackable() const { return _gridCellTrackable; }
+private:
+    IAttackableEntity* owner() const { return _ownerCharacter.get(); }
+    void LoseBossAggro();
+    float _bossDurationMultiplier;
+    Animator* _animator;
+    std::vector<ActivateOnPlayerConstraint*> _visualConstraints;
+    CircleCollider2D* _circleCollider;
+    WorldMapGridCellTrackable* _gridCellTrackable;
+    float _detachedTailEndTime, _bossTailAggroEndTime;
+    EntityRef _ownerCharacter;
+    std::vector<Ref<AIDetectionController> > _bossEnemies;
+};
+
+// Detachable Tail: an enemy's hit, or a dodged one, drops the tail as a decoy (a prehensile tail goes with it); it grows
+// back after the cooldown (scaled by the cooldown stat)
+class DetachableTail_EvoAbility : public APassiveEvoAbility {
+    CRAB_DECLARE_COMPONENT(DetachableTail_EvoAbility)
+public:
+    DetachableTail_EvoAbility()
+        : APassiveEvoAbility("World.Evolutions.Abilities.Passive.DetachableTail_EvoAbility"), _tailRoot(0), _prehansileTailRoot(0), _canBeDeployed(false),
+          _lastDetachedTailCooldownTime(0), _aggroDuration(0), _cooldown(0), _aggroRadius(0), _hasPrehansileTail(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    int updateFlags() const { return WANT_UPDATE; }
+    void update();
+    void onDestroy();
+protected:
+    void OnAddedLevel(int levelUpRarity);
+    void DoResetToInitialLevel();
+private:
+    void OnCooldownChanged();
+    void OnSuccessfulDodge(float damage, GameObject* instigator, const std::vector<TypedDamage>* typedDamages);
+    void OnTookHit(const HitResponseInfo& hitResponseInfo);
+    void DeployDetachableTail();
+    void unbind();
+    ObjRef _deployablePrefab;
+    Transform* _tailRoot;
+    Transform* _prehansileTailRoot;
+    bool _canBeDeployed;
+    float _lastDetachedTailCooldownTime, _aggroDuration, _cooldown, _aggroRadius;
+    bool _hasPrehansileTail;
+    Ref<Health> m_boundHealth;
+    Ref<StatCharacter> m_boundStats;
 };
 
 } // namespace crab

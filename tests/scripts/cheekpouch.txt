@@ -1,0 +1,23 @@
+# Cheek Pouch check (crab360 <GameData> --headless --script tests/scripts/cheekpouch.txt)
+# title -> new run -> Cheek Pouch with the Provider cheeks, then the player stands on food: it goes into the pouch
+# (follows the mouth, sprites hidden) while it's eaten; one charmed ally nearby for the healing.
+70 tap A
+170 tap A
+520 evolve 771 1 force
+530 evolve 771 2 force
+540 spec 771 30
+550 food
+560 nearenemy
+570 charm
+580 nearfood
+584 food
+600 food
+640 food
+700 food
+760 food
+800 nearfood
+804 food
+900 food
+920 log
+940 shot cheekpouch_01.png
+960 quit

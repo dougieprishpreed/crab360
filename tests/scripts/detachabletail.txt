@@ -1,0 +1,24 @@
+# Detachable Tail check (crab360 <GameData> --headless --script tests/scripts/detachabletail.txt)
+# title -> new run -> Detachable Tail, next to an enemy that hits the player: the tail drops as a decoy the enemies around
+# turn on (2 s); it grows back after the cooldown (13 s) and drops again on the next hit, not before.
+70 tap A
+170 tap A
+520 evolve 1302 1 force
+540 nearenemy
+550 tail
+560 damage 3 enemy
+562 tail
+600 tail
+660 enemy
+700 tail
+900 tail
+1000 damage 3 enemy
+1002 tail
+1300 damage 3 enemy
+1302 tail
+1360 nearenemy
+1400 damage 3 enemy
+1402 tail
+1500 log
+1520 shot detachabletail_01.png
+1540 quit
