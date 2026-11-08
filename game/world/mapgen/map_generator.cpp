@@ -25,12 +25,11 @@ CRAB_REGISTER_SCRIPT(WorldMapGridCellTrackable, "World.MapGeneration.WorldMapGri
 
 static inline int floordiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 
+// ESurroundingTilesDirectionExt.GetPosOffset: right wins over left and top over bottom, so the surrounded directions
+// look at a diagonal neighbour (all four sides: the top-right one)
 static Vec2 dir_offset(int dir) {
-    int x = 0, y = 0;
-    if (dir & STD_Top) y += 1;
-    if (dir & STD_Bottom) y -= 1;
-    if (dir & STD_Left) x -= 1;
-    if (dir & STD_Right) x += 1;
+    int x = (dir & STD_Right) ? 1 : ((dir & STD_Left) ? -1 : 0);
+    int y = (dir & STD_Top) ? 1 : ((dir & STD_Bottom) ? -1 : 0);
     return Vec2((float)x, (float)y);
 }
 

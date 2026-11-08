@@ -1,6 +1,7 @@
 # Boss arena terraform check (crab360 <GameData> --headless --script tests/scripts/terraform.txt)
 # title -> new run -> an Aquaconda fight starts (the only boss with terraform patterns): terraform dust covers the
 # arena, its ground is reshaped into one of the patterns (water and land), then the boss appears in its bramble ring.
+# cell X Y lists the tiles drawn at cells next to the player (the lone grass cell below needs its all-round border).
 70 tap A
 170 tap A
 500 god
@@ -9,5 +10,12 @@
 600 shot terraform_dust.png
 700 enemies
 720 shot terraform_after.png
+730 cell 0 0
+731 cell 0 -1
+732 cell 5 0
+733 cell 6 0
+734 cell 6 1
+735 cell 0 4
+736 cell 0 5
 900 shot terraform_fight.png
 920 quit

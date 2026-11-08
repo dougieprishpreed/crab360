@@ -350,6 +350,28 @@ bool ui_script_pre_frame(int frame) {
                 line += buf;
             }
             CRAB_LOG("script[%d]: enemies %s\n", frame, line.c_str());
+        } else if (c.cmd == "cell" && c.args.size() >= 2 && p) {
+            // cell X Y: every tilemap tile and sprite drawn over that grid cell (offset from the player's cell)
+            MapGenerator* mg = MapGenerator::instance();
+            if (mg) {
+                GridCellId pc = mg->GetGridCellIdFromWorldPos(p->transform()->position2());
+                GridCellId g(pc.X + atoi(c.args[0].c_str()), pc.Y + atoi(c.args[1].c_str()));
+                std::vector<Tilemap*> maps;
+                world().findObjectsOfType<Tilemap>(maps);
+                for (u32 i = 0; i < maps.size(); ++i)
+                    if (TileBase* t = maps[i]->getTile(g.X, g.Y))
+                        CRAB_LOG("script[%d]: cell %d %d: tilemap %s tile %s\n", frame, g.X, g.Y, maps[i]->gameObject()->name().c_str(), t->name());
+                Vec2 w = mg->GetWorldPosFromGridCellId(g, true);
+                std::vector<SpriteRenderer*> srs;
+                world().findObjectsOfType<SpriteRenderer>(srs);
+                for (u32 i = 0; i < srs.size(); ++i) {
+                    Vec2 mn, mx;
+                    if (!srs[i]->enabled() || !srs[i]->gameObject()->activeInHierarchy() || !srs[i]->getBounds(mn, mx)) continue;
+                    if (w.x < mn.x || w.x > mx.x || w.y < mn.y || w.y > mx.y) continue;
+                    CRAB_LOG("script[%d]: cell %d %d: sprite %s (%s)\n", frame, g.X, g.Y, srs[i]->gameObject()->name().c_str(),
+                             srs[i]->sprite() ? srs[i]->sprite()->name() : "-");
+                }
+            }
         } else if (c.cmd == "mood") {
             BasicEnemyCharacter* e = s_enemy.get();
             CrabbybaraMood* m = e ? e->getComponentInChildren<CrabbybaraMood>(true) : 0;
