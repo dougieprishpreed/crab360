@@ -8,13 +8,16 @@
 
 #include "../../core/csharp.h"
 #include "../../../engine/audio/ak_components.h"
+#include "../mapgen/map_generator.h"
 #include <float.h>
 #include <string.h>
 
 namespace crab {
 
-class MapGenerator;
 class WeatherCover;
+class Camera;
+class Material;
+class Texture;
 class ReactToWindAnimation;
 class StatCharacter;
 
@@ -141,6 +144,12 @@ public:
 
     const BiomeWeatherMaterial& BiomeMaterial() const { return m_material; }
 private:
+    enum { BIOME_MASK_WIDTH = 112, BIOME_MASK_HEIGHT = 63 };
+    void UpdateBiomeMask(const GridCellId& centerGridCellId);
+    void UpdateSplishSplashVfx();
+    void UpdateHeatwaveSizzlingVfx();
+    void SpawnVfxOnRandomCells(const std::vector<GridCellId>& cells, const ObjRef& prefab, int count);
+    static void DrawBiomePass(void* owner, Camera* cam, int screenW, int screenH);
     void OnMapReady();
     void InitializeCachedTerrainDepthToOpacity();
     void RefreshSnowstormStrength();
@@ -199,6 +208,19 @@ private:
     float _windEndTime, _windNextTriggerTime;
     std::vector<ReactToWindAnimation*> _reactToWindAnimations;
     bool m_shimmerBound;
+    // the biome weather pass: the material's own values (_universalRendererData's full-screen feature), the mask
+    // over the camera's view and the camera values it was made for
+    Material* _originalRealBiomeMaterial;
+    Texture *m_snowTex, *m_rainTex;
+    TexHandle _biomeMaskTex;
+    std::vector<u32> _pixels;
+    GridCellId _maskOriginTile;
+    Vec2 m_maskCameraPos;
+    float m_maskOrthoSize, m_maskAspect;
+    std::vector<GridCellId> _cellsWithGrassInLastCheck, _cellsWithSandInLastCheck, _cellsWithSnowInLastCheck, _cellsWithWaterInLastCheck;
+    ObjRef _raindropVfxPrefab, _sizzlingVfxPrefab;
+    float _timePassedSinceLastSplishSplash, _timePassedSinceLastSizzling;
+    bool m_postBound;
 };
 
 class WeatherCoverManager : public Singleton<WeatherCoverManager> {

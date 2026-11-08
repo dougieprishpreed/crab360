@@ -8,7 +8,8 @@
 
 namespace crab {
 
-enum TexFormat { TF_RGBA8 = 0, TF_DXT1 = 1, TF_DXT5 = 2, TF_A8 = 3 };
+// TF_RGBA8 holds sRGB colours (sampled as linear light); TF_RGBA8_DATA holds plain values (masks)
+enum TexFormat { TF_RGBA8 = 0, TF_DXT1 = 1, TF_DXT5 = 2, TF_A8 = 3, TF_RGBA8_DATA = 4 };
 
 enum ShaderId {
     SH_SPRITE = 0,      // texture * vertex color
@@ -22,6 +23,17 @@ enum ShaderId {
 };
 
 enum BlendMode { BM_ALPHA = 0, BM_ADDITIVE, BM_PREMULTIPLIED, BM_MULTIPLY, BM_OPAQUE, BM_COUNT };
+
+// Full-screen passes (URP FullScreenPassRendererFeature materials): one triangle over the target with the shader's
+// own uniform block (std140, binding 0) and up to POST_TEXTURES textures (bindings 1..). A pass that samples the
+// scene gets it as its first texture and replaces it (drawing goes on over the result); the others blend over it.
+enum PostShaderId {
+    PS_BIOME_WEATHER = 0,   // samples the scene; textures: biome mask, snow atlas, rain atlas
+    PS_NIGHT_TINT,          // multiplies the scene
+    PS_NIGHT,               // alpha over the scene; texture: the night eyes camera's target
+    PS_COUNT
+};
+enum { POST_TEXTURES = 4, POST_UNIFORM_BYTES = 1024 };
 
 struct Vertex {
     float x, y, z;
@@ -49,6 +61,18 @@ public:
     virtual void setViewProj(const Mat4& vp) = 0;
     virtual void setScissor(bool enable, int x, int y, int w, int h) = 0;
     virtual void draw(const Vertex* v, int nv, const u16* idx, int ni, TexHandle tex, ShaderId sh, BlendMode bm) = 0;
+    // Replaces level 0 of a TF_RGBA8 / TF_RGBA8_DATA texture (w * h * 4 bytes, rows as createTexture takes them).
+    virtual void updateTexture(TexHandle t, const void* rgba) { (void)t; (void)rgba; }
+    // A texture cameras render into (Camera.targetTexture), sampled like any other once drawn.
+    virtual TexHandle createRenderTarget(int w, int h) { (void)w; (void)h; return INVALID_TEX; }
+    // Draws between these go to the target (cleared first) instead of the screen. Only before the frame's
+    // first screen draw.
+    virtual void beginRenderTarget(TexHandle t, const Color& clear) { (void)t; (void)clear; }
+    virtual void endRenderTarget() {}
+    // A full-screen pass; uniforms are the shader's block (at most POST_UNIFORM_BYTES).
+    virtual void drawPost(PostShaderId sh, const TexHandle* textures, int ntex, const void* uniforms, u32 bytes) {
+        (void)sh; (void)textures; (void)ntex; (void)uniforms; (void)bytes;
+    }
     // Optional: read back the last frame as RGBA8 (top-down rows).  For tests.
     virtual bool readPixels(u8* rgba) { (void)rgba; return false; }
 };

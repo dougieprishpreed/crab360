@@ -42,6 +42,8 @@
 #include "../world/items/items.h"
 #include "../world/evolutions/passive_evolutions.h"
 #include "../world/mushrooms/mushrooms.h"
+#include "../world/biomes/weather.h"
+#include "../world/time/time_manager.h"
 #include "../world/stats/stats.h"
 #include "../world/characters/player_charm.h"
 #include "../feedbacks/mmf.h"
@@ -350,6 +352,44 @@ bool ui_script_pre_frame(int frame) {
                 line += buf;
             }
             CRAB_LOG("script[%d]: enemies %s\n", frame, line.c_str());
+        } else if (c.cmd == "weather" && c.args.size() >= 2) {
+            // weather rain|snow|heat <strength>: sets the weather's strength (the state machine keeps it while idle)
+            if (WeatherController* w = WeatherController::instance()) {
+                float v = (float)atof(c.args[1].c_str());
+                if (c.args[0] == "rain") w->SetRainStrength(v);
+                else if (c.args[0] == "snow") w->SetSnowstormStrength(v);
+                else if (c.args[0] == "heat") w->SetHeatwaveStrength(v);
+                CRAB_LOG("script[%d]: weather %s %.2f\n", frame, c.args[0].c_str(), v);
+            }
+        } else if (c.cmd == "time" && c.args.size() >= 1) {
+            // time day|night [seconds]: the day/night cycle changes over that long (0: at once)
+            if (DayAndNightCycleManager* dn = DayAndNightCycleManager::instance()) {
+                float d = c.args.size() >= 2 ? (float)atof(c.args[1].c_str()) : 0.0f;
+                dn->ChangeToTimeOfDay(c.args[0] == "night" ? TOD_Nighttime : TOD_Daytime, d);
+                CRAB_LOG("script[%d]: time %s over %.1fs\n", frame, c.args[0].c_str(), d);
+            }
+        } else if (c.cmd == "goto" && c.args.size() >= 1 && p) {
+            // goto grass|sand|water|snow: the player moves to the nearest cell three cells deep into that terrain
+            MapGenerator* mg = MapGenerator::instance();
+            int want = c.args[0] == "sand" ? TT_Sand : c.args[0] == "water" ? TT_Water : c.args[0] == "snow" ? TT_Snow : TT_Grass;
+            if (mg) {
+                GridCellId pc = mg->GetGridCellIdFromWorldPos(p->transform()->position2());
+                bool found = false;
+                for (int r = 0; r < 400 && !found; ++r)
+                    for (int i = -r; i <= r && !found; ++i)
+                        for (int side = 0; side < 4 && !found; ++side) {
+                            GridCellId g = side == 0 ? GridCellId(pc.X + i, pc.Y + r) : side == 1 ? GridCellId(pc.X + i, pc.Y - r)
+                                         : side == 2 ? GridCellId(pc.X + r, pc.Y + i) : GridCellId(pc.X - r, pc.Y + i);
+                            bool deep = true;
+                            for (int dx = -3; dx <= 3 && deep; ++dx)
+                                for (int dy = -3; dy <= 3 && deep; ++dy) deep = mg->GetTerrainTypeAtGridCell(g.X + dx, g.Y + dy) == want;
+                            if (!deep) continue;
+                            p->transform()->setPosition2(mg->GetWorldPosFromGridCellId(g));
+                            CRAB_LOG("script[%d]: goto %s: cell %d %d\n", frame, c.args[0].c_str(), g.X, g.Y);
+                            found = true;
+                        }
+                if (!found) CRAB_LOG("script[%d]: goto %s: none near\n", frame, c.args[0].c_str());
+            }
         } else if (c.cmd == "cell" && c.args.size() >= 2 && p) {
             // cell X Y: every tilemap tile and sprite drawn over that grid cell (offset from the player's cell)
             MapGenerator* mg = MapGenerator::instance();

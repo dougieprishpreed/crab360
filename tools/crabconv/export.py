@@ -17,7 +17,7 @@ SKIP_TYPES = set([
     'DelayedCallManager', 'StreamingManager', 'VFXManager', 'NavMeshProjectSettings',
     'RuntimeInitializeOnLoadManager', 'InputManager', 'AudioManager', 'PhysicsManager',
     'GraphicsSettings', 'QualitySettings', 'LightmapSettings', 'NavMeshSettings', 'RenderSettings',
-    'FlareLayer', 'UniversalAdditionalCameraData', 'Font', 'RenderTexture',
+    'FlareLayer', 'UniversalAdditionalCameraData', 'Font',
 ])
 
 # MonoBehaviour classes (by prefix) that are irrelevant for the console port

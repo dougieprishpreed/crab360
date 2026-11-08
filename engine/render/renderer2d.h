@@ -4,6 +4,7 @@
 
 #include "../scene/scene.h"
 #include "sprite_batch.h"
+#include <map>
 
 namespace crab {
 
@@ -123,6 +124,7 @@ public:
     Color background;
     int clearFlags;
     bool rendersToTexture;
+    ObjRef targetTexture;      // a RenderTexture (RenderSystem::renderTarget)
     Rect viewport;     // normalized
     Mat4 viewProj(float aspect) const;
     Vec2 screenToWorld(const Vec2& screenPx, int sw, int sh) const;
@@ -147,8 +149,18 @@ public:
     std::vector<Camera*>& cameras() { return m_cameras; }
     // camera being rendered (valid inside Renderer::draw), else 0
     Camera* currentCamera() const { return m_current; }
+    // Full-screen passes after a screen camera has drawn (URP renderer features), in order of injection point
+    typedef void (*CameraPostFn)(void* owner, Camera* cam, int screenW, int screenH);
+    void addCameraPost(int injectionPoint, CameraPostFn f, void* owner);
+    void removeCameraPost(CameraPostFn f, void* owner);
+    // the RHI target of a RenderTexture asset (made on first use, its m_Width x m_Height)
+    TexHandle renderTarget(const ObjRef& renderTexture);
 private:
     RenderSystem() : m_seq(0), m_visible(0), m_overlay(0), m_current(0) {}
+    void drawCamera(Camera* cam, float aspect);
+    struct CameraPost { int point; CameraPostFn fn; void* owner; };
+    std::vector<CameraPost> m_posts;
+    std::map<s64, TexHandle> m_targets;
     std::vector<Renderer*> m_renderers;
     std::vector<Camera*> m_cameras;
     u32 m_seq;

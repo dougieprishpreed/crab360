@@ -1,0 +1,24 @@
+# Weather visuals check (crab360 <GameData> --headless --script tests/scripts/weather.txt)
+# title -> new run -> rain over the grass start (three layers of drops through the biome weather pass, raindrops
+# splashing on the grass); then on sand a heatwave (the scene shimmers and warms, sizzles on the sand); then on snow
+# a snowstorm (three layers of flakes drifting with the wind). goto moves the player into each terrain.
+70 tap A
+170 tap A
+500 god
+510 shot weather_clear.png
+520 weather rain 1
+700 shot weather_rain.png
+705 shot weather_rain2.png
+720 weather rain 0
+730 goto sand
+900 shot weather_sand.png
+910 weather heat 1
+1100 shot weather_heat.png
+1105 shot weather_heat2.png
+1110 weather heat 0
+1120 goto snow
+1300 shot weather_snowfield.png
+1310 weather snow 1
+1500 shot weather_snow.png
+1505 shot weather_snow2.png
+1510 quit

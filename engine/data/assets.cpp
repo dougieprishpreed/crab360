@@ -149,6 +149,12 @@ Color Material::getColor(const char* prop, const Color& def) const {
     return v.valid() ? v.asColor(def) : def;
 }
 
+ObjRef Material::getTexture(const char* prop) const {
+    static const Key kProps("m_SavedProperties"), kTex("m_TexEnvs"), kTexture("m_Texture");
+    Node v = findProp(data()[kProps][kTex], prop);
+    return v.valid() ? v[kTexture].asRef() : ObjRef();
+}
+
 // --------------------------------------------------------------- AssetDB
 AssetDB& AssetDB::get() {
     static AssetDB db;

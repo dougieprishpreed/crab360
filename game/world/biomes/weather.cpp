@@ -7,6 +7,11 @@
 #include "../characters/stat_character.h"
 #include "../../settings/game_settings.h"
 #include "../world_events.h"
+#include "../camera/combat_camera.h"
+#include "../../core/spawning_pool.h"
+#include "../../../engine/render/renderer2d.h"
+#include "../../../engine/render/rhi.h"
+#include "../../../engine/data/assets.h"
 #include <algorithm>
 
 namespace crab {
@@ -129,7 +134,9 @@ WeatherController::WeatherController()
       _rainStartTime(0), _rainEndTime(0), _rainNextReevaluationTime(0), _hallucinogenLowIntensity(0), _hallucinogenDefaultIntensity(0),
       _hallucinogenStrongIntensity(0), _shimmerLowIntensityMultiplier(1), _shimmerDefaultIntensityMultiplier(1),
       _shimmerStrongIntensityMultiplier(1), _numHallucinogenInPlace(0), _windInterval(10, 60), _windDurationRange(10, 60),
-      _isWindActive(false), _windEndTime(0), _windNextTriggerTime(0), m_shimmerBound(false) {
+      _isWindActive(false), _windEndTime(0), _windNextTriggerTime(0), m_shimmerBound(false), _originalRealBiomeMaterial(0), m_snowTex(0),
+      m_rainTex(0), _biomeMaskTex(INVALID_TEX), m_maskOrthoSize(1), m_maskAspect(1), _timePassedSinceLastSplishSplash(0),
+      _timePassedSinceLastSizzling(0), m_postBound(false) {
     memset(_heatwaveBiomeDepthToOpacityCached, 0, sizeof(_heatwaveBiomeDepthToOpacityCached));
     memset(_snowstormBiomeDepthToOpacityCached, 0, sizeof(_snowstormBiomeDepthToOpacityCached));
     memset(_rainBiomeDepthToOpacityCached, 0, sizeof(_rainBiomeDepthToOpacityCached));
@@ -144,7 +151,17 @@ void WeatherController::load(LoadContext& ctx, const Node& d) {
         kGrass("_grassBiomeEffectSettings"), kHLow("_hallucinogenLowIntensity"), kHDef("_hallucinogenDefaultIntensity"),
         kHStrong("_hallucinogenStrongIntensity"), kNoH("_noHallucinogenAffectedState"), kH("_hallucinogenAffectedState"),
         kShLow("_shimmerLowIntensityMultiplier"), kShDef("_shimmerDefaultIntensityMultiplier"), kShStrong("_shimmerStrongIntensityMultiplier"),
-        kWInt("_windInterval"), kWDur("_windDurationRange");
+        kWInt("_windInterval"), kWDur("_windDurationRange"), kRain("_raindropVfxPrefab"), kSizzle("_sizzlingVfxPrefab"),
+        kRenderer("_universalRendererData"), kFeatures("m_RendererFeatures"), kPass("passMaterial");
+    _raindropVfxPrefab = d[kRain].asRef();
+    _sizzlingVfxPrefab = d[kSizzle].asRef();
+    // the biome weather pass is the renderer's third feature (a FullScreenPassRendererFeature)
+    Node features = assets().node(d[kRenderer].asRef())[kFeatures];
+    if (features.size() > 2) _originalRealBiomeMaterial = assets().load<Material>(assets().node(features.at(2).asRef())[kPass]);
+    if (_originalRealBiomeMaterial) {
+        m_snowTex = assets().load<Texture>(_originalRealBiomeMaterial->getTexture("_SpriteTex"));
+        m_rainTex = assets().load<Texture>(_originalRealBiomeMaterial->getTexture("_RainTex"));
+    }
     _constantUpdate = d[kConst].asBool();
     _snowstormStartedEvent.load(d[kSS]);
     _snowstormEndedEvent.load(d[kSE]);
@@ -182,6 +199,13 @@ void WeatherController::continueAwake() {
     InitializeCachedTerrainDepthToOpacity();
     Settings::OnShimmerAndHallucinogenicIntensityChanged.add<WeatherController, &WeatherController::OnShimmerAndHallucinogenicIntensityChanged>(this);
     m_shimmerBound = true;
+    _pixels.assign(BIOME_MASK_WIDTH * BIOME_MASK_HEIGHT, 0xFF000000u);
+    const void* level = &_pixels[0];
+    u32 size = (u32)(_pixels.size() * 4);
+    _biomeMaskTex = rhi() ? rhi()->createTexture(BIOME_MASK_WIDTH, BIOME_MASK_HEIGHT, TF_RGBA8_DATA, 1, &level, &size) : INVALID_TEX;
+    if (_biomeMaskTex) rhi()->setTextureFilter(_biomeMaskTex, true, false);
+    RenderSystem::get().addCameraPost(550, &WeatherController::DrawBiomePass, this);     // injectionPoint 550
+    m_postBound = true;
 }
 
 void WeatherController::continueOnDestroy() {
@@ -190,6 +214,10 @@ void WeatherController::continueOnDestroy() {
     m_shimmerBound = false;
     WorldEvents::TriggerWhenGameReady.Unsubscribe<WeatherController, &WeatherController::OnMapReady>(this);
     RefreshHallucinogenState();
+    if (m_postBound) RenderSystem::get().removeCameraPost(&WeatherController::DrawBiomePass, this);
+    m_postBound = false;
+    if (_biomeMaskTex && rhi()) rhi()->destroyTexture(_biomeMaskTex);
+    _biomeMaskTex = INVALID_TEX;
 }
 
 void WeatherController::start() {
@@ -213,15 +241,208 @@ void WeatherController::lateUpdate() {
     UpdateSnowstormState();
     UpdateHeatwaveState();
     UpdateRainState();
-    // UpdateSplishSplashVfx / UpdateHeatwaveSizzlingVfx and the biome mask texture belong to the weather VFX and
-    // full-screen weather pass, not ported yet
-    Transform* t = _mapGenerator ? _mapGenerator->TrackedTarget() : 0;
-    if (!t) return;
-    Vec2 p = t->position2();
+    UpdateSplishSplashVfx();
+    UpdateHeatwaveSizzlingVfx();
+    CombatCamera* cc = CombatCamera::instance();
+    if (!cc || !_mapGenerator) return;
+    Vec2 p = cc->transform()->position2();
+    GridCellId center = _mapGenerator->GetGridCellIdFromWorldPos(p);
     if (!_isVisualDataDirty && !_constantUpdate && (_latestCheckedPosition - p).length() < MIN_DISTANCE_TO_TRIGGER_REFRESH) return;
     _latestCheckedPosition = p;
-    _isVisualDataDirty = false;
+    UpdateBiomeMask(center);
 }
+
+// The mask over the camera's view, a pixel a sample: sand cells give red (the heat's opacity at their depth into
+// the biome), grass green (rain), snow blue (only during a snowstorm), water nothing. The cells of each terrain in
+// view are kept for the raindrops and sizzles. The camera values the pass works with change with the mask only.
+void WeatherController::UpdateBiomeMask(const GridCellId& centerGridCellId) {
+    _maskOriginTile = centerGridCellId;
+    _isVisualDataDirty = false;
+    CombatCamera* cc = CombatCamera::instance();
+    if (!cc || !_mapGenerator) return;
+    const Bounds& bounds = cc->CameraBounds();
+    float minX = bounds.center.x - bounds.extents.x, minY = bounds.center.y - bounds.extents.y;
+    float cellSize = _mapGenerator->GridCellSize();
+    _cellsWithGrassInLastCheck.clear();
+    _cellsWithSandInLastCheck.clear();
+    _cellsWithSnowInLastCheck.clear();
+    _cellsWithWaterInLastCheck.clear();
+    GridCellId origin = _mapGenerator->GetGridCellIdFromWorldPos(Vec2(minX, minY));
+    Vec2 originPos = _mapGenerator->GetWorldPosFromGridCellId(origin, false);
+    std::map<GridCellId, std::pair<int, int> > known;      // C#: _keyToUniqueIndex, _uniqueKeyToTerrainType, _uniqueKeyToBiomeDepth
+    bool snowstorm = 0.0f < __snowstormStrength;
+    GridCellId prev(origin.X - 100, origin.Y - 100);
+    u32 colour = 0;
+    for (int row = 0; row < BIOME_MASK_HEIGHT; ++row) {
+        float y = (float)row * (bounds.extents.y * 2.0f / 63.0f) + minY;
+        int cellY = (int)floorf((y - originPos.y) / cellSize) + origin.Y;
+        for (int col = 0; col < BIOME_MASK_WIDTH; ++col) {
+            float x = (float)col * (bounds.extents.x * 2.0f / 112.0f) + minX;
+            GridCellId cell((int)floorf((x - originPos.x) / cellSize) + origin.X, cellY);
+            if (cell != prev) {
+                int terrain, depth;
+                std::map<GridCellId, std::pair<int, int> >::const_iterator it = known.find(cell);
+                bool seen = it != known.end();
+                if (seen) {
+                    terrain = it->second.first;
+                    depth = it->second.second;
+                } else {
+                    terrain = 0;
+                    _mapGenerator->TryGetExistingTerrainTypeAtCell(cell, terrain, 0);
+                    depth = crab_clamp(_mapGenerator->GetNumTilesToDifferentBiome(cell), 0, 10);
+                    known[cell] = std::make_pair(terrain, depth);
+                }
+                u32 r = 0, g = 0, bl = 0;
+                if (terrain == TT_Grass) {
+                    g = (u32)(int)(_rainBiomeDepthToOpacityCached[depth] * 255.0f) & 0xFF;
+                    if (!seen) _cellsWithGrassInLastCheck.push_back(cell);
+                } else if (terrain == TT_Sand) {
+                    r = (u32)(int)(_heatwaveBiomeDepthToOpacityCached[depth] * 255.0f) & 0xFF;
+                    if (!seen) _cellsWithSandInLastCheck.push_back(cell);
+                } else if (terrain == TT_Water) {
+                    if (!seen) _cellsWithWaterInLastCheck.push_back(cell);
+                } else if (terrain == TT_Snow) {
+                    if (snowstorm) bl = (u32)(int)(_snowstormBiomeDepthToOpacityCached[depth] * 255.0f) & 0xFF;
+                    if (!seen) _cellsWithSnowInLastCheck.push_back(cell);
+                }
+                colour = r | (g << 8) | (bl << 16) | 0xFF000000u;     // Color32 bytes r, g, b, a
+                prev = cell;
+            }
+            _pixels[row * BIOME_MASK_WIDTH + col] = colour;
+        }
+    }
+    if (_biomeMaskTex && rhi()) {
+        // little-endian bytes on every platform: the texture's rows are bytes r, g, b, a
+        static std::vector<u8> bytes;
+        bytes.resize(_pixels.size() * 4);
+        for (u32 i = 0; i < _pixels.size(); ++i) store_le32(&bytes[i * 4], _pixels[i]);
+        rhi()->updateTexture(_biomeMaskTex, &bytes[0]);
+    }
+    if (Camera* cam = cc->GetCamera()) {
+        m_maskCameraPos = cam->transform()->position2();
+        m_maskOrthoSize = cam->orthographicSize;
+        m_maskAspect = rhi() && rhi()->height() > 0 ? (float)rhi()->width() / (float)rhi()->height() : 16.0f / 9.0f;
+    }
+}
+
+// count raindrops / sizzles on distinct random cells (a repeat pick counts without spawning)
+void WeatherController::SpawnVfxOnRandomCells(const std::vector<GridCellId>& cells, const ObjRef& prefab, int count) {
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    if (!pool || prefab.isNull() || cells.empty() || !_mapGenerator) return;
+    std::set<GridCellId> used;                              // C#: _cellsSplishSplashedThisFrame / _cellsSizzlingThisFrame
+    for (int i = 0; i < count; ++i) {
+        GridCellId cell = cells[Random::range(0, (int)cells.size())];
+        if (!used.insert(cell).second) continue;
+        Vec2 w = _mapGenerator->GetWorldPosFromGridCellId(cell, true);
+        Vec3 pos(w.x, w.y, 0);
+        pool->GetInstance<Component>(prefab, transform(), &pos);
+    }
+}
+
+// while it rains on enough grass in view, raindrops splash on random grass cells
+void WeatherController::UpdateSplishSplashVfx() {
+    if (__rainStrength <= 0.0f || _cellsWithGrassInLastCheck.size() <= 9) return;
+    _timePassedSinceLastSplishSplash += Time::deltaTime;
+    if (_timePassedSinceLastSplishSplash < _minTimeBetweenSplishSplashes) return;
+    _timePassedSinceLastSplishSplash -= _minTimeBetweenSplishSplashes;
+    GrassBiomeEffectSettings* s = _grassBiomeEffectSettings;
+    if (!s) return;
+    int n = RoundingHelpers::RoundWithChanceToInt(random_in_range(s->CalculateMinMaxSplishSplashesForCurrentRainState(__rainStrength, __rainIntensityVariation)));
+    if (n < 1) return;
+    SpawnVfxOnRandomCells(_cellsWithGrassInLastCheck, _raindropVfxPrefab, n);
+}
+
+// during a heatwave, sand in view sizzles
+void WeatherController::UpdateHeatwaveSizzlingVfx() {
+    if (__heatwaveStrength <= 0.0f || _cellsWithSandInLastCheck.size() <= 9) return;
+    _timePassedSinceLastSizzling += Time::deltaTime;
+    if (_timePassedSinceLastSizzling < _minTimeBetweenSizzling) return;
+    _timePassedSinceLastSizzling -= _minTimeBetweenSizzling;
+    SandBiomeEffectSettings* s = _heatwaveBiomeEffectSettings;
+    if (!s) return;
+    int n = RoundingHelpers::RoundWithChanceToInt(random_in_range(s->CalculateMinMaxSizzlingForCurrentHeatState(__heatwaveStrength, m_heatwaveIntensityVariation)));
+    if (n < 1) return;
+    SpawnVfxOnRandomCells(_cellsWithSandInLastCheck, _sizzlingVfxPrefab, n);
+}
+
+// engine/render/shaders/biome_weather.frag's uniform block
+struct BiomeWeatherUniforms {
+    float camera[4], time[4], texel[4], atlasTexel[4], heat[4], heat2[4], heatCore[4], heatMid[4], heatEdge[4], snow[4];
+    float backA[4], backB[4], backColor[4], midA[4], midB[4], midColor[4], foreA[4], foreB[4], foreColor[4], glow[4], glowColor[4];
+    float rain[4], rainBlock[4], rainBackA[4], rainBackB[4], rainBackColor[4], rainMidA[4], rainMidB[4], rainMidColor[4];
+    float rainForeA[4], rainForeB[4], rainForeColor[4];
+};
+
+static void set4(float* v, float x, float y = 0, float z = 0, float w = 0) {
+    v[0] = x;
+    v[1] = y;
+    v[2] = z;
+    v[3] = w;
+}
+
+static float to_linear(float c) { return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f); }
+
+// a material colour as the shader gets it in a linear colour space project
+static void set_colour(float* v, const Material* m, const char* prop) {
+    Color c = m->getColor(prop, Color(1, 1, 1, 1));
+    set4(v, to_linear(c.r), to_linear(c.g), to_linear(c.b), c.a);
+}
+
+// The pass after the gameplay camera. It only changes the picture while there is heat (or a hallucinogen), a
+// snowstorm or rain, so it is skipped otherwise.
+void WeatherController::DrawBiomePass(void* owner, Camera* cam, int screenW, int screenH) {
+    (void)screenW;
+    (void)screenH;
+    WeatherController* w = (WeatherController*)owner;
+    CombatCamera* cc = CombatCamera::instance();
+    const Material* m = w->_originalRealBiomeMaterial;
+    if (!cc || cam != cc->GetCamera() || !m || !w->_biomeMaskTex || !rhi()) return;
+    const BiomeWeatherMaterial& v = w->m_material;
+    bool heat = v.GlobalHeatwaveShimmerStrengthMultiplier * v.HeatwaveStrength > 0.0f || v.GlobalHallucinogenic > 0.0f;
+    bool snow = v.SnowstormBackgroundStrength > 0.0f || v.SnowstormMidgroundStrength > 0.0f || v.SnowstormForegroundStrength > 0.0f;
+    bool rain = v.RainStrength > 0.0f;
+    if (!heat && !snow && !rain) return;
+    BiomeWeatherUniforms u;
+    memset(&u, 0, sizeof(u));
+    set4(u.camera, w->m_maskCameraPos.x, w->m_maskCameraPos.y, w->m_maskOrthoSize, w->m_maskAspect);
+    set4(u.time, Time::time, m->getFloat("_FrameRate", 10), m->getFloat("_Opacity", 1));
+    set4(u.texel, 1.0f / BIOME_MASK_WIDTH, 1.0f / BIOME_MASK_HEIGHT);
+    float sw = w->m_snowTex && w->m_snowTex->width() ? 1.0f / w->m_snowTex->width() : 0, sh = w->m_snowTex && w->m_snowTex->height() ? 1.0f / w->m_snowTex->height() : 0;
+    float rw = w->m_rainTex && w->m_rainTex->width() ? 1.0f / w->m_rainTex->width() : 0, rh = w->m_rainTex && w->m_rainTex->height() ? 1.0f / w->m_rainTex->height() : 0;
+    set4(u.atlasTexel, sw, sh, rw, rh);
+    set4(u.heat, v.GlobalHeatwaveShimmerStrengthMultiplier, v.HeatwaveStrength, v.GlobalHallucinogenic, m->getFloat("_HeatwaveIntensity", 0));
+    set4(u.heat2, m->getFloat("_HeatGhostStrength", 0), m->getFloat("_HeatGhostBlend", 0), m->getFloat("_HeatTintStrength", 0),
+         m->getFloat("_HeatContrast", 1));
+    set_colour(u.heatCore, m, "_HeatCoreColor");
+    set_colour(u.heatMid, m, "_HeatMidColor");
+    set_colour(u.heatEdge, m, "_HeatEdgeColor");
+    set4(u.snow, v.SnowstormGlobalSpeedMultiplier, v.SnowstormGlobalDensityMultiplier, m->getFloat("_WindDirY", 0));
+    set4(u.backA, m->getFloat("_BackSpeed", 0), v.SnowstormWindXDirectionBackground, m->getFloat("_BackDensity", 0), v.SnowstormBackgroundStrength);
+    set4(u.backB, m->getFloat("_BackScale", 1), m->getFloat("_BackRow", 0), 0);
+    set_colour(u.backColor, m, "_BackColor");
+    set4(u.midA, m->getFloat("_MidSpeed", 0), v.SnowstormWindXDirectionMidground, m->getFloat("_MidDensity", 0), v.SnowstormMidgroundStrength);
+    set4(u.midB, m->getFloat("_MidScale", 1), m->getFloat("_MidRow", 0), m->getFloat("_MidSpeedVariance", 0));
+    set_colour(u.midColor, m, "_MidColor");
+    set4(u.foreA, m->getFloat("_ForeSpeed", 0), v.SnowstormWindXDirectionForeground, m->getFloat("_ForeDensity", 0), v.SnowstormForegroundStrength);
+    set4(u.foreB, m->getFloat("_ForeScale", 1), m->getFloat("_ForeRow", 0), m->getFloat("_ForeSpeedVariance", 0));
+    set_colour(u.foreColor, m, "_ForeColor");
+    set4(u.glow, m->getFloat("_ForeGlowIntensity", 0), m->getFloat("_ForeGlowRandomMin", 0), m->getFloat("_ForeGlowRandomMax", 0));
+    set_colour(u.glowColor, m, "_ForeGlowColor");
+    set4(u.rain, v.RainStrength, v.RainSpeedMultiplier, v.RainDensityMultiplier, m->getFloat("_RainHorizontalTightness", 0));
+    set4(u.rainBlock, m->getFloat("_RainBlockSizeX", 1), m->getFloat("_RainBlockSizeY", 1));
+    set4(u.rainBackA, m->getFloat("_RainBackStrength", 0), m->getFloat("_RainBackDensity", 0), m->getFloat("_RainBackSpeed", 0), m->getFloat("_RainBackScale", 1));
+    set4(u.rainBackB, m->getFloat("_RainBackRow", 0), 0);
+    set_colour(u.rainBackColor, m, "_RainBackColor");
+    set4(u.rainMidA, m->getFloat("_RainMidStrength", 0), m->getFloat("_RainMidDensity", 0), m->getFloat("_RainMidSpeed", 0), m->getFloat("_RainMidScale", 1));
+    set4(u.rainMidB, m->getFloat("_RainMidRow", 0), m->getFloat("_RainMidSpeedVariance", 0));
+    set_colour(u.rainMidColor, m, "_RainMidColor");
+    set4(u.rainForeA, m->getFloat("_RainForeStrength", 0), m->getFloat("_RainForeDensity", 0), m->getFloat("_RainForeSpeed", 0), m->getFloat("_RainForeScale", 1));
+    set4(u.rainForeB, m->getFloat("_RainForeRow", 0), m->getFloat("_RainForeSpeedVariance", 0));
+    set_colour(u.rainForeColor, m, "_RainForeColor");
+    TexHandle tex[3] = { w->_biomeMaskTex, w->m_snowTex ? w->m_snowTex->handle() : INVALID_TEX, w->m_rainTex ? w->m_rainTex->handle() : INVALID_TEX };
+    rhi()->drawPost(PS_BIOME_WEATHER, tex, 3, &u, sizeof(u));
+}
+
 
 // the first weather events wait MinDelayBeforeInitialWeatherEvents into the run
 void WeatherController::OnMapReady() {

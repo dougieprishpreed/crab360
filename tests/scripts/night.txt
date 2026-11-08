@@ -1,0 +1,16 @@
+# Night visuals check (crab360 <GameData> --headless --script tests/scripts/night.txt)
+# title -> new run -> night falls over 4 s: the night tint (multiplied over the scene) deepens and the night shader's
+# noisy darkness closes in around the player, the night eyes camera drawing eyes into its texture; day comes back.
+70 tap A
+170 tap A
+500 god
+510 shot night_day.png
+520 time night 4
+640 shot night_dusk.png
+800 shot night_full.png
+810 stick 1 0
+900 stick 0 0
+910 shot night_moved.png
+920 time day 0
+940 shot night_dayagain.png
+950 quit

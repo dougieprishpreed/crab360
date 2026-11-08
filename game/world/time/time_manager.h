@@ -9,6 +9,8 @@ namespace crab {
 
 struct EventMomentData;
 class EventMomentsData;
+class Camera;
+class Material;
 
 // TimeDataSnapshot: the current value of every *_TimeDataOverride slot (FoodRarityDropMultiplier, NumEnemiesSpawned,
 // EnemyTypeSpawnRates, NumFoodProvidersPerRegion, ...), as the override's data Node.  Each override replaces its slot.
@@ -133,11 +135,31 @@ public:
     Color CurrentTint() const;
     Event1<float> DayNightBlendChanged;
     Event1<int> TimeOfDayChanged;
+    void continueAwake();
+    void continueOnDestroy();
 private:
     void SetTimeOfDay(float v);
+    void SetCurrentBlendValue(float value);
+    void SetNightShaderProgress(float value);
+    void UpdatePlayerCenterPosition();
+    void RefreshPlayerSenses();
+    void OnAdditionalNightBrightnessValueChanged(float value);
+    static void DrawNightPasses(void* owner, Camera* cam, int screenW, int screenH);
     struct Element { std::string material; Color day, night; };
     std::vector<Element> m_elements;
     bool m_allowed;
+    bool _applyMaterialChanges;
+    // the night's full-screen passes (_universalRendererData's features 0 and 1) and the camera drawing the night
+    // eyes into the night shader's texture
+    Camera* _nightEyesCamera;
+    Material *_nightShaderMaterialOriginal, *_nightShaderTintMaterialOriginal;
+    AnimationCurve _playerSensesToVisibleViewportRadiusCurve, _playerSensesToGradientRadiusCurve, _nightProgressToDayNightTintingCurve,
+        _nightProgressToNightObscuringShaderProgressCurve, _nightProgressToNoisePixelateFactorCurve;
+    // the edited copies' values (C#: _nightShaderMaterialToEdit, _nightShaderTintMaterialToEdit)
+    float m_nightProgress, m_noisePixelateFactor, m_visibleViewportRadius, m_gradientRadius, m_tintNightProgress;
+    Vec2 m_visibleViewportCenter;
+    float m_lastSenses;
+    bool m_bound;
     float m_blend;
     float m_nextChange;
     // transition

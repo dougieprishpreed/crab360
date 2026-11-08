@@ -89,6 +89,7 @@ public:
     std::string shaderName;
     float getFloat(const char* prop, float def) const;
     Color getColor(const char* prop, const Color& def) const;
+    ObjRef getTexture(const char* prop) const;     // m_TexEnvs entry
 };
 
 // Generic data asset (ScriptableObject etc.) - just exposes data()

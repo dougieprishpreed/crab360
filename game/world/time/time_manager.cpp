@@ -7,6 +7,11 @@
 #include "../stats/world_stats.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/tilemap/tilemap.h"
+#include "../../../engine/render/rhi.h"
+#include "../../../engine/data/assets.h"
+#include "../camera/combat_camera.h"
+#include "../stats/stats.h"
+#include "../../settings/game_settings.h"
 #include <limits.h>
 
 namespace crab {
@@ -398,13 +403,31 @@ static Node world_stats() {
 }
 
 DayAndNightCycleManager::DayAndNightCycleManager()
-    : m_allowed(true), m_blend(0), m_nextChange(0), m_transitioning(false), m_from(0), m_to(0), m_t(0), m_duration(0) {}
+    : m_allowed(true), _applyMaterialChanges(false), _nightEyesCamera(0), _nightShaderMaterialOriginal(0), _nightShaderTintMaterialOriginal(0),
+      m_nightProgress(0), m_noisePixelateFactor(64), m_visibleViewportRadius(0), m_gradientRadius(0.25f), m_tintNightProgress(0),
+      m_visibleViewportCenter(0.5f, 0.5f), m_lastSenses(-1), m_bound(false), m_blend(0), m_nextChange(0), m_transitioning(false), m_from(0),
+      m_to(0), m_t(0), m_duration(0) {}
 
 void DayAndNightCycleManager::load(LoadContext& ctx, const Node& d) {
-    (void)ctx;
     static const Key kAllowed("_isDayAndNightAllowed"), kElems("_dayNightChangeableElements"), kMat("_associatedMaterial"),
-        kDay("_dayColour"), kNight("_nightColour");
+        kDay("_dayColour"), kNight("_nightColour"), kApplyMat("_applyMaterialChanges"), kEyes("_nightEyesCamera"),
+        kRenderer("_universalRendererData"), kFeatures("m_RendererFeatures"), kPass("passMaterial"),
+        kSensesRadius("_playerSensesToVisibleViewportRadiusCurve"), kSensesGradient("_playerSensesToGradientRadiusCurve"),
+        kTinting("_nightProgressToDayNightTintingCurve"), kObscuring("_nightProgressToNightObscuringShaderProgressCurve"),
+        kPixelate("_nightProgressToNoisePixelateFactorCurve");
     m_allowed = d[kAllowed].asBool(true);
+    _applyMaterialChanges = d[kApplyMat].asBool();
+    _nightEyesCamera = ctx.get<Camera>(d[kEyes]);
+    Node features = assets().node(d[kRenderer].asRef())[kFeatures];
+    if (features.size() > 1) {
+        _nightShaderTintMaterialOriginal = assets().load<Material>(assets().node(features.at(0).asRef())[kPass]);
+        _nightShaderMaterialOriginal = assets().load<Material>(assets().node(features.at(1).asRef())[kPass]);
+    }
+    _playerSensesToVisibleViewportRadiusCurve.load(d[kSensesRadius]);
+    _playerSensesToGradientRadiusCurve.load(d[kSensesGradient]);
+    _nightProgressToDayNightTintingCurve.load(d[kTinting]);
+    _nightProgressToNightObscuringShaderProgressCurve.load(d[kObscuring]);
+    _nightProgressToNoisePixelateFactorCurve.load(d[kPixelate]);
     for (Node::Iter it = d[kElems].iter(); it.valid(); it.next()) {
         Element e;
         const CobObject* m = assets().object(it.value()[kMat].asRef());
@@ -441,7 +464,7 @@ void DayAndNightCycleManager::InitialiseTime() {
     if (!m_allowed) return;
     m_nextChange = DayDuration() + total_time();
     m_transitioning = false;
-    m_blend = 0;
+    SetCurrentBlendValue(0);
     SetTimeOfDay(0);
     TimeOfDayChanged.invoke(TOD_Daytime);
 }
@@ -452,7 +475,7 @@ void DayAndNightCycleManager::ChangeToTimeOfDay(ETimeOfDay tod, float duration) 
     float target = tod == TOD_Nighttime ? 1.0f : 0.0f;
     m_nextChange = total_time() + (tod == TOD_Nighttime ? NightDuration() : DayDuration()) + duration;
     if (duration <= 0) {
-        m_blend = target;
+        SetCurrentBlendValue(target);
         m_transitioning = false;
         SetTimeOfDay(target);
         TimeOfDayChanged.invoke(tod);
@@ -467,10 +490,12 @@ void DayAndNightCycleManager::ChangeToTimeOfDay(ETimeOfDay tod, float duration) 
 }
 
 void DayAndNightCycleManager::update() {
+    if (0.0f < m_blend) UpdatePlayerCenterPosition();
+    RefreshPlayerSenses();
     if (m_transitioning) {
         m_t += Time::deltaTime;
         float u = clamp01(m_t / m_duration);
-        m_blend = lerpf(m_from, m_to, u);
+        SetCurrentBlendValue(lerpf(m_from, m_to, u));
         SetTimeOfDay(m_blend);
         if (u >= 1.0f) m_transitioning = false;
     }
@@ -484,16 +509,140 @@ void DayAndNightCycleManager::AdjustNextCycleChangeTime(int timeOfDay, float tim
     m_nextChange += isCurrent ? timeAdjustment : -timeAdjustment;
 }
 
+// the elements' colours change only with _applyMaterialChanges (off in the game: the night passes darken instead)
 Color DayAndNightCycleManager::CurrentTint() const {
+    if (!_applyMaterialChanges) return Color(1, 1, 1, 1);
     for (u32 i = 0; i < m_elements.size(); ++i)
-        if (m_elements[i].material == "Tilemap") return Color::lerp(m_elements[i].day, m_elements[i].night, m_blend);
+        if (m_elements[i].material == "Tilemap") return Color::lerp(m_elements[i].day, m_elements[i].night, clamp01(m_blend));
     return Color(1, 1, 1, 1);
 }
 
+// The material changes, the night passes' progress and the day/night RTPC (the post-process volumes are off:
+// _applyPostProcess). C#: _dayNightRtpc is set by the audio port elsewhere.
 void DayAndNightCycleManager::SetTimeOfDay(float v) {
     TilemapRenderer::setGlobalTint(CurrentTint());
-    (void)v;
+    SetNightShaderProgress(v);
     DayNightBlendChanged.invoke(m_blend);
+}
+
+void DayAndNightCycleManager::SetCurrentBlendValue(float value) {
+    m_blend = value;
+    if (_nightEyesCamera) {
+        bool on = 1.17549435e-38f <= value;           // Mathf.Epsilon <= value
+        if (_nightEyesCamera->enabled() != on) _nightEyesCamera->setEnabled(on);
+    }
+}
+
+// the night shader's obscuring progress and noise pixelation, and the tint's progress (less with the
+// additional night brightness setting), each through its own curve
+void DayAndNightCycleManager::SetNightShaderProgress(float value) {
+    m_nightProgress = _nightProgressToNightObscuringShaderProgressCurve.evaluate(value);
+    m_noisePixelateFactor = (float)Mathf::roundToInt(_nightProgressToNoisePixelateFactorCurve.evaluate(value));
+    m_tintNightProgress = _nightProgressToDayNightTintingCurve.evaluate(value) * clamp01(1.0f - Settings::AdditionalNightBrightness());
+}
+
+void DayAndNightCycleManager::OnAdditionalNightBrightnessValueChanged(float) {
+    if (!m_allowed) return;
+    SetTimeOfDay(m_blend);
+}
+
+// the night shader's clear circle follows the player: its place in the camera bounds (0..1)
+void DayAndNightCycleManager::UpdatePlayerCenterPosition() {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    EnemyDirector* dir = EnemyDirector::instance();
+    if (!p || !PlayerCharacter::IsPlayerAlive() || !dir) return;
+    Vec2 c, e;
+    dir->GetCameraBounds(c, e);
+    Vec2 pos = p->transform()->position2();
+    m_visibleViewportCenter = Vec2(clamp01((pos.x - (c.x - e.x)) / (e.x + e.x)), clamp01((pos.y - (c.y - e.y)) / (e.y + e.y)));
+}
+
+// C#: ListenForPlayerSensesStatChange binds the player's Senses changes on PlayerSpawned / PlayerSwapped; the port
+// follows the stat's value: the clear circle's radius and its gradient
+void DayAndNightCycleManager::RefreshPlayerSenses() {
+    PlayerStats* ps = PlayerStats::Instance();
+    if (!ps) return;
+    float senses = ps->Senses.value();
+    if (senses == m_lastSenses) return;
+    m_lastSenses = senses;
+    m_visibleViewportRadius = _playerSensesToVisibleViewportRadiusCurve.evaluate(senses);
+    m_gradientRadius = _playerSensesToGradientRadiusCurve.evaluate(senses);
+}
+
+void DayAndNightCycleManager::continueAwake() {
+    if (_nightShaderMaterialOriginal) {
+        const Material* m = _nightShaderMaterialOriginal;
+        m_nightProgress = m->getFloat("_Night_Progress", 0);
+        m_noisePixelateFactor = m->getFloat("_Noise_Pixelate_Factor", 64);
+        m_visibleViewportRadius = m->getFloat("_Visibe_Viewport_Radius", 0);
+        m_gradientRadius = m->getFloat("_Gradient_Radius", 0.25f);
+        Color c = m->getColor("_Visibe_Viewport_Center", Color(0.5f, 0.5f, 0, 0));
+        m_visibleViewportCenter = Vec2(c.r, c.g);
+    }
+    if (_nightShaderTintMaterialOriginal) m_tintNightProgress = _nightShaderTintMaterialOriginal->getFloat("_Night_Progress", 0);
+    Settings::OnAdditionalNightBrightnessChanged.add<DayAndNightCycleManager, &DayAndNightCycleManager::OnAdditionalNightBrightnessValueChanged>(this);
+    RenderSystem::get().addCameraPost(600, &DayAndNightCycleManager::DrawNightPasses, this);     // injectionPoint 600
+    m_bound = true;
+}
+
+void DayAndNightCycleManager::continueOnDestroy() {
+    if (!m_bound) return;
+    Settings::OnAdditionalNightBrightnessChanged.remove<DayAndNightCycleManager, &DayAndNightCycleManager::OnAdditionalNightBrightnessValueChanged>(this);
+    RenderSystem::get().removeCameraPost(&DayAndNightCycleManager::DrawNightPasses, this);
+    m_bound = false;
+}
+
+static float night_linear(float c) { return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f); }
+
+// engine/render/shaders/night_tint.frag's and night.frag's uniform blocks
+struct NightTintUniforms { float tint[4], progress[4]; };
+struct NightUniforms { float a[4], b[4], tint[4], c[4]; };
+
+// After the gameplay camera: the tint multiplies the scene, then the night shader darkens around the player. Each
+// leaves the picture as it is at progress 0, so it is skipped then.
+void DayAndNightCycleManager::DrawNightPasses(void* owner, Camera* cam, int screenW, int screenH) {
+    (void)screenW;
+    (void)screenH;
+    DayAndNightCycleManager* d = (DayAndNightCycleManager*)owner;
+    CombatCamera* cc = CombatCamera::instance();
+    if (!cc || cam != cc->GetCamera() || !rhi()) return;
+    if (const Material* m = d->_nightShaderTintMaterialOriginal) {
+        if (d->m_tintNightProgress > 0.0f) {
+            NightTintUniforms u;
+            Color t = m->getColor("_Tint", Color(1, 1, 1, 1));
+            u.tint[0] = night_linear(t.r);
+            u.tint[1] = night_linear(t.g);
+            u.tint[2] = night_linear(t.b);
+            u.tint[3] = t.a;
+            u.progress[0] = d->m_tintNightProgress;
+            u.progress[1] = u.progress[2] = u.progress[3] = 0;
+            rhi()->drawPost(PS_NIGHT_TINT, 0, 0, &u, sizeof(u));
+        }
+    }
+    if (const Material* m = d->_nightShaderMaterialOriginal) {
+        if (d->m_nightProgress > 0.0f) {
+            NightUniforms u;
+            u.a[0] = d->m_noisePixelateFactor;
+            u.a[1] = m->getFloat("_Screen_Ratio", 1.77f);
+            u.a[2] = m->getFloat("_Visible_Viewport_Ratio", 1.3f);
+            u.a[3] = d->m_visibleViewportRadius;
+            u.b[0] = m->getFloat("_Gradient_Width", 0.15f);
+            u.b[1] = d->m_gradientRadius;
+            u.b[2] = d->m_visibleViewportCenter.x;
+            u.b[3] = d->m_visibleViewportCenter.y;
+            Color t = m->getColor("_Tint", Color(0, 0, 0, 0));
+            u.tint[0] = night_linear(t.r);
+            u.tint[1] = night_linear(t.g);
+            u.tint[2] = night_linear(t.b);
+            u.tint[3] = t.a;
+            u.c[0] = m->getFloat("_Noise_speed", 1);
+            u.c[1] = d->m_nightProgress;
+            u.c[2] = Time::time;
+            u.c[3] = 0;
+            TexHandle eyes = RenderSystem::get().renderTarget(m->getTexture("_SampleTexture2D_a842e9515f654faa93d2764ceeb5085c_Texture_1_Texture2D"));
+            rhi()->drawPost(PS_NIGHT, &eyes, 1, &u, sizeof(u));
+        }
+    }
 }
 
 // ------------------------------------------------------------------ sprite tone

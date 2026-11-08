@@ -61,6 +61,8 @@ enum {
     STAGING_RING = 8 << 20,
     MAX_SETS = 8192,
     MAX_SWAP_IMAGES = 4,
+    MAX_POSTS = 8,                     // full-screen passes a frame
+    UNIFORM_ALIGN = 256,               // minUniformBufferOffsetAlignment everywhere we run
     SCENE_FORMAT = VK_FORMAT_A2B10G10R10_UNORM_PACK32,
     OUTPUT_FORMAT = VK_FORMAT_B8G8R8A8_UNORM
 };
@@ -79,9 +81,14 @@ struct VkTex {
     VkDeviceSize bytes;
     VkImageView view;
     int w, h, mips;
+    TexFormat fmt;
     bool linear, wrap;
     VkDescriptorSet sets[4];           // by sampler: linear << 1 | wrap; made on first use
-    VkTex() : image(VK_NULL_HANDLE), block(-1), bytes(0), view(VK_NULL_HANDLE), w(0), h(0), mips(0), linear(true), wrap(false) {
+    VkFramebuffer fb;                  // render targets: drawn through m_scenePass
+    VkDeviceMemory own;                // render targets: memory of their own (not in a block)
+    VkTex()
+        : image(VK_NULL_HANDLE), block(-1), bytes(0), view(VK_NULL_HANDLE), w(0), h(0), mips(0), fmt(TF_RGBA8), linear(true), wrap(false),
+          fb(VK_NULL_HANDLE), own(VK_NULL_HANDLE) {
         memset(sets, 0, sizeof(sets));
     }
 };
@@ -108,8 +115,13 @@ struct Frame {
     bool ringFullLogged;
     std::vector<VkTex> deadTex;        // freed once this frame's fence has passed
     std::vector<Buffer> deadBuf;
+    Buffer uniforms;                   // full-screen passes' uniform blocks, UNIFORM_ALIGN apart
+    VkDescriptorSet postSets[MAX_POSTS];
+    u32 postsUsed;
     Frame() : cmd(VK_NULL_HANDLE), upload(VK_NULL_HANDLE), fence(VK_NULL_HANDLE), acquired(VK_NULL_HANDLE),
-              uploading(false), vertexUsed(0), indexUsed(0), stagingUsed(0), ringFullLogged(false) {}
+              uploading(false), vertexUsed(0), indexUsed(0), stagingUsed(0), ringFullLogged(false), postsUsed(0) {
+        memset(postSets, 0, sizeof(postSets));
+    }
 };
 
 float srgb_to_linear(float c) {
@@ -120,7 +132,8 @@ VkDeviceSize align_up(VkDeviceSize v, VkDeviceSize a) { return (v + a - 1) / a *
 
 u32 level_size(TexFormat fmt, int w, int h) {
     switch (fmt) {
-    case TF_RGBA8: return (u32)(w * h * 4);
+    case TF_RGBA8:
+    case TF_RGBA8_DATA: return (u32)(w * h * 4);
     case TF_A8: return (u32)(w * h);
     case TF_DXT1: return (u32)(crab_max(1, (w + 3) / 4) * crab_max(1, (h + 3) / 4) * 8);
     default: return (u32)(crab_max(1, (w + 3) / 4) * crab_max(1, (h + 3) / 4) * 16);
@@ -130,6 +143,7 @@ u32 level_size(TexFormat fmt, int w, int h) {
 VkFormat vk_format(TexFormat fmt) {
     switch (fmt) {
     case TF_RGBA8: return VK_FORMAT_R8G8B8A8_SRGB;
+    case TF_RGBA8_DATA: return VK_FORMAT_R8G8B8A8_UNORM;
     case TF_DXT1: return VK_FORMAT_BC1_RGBA_SRGB_BLOCK;
     case TF_DXT5: return VK_FORMAT_BC3_SRGB_BLOCK;
     default: return VK_FORMAT_R8_UNORM;
@@ -151,20 +165,31 @@ public:
     void setViewProj(const Mat4& vp) { m_vp = vp; m_vpDirty = true; }
     void setScissor(bool enable, int x, int y, int w, int h);
     void draw(const Vertex* v, int nv, const u16* idx, int ni, TexHandle tex, ShaderId sh, BlendMode bm);
+    void updateTexture(TexHandle t, const void* rgba);
+    TexHandle createRenderTarget(int w, int h);
+    void beginRenderTarget(TexHandle t, const Color& clear);
+    void endRenderTarget();
+    void drawPost(PostShaderId sh, const TexHandle* textures, int ntex, const void* uniforms, u32 bytes);
     bool readPixels(u8* rgba);
     void present();
 
 private:
+    void openScene();
+    void beginScenePass(int image);
+    void restoreSpriteState();
     bool makeInstance();
     bool pickDevice();
     bool makeDevice();
     bool makeFrames();
     bool makeRenderPasses();
     bool makeScene();
+    bool makeTargetImage(int w, int h, VkImage& image, VkDeviceMemory& mem, VkImageView& view, VkFramebuffer& fb);
     bool makePipelines();
     bool makeSwapchain();
     void destroySwapchain();
-    VkPipeline makePipeline(const u32* vs, size_t vsBytes, const u32* fs, size_t fsBytes, bool sprite, BlendMode bm);
+    enum PipelineKind { PK_SPRITE, PK_ENCODE, PK_POST };
+    VkPipeline makePipeline(const u32* vs, size_t vsBytes, const u32* fs, size_t fsBytes, PipelineKind kind, BlendMode bm);
+    bool makePostPipelines();
     int findMemory(u32 typeBits, VkMemoryPropertyFlags need, VkMemoryPropertyFlags want) const;
     bool makeBuffer(Buffer& b, VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags need,
                     VkMemoryPropertyFlags want);
@@ -196,11 +221,22 @@ private:
     bool m_inFrame;
 
     VkRenderPass m_scenePass, m_outputPass, m_readbackPass;
-    VkImage m_sceneImage;
-    VkDeviceMemory m_sceneMem;
-    VkImageView m_sceneView;
-    VkFramebuffer m_sceneFb;
-    VkDescriptorSet m_sceneSet;
+    // two scene images: a full-screen pass that samples the scene draws the other one, and drawing goes on there
+    VkImage m_sceneImage[2];
+    VkDeviceMemory m_sceneMem[2];
+    VkImageView m_sceneView[2];
+    VkFramebuffer m_sceneFb[2];
+    VkDescriptorSet m_sceneSet[2];
+    int m_scene;                       // the image the frame draws to
+    bool m_sceneOpen;                  // its render pass has begun this frame
+    Color m_clear;
+    TexHandle m_target;                // the render target being drawn (beginRenderTarget), or INVALID_TEX
+    int m_targetW, m_targetH;
+
+    VkDescriptorSetLayout m_postSetLayout;
+    VkDescriptorPool m_postPool;
+    VkPipelineLayout m_postLayout;
+    VkPipeline m_postPipelines[PS_COUNT];
 
     VkDescriptorSetLayout m_setLayout;
     VkDescriptorPool m_descPool;
@@ -243,12 +279,18 @@ RHI_Vk::RHI_Vk(const VkPlatformHooks& hooks, int w, int h)
     : m_hooks(hooks), m_w(w), m_h(h), m_instance(VK_NULL_HANDLE), m_surface(VK_NULL_HANDLE), m_gpu(VK_NULL_HANDLE),
       m_queueFamily(0), m_device(VK_NULL_HANDLE), m_queue(VK_NULL_HANDLE), m_pool(VK_NULL_HANDLE), m_frame(0),
       m_inFrame(false), m_scenePass(VK_NULL_HANDLE), m_outputPass(VK_NULL_HANDLE), m_readbackPass(VK_NULL_HANDLE),
-      m_sceneImage(VK_NULL_HANDLE), m_sceneMem(VK_NULL_HANDLE), m_sceneView(VK_NULL_HANDLE), m_sceneFb(VK_NULL_HANDLE),
-      m_sceneSet(VK_NULL_HANDLE), m_setLayout(VK_NULL_HANDLE), m_descPool(VK_NULL_HANDLE), m_layout(VK_NULL_HANDLE),
+      m_scene(0), m_sceneOpen(false), m_target(INVALID_TEX), m_targetW(0), m_targetH(0), m_postSetLayout(VK_NULL_HANDLE),
+      m_postPool(VK_NULL_HANDLE), m_postLayout(VK_NULL_HANDLE), m_setLayout(VK_NULL_HANDLE), m_descPool(VK_NULL_HANDLE), m_layout(VK_NULL_HANDLE),
       m_encodePipeline(VK_NULL_HANDLE), m_swapchain(VK_NULL_HANDLE), m_swapCount(0), m_presentImage(-1),
       m_readImage(VK_NULL_HANDLE), m_readMem(VK_NULL_HANDLE), m_readView(VK_NULL_HANDLE), m_readFb(VK_NULL_HANDLE),
       m_nextTex(1), m_blockBytes(0), m_texBytes(0), m_vpDirty(true), m_scissorOn(false), m_boundPipeline(VK_NULL_HANDLE), m_boundSet(VK_NULL_HANDLE) {
     memset(&m_memProps, 0, sizeof(m_memProps));
+    memset(m_sceneImage, 0, sizeof(m_sceneImage));
+    memset(m_sceneMem, 0, sizeof(m_sceneMem));
+    memset(m_sceneView, 0, sizeof(m_sceneView));
+    memset(m_sceneFb, 0, sizeof(m_sceneFb));
+    memset(m_sceneSet, 0, sizeof(m_sceneSet));
+    memset(m_postPipelines, 0, sizeof(m_postPipelines));
     memset(m_pipelines, 0, sizeof(m_pipelines));
     memset(m_samplers, 0, sizeof(m_samplers));
     memset(m_swapImages, 0, sizeof(m_swapImages));
@@ -472,6 +514,7 @@ bool RHI_Vk::makeFrames() {
         if (vkCreateSemaphore(m_device, &si, 0, &f.acquired) != VK_SUCCESS) return false;
         if (!makeBuffer(f.vertices, VERTEX_RING, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, host, 0)) return false;
         if (!makeBuffer(f.indices, INDEX_RING, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, host, 0)) return false;
+        if (!makeBuffer(f.uniforms, MAX_POSTS * POST_UNIFORM_BYTES, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, host, 0)) return false;
         // only copied from, so vulkan4xenon offers its cached type (memory type 1)
         if (!makeBuffer(f.staging, STAGING_RING, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
                         VK_MEMORY_PROPERTY_HOST_CACHED_BIT))
@@ -539,14 +582,15 @@ bool RHI_Vk::makeRenderPasses() {
     return m_scenePass && m_outputPass && m_readbackPass;
 }
 
-bool RHI_Vk::makeScene() {
+// a colour image in SCENE_FORMAT, drawn through m_scenePass and sampled afterwards (the scene images, render targets)
+bool RHI_Vk::makeTargetImage(int w, int h, VkImage& image, VkDeviceMemory& mem, VkImageView& view, VkFramebuffer& fb) {
     VkImageCreateInfo ii;
     memset(&ii, 0, sizeof(ii));
     ii.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     ii.imageType = VK_IMAGE_TYPE_2D;
     ii.format = (VkFormat)SCENE_FORMAT;
-    ii.extent.width = (u32)m_w;
-    ii.extent.height = (u32)m_h;
+    ii.extent.width = (u32)w;
+    ii.extent.height = (u32)h;
     ii.extent.depth = 1;
     ii.mipLevels = 1;
     ii.arrayLayers = 1;
@@ -554,9 +598,9 @@ bool RHI_Vk::makeScene() {
     ii.tiling = VK_IMAGE_TILING_OPTIMAL;
     ii.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    if (vkCreateImage(m_device, &ii, 0, &m_sceneImage) != VK_SUCCESS) return false;
+    if (vkCreateImage(m_device, &ii, 0, &image) != VK_SUCCESS) return false;
     VkMemoryRequirements req;
-    vkGetImageMemoryRequirements(m_device, m_sceneImage, &req);
+    vkGetImageMemoryRequirements(m_device, image, &req);
     VkMemoryAllocateInfo ai;
     memset(&ai, 0, sizeof(ai));
     ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
@@ -564,31 +608,38 @@ bool RHI_Vk::makeScene() {
     int type = findMemory(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0);
     if (type < 0) type = findMemory(req.memoryTypeBits, 0, 0);
     ai.memoryTypeIndex = (u32)type;
-    if (vkAllocateMemory(m_device, &ai, 0, &m_sceneMem) != VK_SUCCESS) return false;
-    vkBindImageMemory(m_device, m_sceneImage, m_sceneMem, 0);
+    if (vkAllocateMemory(m_device, &ai, 0, &mem) != VK_SUCCESS) return false;
+    vkBindImageMemory(m_device, image, mem, 0);
     VkImageViewCreateInfo vi;
     memset(&vi, 0, sizeof(vi));
     vi.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    vi.image = m_sceneImage;
+    vi.image = image;
     vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
     vi.format = (VkFormat)SCENE_FORMAT;
     vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     vi.subresourceRange.levelCount = 1;
     vi.subresourceRange.layerCount = 1;
-    if (vkCreateImageView(m_device, &vi, 0, &m_sceneView) != VK_SUCCESS) return false;
+    if (vkCreateImageView(m_device, &vi, 0, &view) != VK_SUCCESS) return false;
     VkFramebufferCreateInfo fi;
     memset(&fi, 0, sizeof(fi));
     fi.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
     fi.renderPass = m_scenePass;
     fi.attachmentCount = 1;
-    fi.pAttachments = &m_sceneView;
-    fi.width = (u32)m_w;
-    fi.height = (u32)m_h;
+    fi.pAttachments = &view;
+    fi.width = (u32)w;
+    fi.height = (u32)h;
     fi.layers = 1;
-    return vkCreateFramebuffer(m_device, &fi, 0, &m_sceneFb) == VK_SUCCESS;
+    return vkCreateFramebuffer(m_device, &fi, 0, &fb) == VK_SUCCESS;
 }
 
-VkPipeline RHI_Vk::makePipeline(const u32* vs, size_t vsBytes, const u32* fs, size_t fsBytes, bool sprite, BlendMode bm) {
+bool RHI_Vk::makeScene() {
+    for (int s = 0; s < 2; ++s)
+        if (!makeTargetImage(m_w, m_h, m_sceneImage[s], m_sceneMem[s], m_sceneView[s], m_sceneFb[s])) return false;
+    return true;
+}
+
+VkPipeline RHI_Vk::makePipeline(const u32* vs, size_t vsBytes, const u32* fs, size_t fsBytes, PipelineKind kind, BlendMode bm) {
+    const bool sprite = kind == PK_SPRITE;
     VkShaderModule mods[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
     const u32* code[2] = { vs, fs };
     size_t bytes[2] = { vsBytes, fsBytes };
@@ -709,8 +760,8 @@ VkPipeline RHI_Vk::makePipeline(const u32* vs, size_t vsBytes, const u32* fs, si
     pi.pMultisampleState = &ms;
     pi.pColorBlendState = &cb;
     pi.pDynamicState = &ds;
-    pi.layout = m_layout;
-    pi.renderPass = sprite ? m_scenePass : m_outputPass;
+    pi.layout = kind == PK_POST ? m_postLayout : m_layout;
+    pi.renderPass = kind == PK_ENCODE ? m_outputPass : m_scenePass;
     VkPipeline p = VK_NULL_HANDLE;
     if (vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pi, 0, &p) != VK_SUCCESS) CRAB_LOG("vk: a pipeline failed\n");
     vkDestroyShaderModule(m_device, mods[0], 0);
@@ -765,11 +816,11 @@ bool RHI_Vk::makePipelines() {
                                                sizeof(SPV_color_frag) };
     for (int s = 0; s < SH_COUNT; ++s)
         for (int bm = 0; bm < BM_COUNT; ++bm) {
-            m_pipelines[s][bm] = makePipeline(SPV_sprite_vert, sizeof(SPV_sprite_vert), FS[s], FS_BYTES[s], true, (BlendMode)bm);
+            m_pipelines[s][bm] = makePipeline(SPV_sprite_vert, sizeof(SPV_sprite_vert), FS[s], FS_BYTES[s], PK_SPRITE, (BlendMode)bm);
             if (!m_pipelines[s][bm]) return false;
         }
     m_encodePipeline = makePipeline(SPV_encode_vert, sizeof(SPV_encode_vert), SPV_encode_frag, sizeof(SPV_encode_frag),
-                                    false, BM_OPAQUE);
+                                    PK_ENCODE, BM_OPAQUE);
     if (!m_encodePipeline) return false;
 
     for (int i = 0; i < 4; ++i) {
@@ -785,27 +836,29 @@ bool RHI_Vk::makePipelines() {
         if (vkCreateSampler(m_device, &si, 0, &m_samplers[i]) != VK_SUCCESS) return false;
     }
 
-    // the scene, as the encode pass samples it
-    VkDescriptorSetAllocateInfo ai;
-    memset(&ai, 0, sizeof(ai));
-    ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    ai.descriptorPool = m_descPool;
-    ai.descriptorSetCount = 1;
-    ai.pSetLayouts = &m_setLayout;
-    if (vkAllocateDescriptorSets(m_device, &ai, &m_sceneSet) != VK_SUCCESS) return false;
-    VkDescriptorImageInfo img;
-    img.sampler = m_samplers[0];               // nearest, clamped: Xenos filters 10-bit formats wrong, and the
+    // the scene images, as the encode pass samples them
+    for (int s = 0; s < 2; ++s) {
+        VkDescriptorSetAllocateInfo ai;
+        memset(&ai, 0, sizeof(ai));
+        ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+        ai.descriptorPool = m_descPool;
+        ai.descriptorSetCount = 1;
+        ai.pSetLayouts = &m_setLayout;
+        if (vkAllocateDescriptorSets(m_device, &ai, &m_sceneSet[s]) != VK_SUCCESS) return false;
+        VkDescriptorImageInfo img;
+        img.sampler = m_samplers[0];           // nearest, clamped: Xenos filters 10-bit formats wrong, and the
                                                // scene is drawn at the output's size anyway
-    img.imageView = m_sceneView;
-    img.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkWriteDescriptorSet w;
-    memset(&w, 0, sizeof(w));
-    w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    w.dstSet = m_sceneSet;
-    w.descriptorCount = 1;
-    w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    w.pImageInfo = &img;
-    vkUpdateDescriptorSets(m_device, 1, &w, 0, 0);
+        img.imageView = m_sceneView[s];
+        img.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        VkWriteDescriptorSet w;
+        memset(&w, 0, sizeof(w));
+        w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        w.dstSet = m_sceneSet[s];
+        w.descriptorCount = 1;
+        w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        w.pImageInfo = &img;
+        vkUpdateDescriptorSets(m_device, 1, &w, 0, 0);
+    }
 
     // one triangle over the whole screen
     if (!makeBuffer(m_encodeVertices, 64, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
@@ -813,6 +866,61 @@ bool RHI_Vk::makePipelines() {
         return false;
     static const float TRI[6] = { -1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f };
     memcpy(m_encodeVertices.map, TRI, sizeof(TRI));
+    return makePostPipelines();
+}
+
+// Full-screen passes: a uniform block (binding 0) and POST_TEXTURES samplers (1..), the encode pass's triangle
+bool RHI_Vk::makePostPipelines() {
+    VkDescriptorSetLayoutBinding b[1 + POST_TEXTURES];
+    memset(b, 0, sizeof(b));
+    for (int i = 0; i <= POST_TEXTURES; ++i) {
+        b[i].binding = (u32)i;
+        b[i].descriptorType = i == 0 ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        b[i].descriptorCount = 1;
+        b[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo li;
+    memset(&li, 0, sizeof(li));
+    li.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    li.bindingCount = 1 + POST_TEXTURES;
+    li.pBindings = b;
+    if (vkCreateDescriptorSetLayout(m_device, &li, 0, &m_postSetLayout) != VK_SUCCESS) return false;
+    VkDescriptorPoolSize ps[2];
+    ps[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    ps[0].descriptorCount = FRAMES * MAX_POSTS;
+    ps[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    ps[1].descriptorCount = FRAMES * MAX_POSTS * POST_TEXTURES;
+    VkDescriptorPoolCreateInfo pi;
+    memset(&pi, 0, sizeof(pi));
+    pi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    pi.maxSets = FRAMES * MAX_POSTS;
+    pi.poolSizeCount = 2;
+    pi.pPoolSizes = ps;
+    if (vkCreateDescriptorPool(m_device, &pi, 0, &m_postPool) != VK_SUCCESS) return false;
+    for (int i = 0; i < FRAMES; ++i)
+        for (int k = 0; k < MAX_POSTS; ++k) {
+            VkDescriptorSetAllocateInfo ai;
+            memset(&ai, 0, sizeof(ai));
+            ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+            ai.descriptorPool = m_postPool;
+            ai.descriptorSetCount = 1;
+            ai.pSetLayouts = &m_postSetLayout;
+            if (vkAllocateDescriptorSets(m_device, &ai, &m_frames[i].postSets[k]) != VK_SUCCESS) return false;
+        }
+    VkPipelineLayoutCreateInfo pli;
+    memset(&pli, 0, sizeof(pli));
+    pli.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    pli.setLayoutCount = 1;
+    pli.pSetLayouts = &m_postSetLayout;
+    if (vkCreatePipelineLayout(m_device, &pli, 0, &m_postLayout) != VK_SUCCESS) return false;
+    // indexed by PostShaderId, with the blending each material's pass uses
+    static const u32* const FS[PS_COUNT] = { SPV_biome_weather_frag, SPV_night_tint_frag, SPV_night_frag };
+    static const size_t FS_BYTES[PS_COUNT] = { sizeof(SPV_biome_weather_frag), sizeof(SPV_night_tint_frag), sizeof(SPV_night_frag) };
+    static const BlendMode BLEND[PS_COUNT] = { BM_OPAQUE, BM_MULTIPLY, BM_ALPHA };
+    for (int s = 0; s < PS_COUNT; ++s) {
+        m_postPipelines[s] = makePipeline(SPV_encode_vert, sizeof(SPV_encode_vert), FS[s], FS_BYTES[s], PK_POST, BLEND[s]);
+        if (!m_postPipelines[s]) return false;
+    }
     return true;
 }
 
@@ -938,6 +1046,7 @@ RHI_Vk::~RHI_Vk() {
         freeBuffer(f.vertices);
         freeBuffer(f.indices);
         freeBuffer(f.staging);
+        freeBuffer(f.uniforms);
         if (f.fence) vkDestroyFence(m_device, f.fence, 0);
         if (f.acquired) vkDestroySemaphore(m_device, f.acquired, 0);
     }
@@ -962,10 +1071,17 @@ RHI_Vk::~RHI_Vk() {
     if (m_layout) vkDestroyPipelineLayout(m_device, m_layout, 0);
     if (m_descPool) vkDestroyDescriptorPool(m_device, m_descPool, 0);
     if (m_setLayout) vkDestroyDescriptorSetLayout(m_device, m_setLayout, 0);
-    if (m_sceneFb) vkDestroyFramebuffer(m_device, m_sceneFb, 0);
-    if (m_sceneView) vkDestroyImageView(m_device, m_sceneView, 0);
-    if (m_sceneImage) vkDestroyImage(m_device, m_sceneImage, 0);
-    if (m_sceneMem) vkFreeMemory(m_device, m_sceneMem, 0);
+    for (int s = 0; s < PS_COUNT; ++s)
+        if (m_postPipelines[s]) vkDestroyPipeline(m_device, m_postPipelines[s], 0);
+    if (m_postLayout) vkDestroyPipelineLayout(m_device, m_postLayout, 0);
+    if (m_postPool) vkDestroyDescriptorPool(m_device, m_postPool, 0);
+    if (m_postSetLayout) vkDestroyDescriptorSetLayout(m_device, m_postSetLayout, 0);
+    for (int s = 0; s < 2; ++s) {
+        if (m_sceneFb[s]) vkDestroyFramebuffer(m_device, m_sceneFb[s], 0);
+        if (m_sceneView[s]) vkDestroyImageView(m_device, m_sceneView[s], 0);
+        if (m_sceneImage[s]) vkDestroyImage(m_device, m_sceneImage[s], 0);
+        if (m_sceneMem[s]) vkFreeMemory(m_device, m_sceneMem[s], 0);
+    }
     if (m_scenePass) vkDestroyRenderPass(m_device, m_scenePass, 0);
     if (m_outputPass) vkDestroyRenderPass(m_device, m_outputPass, 0);
     if (m_readbackPass) vkDestroyRenderPass(m_device, m_readbackPass, 0);
@@ -1043,9 +1159,11 @@ void RHI_Vk::releaseTextureMemory(int block, VkDeviceSize bytes) {
 void RHI_Vk::freeTex(VkTex& t) {
     for (int i = 0; i < 4; ++i)
         if (t.sets[i]) vkFreeDescriptorSets(m_device, m_descPool, 1, &t.sets[i]);
+    if (t.fb) vkDestroyFramebuffer(m_device, t.fb, 0);
     if (t.view) vkDestroyImageView(m_device, t.view, 0);
     if (t.image) vkDestroyImage(m_device, t.image, 0);
-    releaseTextureMemory(t.block, t.bytes);
+    if (t.own) vkFreeMemory(m_device, t.own, 0);
+    else releaseTextureMemory(t.block, t.bytes);
     t = VkTex();
 }
 
@@ -1140,6 +1258,7 @@ TexHandle RHI_Vk::createTexture(int w, int h, TexFormat fmt, int mips, const voi
     t.w = w;
     t.h = h;
     t.mips = mips;
+    t.fmt = fmt;
     VkImageCreateInfo ii;
     memset(&ii, 0, sizeof(ii));
     ii.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -1294,22 +1413,25 @@ VkDescriptorSet RHI_Vk::textureSet(VkTex& t) {
 // ------------------------------------------------------------------------------------------- frames
 
 void RHI_Vk::applyScissor() {
+    int w = m_target ? m_targetW : m_w, h = m_target ? m_targetH : m_h;
     VkRect2D r;
     if (m_scissorOn) {
         int x0 = crab_max(0, m_scissor[0]), y0 = crab_max(0, m_scissor[1]);
-        int x1 = crab_min(m_w, m_scissor[0] + m_scissor[2]), y1 = crab_min(m_h, m_scissor[1] + m_scissor[3]);
+        int x1 = crab_min(w, m_scissor[0] + m_scissor[2]), y1 = crab_min(h, m_scissor[1] + m_scissor[3]);
         r.offset.x = x0;
         r.offset.y = y0;
         r.extent.width = (u32)crab_max(0, x1 - x0);
         r.extent.height = (u32)crab_max(0, y1 - y0);
     } else {
         r.offset.x = r.offset.y = 0;
-        r.extent.width = (u32)m_w;
-        r.extent.height = (u32)m_h;
+        r.extent.width = (u32)w;
+        r.extent.height = (u32)h;
     }
     vkCmdSetScissor(m_frames[m_frame].cmd, 0, 1, &r);
 }
 
+// The scene's render pass begins with the frame's first screen draw (openScene), so cameras rendering to textures
+// can go first.
 void RHI_Vk::beginFrame(const Color& c) {
     if (m_inFrame) return;
     m_frame = (m_frame + 1) % FRAMES;
@@ -1321,31 +1443,23 @@ void RHI_Vk::beginFrame(const Color& c) {
     f.stagingUsed = 0;
     f.ringFullLogged = false;
     f.uploading = false;
+    f.postsUsed = 0;
     vkResetCommandBuffer(f.cmd, 0);
     VkCommandBufferBeginInfo bi;
     memset(&bi, 0, sizeof(bi));
     bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(f.cmd, &bi);
-    VkRenderPassBeginInfo rp;
-    memset(&rp, 0, sizeof(rp));
-    rp.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    rp.renderPass = m_scenePass;
-    rp.framebuffer = m_sceneFb;
-    rp.renderArea.extent.width = (u32)m_w;
-    rp.renderArea.extent.height = (u32)m_h;
-    vkCmdBeginRenderPass(f.cmd, &rp, VK_SUBPASS_CONTENTS_INLINE);
-    VkViewport vp;
-    vp.x = vp.y = 0.0f;
-    vp.width = (float)m_w;
-    vp.height = (float)m_h;
-    vp.minDepth = 0.0f;
-    vp.maxDepth = 1.0f;
-    vkCmdSetViewport(f.cmd, 0, 1, &vp);
     m_inFrame = true;
     m_scissorOn = false;
-    applyScissor();
-    // the clear colour is sRGB, the target linear
+    m_scene = 0;
+    m_sceneOpen = false;
+    m_target = INVALID_TEX;
+    m_clear = c;
+}
+
+static void clear_attachment(VkCommandBuffer cmd, const Color& c, int w, int h) {
+    // the clear colour is sRGB, the targets linear
     VkClearAttachment ca;
     memset(&ca, 0, sizeof(ca));
     ca.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -1356,16 +1470,200 @@ void RHI_Vk::beginFrame(const Color& c) {
     ca.clearValue.color.float32[3] = c.a;
     VkClearRect cr;
     memset(&cr, 0, sizeof(cr));
-    cr.rect.extent.width = (u32)m_w;
-    cr.rect.extent.height = (u32)m_h;
+    cr.rect.extent.width = (u32)w;
+    cr.rect.extent.height = (u32)h;
     cr.layerCount = 1;
-    vkCmdClearAttachments(f.cmd, 1, &ca, 1, &cr);
+    vkCmdClearAttachments(cmd, 1, &ca, 1, &cr);
+}
+
+static void begin_pass(VkCommandBuffer cmd, VkRenderPass pass, VkFramebuffer fb, int w, int h) {
+    VkRenderPassBeginInfo rp;
+    memset(&rp, 0, sizeof(rp));
+    rp.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    rp.renderPass = pass;
+    rp.framebuffer = fb;
+    rp.renderArea.extent.width = (u32)w;
+    rp.renderArea.extent.height = (u32)h;
+    vkCmdBeginRenderPass(cmd, &rp, VK_SUBPASS_CONTENTS_INLINE);
+    VkViewport vp;
+    vp.x = vp.y = 0.0f;
+    vp.width = (float)w;
+    vp.height = (float)h;
+    vp.minDepth = 0.0f;
+    vp.maxDepth = 1.0f;
+    vkCmdSetViewport(cmd, 0, 1, &vp);
+}
+
+// the frame's sprite drawing state, after a render pass began or a full-screen pass bound its own
+void RHI_Vk::restoreSpriteState() {
+    Frame& f = m_frames[m_frame];
     VkDeviceSize zero = 0;
     vkCmdBindVertexBuffers(f.cmd, 0, 1, &f.vertices.buf, &zero);
     vkCmdBindIndexBuffer(f.cmd, f.indices.buf, 0, VK_INDEX_TYPE_UINT16);
     m_boundPipeline = VK_NULL_HANDLE;
     m_boundSet = VK_NULL_HANDLE;
     m_vpDirty = true;
+    applyScissor();
+}
+
+void RHI_Vk::beginScenePass(int image) {
+    begin_pass(m_frames[m_frame].cmd, m_scenePass, m_sceneFb[image], m_w, m_h);
+    restoreSpriteState();
+}
+
+void RHI_Vk::openScene() {
+    if (m_sceneOpen || m_target || !m_inFrame) return;
+    beginScenePass(m_scene);
+    clear_attachment(m_frames[m_frame].cmd, m_clear, m_w, m_h);
+    m_sceneOpen = true;
+}
+
+TexHandle RHI_Vk::createRenderTarget(int w, int h) {
+    if (w <= 0 || h <= 0) return INVALID_TEX;
+    VkTex t;
+    t.w = w;
+    t.h = h;
+    t.mips = 1;
+    t.linear = false;                              // Xenos filters 10-bit formats wrong
+    if (!makeTargetImage(w, h, t.image, t.own, t.view, t.fb)) {
+        CRAB_LOG("vk: a %dx%d render target failed\n", w, h);
+        freeTex(t);
+        return INVALID_TEX;
+    }
+    // black until a camera draws it, and sampleable from the start
+    VkCommandBuffer cmd = beginOneShot();
+    begin_pass(cmd, m_scenePass, t.fb, w, h);
+    clear_attachment(cmd, Color(0, 0, 0, 1), w, h);
+    vkCmdEndRenderPass(cmd);
+    endOneShot(cmd);
+    TexHandle hdl = m_nextTex++;
+    m_tex.insert(hdl, t);
+    return hdl;
+}
+
+void RHI_Vk::beginRenderTarget(TexHandle h, const Color& clear) {
+    VkTex* t = m_tex.find(h);
+    if (!m_inFrame || !t || !t->fb) return;
+    if (m_sceneOpen) {
+        static bool logged = false;
+        if (!logged) CRAB_LOG("vk: a render target after the frame's screen drawing is skipped\n");
+        logged = true;
+        return;
+    }
+    if (m_target) endRenderTarget();
+    begin_pass(m_frames[m_frame].cmd, m_scenePass, t->fb, t->w, t->h);
+    m_target = h;
+    m_targetW = t->w;
+    m_targetH = t->h;
+    restoreSpriteState();
+    clear_attachment(m_frames[m_frame].cmd, clear, t->w, t->h);
+}
+
+void RHI_Vk::endRenderTarget() {
+    if (!m_target) return;
+    vkCmdEndRenderPass(m_frames[m_frame].cmd);
+    m_target = INVALID_TEX;
+}
+
+// A full-screen pass. One that samples the scene ends the scene's pass and draws the other scene image, which the
+// frame goes on drawing to; the others blend over the scene in place.
+void RHI_Vk::drawPost(PostShaderId sh, const TexHandle* textures, int ntex, const void* uniforms, u32 bytes) {
+    if (!m_inFrame || m_target || sh < 0 || sh >= PS_COUNT) return;
+    Frame& f = m_frames[m_frame];
+    if (f.postsUsed >= MAX_POSTS) return;
+    openScene();
+    VkDescriptorImageInfo imgs[POST_TEXTURES];
+    int k = 0;
+    if (sh == PS_BIOME_WEATHER) {
+        vkCmdEndRenderPass(f.cmd);
+        imgs[k].sampler = m_samplers[0];
+        imgs[k].imageView = m_sceneView[m_scene];
+        imgs[k].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        ++k;
+        m_scene ^= 1;
+        beginScenePass(m_scene);
+    }
+    for (int i = 0; k < POST_TEXTURES; ++i, ++k) {
+        VkTex* t = i < ntex ? m_tex.find(textures[i]) : 0;
+        if (!t) t = &m_white;
+        imgs[k].sampler = m_samplers[(t->linear ? 2 : 0) | (t->wrap ? 1 : 0)];
+        imgs[k].imageView = t->view;
+        imgs[k].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    }
+    VkDescriptorBufferInfo ub;
+    ub.buffer = f.uniforms.buf;
+    ub.offset = (VkDeviceSize)f.postsUsed * POST_UNIFORM_BYTES;
+    ub.range = POST_UNIFORM_BYTES;
+    memset(f.uniforms.map + ub.offset, 0, POST_UNIFORM_BYTES);
+    memcpy(f.uniforms.map + ub.offset, uniforms, crab_min(bytes, (u32)POST_UNIFORM_BYTES));
+    VkDescriptorSet set = f.postSets[f.postsUsed++];
+    VkWriteDescriptorSet w[1 + POST_TEXTURES];
+    memset(w, 0, sizeof(w));
+    for (int i = 0; i <= POST_TEXTURES; ++i) {
+        w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        w[i].dstSet = set;
+        w[i].dstBinding = (u32)i;
+        w[i].descriptorCount = 1;
+        if (i == 0) {
+            w[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            w[i].pBufferInfo = &ub;
+        } else {
+            w[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            w[i].pImageInfo = &imgs[i - 1];
+        }
+    }
+    vkUpdateDescriptorSets(m_device, 1 + POST_TEXTURES, w, 0, 0);
+    VkRect2D sc;
+    sc.offset.x = sc.offset.y = 0;
+    sc.extent.width = (u32)m_w;
+    sc.extent.height = (u32)m_h;
+    vkCmdSetScissor(f.cmd, 0, 1, &sc);
+    vkCmdBindPipeline(f.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_postPipelines[sh]);
+    vkCmdBindDescriptorSets(f.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_postLayout, 0, 1, &set, 0, 0);
+    VkDeviceSize zero = 0;
+    vkCmdBindVertexBuffers(f.cmd, 0, 1, &m_encodeVertices.buf, &zero);
+    vkCmdDraw(f.cmd, 3, 1, 0, 0);
+    restoreSpriteState();
+}
+
+void RHI_Vk::updateTexture(TexHandle h, const void* rgba) {
+    VkTex* t = m_tex.find(h);
+    if (!t || (t->fmt != TF_RGBA8 && t->fmt != TF_RGBA8_DATA) || t->fb) return;
+    VkDeviceSize n = level_size(t->fmt, t->w, t->h);
+    Frame& f = m_frames[m_frame];
+    Buffer own;
+    const Buffer* staging = &f.staging;
+    VkDeviceSize base = align_up(f.stagingUsed, 16);
+    if (!m_inFrame || base + n > f.staging.size) {
+        if (!makeBuffer(own, n, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, VK_MEMORY_PROPERTY_HOST_CACHED_BIT))
+            return;
+        staging = &own;
+        base = 0;
+    } else {
+        f.stagingUsed = base + n;
+    }
+    memcpy(staging->map + base, rgba, (size_t)n);
+    VkBufferImageCopy region;
+    memset(&region, 0, sizeof(region));
+    region.bufferOffset = base;
+    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    region.imageSubresource.layerCount = 1;
+    region.imageExtent.width = (u32)t->w;
+    region.imageExtent.height = (u32)t->h;
+    region.imageExtent.depth = 1;
+    // earlier frames' sampling, in submission order, finishes before the copy
+    VkCommandBuffer cmd = m_inFrame ? uploadCommands() : beginOneShot();
+    image_barrier(cmd, t->image, 1, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT,
+                  VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    vkCmdCopyBufferToImage(cmd, staging->buf, t->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    image_barrier(cmd, t->image, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
+                  VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+    if (m_inFrame) {
+        if (own.buf) f.deadBuf.push_back(own);
+    } else {
+        endOneShot(cmd);
+        freeBuffer(own);
+    }
 }
 
 void RHI_Vk::setScissor(bool enable, int x, int y, int w, int h) {
@@ -1379,6 +1677,7 @@ void RHI_Vk::setScissor(bool enable, int x, int y, int w, int h) {
 
 void RHI_Vk::draw(const Vertex* v, int nv, const u16* idx, int ni, TexHandle tex, ShaderId sh, BlendMode bm) {
     if (!m_inFrame || nv <= 0 || ni < 3) return;
+    openScene();
     Frame& f = m_frames[m_frame];
     if ((f.vertexUsed + (u32)nv) * sizeof(Vertex) > VERTEX_RING || (f.indexUsed + (u32)ni) * 2 > INDEX_RING) {
         if (!f.ringFullLogged) CRAB_LOG("vk: the frame's vertex ring is full; draws dropped\n");
@@ -1427,7 +1726,7 @@ void RHI_Vk::drawEncode(VkCommandBuffer cmd, VkRenderPass pass, VkFramebuffer fb
     sc.extent = extent;
     vkCmdSetScissor(cmd, 0, 1, &sc);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_encodePipeline);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_layout, 0, 1, &m_sceneSet, 0, 0);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_layout, 0, 1, &m_sceneSet[m_scene], 0, 0);
     VkDeviceSize zero = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &m_encodeVertices.buf, &zero);
     vkCmdDraw(cmd, 3, 1, 0, 0);
@@ -1437,7 +1736,10 @@ void RHI_Vk::drawEncode(VkCommandBuffer cmd, VkRenderPass pass, VkFramebuffer fb
 void RHI_Vk::endFrame() {
     if (!m_inFrame) return;
     Frame& f = m_frames[m_frame];
+    endRenderTarget();
+    openScene();
     vkCmdEndRenderPass(f.cmd);
+    m_sceneOpen = false;
     int image = -1;
     if (m_surface && !m_swapchain) {                 // minimised before: try again
         destroySwapchain();

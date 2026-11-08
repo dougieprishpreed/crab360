@@ -252,7 +252,8 @@ void Camera::load(LoadContext& ctx, const Node& d) {
     cullingMask = (u32)d[kMask][kBits].asInt64(0xFFFFFFFF);
     background = d[kBg].asColor();
     clearFlags = d[kClear].asInt(2);
-    rendersToTexture = !d[kTarget].asRef().isNull();
+    targetTexture = d[kTarget].asRef();
+    rendersToTexture = !targetTexture.isNull();
     viewport = d[kVP].asRect();
 }
 
@@ -367,42 +368,93 @@ static void build_key(Renderer* r, SortKey& k) {
 
 static bool camera_less(const Camera* a, const Camera* b) { return a->depth < b->depth; }
 
+void RenderSystem::drawCamera(Camera* cam, float aspect) {
+    static std::vector<DrawItem> items;
+    SpriteBatch& b = sprite_batch();
+    m_current = cam;
+    Mat4 vp = cam->viewProj(aspect);
+    Vec3 cp = cam->transform()->position();
+    float hh = cam->orthographicSize * 1.1f, hw = hh * aspect;
+    items.clear();
+    for (u32 i = 0; i < m_renderers.size(); ++i) {
+        Renderer* r = m_renderers[i];
+        if (!(cam->cullingMask & (1u << r->gameObject()->layer()))) continue;
+        Vec2 mn, mx;
+        if (r->getBounds(mn, mx)) {
+            if (mx.x < cp.x - hw || mn.x > cp.x + hw || mx.y < cp.y - hh || mn.y > cp.y + hh) continue;
+        }
+        DrawItem it;
+        it.r = r;
+        build_key(r, it.key);
+        items.push_back(it);
+    }
+    std::sort(items.begin(), items.end(), key_less);
+    b.begin(vp);
+    for (u32 i = 0; i < items.size(); ++i) items[i].r->draw(b);
+    b.end();
+    m_visible += (u32)items.size();
+}
+
+// Cameras with a target texture first (the RHI draws them before the screen), then the screen's cameras by depth,
+// each followed by its full-screen passes, then the UI overlay.
 void RenderSystem::render(int sw, int sh) {
     std::vector<Camera*> cams;
-    for (u32 i = 0; i < m_cameras.size(); ++i)
-        if (!m_cameras[i]->rendersToTexture) cams.push_back(m_cameras[i]);
+    m_visible = 0;
+    for (u32 i = 0; i < m_cameras.size(); ++i) {
+        Camera* cam = m_cameras[i];
+        if (!cam->rendersToTexture) {
+            cams.push_back(cam);
+            continue;
+        }
+        TexHandle t = renderTarget(cam->targetTexture);
+        if (!t) continue;
+        Node rt = assets().node(cam->targetTexture);
+        static const Key kW("m_Width"), kH("m_Height");
+        float w = (float)rt[kW].asInt(1), h = (float)rt[kH].asInt(1);
+        Color clear = cam->clearFlags == 2 ? cam->background : Color(0, 0, 0, 0);
+        rhi()->beginRenderTarget(t, clear);
+        drawCamera(cam, w / crab_max(h, 1.0f));
+        rhi()->endRenderTarget();
+    }
     std::sort(cams.begin(), cams.end(), camera_less);
     float aspect = (float)sw / (float)sh;
-    static std::vector<DrawItem> items;
-    m_visible = 0;
-    SpriteBatch& b = sprite_batch();
     for (u32 ci = 0; ci < cams.size(); ++ci) {
-        Camera* cam = cams[ci];
-        m_current = cam;
-        Mat4 vp = cam->viewProj(aspect);
-        Vec3 cp = cam->transform()->position();
-        float hh = cam->orthographicSize * 1.1f, hw = hh * aspect;
-        items.clear();
-        for (u32 i = 0; i < m_renderers.size(); ++i) {
-            Renderer* r = m_renderers[i];
-            if (!(cam->cullingMask & (1u << r->gameObject()->layer()))) continue;
-            Vec2 mn, mx;
-            if (r->getBounds(mn, mx)) {
-                if (mx.x < cp.x - hw || mn.x > cp.x + hw || mx.y < cp.y - hh || mn.y > cp.y + hh) continue;
-            }
-            DrawItem it;
-            it.r = r;
-            build_key(r, it.key);
-            items.push_back(it);
-        }
-        std::sort(items.begin(), items.end(), key_less);
-        b.begin(vp);
-        for (u32 i = 0; i < items.size(); ++i) items[i].r->draw(b);
-        b.end();
-        m_visible += (u32)items.size();
+        drawCamera(cams[ci], aspect);
+        for (u32 i = 0; i < m_posts.size(); ++i) m_posts[i].fn(m_posts[i].owner, cams[ci], sw, sh);
     }
     m_current = 0;
     if (m_overlay) m_overlay(sw, sh);
+}
+
+void RenderSystem::addCameraPost(int injectionPoint, CameraPostFn f, void* owner) {
+    removeCameraPost(f, owner);
+    CameraPost p;
+    p.point = injectionPoint;
+    p.fn = f;
+    p.owner = owner;
+    u32 at = 0;
+    while (at < m_posts.size() && m_posts[at].point <= injectionPoint) ++at;
+    m_posts.insert(m_posts.begin() + at, p);
+}
+
+void RenderSystem::removeCameraPost(CameraPostFn f, void* owner) {
+    for (u32 i = 0; i < m_posts.size(); ++i)
+        if (m_posts[i].fn == f && m_posts[i].owner == owner) {
+            m_posts.erase(m_posts.begin() + i);
+            return;
+        }
+}
+
+TexHandle RenderSystem::renderTarget(const ObjRef& renderTexture) {
+    if (renderTexture.isNull()) return INVALID_TEX;
+    s64 key = renderTexture.pathId * 64 + renderTexture.file;
+    std::map<s64, TexHandle>::iterator it = m_targets.find(key);
+    if (it != m_targets.end()) return it->second;
+    Node rt = assets().node(renderTexture);
+    static const Key kW("m_Width"), kH("m_Height");
+    TexHandle t = rhi()->createRenderTarget(rt[kW].asInt(0), rt[kH].asInt(0));
+    m_targets[key] = t;
+    return t;
 }
 
 void register_render_components() {
