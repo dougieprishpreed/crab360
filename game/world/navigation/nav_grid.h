@@ -1,6 +1,7 @@
-// NavMesh replacement: a walkability grid around the tracked target (the game builds a
-// runtime NavMesh around the player with NavMeshPlus), A* path queries and
-// NavMeshAgent / NavMeshObstacle components with the Unity API subset the game uses.
+// NavMesh replacement: a walkability grid over the default NavMeshSurface's volume, centred on the player's region
+// (the game's NearbyNavMeshGenerator rebuilds a NavMeshPlus navmesh there whenever the player changes region or a
+// rebuild is requested), A* path queries and NavMeshAgent / NavMeshObstacle components with the Unity API subset the
+// game uses.
 #ifndef CRAB_NAV_GRID_H
 #define CRAB_NAV_GRID_H
 
@@ -29,19 +30,15 @@ public:
     NavGrid();
     // grid parameters: cell size in world units and window size in cells
     void configure(float cellSize, int width, int height);
-    // rebuild the window around 'center' (called automatically by update when the target moves)
+    // rebuild the window around 'center'
     void rebuild(const Vec2& center);
-    void update();                       // called from NavigationSystem each frame
+    // without a NearbyNavMeshGenerator (tests): the window follows the map's tracked target
+    void update();
     void markDirty() { m_dirty = true; }
+    bool dirty() const { return m_dirty; }
     // NearbyNavMeshGenerator.NavMeshUpdated: after every rebuild
     Event0 OnNavMeshUpdated;
     bool valid() const { return m_built; }
-    // the point lies in the built window (the game's navmesh covers the simulated regions; the port's grid less)
-    bool covers(const Vec2& p) const {
-        if (!m_built) return false;
-        float x = (p.x - m_origin.x) / m_cell, y = (p.y - m_origin.y) / m_cell;
-        return x >= 0 && y >= 0 && x < (float)m_w && y < (float)m_h;
-    }
 
     int areaAt(const Vec2& p) const;     // NAV_AREA_NONE if outside / blocked
     bool isWalkable(const Vec2& p, u32 areaMask) const;
@@ -56,7 +53,11 @@ public:
     // NavMesh.FindClosestEdge (approximate: nearest non-walkable cell)
     bool findClosestEdge(const Vec2& p, u32 areaMask, NavHit& hit) const;
 
-    void addObstacle(NavMeshObstacle* o) { m_obstacles.push_back(o); m_dirty = true; }
+    void addObstacle(NavMeshObstacle* o) { m_obstacles.push_back(o); m_carveDirty = true; }
+    // obstacles that changed are carved again (the built areas stay)
+    void refreshCarving() {
+        if (m_built && m_carveDirty) carveObstacles();
+    }
     // NavMeshModifier sources are collected at build time, like the game's NavMeshSurface rebuilds (no rebuild on add)
     void addModifier(NavMeshModifier* m) { m_modifiers.push_back(m); }
     void removeModifier(NavMeshModifier* m);
@@ -82,13 +83,15 @@ private:
     Vec2 m_origin;
     Vec2 m_center;
     std::vector<u8> m_area;
+    std::vector<u8> m_base;              // m_area before the obstacles carve it
     std::vector<NavMeshObstacle*> m_obstacles;
     std::vector<NavMeshModifier*> m_modifiers;
     u32 m_layerMask;
     int m_defaultArea, m_agentTypeId;
     void collectModifierSources();
     void rasterizeArea(const Vec2& a, const Vec2& b, const Vec2& c, int area);
-    bool m_built, m_dirty;
+    void carveObstacles();
+    bool m_built, m_dirty, m_carveDirty;
     // A* scratch
     mutable std::vector<float> m_g;
     mutable std::vector<int> m_parent;
@@ -138,6 +141,9 @@ public:
     int agentTypeID, collectObjects;
     u32 layerMask;
     int useGeometry, defaultArea;
+    // the volume (CollectObjects.Volume) around the surface's position: x and z of the 3D box are the map's x and y
+    // (NavMeshPlus turns the surface onto the 2D plane)
+    Vec3 size, center;
 };
 
 class NavMeshAgent : public Component {

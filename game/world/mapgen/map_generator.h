@@ -9,6 +9,7 @@
 #include "../../../engine/tilemap/tilemap.h"
 #include "../../../engine/audio/ak_components.h"
 #include "seeds.h"
+#include "map_elements.h"
 #include <map>
 #include <set>
 
@@ -81,7 +82,9 @@ public:
     ERegionState state;
     ERegionState highestState;
     float timeLastRepopulated;
-    std::vector<Ref<GameObject> > mapElements;   // spawned elements owned by this region
+    std::vector<Ref<AMapElement> > mapElements;   // C#: _associatedMapElements
+    // C#: _inactiveMapElementDatas (owned): the elements of a region that stopped being simulated, to recreate them
+    std::vector<APersistentMapElementData*> _inactiveMapElementDatas;
     std::vector<Ref<BasicEnemyCharacter> > enemiesInRegion;
     std::vector<Ref<EdibleItem> > ediblesInRegion;
     bool hasBeenActivated() const { return highestState != RS_Inactive; }
@@ -101,21 +104,16 @@ public:
     void PopulateEmptyGridCells(std::vector<GridCellId>& gridCells, std::map<int, std::vector<GridCellId> >* terrainTypesInRegion,
                                 int optionalTerrainTypeToCheck = 0) const;
     // the region's map elements, for the spacing checks of new ones
-    void PopulateKnownElements(std::vector<Ref<GameObject> >& elements) const;
-    void AssociateMapElementToRegion(GameObject* mapElement) {
-        for (u32 i = 0; i < mapElements.size(); ++i)
-            if (mapElements[i].get() == mapElement) return;
-        mapElements.push_back(Ref<GameObject>(mapElement));
-    }
-    void UnassociateMapElementToRegion(GameObject* mapElement) {
-        for (u32 i = 0; i < mapElements.size(); ++i)
-            if (mapElements[i].get() == mapElement) { mapElements.erase(mapElements.begin() + i); return; }
-    }
+    void PopulateKnownElements(std::vector<Ref<AMapElement> >& elements) const;
+    // the element belongs to this region now (AssociatePOIToRegion, AssociateFoodSpawnerToRegion too)
+    void AssociateMapElementToRegion(AMapElement* mapElement);
+    void UnassociateMapElementToRegion(AMapElement* mapElement);
 private:
     void SetRegion_Active();
     void SetRegion_HighlySimulated();
     void SetRegion_LowlySimulated();
     void RecreateMapElements();
+    void ClearInactiveMapElementDatas();
     void RepopulateEnemiesInRegion();
     // enemies still in the region are returned (an active boss is killed); ones that walked into another simulated
     // region move there
@@ -169,6 +167,8 @@ public:
     // (Re)creates the map around the tracked player: synchronous initial generation.
     void RecreateMap(bool newSeed = true);
     void NukeExistingMap();
+    // every region unloaded without keeping its elements (they go back to their pools)
+    void NukeMapElements();
     bool IsMapInitialized() const { return m_isMapInitialized; }
     // The map follows this target (normally the player).  If unset the generator looks for
     // a WorldMapGridCellTrackable registered as the player.
@@ -192,7 +192,7 @@ public:
     Region* GetRegionFromGridCellId(const GridCellId& c, bool createIfNotExist) { return GetRegionFromRegionId(GetRegionIdFromGridCellId(c), createIfNotExist); }
     // the cells of the region and its 8 neighbours, and the map elements already in them
     void PopulateSurroundingAreasAndNearbyEmptyGridCells(const RegionId& currentRegionId, std::vector<GridCellId>& emptyGridCellsInOwnRegion,
-                                                         std::vector<Ref<GameObject> >& spawningRadiusElementsToAvoid, int optionalTerrainTypeToCheck = 0);
+                                                         std::vector<Ref<AMapElement> >& spawningRadiusElementsToAvoid, int optionalTerrainTypeToCheck = 0);
     RectInt GetGridCellsInsideRegionId(const RegionId& id) const;
     Vec2 GetWorldPosFromRegionId(const RegionId& id) const;
     void GetActiveRegions(std::vector<Region*>& out, ERegionState minState = RS_HighlySimulated);
@@ -241,9 +241,9 @@ public:
     int NumRegionsExplored() const { return (int)m_regionsExplored.size(); }
 
     // Register a spawned element with the region containing it (deactivated with the region)
-    void AssociateMapElementToRegion(GameObject* go, const Vec2& pos);
+    void AssociateMapElementToRegion(AMapElement* mapElement, const Vec2& pos);
     // the element leaves the region it was associated to (AMapElement.AssociatedRegion)
-    void UnassociateMapElementToRegion(GameObject* go);
+    void UnassociateMapElementToRegion(AMapElement* mapElement);
     // MapElementsMappings.GetMapElement: the prefab of an EMapElement (null if unmapped)
     ObjRef GetMapElementPrefab(int mapElement) const;
     // MapElementsMappings.TryGetMushroomPrefab: the EdibleMushroom prefab of a variant (null if unmapped)
@@ -294,7 +294,7 @@ public:
     SeedIndexRandom& EmptyNestSeedDrivenRandomValue() { return m_emptyNestRandom; }
     // the cell and every cell within the radius share its terrain type (BurrowHunter digs only there)
     bool IsSurroundedByCorrectTerrainTypes(const GridCellId& c, float radiusSurrounding) const;
-    static bool IsFarEnoughAwayFromOtherSpawnedElementsInRegion(const GridCellId& c, const std::vector<Ref<GameObject> >& otherSpawnedElements,
+    static bool IsFarEnoughAwayFromOtherSpawnedElementsInRegion(const GridCellId& c, const std::vector<Ref<AMapElement> >& otherSpawnedElements,
                                                                 float spaceNeeded);
 private:
     bool CanCreateTileDecorationOfOverlaySizeAtGridCell(const GridCellId& topLeft, int width, int height) const;
@@ -304,8 +304,9 @@ private:
     void ClearPotentialRadiusOfGridSquares(const GridCellId& origin, std::vector<GridCellId>& gridCells, float radiusSurrounding) const;
     void CellRangeAround(const GridCellId& origin, float radius, GridCellId& min, GridCellId& max) const;
     ObjRef GetFoodSpawnerPrefabAtGridCell(const GridCellId& c) const;
-    GameObject* CreateFoodSpawner(const GridCellId& c, const ObjRef& prefab);
-    GameObject* SpawnMapElementInstance(const ObjRef& prefab, const Vec2& pos, Transform* parent);
+    AMapElement* CreateFoodSpawner(const GridCellId& c, const ObjRef& prefab);
+    // SpawningPoolManager.GetInstance<AMapElement> at the position
+    AMapElement* SpawnMapElementInstance(const ObjRef& prefab, const Vec2& pos, Transform* parent);
     // the spawned enemy's additional map elements; a wild boss also starts as one
     static void OnSpawnedRegularEnemy(Component* listener, BasicEnemyCharacter* enemyCharacter);
     static void OnSpawnedWildBoss(Component* listener, BasicEnemyCharacter* enemyCharacter);
@@ -375,7 +376,7 @@ private:
     std::vector<float> m_reusableEnemyRankWeights, m_reusableEnemyTypeWeights;
     std::vector<GridCellId> m_reusableCells;                        // _reusableGridCells
     std::map<int, std::vector<GridCellId> > m_reusableTerrainTypesInRegion;
-    std::vector<Ref<GameObject> > m_reusableSpawnedElements;        // known elements of the region and its neighbours
+    std::vector<Ref<AMapElement> > m_reusableSpawnedElements;        // known elements of the region and its neighbours
     float m_poiPityTimerSpawnChanceBuff;
     Ref<Transform> m_target;
     mutable HashMap<u64, int> m_depthCache;

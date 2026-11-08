@@ -392,7 +392,7 @@ void EdibleMushroom::onEnable() {
     if (GameObject* root = _interactableRoot.get()) root->setActive(false);
     MapGenerator* map = MapGenerator::instance();
     if (!map) return;
-    map->AssociateMapElementToRegion(gameObject(), transform()->position2());
+    map->AssociateMapElementToRegion(this, transform()->position2());
     MushroomManager* mm = MushroomManager::instance();
     if (!mm) return;
     // C#-ok: ListExtensions.AddIfNotExists (RegisterMushroom)
@@ -401,7 +401,7 @@ void EdibleMushroom::onEnable() {
 }
 
 void EdibleMushroom::onDisable() {
-    if (MapGenerator* map = MapGenerator::instance()) map->UnassociateMapElementToRegion(gameObject());
+    if (MapGenerator* map = MapGenerator::instance()) map->UnassociateMapElementToRegion(this);
     // C#-ok: List.Remove (UnregisterMushroom)
     if (MushroomManager* mm = MushroomManager::instance()) mm->UnregisterMushroom(this);
 }
@@ -423,7 +423,7 @@ void EdibleMushroom::InteractWithPlayer() {
     if (!c || !c->typeInfo()->isA(&::crab::EdibleItemConsumer::s_type)) return;
     static_cast< ::crab::EdibleItemConsumer*>(c)->StartConsumingMushroom(_variant);
     if (_startEatingSfx.valid()) _startEatingSfx.post(p->gameObject());
-    if (MapGenerator* map = MapGenerator::instance()) map->UnassociateMapElementToRegion(gameObject());
+    if (MapGenerator* map = MapGenerator::instance()) map->UnassociateMapElementToRegion(this);
     return_to_spawning_pool(this);
 }
 
@@ -439,6 +439,20 @@ void EdibleMushroom::RefreshMushroomTracking() {
 void EdibleMushroom::RegisterTracking() { UnregisterTracking(); }
 
 void EdibleMushroom::UnregisterTracking() { _mushroomRegistrationId = 0; }
+
+APersistentMapElementData* EdibleMushroom::GenerateMapElementData() {
+    return new EdibleMushroom_PersistentData(transform(), _variant, _hasBeenIdentified);
+}
+
+ObjRef EdibleMushroom_PersistentData::GetAssociatedPrefab() const {
+    MapGenerator* map = MapGenerator::instance();
+    return map ? map->TryGetMushroomPrefab(Variant) : ObjRef();
+}
+
+void EdibleMushroom_PersistentData::DoRegenerateMapElement(AMapElement* mapElement) {
+    if (mapElement && mapElement->typeInfo()->isA(&EdibleMushroom::s_type))
+        static_cast<EdibleMushroom*>(mapElement)->InitializeFromMapElementData(HasBeenIdentified);
+}
 
 void EdibleMushroom::OnReturnedBackToSpawningPool() {
     _hasBeenIdentified = false;

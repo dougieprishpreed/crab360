@@ -324,6 +324,8 @@ public:
 };
 
 // ======================================================================= the POIs
+class PointOfInterest_PersistentData;
+
 class APointOfInterest : public AMapElement {
     CRAB_DECLARE_COMPONENT(APointOfInterest)
 public:
@@ -341,6 +343,13 @@ public:
     bool IsUsed;
     void OnReturnedBackToSpawningPool();
     void OnPulledFromSpawningPool();
+    // C#: get_PoiSpecificData (a boxed value: false when there is none)
+    virtual bool PoiSpecificData(int& data) const {
+        (void)data;
+        return false;
+    }
+    APersistentMapElementData* GenerateMapElementData();
+    virtual void InitializeFromMapElementData(const PointOfInterest_PersistentData& mapElementPersistentData) = 0;
 protected:
     void SetIsPlayingSFX(bool isPlaying);
     void RegisterTracking();
@@ -352,6 +361,23 @@ protected:
     bool _isPlayingSfx;
     u32 _poiRegistrationId;
     bool m_hooked;
+};
+
+// World.POIs.PointOfInterest_PersistentData: the POI type, whether it was used, its own state
+class PointOfInterest_PersistentData : public APersistentMapElementData {
+public:
+    PointOfInterest_PersistentData(Transform* transform, int pointOfInterest, bool isUsed, bool hasPoiSpecificData, int poiSpecificData)
+        : APersistentMapElementData(transform), PointOfInterest(pointOfInterest), IsUsed(isUsed), HasPoiSpecificData(hasPoiSpecificData),
+          PoiSpecificData(poiSpecificData) {}
+    int MapElement() const { return 40; }        // EMapElement.PointOfInterest
+    const char* TypeName() const { return "PointOfInterest_PersistentData"; }
+    int PointOfInterest;
+    bool IsUsed;
+    bool HasPoiSpecificData;
+    int PoiSpecificData;
+protected:
+    ObjRef GetAssociatedPrefab() const;
+    void DoRegenerateMapElement(AMapElement* mapElement);
 };
 
 // C#: AInteractablePoi<TPoiData> (the data asset is the subclass's)
@@ -373,7 +399,7 @@ public:
     void InteractWithPlayer();
     Component* InteractableComponent() { return this; }
     // the used state of a regenerated POI (map persistence)
-    void InitializeFromMapElementData(bool isUsed);
+    void InitializeFromMapElementData(const PointOfInterest_PersistentData& mapElementPersistentData);
 protected:
     virtual void GetChoiceData(std::vector<APointOfInterestChoiceData*>& choices) = 0;
     virtual void OnPoiUsed(int poi, APointOfInterestChoiceData* choice);
@@ -415,9 +441,12 @@ public:
     void load(LoadContext& ctx, const Node& d);
     int PoiType() const { return Poi_CalendarStone; }
     void OnReturnedBackToSpawningPool();
-    // C#: get_PoiSpecificData
     bool IsWishForSummer() const { return _isWishForSummer; }
-    void InitializeFromMapElementData(bool isUsed, bool isWishForSummer);
+    bool PoiSpecificData(int& data) const {
+        data = _isWishForSummer;
+        return true;
+    }
+    void InitializeFromMapElementData(const PointOfInterest_PersistentData& mapElementPersistentData);
 protected:
     void GetChoiceData(std::vector<APointOfInterestChoiceData*>& choices);
     void OnPoiUsed(int poi, APointOfInterestChoiceData* choice);
@@ -476,6 +505,11 @@ public:
     void update();
     int updateFlags() const { return WANT_UPDATE; }
     int PoiType() const { return Poi_EmptyNest; }
+    bool PoiSpecificData(int& data) const {
+        data = _visualState;
+        return true;
+    }
+    void InitializeFromMapElementData(const PointOfInterest_PersistentData& mapElementPersistentData);
     void OnPulledFromSpawningPool();
     void OnReturnedBackToSpawningPool();
 protected:
@@ -534,8 +568,12 @@ public:
     void load(LoadContext& ctx, const Node& d);
     int PoiType() const { return Poi_Oasis; }
     void onTriggerEnter2D(Collider2D* other);
-    // C#: get_PoiSpecificData
     bool HasSpawnedFood() const { return _hasSpawnedFood; }
+    bool PoiSpecificData(int& data) const {
+        data = _hasSpawnedFood;
+        return true;
+    }
+    void InitializeFromMapElementData(const PointOfInterest_PersistentData& mapElementPersistentData);
 protected:
     void GetChoiceData(std::vector<APointOfInterestChoiceData*>& choices);
 private:

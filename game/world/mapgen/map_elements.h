@@ -9,8 +9,31 @@ namespace crab {
 class SpriteRenderer;
 class Animator;
 class Region;
+class AMapElement;
 
-// World.MapGeneration.AMapElement
+// World.MapGeneration.APersistentMapElementData and AMapElementPersistentData<TMapElement>: what a region keeps of an
+// element it sends back to its pool when it stops being simulated, to bring the element back as it was
+class APersistentMapElementData {
+public:
+    explicit APersistentMapElementData(Transform* transform);
+    virtual ~APersistentMapElementData() {}
+    virtual int MapElement() const = 0;
+    // C#-ok: GetType().Name (the mirage keeps its real element's data type)
+    virtual const char* TypeName() const = 0;
+    Transform* ParentTransform() const { return m_parentTransform.get(); }
+    const Vec2& Position() const { return m_position; }
+    // an instance of the prefab from its pool, at the saved place, given the data back (0 without a prefab)
+    AMapElement* RegenerateMapElement();
+protected:
+    // MapElementsMappings.GetMapElement(MapElement)
+    virtual ObjRef GetAssociatedPrefab() const;
+    virtual void DoRegenerateMapElement(AMapElement* mapElement) = 0;
+private:
+    Ref<Transform> m_parentTransform;
+    Vec2 m_position;
+};
+
+// World.MapGeneration.AMapElement (and IMapElement)
 class AMapElement : public Component, public ISpawningPoolBehaviour {
     CRAB_DECLARE_COMPONENT(AMapElement)
 public:
@@ -22,11 +45,10 @@ public:
     // ISpawningPoolBehaviour
     virtual void OnPulledFromSpawningPool() {}
     virtual void OnReturnedBackToSpawningPool() {}
-    // the map generator placed this object (from the prefab's component prefabRef): tell its map elements
-    static void NotifyPulledFromSpawningPool(GameObject* go, const ObjRef& prefabRef);
-    // only told when the prefab reference is this script's own (the pool tells the referenced component; a Mirage on
-    // a placed food spawner stays idle)
-    virtual const char* PooledOnlyAsScript() const { return 0; }
+    // IMapElement.GenerateMapElementData (the caller owns it; 0 if there is nothing to keep)
+    virtual APersistentMapElementData* GenerateMapElementData() = 0;
+    // IMapElement.AssociateToRegion
+    void AssociateToRegion(Region* region) { AssociatedRegion = region; }
     // RadiusOfSpaceToNextObjectNeeded of a not yet spawned prefab (the getter of its class, from its serialized data)
     static float PrefabRadiusOfSpaceToNextObjectNeeded(const ObjRef& prefab);
     Region* AssociatedRegion;
@@ -42,8 +64,20 @@ public:
     void load(LoadContext& ctx, const Node& d);
     float RadiusOfSpaceToNextObjectNeeded() const { return 3.0f; }
     bool CanBeRemovedByBramble() const { return false; }
+    APersistentMapElementData* GenerateMapElementData();
 private:
     int _mapElementType;
+};
+
+// World.MapGeneration.MapElements.EmptyMapElement_PersistentData
+class EmptyMapElement_PersistentData : public APersistentMapElementData {
+public:
+    EmptyMapElement_PersistentData(Transform* transform, int terrainType) : APersistentMapElementData(transform), EmptyMapElementType(terrainType) {}
+    int MapElement() const { return EmptyMapElementType; }
+    const char* TypeName() const { return "EmptyMapElement_PersistentData"; }
+    int EmptyMapElementType;
+protected:
+    void DoRegenerateMapElement(AMapElement*) {}
 };
 
 // World.MapGeneration.MapElements.DecorativeMapElementColourPalette
@@ -68,6 +102,7 @@ public:
     void OnPulledFromSpawningPool();
     void OnReturnedBackToSpawningPool() { _tintColourIndex = -1; }
     int TintColourIndex() const { return _tintColourIndex; }
+    APersistentMapElementData* GenerateMapElementData();
     void InitializeFromMapElementData(int tintColourIndex);
 private:
     float _radiusOfObject;
@@ -76,6 +111,19 @@ private:
     SpriteRenderer* _spriteRenderer;
     DecorativeMapElementColourPalette* _colourPalette;
     int _tintColourIndex;
+};
+
+// World.MapGeneration.MapElements.DecorativeMapElement_PersistentData: its kind and tint
+class DecorativeMapElement_PersistentData : public APersistentMapElementData {
+public:
+    DecorativeMapElement_PersistentData(Transform* transform, int decorativeMapElementType, int decorativeMapElementColourIndex)
+        : APersistentMapElementData(transform), DecorativeMapElementType(decorativeMapElementType),
+          DecorativeMapElementColourIndex(decorativeMapElementColourIndex) {}
+    int MapElement() const { return DecorativeMapElementType; }
+    const char* TypeName() const { return "DecorativeMapElement_PersistentData"; }
+    int DecorativeMapElementType, DecorativeMapElementColourIndex;
+protected:
+    void DoRegenerateMapElement(AMapElement* mapElement);
 };
 
 // Shrubs and grass rustle while characters walk through them

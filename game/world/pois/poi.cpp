@@ -727,8 +727,26 @@ void AInteractablePoi::OnPoiUsed(int, APointOfInterestChoiceData*) {
     m_onInteractStateChanged.invoke(this);
 }
 
-void AInteractablePoi::InitializeFromMapElementData(bool isUsed) {
-    IsUsed = isUsed;
+APersistentMapElementData* APointOfInterest::GenerateMapElementData() {
+    int specific = 0;
+    bool hasSpecific = PoiSpecificData(specific);
+    return new PointOfInterest_PersistentData(transform(), PoiType(), IsUsed, hasSpecific, specific);
+}
+
+ObjRef PointOfInterest_PersistentData::GetAssociatedPrefab() const {
+    const PoiMappingData* mapping = 0;
+    PoiMappings* mappings = PoiMappings::Instance();
+    if (!mappings || !mappings->TryGetPoiMapping(PointOfInterest, mapping) || !mapping) return ObjRef();
+    return mapping->_prefab;
+}
+
+void PointOfInterest_PersistentData::DoRegenerateMapElement(AMapElement* mapElement) {
+    if (mapElement && mapElement->typeInfo()->isA(&APointOfInterest::s_type))
+        static_cast<APointOfInterest*>(mapElement)->InitializeFromMapElementData(*this);
+}
+
+void AInteractablePoi::InitializeFromMapElementData(const PointOfInterest_PersistentData& data) {
+    IsUsed = data.IsUsed;
     if (_animator) _animator->setBool(POI_USED_ANIM_HASH, IsUsed);
     SetIsPlayingSFX(!IsUsed);
     if (!IsUsed) RegisterTracking();
@@ -847,11 +865,10 @@ void CalendarStone_Poi::OnReturnedBackToSpawningPool() {
     if (_usedShadowRoot) _usedShadowRoot->setActive(false);
 }
 
-void CalendarStone_Poi::InitializeFromMapElementData(bool isUsed, bool isWishForSummer) {
-    // C#-ok: PoiSpecificData (isWishForSummer)
-    AInteractablePoi::InitializeFromMapElementData(isUsed);
-    if (!IsUsed) return;
-    _isWishForSummer = isWishForSummer;
+void CalendarStone_Poi::InitializeFromMapElementData(const PointOfInterest_PersistentData& data) {
+    AInteractablePoi::InitializeFromMapElementData(data);
+    if (!IsUsed || !data.HasPoiSpecificData) return;
+    _isWishForSummer = data.PoiSpecificData != 0;
     ShowShadow();
 }
 
@@ -1169,6 +1186,18 @@ void EmptyNest_Poi::OnPulledFromSpawningPool() {
     if (_animator) _animator->setInteger(STATE_ANIM_HASH, _visualState);
 }
 
+// the nest's look comes back: the egg stays cracked (crack level 3) or whole
+void EmptyNest_Poi::InitializeFromMapElementData(const PointOfInterest_PersistentData& data) {
+    AInteractablePoi::InitializeFromMapElementData(data);
+    StopCrackCoroutine();
+    _isAggroed = false;
+    if (!data.HasPoiSpecificData) return;
+    _visualState = data.PoiSpecificData;
+    if (!_animator) return;
+    _animator->setInteger(STATE_ANIM_HASH, _visualState);
+    _animator->setFloat(CRACK_LEVEL_ANIM_HASH, _visualState == State_Cracked ? 3.0f : 0.0f);
+}
+
 void EmptyNest_Poi::OnReturnedBackToSpawningPool() {
     AInteractablePoi::OnReturnedBackToSpawningPool();
     StopCrackCoroutine();
@@ -1242,6 +1271,11 @@ void Oasis_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>& c) {
 }
 
 // the oasis's food comes out the first time the player walks in
+void Oasis_Poi::InitializeFromMapElementData(const PointOfInterest_PersistentData& data) {
+    AInteractablePoi::InitializeFromMapElementData(data);
+    if (data.HasPoiSpecificData) _hasSpawnedFood = data.PoiSpecificData != 0;
+}
+
 void Oasis_Poi::onTriggerEnter2D(Collider2D* other) {
     if (_hasSpawnedFood || !other || !other->getComponent<PlayerCharacter>()) return;
     _hasSpawnedFood = true;

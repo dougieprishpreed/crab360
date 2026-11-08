@@ -19,11 +19,10 @@ public:
     Mirage()
         : _realMapElement(0), _physicalcollider(0), _miragePlayerTriggerCollider(0), _mirageEnemyTriggerCollider(0), _navMeshObstacle(0),
           _hasSwappedMaterials(false), m_isMirageEnabled(false), m_hasFadeStartTime(false), _fadeStartTime(0), _lastSetFadeStrength(0),
-          m_bound(false), m_pulled(false) {}
+          m_bound(false) {}
     void load(LoadContext& ctx, const Node& d);
     void awake();
     void onDestroy();
-    void onEnable();
     void onDisable();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
@@ -38,7 +37,8 @@ public:
     void OnTriggerEnter_Mirage(Collider2D* other);
     void OnPulledFromSpawningPool();
     void OnReturnedBackToSpawningPool();
-    const char* PooledOnlyAsScript() const { return "World.Biomes.Mirage"; }
+    // the real element's data, wrapped (a mirage isn't regenerated: Mirage_FakePersistentData finds no prefab)
+    APersistentMapElementData* GenerateMapElementData();
 
 private:
     void OnPlayerRecoveredFromSeeingMirages();
@@ -59,7 +59,21 @@ private:
     float _fadeStartTime;
     float _lastSetFadeStrength;
     bool m_bound;
-    bool m_pulled;      // out of its pool: a region showing it again starts it again (the game respawns it from its data)
+};
+
+// World.Biomes.Mirage_FakePersistentData
+class Mirage_FakePersistentData : public APersistentMapElementData {
+public:
+    Mirage_FakePersistentData(Transform* transform, const char* realMapElementType, APersistentMapElementData* realMapElementPersistentData)
+        : APersistentMapElementData(transform), RealMapElementType(realMapElementType), RealMapElementPersistentData(realMapElementPersistentData) {}
+    ~Mirage_FakePersistentData() { delete RealMapElementPersistentData; }
+    int MapElement() const { return 1; }         // EMapElement.Mirage
+    const char* TypeName() const { return "Mirage_FakePersistentData"; }
+    const char* RealMapElementType;
+    APersistentMapElementData* RealMapElementPersistentData;
+protected:
+    ObjRef GetAssociatedPrefab() const;
+    void DoRegenerateMapElement(AMapElement*) {}
 };
 
 } // namespace crab

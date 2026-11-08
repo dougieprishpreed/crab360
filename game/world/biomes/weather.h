@@ -11,6 +11,8 @@
 #include "../mapgen/map_generator.h"
 #include "../camera/combat_camera.h"
 #include <float.h>
+#include <map>
+#include <string>
 #include <string.h>
 
 namespace crab {
@@ -137,6 +139,8 @@ public:
     bool TrySpawnMirage();
     const std::vector<Ref<Mirage> >& ActiveMirages() const { return _activeMirages; }
     void UnregisterMirage(Mirage* mirage);
+    // the mirage prefab whose real element has the type (cached)
+    ObjRef FetchMirageUnderlyingPrefab(const char* realMapElementType);
     // how near the player has to come to a mirage: _mirageRevealBaseDistance by the senses and heat adaptation curves
     float MirageRevealDistance(float senses, float heatAdaptation) const;
 
@@ -160,7 +164,7 @@ private:
     void FindPotentialSpawningPointsForMirage(const ObjRef& miragePrefab);
     void FindPotentialSpawningPointsForMirageInRegion(const RegionId& regionId, const Bounds& cameraBounds,
                                                      std::vector<GridCellId>& emptyGridCellsInNeighbouringRegions,
-                                                     std::vector<Ref<GameObject> >& spawningRadiusElementsToAvoid, float spawningRadius);
+                                                     std::vector<Ref<AMapElement> >& spawningRadiusElementsToAvoid, float spawningRadius);
     static void DrawBiomePass(void* owner, Camera* cam, int screenW, int screenH);
     void OnMapReady();
     void InitializeCachedTerrainDepthToOpacity();
@@ -234,6 +238,7 @@ private:
     float _timePassedSinceLastSplishSplash, _timePassedSinceLastSizzling;
     bool m_postBound;
     std::vector<Ref<Mirage> > _activeMirages;
+    std::map<std::string, ObjRef> _mirageUnderlyingPrefabs;
     std::vector<GridCellId> _reusableSpawningPointsForMirage;
 };
 

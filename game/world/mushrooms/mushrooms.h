@@ -397,6 +397,8 @@ public:
     // AMapElement
     float RadiusOfSpaceToNextObjectNeeded() const;
     bool CanBeRemovedByBramble() const { return true; }
+    APersistentMapElementData* GenerateMapElementData();
+    void InitializeFromMapElementData(bool hasBeenIdentified) { _hasBeenIdentified = hasBeenIdentified; }
     void OnReturnedBackToSpawningPool();
     // IPlayerInteractable
     bool CanInteract() const { return true; }
@@ -415,6 +417,20 @@ private:
     Ref<GameObject> _interactableRoot;
     Event1<IPlayerInteractable*> m_onInteractStateChanged;
     u32 _mushroomRegistrationId;
+};
+
+// World.Mushrooms.EdibleMushroom_PersistentData: the variant and whether the player looked at it already
+class EdibleMushroom_PersistentData : public APersistentMapElementData {
+public:
+    EdibleMushroom_PersistentData(Transform* transform, int variant, bool hasBeenIdentified)
+        : APersistentMapElementData(transform), Variant(variant), HasBeenIdentified(hasBeenIdentified) {}
+    int MapElement() const { return 31; }        // EMapElement.Mushroom
+    const char* TypeName() const { return "EdibleMushroom_PersistentData"; }
+    int Variant;
+    bool HasBeenIdentified;
+protected:
+    ObjRef GetAssociatedPrefab() const;
+    void DoRegenerateMapElement(AMapElement* mapElement);
 };
 
 } // namespace crab

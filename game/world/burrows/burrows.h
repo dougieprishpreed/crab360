@@ -52,8 +52,8 @@ public:
     void EvictAndDecay(bool closedWithBeakLong);
     void RefreshVisualDecayLevel(bool force);
     float DecayPercentage() const { return _decayPercentage; }
-    // BurrowMapElement_PersistentData: the decay (PENDING mapgen: MapGenerator's map element persistence hands it over)
-    float GenerateMapElementData() const { return _decayPercentage; }
+    // the decay is kept (BurrowMapElement_PersistentData)
+    APersistentMapElementData* GenerateMapElementData();
     void InitializeFromMapElementData(float decayPercentage);
     void OnReturnedBackToSpawningPool();
     void OnPulledFromSpawningPool() {}
@@ -85,6 +85,17 @@ private:
     Event1<IPlayerInteractable*> m_onInteractStateChanged;
     TemperatureChangerData* _temperatureChangerData;
     int _temperatureCloakingPriority;
+};
+
+// World.Burrows.BurrowMapElement_PersistentData
+class BurrowMapElement_PersistentData : public APersistentMapElementData {
+public:
+    BurrowMapElement_PersistentData(Transform* transform, float decayPercentage) : APersistentMapElementData(transform), DecayPercentage(decayPercentage) {}
+    int MapElement() const { return 150; }       // EMapElement.Burrow
+    const char* TypeName() const { return "BurrowMapElement_PersistentData"; }
+    float DecayPercentage;
+protected:
+    void DoRegenerateMapElement(AMapElement* mapElement);
 };
 
 class BurrowManager : public Singleton<BurrowManager> {

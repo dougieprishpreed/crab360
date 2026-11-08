@@ -61,12 +61,12 @@ void Burrow::onEnable() {
     if (_decayTimerRoot.valid()) _decayTimerRoot->setActive(false);
     SetDecayLevel(0);
     // C#-ok: GetRegionIdFromGridCellId, _associatedMapElements (MapGenerator::AssociateMapElementToRegion)
-    if (MapGenerator* map = MapGenerator::instance()) map->AssociateMapElementToRegion(gameObject(), transform()->position2());
+    if (MapGenerator* map = MapGenerator::instance()) map->AssociateMapElementToRegion(this, transform()->position2());
 }
 
 void Burrow::onDisable() {
     if (BurrowManager* bm = BurrowManager::instance()) bm->UnregisterBurrow(this);
-    if (MapGenerator* map = MapGenerator::instance()) map->UnassociateMapElementToRegion(gameObject());
+    if (MapGenerator* map = MapGenerator::instance()) map->UnassociateMapElementToRegion(this);
 }
 
 void Burrow::onDestroy() {
@@ -157,6 +157,13 @@ void Burrow::InteractWithPlayer() {
         return;
     }
     RegisterOccupyingCharacter(p);
+}
+
+APersistentMapElementData* Burrow::GenerateMapElementData() { return new BurrowMapElement_PersistentData(transform(), _decayPercentage); }
+
+// C#: DoRegenerateMapElement (the same as InitializeFromMapElementData)
+void BurrowMapElement_PersistentData::DoRegenerateMapElement(AMapElement* mapElement) {
+    if (mapElement && mapElement->typeInfo()->isA(&Burrow::s_type)) static_cast<Burrow*>(mapElement)->InitializeFromMapElementData(DecayPercentage);
 }
 
 void Burrow::InitializeFromMapElementData(float decayPercentage) {
@@ -502,7 +509,7 @@ Burrow* BurrowHunter::AddAdditionalMapElements(BasicEnemyCharacter* associatedCh
     WorldMapGridCellTrackable* t = associatedCharacter ? associatedCharacter->GridCellTrackable() : 0;
     if (!t) return 0;
     // C#: ListBasedSpawningPool lists (reused, returned at the end)
-    std::vector<Ref<GameObject> > clearRadii;
+    std::vector<Ref<AMapElement> > clearRadii;
     std::vector<GridCellId> cells;
     map->PopulateSurroundingAreasAndNearbyEmptyGridCells(t->CurrentRegionId(), cells, clearRadii);
     _mostRecentGridCellIdBeforeSorting = t->CurrentGridCellId();

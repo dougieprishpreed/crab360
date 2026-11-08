@@ -751,7 +751,7 @@ EdibleMushroom* FoodSpawningHelpers::CreateMushroom(int mushroomVariant, const V
     Vec3 position(worldPos.x, worldPos.y, 0);
     EdibleMushroom* mushroom = pool->GetInstance<EdibleMushroom>(prefab, 0, &position);
     if (!mushroom || !mg) return mushroom;
-    mg->AssociateMapElementToRegion(mushroom->gameObject(), mushroom->transform()->position2());
+    mg->AssociateMapElementToRegion(mushroom, mushroom->transform()->position2());
     return mushroom;
 }
 
@@ -904,18 +904,23 @@ void FoodSpawner::OnFoodFullyConsumed(BasicFood* food) {
     _timePassedSinceLastSpawningFood = 0;
 }
 
-FoodSpawner::PersistentData FoodSpawner::GenerateMapElementData() const {
-    PersistentData data;
-    data.FoodSpawnerType = _foodSpawnerType;
-    data.FoodRemainingToSpawn = FoodRemainingToSpawn;
-    data.NumFoodToSpawnConcurrently = _numFoodToSpawnConcurrently;
-    data.FoodThatTreeCanSpawnInLifetime = _foodThatTreeCanSpawnInLifetime;
-    data.FoodSpawningTime = _foodSpawningTime;
-    data.MaxPossibleChargeTime = _maxPossibleChargeTime;
+APersistentMapElementData* FoodSpawner::GenerateMapElementData() {
+    FoodSpawner_PersistentData* data = new FoodSpawner_PersistentData(transform());
+    data->FoodSpawnerType = _foodSpawnerType;
+    data->FoodRemainingToSpawn = FoodRemainingToSpawn;
+    data->NumFoodToSpawnConcurrently = _numFoodToSpawnConcurrently;
+    data->FoodThatTreeCanSpawnInLifetime = _foodThatTreeCanSpawnInLifetime;
+    data->FoodSpawningTime = _foodSpawningTime;
+    data->MaxPossibleChargeTime = _maxPossibleChargeTime;
     return data;
 }
 
-void FoodSpawner::InitializeFromMapElementData(const PersistentData& data) {
+void FoodSpawner_PersistentData::DoRegenerateMapElement(AMapElement* mapElement) {
+    if (mapElement && mapElement->typeInfo()->isA(&FoodSpawner::s_type))
+        static_cast<FoodSpawner*>(mapElement)->InitializeFromMapElementData(*this);
+}
+
+void FoodSpawner::InitializeFromMapElementData(const FoodSpawner_PersistentData& data) {
     FoodRemainingToSpawn = data.FoodRemainingToSpawn;
     _numFoodToSpawnConcurrently = data.NumFoodToSpawnConcurrently;
     _foodThatTreeCanSpawnInLifetime = data.FoodThatTreeCanSpawnInLifetime;

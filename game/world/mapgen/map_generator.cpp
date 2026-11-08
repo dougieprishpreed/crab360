@@ -521,11 +521,11 @@ void MapGenerator::DoTerraform(const TerraformPatternData* pattern, const GridCe
         Region* r = GetRegionFromRegionId(regions[ri], false);
         if (!r) continue;
         for (int i = (int)r->mapElements.size() - 1; i >= 0; --i) {
-            GameObject* go = r->mapElements[i].get();
-            if (!go) continue;
-            AMapElement* me = go->getComponent<AMapElement>();
-            float radius = me ? me->RadiusOfSpaceToNextObjectNeeded() : 0.0f;
-            Vec2 p = go->transform()->position2();
+            if (i >= (int)r->mapElements.size()) continue;
+            AMapElement* me = r->mapElements[i].get();
+            if (!me) continue;
+            float radius = me->RadiusOfSpaceToNextObjectNeeded();
+            Vec2 p = me->transform()->position2();
             GridCellId lo = GetGridCellIdFromWorldPos(p + Vec2(-k, -k) * radius), hi = GetGridCellIdFromWorldPos(p + Vec2(k, k) * radius);
             bool inside = false;
             const GridCellId corners[4] = { lo, hi, GridCellId(lo.X, hi.Y), GridCellId(hi.X, lo.Y) };
@@ -533,8 +533,7 @@ void MapGenerator::DoTerraform(const TerraformPatternData* pattern, const GridCe
                 inside = bottomLeft.X <= corners[q].X && corners[q].X <= topRight.X && bottomLeft.Y <= corners[q].Y && corners[q].Y <= topRight.Y;
             if (!inside) continue;
             r->mapElements.erase(r->mapElements.begin() + i);
-            if (me) return_to_spawning_pool(me);
-            else world().destroy(go);
+            return_to_spawning_pool(me);
         }
     }
     for (int x = bottomLeft.X - 1; x <= topRight.X + 1; ++x)
@@ -562,8 +561,8 @@ void MapGenerator::ClearOverlaysAndBorders(const GridCellId& gridCellId) {
 // them) the elements go and the navmesh is rebuilt
 class DestroyMapElementsTask : public Task {
 public:
-    DestroyMapElementsTask(MapGenerator* mg, const std::vector<GameObject*>& elements, const ObjRef& vfx) : m_mg(mg), m_wait(0.3f), m_started(false) {
-        for (u32 i = 0; i < elements.size(); ++i) m_elements.push_back(Ref<GameObject>(elements[i]));
+    DestroyMapElementsTask(MapGenerator* mg, const std::vector<AMapElement*>& elements, const ObjRef& vfx) : m_mg(mg), m_wait(0.3f), m_started(false) {
+        for (u32 i = 0; i < elements.size(); ++i) m_elements.push_back(Ref<AMapElement>(elements[i]));
         spawnDust(vfx);
     }
     bool step(float dt) {
@@ -572,15 +571,11 @@ public:
         if (m_wait > 0) return false;
         MapGenerator* mg = m_mg.get();
         for (u32 i = 0; i < m_elements.size(); ++i) {
-            GameObject* go = m_elements[i].get();
-            if (!go) continue;
-            if (mg) {
-                Region* r = mg->GetRegionFromWorldPos(go->transform()->position2());
-                if (r)
-                    for (u32 k = 0; k < r->mapElements.size(); ++k)
-                        if (r->mapElements[k].get() == go) { r->mapElements.erase(r->mapElements.begin() + k); break; }
-            }
-            world().destroy(go);
+            AMapElement* e = m_elements[i].get();
+            if (!e) continue;
+            if (mg)
+                if (Region* r = mg->GetRegionFromWorldPos(e->transform()->position2())) r->UnassociateMapElementToRegion(e);
+            return_to_spawning_pool(e);
         }
         WorldEvents::RequestRebuildNavMesh.invoke();
         return true;
@@ -593,11 +588,10 @@ private:
         std::set<GridCellId> done;
         const float k = 0.70710678f;
         for (u32 i = 0; i < m_elements.size(); ++i) {
-            GameObject* go = m_elements[i].get();
-            if (!go) continue;
-            AMapElement* me = go->getComponent<AMapElement>();
-            float r = me ? me->RadiusOfSpaceToNextObjectNeeded() : 0.0f;
-            Vec2 p = go->transform()->position2();
+            AMapElement* me = m_elements[i].get();
+            if (!me) continue;
+            float r = me->RadiusOfSpaceToNextObjectNeeded();
+            Vec2 p = me->transform()->position2();
             GridCellId lo = mg->GetGridCellIdFromWorldPos(p + Vec2(-k, -k) * r), hi = mg->GetGridCellIdFromWorldPos(p + Vec2(k, k) * r);
             for (int x = lo.X; x <= hi.X; ++x)
                 for (int y = lo.Y; y <= hi.Y; ++y) {
@@ -610,7 +604,7 @@ private:
         }
     }
     Ref<MapGenerator> m_mg;
-    std::vector<Ref<GameObject> > m_elements;
+    std::vector<Ref<AMapElement> > m_elements;
     float m_wait;
     bool m_started;
 };
@@ -662,25 +656,24 @@ u32 MapGenerator::CreateBlockingBramble(const GridCellId& target, int numGridCel
             cells.CellsInsideBramble.push_back(GridCellId(x, y));
         }
     // map elements on the wall, or close enough to it to be in the way, are cleared
-    std::vector<GameObject*> toRemove;
+    std::vector<AMapElement*> toRemove;
     RegionId r0 = GetRegionIdFromGridCellId(GridCellId(x0 - 1, y0 - 1)), r1 = GetRegionIdFromGridCellId(GridCellId(x1 + 1, y1 + 1));
     for (int rx = r0.X; rx <= r1.X; ++rx)
         for (int ry = r0.Y; ry <= r1.Y; ++ry) {
             Region* region = GetRegionFromRegionId(RegionId(rx, ry), false);
             if (!region) continue;
             for (int k = (int)region->mapElements.size() - 1; k >= 0; --k) {
-                GameObject* go = region->mapElements[k].get();
-                if (!go) continue;
-                Vec2 p = go->transform()->position2();
+                AMapElement* me = region->mapElements[k].get();
+                if (!me) continue;
+                Vec2 p = me->transform()->position2();
                 GridCellId c = GetGridCellIdFromWorldPos(p);
                 bool remove = IsGridCellOnBlockingBrambleTileWallCell(c);
-                AMapElement* me = go->getComponent<AMapElement>();
-                if (!remove && me && me->CanBeRemovedByBramble()) {
+                if (!remove && me->CanBeRemovedByBramble()) {
                     float radius = me->RadiusOfSpaceToNextObjectNeeded();
                     for (u32 w = 0; w < cells.CellsWithBrambleOn.size() && !remove; ++w)
                         remove = (GetWorldPosFromGridCellId(cells.CellsWithBrambleOn[w]) - p).length() <= radius;
                 }
-                if (remove) toRemove.push_back(go);
+                if (remove) toRemove.push_back(me);
             }
         }
     if (!toRemove.empty()) start_coroutine(new DestroyMapElementsTask(this, toRemove, m_terrainTerraformingVfxPrefab));
@@ -962,18 +955,29 @@ void Region::SetRegionState(ERegionState regionState) {
     }
 }
 
-// the game returns the elements to their pools (keeping their data to recreate them); the port hides them
+// the elements go back to their pools, their data kept (when asked) to recreate them
 void Region::SetRegion_Inactive(bool shouldSaveAssociatedMapElements) {
     RemoveEnemiesInRegion();
     CleanupFoodInRegion(true, false);
+    ClearInactiveMapElementDatas();
     for (int i = (int)mapElements.size() - 1; i >= 0; --i) {
-        GameObject* go = mapElements[i].get();
-        if (!go) continue;
-        if (shouldSaveAssociatedMapElements) go->setActive(false);
-        else world().destroy(go);
+        if (i >= (int)mapElements.size()) continue;     // an element leaving its pool's parent may have left the list
+        AMapElement* e = mapElements[i].get();
+        if (!e) {
+            CRAB_LOG("Region: found a null element for region (%d, %d)\n", regionId.X, regionId.Y);
+            continue;
+        }
+        if (shouldSaveAssociatedMapElements)
+            if (APersistentMapElementData* data = e->GenerateMapElementData()) _inactiveMapElementDatas.push_back(data);
+        return_to_spawning_pool(e);
     }
-    if (!shouldSaveAssociatedMapElements) mapElements.clear();
+    mapElements.clear();
     if (EnemyDirector* dir = EnemyDirector::instance()) dir->InformOfBanningEnemySpawningInRegion(regionId);
+}
+
+void Region::ClearInactiveMapElementDatas() {
+    for (u32 i = 0; i < _inactiveMapElementDatas.size(); ++i) delete _inactiveMapElementDatas[i];
+    _inactiveMapElementDatas.clear();
 }
 
 void Region::SetRegion_Active() { RecreateMapElements(); }
@@ -990,9 +994,28 @@ void Region::SetRegion_LowlySimulated() {
     if (EnemyDirector* dir = EnemyDirector::instance()) dir->InformOfBanningEnemySpawningInRegion(regionId);
 }
 
+// each kept element comes back from its pool as it was
 void Region::RecreateMapElements() {
+    if (_inactiveMapElementDatas.empty()) return;
+    for (u32 i = 0; i < _inactiveMapElementDatas.size(); ++i)
+        if (AMapElement* e = _inactiveMapElementDatas[i]->RegenerateMapElement()) AssociateMapElementToRegion(e);
+    ClearInactiveMapElementDatas();
+}
+
+void Region::AssociateMapElementToRegion(AMapElement* mapElement) {
+    if (!mapElement) return;
+    bool known = false;
+    for (u32 i = 0; i < mapElements.size() && !known; ++i) known = mapElements[i].get() == mapElement;
+    if (!known) mapElements.push_back(Ref<AMapElement>(mapElement));
+    mapElement->AssociateToRegion(this);
+}
+
+void Region::UnassociateMapElementToRegion(AMapElement* mapElement) {
     for (u32 i = 0; i < mapElements.size(); ++i)
-        if (GameObject* go = mapElements[i].get()) go->setActive(true);
+        if (mapElements[i].get() == mapElement) {
+            mapElements.erase(mapElements.begin() + i);
+            return;
+        }
 }
 
 void Region::UpdateRegion() {
@@ -1066,6 +1089,10 @@ void Region::UnassociateEdibleItemToRegion(EdibleItem* edibleItem) {
 }
 
 Region::~Region() {
+    ClearInactiveMapElementDatas();
+    for (u32 i = 0; i < mapElements.size(); ++i)
+        if (AMapElement* e = mapElements[i].get())
+            if (e->AssociatedRegion == this) e->AssociatedRegion = 0;
     for (u32 i = 0; i < ediblesInRegion.size(); ++i)
         if (EdibleItem* e = ediblesInRegion[i].get()) e->ForgetRegion(this);
     if (EnemyDirector* dir = EnemyDirector::instance()) {
@@ -1127,12 +1154,12 @@ void Region::PopulateEmptyGridCells(std::vector<GridCellId>& gridCells, std::map
         }
 }
 
-void Region::PopulateKnownElements(std::vector<Ref<GameObject> >& elements) const {
+void Region::PopulateKnownElements(std::vector<Ref<AMapElement> >& elements) const {
     for (u32 i = 0; i < mapElements.size(); ++i) elements.push_back(mapElements[i]);
 }
 
 void MapGenerator::PopulateSurroundingAreasAndNearbyEmptyGridCells(const RegionId& currentRegionId, std::vector<GridCellId>& emptyGridCellsInOwnRegion,
-                                                                   std::vector<Ref<GameObject> >& spawningRadiusElementsToAvoid,
+                                                                   std::vector<Ref<AMapElement> >& spawningRadiusElementsToAvoid,
                                                                    int optionalTerrainTypeToCheck) {
     for (int x = currentRegionId.X - 1; x <= currentRegionId.X + 1; ++x)
         for (int y = currentRegionId.Y - 1; y <= currentRegionId.Y + 1; ++y) {
@@ -1382,17 +1409,15 @@ bool MapGenerator::IsSurroundedByCorrectTerrainTypes(const GridCellId& c, float 
 }
 
 // no known element closer than the two radii together
-bool MapGenerator::IsFarEnoughAwayFromOtherSpawnedElementsInRegion(const GridCellId& c, const std::vector<Ref<GameObject> >& otherSpawnedElements,
+bool MapGenerator::IsFarEnoughAwayFromOtherSpawnedElementsInRegion(const GridCellId& c, const std::vector<Ref<AMapElement> >& otherSpawnedElements,
                                                                    float spaceNeeded) {
     MapGenerator* map = MapGenerator::instance();
     if (!map) return true;
     Vec2 p = map->GetWorldPosFromGridCellId(c, false);
     for (u32 i = 0; i < otherSpawnedElements.size(); ++i) {
-        GameObject* go = otherSpawnedElements[i].get();
-        if (!go) continue;
-        AMapElement* e = go->getComponent<AMapElement>();
-        float radius = e ? e->RadiusOfSpaceToNextObjectNeeded() : 0.0f;
-        if ((go->transform()->position2() - p).length() < radius + spaceNeeded) return false;
+        AMapElement* e = otherSpawnedElements[i].get();
+        if (!e) continue;
+        if ((e->transform()->position2() - p).length() < e->RadiusOfSpaceToNextObjectNeeded() + spaceNeeded) return false;
     }
     return true;
 }
@@ -1420,23 +1445,21 @@ bool MapGenerator::IsSupportedTerrainType(const Node& supportedTerrains) const {
     return false;
 }
 
-GameObject* MapGenerator::SpawnMapElementInstance(const ObjRef& prefab, const Vec2& pos, Transform* parent) {
-    GameObject* go = world().instantiateAt(prefab, Vec3(pos.x, pos.y, 0), Quat(), parent);
-    if (go) AMapElement::NotifyPulledFromSpawningPool(go, prefab);
-    return go;
+AMapElement* MapGenerator::SpawnMapElementInstance(const ObjRef& prefab, const Vec2& pos, Transform* parent) {
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    Vec3 position(pos.x, pos.y, 0);
+    return pool ? pool->GetInstance<AMapElement>(prefab, parent, &position) : 0;
 }
 
-void MapGenerator::AssociateMapElementToRegion(GameObject* go, const Vec2& pos) {
-    Region* r = GetRegionFromRegionId(GetRegionIdFromWorldPos(pos), true);
-    r->AssociateMapElementToRegion(go);
-    if (AMapElement* e = go ? go->getComponent<AMapElement>() : 0) e->AssociatedRegion = r;
+void MapGenerator::AssociateMapElementToRegion(AMapElement* mapElement, const Vec2& pos) {
+    if (!mapElement) return;
+    GetRegionFromRegionId(GetRegionIdFromWorldPos(pos), true)->AssociateMapElementToRegion(mapElement);
 }
 
-void MapGenerator::UnassociateMapElementToRegion(GameObject* go) {
-    AMapElement* e = go ? go->getComponent<AMapElement>() : 0;
-    if (!e || !e->AssociatedRegion) return;
-    e->AssociatedRegion->UnassociateMapElementToRegion(go);
-    e->AssociatedRegion = 0;
+void MapGenerator::UnassociateMapElementToRegion(AMapElement* mapElement) {
+    if (!mapElement || !mapElement->AssociatedRegion) return;
+    mapElement->AssociatedRegion->UnassociateMapElementToRegion(mapElement);
+    mapElement->AssociatedRegion = 0;
 }
 
 ObjRef MapGenerator::GetMapElementPrefab(int mapElement) const {
@@ -1488,11 +1511,11 @@ ObjRef MapGenerator::GetFoodSpawnerPrefabAtGridCell(const GridCellId& c) const {
     return td->foodSpawners[idx];
 }
 
-GameObject* MapGenerator::CreateFoodSpawner(const GridCellId& c, const ObjRef& prefab) {
+AMapElement* MapGenerator::CreateFoodSpawner(const GridCellId& c, const ObjRef& prefab) {
     Region* r = GetRegionFromRegionId(GetRegionIdFromGridCellId(c), false);
-    GameObject* go = SpawnMapElementInstance(prefab, GetWorldPosFromGridCellId(c, false), m_foodSpawnerParent);
-    if (go && r) r->AssociateMapElementToRegion(go);
-    return go;
+    AMapElement* e = SpawnMapElementInstance(prefab, GetWorldPosFromGridCellId(c, false), m_foodSpawnerParent);
+    if (e && r) r->AssociateMapElementToRegion(e);
+    return e;
 }
 
 // (vegetation % + 1) x the time bracket's food providers per region, from the last of the shuffled cells; until the map
@@ -1514,10 +1537,9 @@ void MapGenerator::InitializeFoodSpawnersInRegion(Region* r) {
             float radius = AMapElement::PrefabRadiusOfSpaceToNextObjectNeeded(prefab);
             if (IsSurroundedByCorrectTerrainTypes(c, radius) &&
                 IsFarEnoughAwayFromOtherSpawnedElementsInRegion(c, m_reusableSpawnedElements, radius)) {
-                if (GameObject* go = CreateFoodSpawner(c, prefab)) {
-                    m_reusableSpawnedElements.push_back(Ref<GameObject>(go));
-                    AMapElement* e = go->getComponent<AMapElement>();
-                    ClearPotentialRadiusOfGridSquares(c, m_reusableCells, e ? e->RadiusOfSpaceToNextObjectNeeded() : radius);
+                if (AMapElement* e = CreateFoodSpawner(c, prefab)) {
+                    m_reusableSpawnedElements.push_back(Ref<AMapElement>(e));
+                    ClearPotentialRadiusOfGridSquares(c, m_reusableCells, e->RadiusOfSpaceToNextObjectNeeded());
                     int size = (int)m_reusableCells.size();
                     if (size - 1 <= next) index = size;
                     --count;
@@ -1584,14 +1606,13 @@ void MapGenerator::InitializeMapElementsInRegion(Region* r) {
             Vec2 p = GetWorldPosFromGridCellId(c, false);
             p.x += Random::range(-cellSize.x * 0.25f, cellSize.x * 0.25f);
             p.y += Random::range(-cellSize.y * 0.25f, cellSize.y * 0.25f);
-            GameObject* go = SpawnMapElementInstance(prefab, p, 0);
-            if (!go) continue;
-            m_reusableSpawnedElements.push_back(Ref<GameObject>(go));
+            AMapElement* e = SpawnMapElementInstance(prefab, p, 0);
+            if (!e) continue;
+            m_reusableSpawnedElements.push_back(Ref<AMapElement>(e));
             m_reusableCells.erase(m_reusableCells.begin() + i);
-            r->AssociateMapElementToRegion(go);
+            r->AssociateMapElementToRegion(e);
             --count;
-            AMapElement* e = go->getComponent<AMapElement>();
-            ClearPotentialRadiusOfGridSquares(c, m_reusableCells, e ? e->RadiusOfSpaceToNextObjectNeeded() : radius);
+            ClearPotentialRadiusOfGridSquares(c, m_reusableCells, e->RadiusOfSpaceToNextObjectNeeded());
             spawned = true;
             break;
         }
@@ -1660,10 +1681,10 @@ void MapGenerator::InitializePoisInRegion(Region* r) {
         if (!canSpawn) continue;
         if (!IsFarEnoughAwayFromOtherSpawnedElementsInRegion(c, m_reusableSpawnedElements, radius)) continue;
         if (!IsSurroundedByCorrectTerrainTypes(c, radius)) continue;
-        GameObject* go = SpawnMapElementInstance(prefab, GetWorldPosFromGridCellId(c, false), m_poiParent);
-        if (!go) continue;
-        r->AssociateMapElementToRegion(go);
-        m_reusableSpawnedElements.push_back(Ref<GameObject>(go));
+        AMapElement* poi = SpawnMapElementInstance(prefab, GetWorldPosFromGridCellId(c, false), m_poiParent);
+        if (!poi) continue;
+        r->AssociateMapElementToRegion(poi);
+        m_reusableSpawnedElements.push_back(Ref<AMapElement>(poi));
         ClearPotentialRadiusOfGridSquares(c, m_reusableCells, radius);
         m_poiPityTimerSpawnChanceBuff = 0;
         return;
@@ -1671,7 +1692,15 @@ void MapGenerator::InitializePoisInRegion(Region* r) {
 }
 
 // ------------------------------------------------------------------ lifecycle
+void MapGenerator::NukeMapElements() {
+    for (std::map<RegionId, Region*>::iterator it = m_regions.begin(); it != m_regions.end(); ++it) it->second->SetRegion_Inactive(false);
+    m_regionsNeedingUpdating.clear();
+}
+
+// C#-ok: the port's RecreateMap starts from here, so the regions' elements go back to their pools first
+// (MapGenerator.NukeMapElements, which the game's RecreateMapForEndless calls)
 void MapGenerator::NukeExistingMap() {
+    NukeMapElements();
     for (int i = 0; i < 5; ++i) {
         if (m_groundMaps[i]) m_groundMaps[i]->clearAllTiles();
         if (m_patchMaps[i]) m_patchMaps[i]->clearAllTiles();
@@ -1683,11 +1712,7 @@ void MapGenerator::NukeExistingMap() {
     m_cellsAssociatedWithBlockingBramble.clear();
     m_gridCellsInBlockingBramble.clear();
     m_numBlockingBrambles = 0;
-    for (std::map<RegionId, Region*>::iterator it = m_regions.begin(); it != m_regions.end(); ++it) {
-        for (u32 k = 0; k < it->second->mapElements.size(); ++k)
-            if (it->second->mapElements[k].valid()) world().destroy(it->second->mapElements[k].get());
-        delete it->second;
-    }
+    for (std::map<RegionId, Region*>::iterator it = m_regions.begin(); it != m_regions.end(); ++it) delete it->second;
     m_regions.clear();
     m_regionsNeedingUpdating.clear();
     if (EnemyDirector* dir = EnemyDirector::instance()) dir->CurrentRegionAssociatedToEnemy.clear();

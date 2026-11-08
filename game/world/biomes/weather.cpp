@@ -671,6 +671,35 @@ float WeatherController::MirageRevealDistance(float senses, float heatAdaptation
            s->_mirageRevealBaseDistance;
 }
 
+// the first heatwave mirage whose real element's type is the one asked for. C#-ok: the game asks with the type of the
+// real element's persistent data (Mirage.GenerateMapElementData), which no element has: a mirage of an unloaded
+// region never comes back.
+ObjRef WeatherController::FetchMirageUnderlyingPrefab(const char* realMapElementType) {
+    std::string key(realMapElementType ? realMapElementType : "");
+    std::map<std::string, ObjRef>::iterator cached = _mirageUnderlyingPrefabs.find(key);
+    if (cached != _mirageUnderlyingPrefabs.end()) return cached->second;
+    ObjRef found;
+    if (SandBiomeEffectSettings* s = _heatwaveBiomeEffectSettings) {
+        static const Key kReal("_realMapElement");
+        for (u32 i = 0; i < s->_availableMirages.size(); ++i) {
+            const CobObject* mirage = assets().object(s->_availableMirages[i]._miragePrefab);
+            if (!mirage) {
+                CRAB_LOG("[WeatherController] Unable to find a Mirage component in one of the data for %s\n", key.c_str());
+                continue;
+            }
+            const CobObject* real = assets().object(mirage->root[kReal].asRef());
+            if (!real) continue;
+            const char* name = strrchr(real->script, '.');
+            if (key == (name ? name + 1 : real->script)) {
+                found = s->_availableMirages[i]._miragePrefab;
+                break;
+            }
+        }
+    }
+    _mirageUnderlyingPrefabs[key] = found;
+    return found;
+}
+
 namespace {
 // ChanceHelpers.PureRandom (UnityEngine.Random)
 struct PureRandomFloat : IRandomFloatProvider {
@@ -707,7 +736,7 @@ bool WeatherController::TrySpawnMirage() {
     Mirage* mirage = pool ? pool->GetInstance<Mirage>(prefab, 0, &pos) : 0;
     if (!mirage) return false;
     if (_mapGenerator->GetRegionFromGridCellId(cell, false)) {
-        _mapGenerator->AssociateMapElementToRegion(mirage->gameObject(), w);
+        _mapGenerator->AssociateMapElementToRegion(mirage, w);
         mirage->StartMirage();
     }
     return true;
@@ -726,7 +755,7 @@ void WeatherController::FindPotentialSpawningPointsForMirage(const ObjRef& mirag
     const Bounds& b = cc->CameraBounds();
     Bounds grown(b.center, Vec3(b.extents.x + radius, b.extents.y + radius, b.extents.z));
     std::vector<GridCellId> cells;
-    std::vector<Ref<GameObject> > elements;
+    std::vector<Ref<AMapElement> > elements;
     FindPotentialSpawningPointsForMirageInRegion(RegionId(r.X, r.Y - 1), grown, cells, elements, radius);
     FindPotentialSpawningPointsForMirageInRegion(RegionId(r.X, r.Y + 1), grown, cells, elements, radius);
     FindPotentialSpawningPointsForMirageInRegion(RegionId(r.X - 1, r.Y), grown, cells, elements, radius);
@@ -737,7 +766,7 @@ void WeatherController::FindPotentialSpawningPointsForMirage(const ObjRef& mirag
 
 void WeatherController::FindPotentialSpawningPointsForMirageInRegion(const RegionId& regionId, const Bounds& cameraBounds,
                                                                      std::vector<GridCellId>& emptyGridCellsInNeighbouringRegions,
-                                                                     std::vector<Ref<GameObject> >& spawningRadiusElementsToAvoid,
+                                                                     std::vector<Ref<AMapElement> >& spawningRadiusElementsToAvoid,
                                                                      float spawningRadius) {
     if (!_mapGenerator) return;
     emptyGridCellsInNeighbouringRegions.clear();

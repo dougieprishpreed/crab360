@@ -277,6 +277,8 @@ struct FoodSpawningHelpers {
 };
 
 // A food provider (tree, bush, ...): drops food around it while its region is simulated, with a lifetime supply
+class FoodSpawner_PersistentData;
+
 class FoodSpawner : public AMapElement {
     CRAB_DECLARE_COMPONENT(FoodSpawner)
 public:
@@ -298,14 +300,9 @@ public:
     void RefreshRemainingVisualIndicators();
     void OnFoodFullyConsumed(BasicFood* food);
     int RegionState() const;
-    // FoodSpawner.PersistentData: a region coming back keeps its trees' food (PENDING mapgen: MapGenerator's map element
-    // persistence hands these over)
-    struct PersistentData {
-        int FoodSpawnerType, FoodRemainingToSpawn, NumFoodToSpawnConcurrently, FoodThatTreeCanSpawnInLifetime;
-        float FoodSpawningTime, MaxPossibleChargeTime;
-    };
-    PersistentData GenerateMapElementData() const;
-    void InitializeFromMapElementData(const PersistentData& data);
+    // a region coming back keeps its trees' food
+    APersistentMapElementData* GenerateMapElementData();
+    void InitializeFromMapElementData(const FoodSpawner_PersistentData& data);
     int FoodRemainingToSpawn;
     int NumFoodItemsAssociated() const { return (int)_spawnedFood.size(); }
     bool _providesUnlimitedFood, _canSpawnFood;
@@ -321,6 +318,19 @@ private:
     float _foodSpawningTime, _maxPossibleChargeTime, _timePassedSinceLastSpawningFood;
     int _numFoodToSpawnConcurrently, _foodThatTreeCanSpawnInLifetime;
     std::vector<Ref<BasicFood> > _spawnedFood;
+};
+
+// World.Items.FoodSpawner_PersistentData: what is left of the tree's food
+class FoodSpawner_PersistentData : public APersistentMapElementData {
+public:
+    explicit FoodSpawner_PersistentData(Transform* transform) : APersistentMapElementData(transform), FoodSpawnerType(0), FoodRemainingToSpawn(0),
+        NumFoodToSpawnConcurrently(0), FoodThatTreeCanSpawnInLifetime(0), FoodSpawningTime(0), MaxPossibleChargeTime(0) {}
+    int MapElement() const { return FoodSpawnerType; }
+    const char* TypeName() const { return "FoodSpawner_PersistentData"; }
+    int FoodSpawnerType, FoodRemainingToSpawn, NumFoodToSpawnConcurrently, FoodThatTreeCanSpawnInLifetime;
+    float FoodSpawningTime, MaxPossibleChargeTime;
+protected:
+    void DoRegenerateMapElement(AMapElement* mapElement);
 };
 
 // World.Items.EdibleItemConsumer: eats the edibles touching the feeding collider, one bite per consumption

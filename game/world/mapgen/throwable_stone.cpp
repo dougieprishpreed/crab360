@@ -20,15 +20,13 @@ void ThrowableStone::RemoveFromMap() {
     MapGenerator* map = MapGenerator::instance();
     Region* r = AssociatedRegion;
     if (!r && map) r = map->GetRegionFromWorldPos(transform()->position2());
-    if (r) {
-        for (u32 i = 0; i < r->mapElements.size(); ++i)
-            if (r->mapElements[i].get() == gameObject()) {
-                r->mapElements.erase(r->mapElements.begin() + i);
-                break;
-            }
-    }
+    if (r) r->UnassociateMapElementToRegion(this);
     AssociatedRegion = 0;
     return_to_spawning_pool(this);
+}
+
+APersistentMapElementData* ThrowableStone::GenerateMapElementData() {
+    return new ThrowableStoneMapElement_PersistentData(transform(), _mapElementType);
 }
 
 namespace {
@@ -57,8 +55,7 @@ bool throwable_stone_try_generate(const Vec3& spawnPos, ThrowableStone*& stone, 
     if (prefab.isNull() || !pool) return false;
     stone = pool->GetInstance<ThrowableStone>(prefab, 0, &spawnPos);
     if (!stone) return false;
-    map->AssociateMapElementToRegion(stone->gameObject(), p);
-    stone->AssociatedRegion = map->GetRegionFromWorldPos(p);
+    map->AssociateMapElementToRegion(stone, p);
     return true;
 }
 

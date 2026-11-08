@@ -44,6 +44,8 @@
 #include "../world/mushrooms/mushrooms.h"
 #include "../world/biomes/weather.h"
 #include "../world/biomes/mirage.h"
+#include "../world/pois/poi.h"
+#include "../world/mapgen/map_generator.h"
 #include "../world/time/time_manager.h"
 #include "../world/stats/stats.h"
 #include "../world/characters/player_charm.h"
@@ -426,6 +428,56 @@ bool ui_script_pre_frame(int frame) {
                             found = true;
                         }
                 if (!found) CRAB_LOG("script[%d]: goto %s: none near\n", frame, c.args[0].c_str());
+            }
+        } else if (c.cmd == "warp" && c.args.size() >= 2 && p) {
+            // warp RX RY: the player moves by whole regions
+            MapGenerator* mg = MapGenerator::instance();
+            if (mg) {
+                RegionId r = mg->GetRegionIdFromWorldPos(p->transform()->position2());
+                RegionId to(r.X + atoi(c.args[0].c_str()), r.Y + atoi(c.args[1].c_str()));
+                p->transform()->setPosition2(mg->GetWorldPosFromRegionId(to));
+                CRAB_LOG("script[%d]: warp to region %d %d\n", frame, to.X, to.Y);
+            }
+        } else if (c.cmd == "region" && p) {
+            // region [RX RY]: the region's state, its elements (and their kept state) and the data it keeps while unloaded
+            MapGenerator* mg = MapGenerator::instance();
+            RegionId id = mg ? mg->GetRegionIdFromWorldPos(p->transform()->position2()) : RegionId();
+            if (c.args.size() >= 2) id = RegionId(atoi(c.args[0].c_str()), atoi(c.args[1].c_str()));
+            Region* r = mg ? mg->GetRegionFromRegionId(id, false) : 0;
+            CRAB_LOG("script[%d]: region %d %d: %s, state %d, %d elements, %d kept\n", frame, id.X, id.Y, r ? "known" : "unknown", r ? r->state : -1,
+                     r ? (int)r->mapElements.size() : 0, r ? (int)r->_inactiveMapElementDatas.size() : 0);
+            for (u32 i = 0; r && i < r->mapElements.size(); ++i) {
+                AMapElement* e = r->mapElements[i].get();
+                if (!e) continue;
+                Vec2 w = e->transform()->position2();
+                int extra = -1;
+                if (e->typeInfo()->isA(&FoodSpawner::s_type)) extra = static_cast<FoodSpawner*>(e)->FoodRemainingToSpawn;
+                else if (e->typeInfo()->isA(&Burrow::s_type)) extra = (int)(static_cast<Burrow*>(e)->DecayPercentage() * 100);
+                else if (e->typeInfo()->isA(&APointOfInterest::s_type)) extra = static_cast<APointOfInterest*>(e)->IsUsed;
+                CRAB_LOG("script[%d]: region %d %d: %s '%s' at %.2f %.2f active %d region-linked %d state %d\n", frame, id.X, id.Y, e->typeInfo()->name,
+                         e->gameObject()->name().c_str(), w.x, w.y, (int)e->gameObject()->activeInHierarchy(), (int)(e->AssociatedRegion == r), extra);
+            }
+            for (u32 i = 0; r && i < r->_inactiveMapElementDatas.size(); ++i) {
+                APersistentMapElementData* d = r->_inactiveMapElementDatas[i];
+                CRAB_LOG("script[%d]: region %d %d: kept %s element %d at %.2f %.2f\n", frame, id.X, id.Y, d->TypeName(), d->MapElement(), d->Position().x,
+                         d->Position().y);
+            }
+        } else if (c.cmd == "treefood" && c.args.size() >= 1 && p) {
+            // treefood N: the food spawner nearest the player has N food left to spawn
+            std::vector<FoodSpawner*> trees;
+            world().findObjectsOfType<FoodSpawner>(trees);
+            FoodSpawner* best = 0;
+            float bestDist = 1e30f;
+            for (u32 i = 0; i < trees.size(); ++i) {
+                if (!trees[i]->gameObject()->activeInHierarchy()) continue;
+                float d = (trees[i]->transform()->position2() - p->transform()->position2()).length();
+                if (d < bestDist) bestDist = d, best = trees[i];
+            }
+            if (best) {
+                best->FoodRemainingToSpawn = atoi(c.args[0].c_str());
+                best->RefreshRemainingVisualIndicators();
+                Vec2 w = best->transform()->position2();
+                CRAB_LOG("script[%d]: treefood %s at %.2f %.2f: %d\n", frame, best->gameObject()->name().c_str(), w.x, w.y, best->FoodRemainingToSpawn);
             }
         } else if (c.cmd == "cell" && c.args.size() >= 2 && p) {
             // cell X Y: every tilemap tile and sprite drawn over that grid cell (offset from the player's cell)

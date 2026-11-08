@@ -18,7 +18,7 @@ NavGrid& NavGrid::get() {
 
 NavGrid::NavGrid()
     : m_cell(1.0f), m_w(192), m_h(128), m_layerMask(0xFFFFFFFFu), m_defaultArea(NAV_AREA_WALKABLE), m_agentTypeId(0), m_built(false),
-      m_dirty(true), m_stampId(0) {}
+      m_dirty(true), m_carveDirty(false), m_stampId(0) {}
 
 void NavGrid::removeModifier(NavMeshModifier* m) {
     for (u32 i = 0; i < m_modifiers.size(); ++i)
@@ -82,7 +82,7 @@ void NavGrid::configure(float cellSize, int w, int h) {
 void NavGrid::removeObstacle(NavMeshObstacle* o) {
     for (u32 i = 0; i < m_obstacles.size(); ++i)
         if (m_obstacles[i] == o) { m_obstacles.erase(m_obstacles.begin() + i); break; }
-    m_dirty = true;
+    m_carveDirty = true;
 }
 
 static int terrain_area(int terrain) {
@@ -97,21 +97,39 @@ static int terrain_area(int terrain) {
 
 void NavGrid::rebuild(const Vec2& center) {
     m_center = center;
-    m_origin = Vec2(floorf(center.x / m_cell) * m_cell - m_w * m_cell * 0.5f, floorf(center.y / m_cell) * m_cell - m_h * m_cell * 0.5f);
+    m_origin = Vec2(floorf((center.x - m_w * m_cell * 0.5f) / m_cell) * m_cell, floorf((center.y - m_h * m_cell * 0.5f) / m_cell) * m_cell);
     m_area.assign(m_w * m_h, (u8)NAV_AREA_WALKABLE);
-    MapGenerator* mg = MapGenerator::instance();
-    if (mg) {
-        // sample terrain once per map cell
-        float cs = mg->GridCellSize();
-        for (int y = 0; y < m_h; ++y)
+    if (MapGenerator* mg = MapGenerator::instance()) {
+        // the terrain of each map cell (looked up once per run of nav cells inside it)
+        for (int y = 0; y < m_h; ++y) {
+            GridCellId last(0x7fffffff, 0);
+            u8 area = NAV_AREA_WALKABLE;
             for (int x = 0; x < m_w; ++x) {
-                Vec2 p = cellCenter(x, y);
-                (void)cs;
-                m_area[y * m_w + x] = (u8)terrain_area(mg->GetTerrainTypeAtWorldPos(p));
+                GridCellId c = mg->GetGridCellIdFromWorldPos(cellCenter(x, y));
+                if (c != last) {
+                    last = c;
+                    area = (u8)terrain_area(mg->GetTerrainTypeAtGridCell(c));
+                }
+                m_area[y * m_w + x] = area;
             }
+        }
     }
     collectModifierSources();
-    // carve obstacles
+    m_base = m_area;
+    carveObstacles();
+    m_built = true;
+    m_dirty = false;
+    m_g.assign(m_w * m_h, 0.0f);
+    m_parent.assign(m_w * m_h, -1);
+    m_stamp.assign(m_w * m_h, 0);
+    OnNavMeshUpdated.invoke();
+}
+
+// NavMeshObstacle carving: the built areas with every carving obstacle cut out (Unity carves without rebuilding)
+void NavGrid::carveObstacles() {
+    m_carveDirty = false;
+    if (m_base.size() != m_area.size()) return;
+    m_area = m_base;
     for (u32 i = 0; i < m_obstacles.size(); ++i) {
         NavMeshObstacle* o = m_obstacles[i];
         if (!o->carve || !o->isActiveAndEnabled()) continue;
@@ -119,9 +137,10 @@ void NavGrid::rebuild(const Vec2& center) {
         Vec3 s = t->lossyScale();
         Vec2 c = t->transformPoint(o->center).xy();
         float ex = fabsf(o->extents.x * s.x), ey = fabsf(o->extents.y * s.y);
-        int x0, y0, x1, y1;
-        if (!toCell(c - Vec2(ex, ey), x0, y0)) { x0 = crab_clamp((int)((c.x - ex - m_origin.x) / m_cell), 0, m_w - 1); y0 = crab_clamp((int)((c.y - ey - m_origin.y) / m_cell), 0, m_h - 1); }
-        if (!toCell(c + Vec2(ex, ey), x1, y1)) { x1 = crab_clamp((int)((c.x + ex - m_origin.x) / m_cell), 0, m_w - 1); y1 = crab_clamp((int)((c.y + ey - m_origin.y) / m_cell), 0, m_h - 1); }
+        int x0 = (int)floorf((c.x - ex - m_origin.x) / m_cell), y0 = (int)floorf((c.y - ey - m_origin.y) / m_cell);
+        int x1 = (int)floorf((c.x + ex - m_origin.x) / m_cell), y1 = (int)floorf((c.y + ey - m_origin.y) / m_cell);
+        if (x1 < 0 || y1 < 0 || x0 >= m_w || y0 >= m_h) continue;
+        x0 = crab_clamp(x0, 0, m_w - 1), y0 = crab_clamp(y0, 0, m_h - 1), x1 = crab_clamp(x1, 0, m_w - 1), y1 = crab_clamp(y1, 0, m_h - 1);
         for (int y = y0; y <= y1; ++y)
             for (int x = x0; x <= x1; ++x) {
                 if (o->shape == 0) {
@@ -132,12 +151,6 @@ void NavGrid::rebuild(const Vec2& center) {
                 m_area[y * m_w + x] = NAV_AREA_NONE;
             }
     }
-    m_built = true;
-    m_dirty = false;
-    m_g.assign(m_w * m_h, 0.0f);
-    m_parent.assign(m_w * m_h, -1);
-    m_stamp.assign(m_w * m_h, 0);
-    OnNavMeshUpdated.invoke();
 }
 
 void NavGrid::update() {
@@ -145,6 +158,7 @@ void NavGrid::update() {
     Transform* t = mg ? mg->TrackedTarget() : 0;
     Vec2 c = t ? t->position2() : m_center;
     if (!m_built || m_dirty || (c - m_center).length() > m_cell * crab_min(m_w, m_h) * 0.2f) rebuild(c);
+    else if (m_carveDirty) carveObstacles();
 }
 
 bool NavGrid::toCell(const Vec2& p, int& x, int& y) const {
@@ -412,6 +426,9 @@ void NavMeshSurface::load(LoadContext&, const Node& d) {
     layerMask = (u32)d[kMask][kBits].asInt64(0xFFFFFFFFll);
     useGeometry = d[kGeom].asInt();
     defaultArea = d[kArea].asInt();
+    static const Key kSize("m_Size"), kCenter("m_Center");
+    size = d[kSize].asVec3();
+    center = d[kCenter].asVec3();
 }
 
 NavMeshAgent::NavMeshAgent()
@@ -557,27 +574,61 @@ public:
 };
 CRAB_DEFINE_COMPONENT(NavigationUpdater, Component)
 
-// The game's NearbyNavMeshGenerator lives on PlayerFollowingNavMesh: drive the grid from it.
+// World.MapGeneration.NearbyNavMeshGenerator (on PlayerFollowingNavMesh): the navmesh is rebuilt over the default
+// surface's volume, centred on the player's region, when the player changes region or a rebuild is requested.
+// C#-ok: the port's grid is the navmesh (cells of one unit; obstacles carve it at the rebuild, so a changed obstacle
+// rebuilds it too); the flying surface shares it.
 class NearbyNavMeshGenerator : public Component {
     CRAB_DECLARE_COMPONENT(NearbyNavMeshGenerator)
 public:
-    NearbyNavMeshGenerator() : _defaultNavMeshSurface(0) {}
+    NearbyNavMeshGenerator() : _defaultNavMeshSurface(0), _needsToRebuildNavMesh(true), m_bound(false), m_haveRegion(false) {}
     void load(LoadContext& ctx, const Node& d) {
         static const Key kSurface("_defaultNavMeshSurface");
         _defaultNavMeshSurface = ctx.get<NavMeshSurface>(d[kSurface]);
     }
     void start() {
-        if (NavMeshSurface* s = _defaultNavMeshSurface) NavGrid::get().setBuildSettings(s->layerMask, s->defaultArea, s->agentTypeID);
-        MapGenerator* mg = MapGenerator::instance();
-        if (mg) {
-            mg->ForceRebuildNavMesh.add<NearbyNavMeshGenerator, &NearbyNavMeshGenerator::onRebuild>(this);
+        NavGrid& grid = NavGrid::get();
+        if (NavMeshSurface* s = _defaultNavMeshSurface) {
+            grid.setBuildSettings(s->layerMask, s->defaultArea, s->agentTypeID);
+            if (s->size.x > 0 && s->size.z > 0) grid.configure(1.0f, (int)ceilf(s->size.x), (int)ceilf(s->size.z));
         }
+        if (MapGenerator* mg = MapGenerator::instance()) mg->ForceRebuildNavMesh.add<NearbyNavMeshGenerator, &NearbyNavMeshGenerator::onRebuild>(this);
         WorldEvents::RequestRebuildNavMesh.add<NearbyNavMeshGenerator, &NearbyNavMeshGenerator::onRebuild>(this);
+        m_bound = true;
     }
-    void onRebuild() { NavGrid::get().markDirty(); }
-    NavMeshSurface* _defaultNavMeshSurface;
-    void update() { NavGrid::get().update(); }
+    void onDestroy() {
+        if (!m_bound) return;
+        if (MapGenerator* mg = MapGenerator::instance()) mg->ForceRebuildNavMesh.remove<NearbyNavMeshGenerator, &NearbyNavMeshGenerator::onRebuild>(this);
+        WorldEvents::RequestRebuildNavMesh.remove<NearbyNavMeshGenerator, &NearbyNavMeshGenerator::onRebuild>(this);
+        m_bound = false;
+    }
+    void onRebuild() { _needsToRebuildNavMesh = true; }
+    // C#: RunPriorityBasedUpdate (and the player's OnCurrentRegionChanged)
+    void update() {
+        MapGenerator* mg = MapGenerator::instance();
+        Transform* t = mg ? mg->TrackedTarget() : 0;
+        if (!t) return;
+        RegionId region = mg->GetRegionIdFromWorldPos(t->position2());
+        if (!m_haveRegion || region != m_region) {
+            m_region = region;
+            m_haveRegion = true;
+            _needsToRebuildNavMesh = true;
+        }
+        NavGrid& grid = NavGrid::get();
+        if (!_needsToRebuildNavMesh && !grid.dirty() && grid.valid()) {
+            grid.refreshCarving();
+            return;
+        }
+        Vec2 centre = mg->GetWorldPosFromRegionId(m_region);
+        if (NavMeshSurface* s = _defaultNavMeshSurface) centre += Vec2(s->center.x, s->center.z);
+        grid.rebuild(centre);
+        _needsToRebuildNavMesh = false;
+    }
     int updateFlags() const { return WANT_UPDATE; }
+private:
+    NavMeshSurface* _defaultNavMeshSurface;
+    bool _needsToRebuildNavMesh, m_bound, m_haveRegion;
+    RegionId m_region;
 };
 CRAB_DEFINE_COMPONENT(NearbyNavMeshGenerator, Component)
 CRAB_REGISTER_SCRIPT(NearbyNavMeshGenerator, "World.MapGeneration.NearbyNavMeshGenerator")

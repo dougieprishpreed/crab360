@@ -698,8 +698,7 @@ void BasicEnemyCharacter::onEnable() {
         _navMeshAgent->setEnabled(false);
         _navMeshAgent->setEnabled(true);
         _navMeshAgent->Warp(transform()->position2());
-        // C#-ok: only where the port's nav grid reaches (the game's navmesh covers every simulated region)
-        if (!_navMeshAgent->isOnNavMesh() && NavGrid::get().covers(transform()->position2())) {
+        if (!_navMeshAgent->isOnNavMesh()) {
             GridCellId cell = GridCellTrackable() ? GridCellTrackable()->CurrentGridCellId() : GridCellId();
             if (!_aiDetectionController || !_aiDetectionController->IsBossOrBabyBoss()) {
                 CRAB_LOG("[BasicEnemyCharacter] Spawned enemy off of NavMesh (%d, %d) %s: Returning to pool\n", cell.X, cell.Y,
@@ -1256,12 +1255,10 @@ BasicEnemyCharacter* EnemyDirector::CreateEnemy(const EnemySpawnInfo& info, bool
     }
     MapGenerator* mg = MapGenerator::instance();
     Vec2 p = mg ? mg->GetWorldPosFromGridCellId(info.cell) : Vec2((float)info.cell.X, (float)info.cell.Y);
-    // on the navmesh near the cell's centre (within the region's smaller side); C#-ok: beyond the port's nav grid
-    // (it covers less than the game's navmesh) the cell's centre is used
-    NavGrid& grid = NavGrid::get();
-    if (mg && grid.covers(p)) {
+    // on the navmesh near the cell's centre (within the region's smaller side)
+    if (mg) {
         NavHit hit;
-        if (!grid.samplePosition(p, (float)crab_min(mg->RegionWidth(), mg->RegionHeight()), 0xFFFFFFFFu, hit)) {
+        if (!NavGrid::get().samplePosition(p, (float)crab_min(mg->RegionWidth(), mg->RegionHeight()), 0xFFFFFFFFu, hit)) {
             CRAB_LOG("[EnemyDirector] Unable to CreateEnemy due to not having a valid NavMesh position at (%d, %d)\n", info.cell.X, info.cell.Y);
             return 0;
         }

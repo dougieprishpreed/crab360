@@ -42,14 +42,6 @@ void Mirage::onDestroy() {
 float Mirage::RadiusOfSpaceToNextObjectNeeded() const { return _realMapElement ? _realMapElement->RadiusOfSpaceToNextObjectNeeded() : 0.0f; }
 bool Mirage::CanBeRemovedByBramble() const { return _realMapElement ? _realMapElement->CanBeRemovedByBramble() : true; }
 
-// the port hides a region's elements instead of pooling them: a mirage shown again starts again, as the game's
-// respawned one would
-void Mirage::onEnable() {
-    if (!m_pulled || m_isMirageEnabled) return;
-    StartMirage();
-    RecalculatePlayerTriggerColliderSize();
-}
-
 void Mirage::onDisable() {
     if (!m_isMirageEnabled) return;
     if (WeatherController* w = WeatherController::instance()) w->UnregisterMirage(this);
@@ -93,7 +85,7 @@ void Mirage::FadeMirageAway() {
     if (MapGenerator* mg = MapGenerator::instance()) {
         Vec2 p = transform()->position2();
         GridCellId cell = mg->GetGridCellIdFromWorldPos(p);
-        if (mg->GetRegionFromGridCellId(cell, false)) mg->UnassociateMapElementToRegion(gameObject());
+        if (mg->GetRegionFromGridCellId(cell, false)) mg->UnassociateMapElementToRegion(this);
         else CRAB_LOG("[Mirage] Unable to find valid Region for %s at GridCell (%d, %d)\n", gameObject()->name().c_str(), cell.X, cell.Y);
     }
     _fadeStartTime = Time::time;
@@ -115,15 +107,25 @@ void Mirage::update() {
 
 void Mirage::OnReturnedBackToSpawningPool() {
     StopMirage();
-    m_pulled = false;
     if (_realMapElement && _realMapElement != this) _realMapElement->OnReturnedBackToSpawningPool();
 }
 
 void Mirage::OnPulledFromSpawningPool() {
     StartMirage();
-    m_pulled = true;
     if (_realMapElement && _realMapElement != this) _realMapElement->OnPulledFromSpawningPool();
     RecalculatePlayerTriggerColliderSize();
+}
+
+APersistentMapElementData* Mirage::GenerateMapElementData() {
+    if (!_realMapElement) return 0;
+    APersistentMapElementData* real = _realMapElement->GenerateMapElementData();
+    if (!real) return 0;
+    return new Mirage_FakePersistentData(transform(), real->TypeName(), real);
+}
+
+ObjRef Mirage_FakePersistentData::GetAssociatedPrefab() const {
+    WeatherController* w = WeatherController::instance();
+    return w ? w->FetchMirageUnderlyingPrefab(RealMapElementType) : ObjRef();
 }
 
 bool Mirage::onObjectMessage(const char* method, Object* arg) {

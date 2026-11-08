@@ -2,8 +2,6 @@
 //
 //   ThrowableStone          -> the map element; RemoveFromMap takes it off its region and back to its pool
 //   ThrowableStoneGenerator -> drops a random stone kind at a position inside the generated map
-// PENDING map persistence: ThrowableStoneMapElement_PersistentData (regenerating stones from a saved region) waits for
-// the port's map-element persistence.
 #ifndef CRAB_THROWABLE_STONE_H
 #define CRAB_THROWABLE_STONE_H
 
@@ -23,9 +21,22 @@ public:
     bool CanAffectTutorialText() const { return false; }
     int MapElementType() const { return _mapElementType; }
     void RemoveFromMap();
+    APersistentMapElementData* GenerateMapElementData();
 private:
     float _radiusOfObject;
     int _mapElementType;
+};
+
+// World.MapGeneration.MapElements.ThrowableStoneMapElement_PersistentData: the stone's kind
+class ThrowableStoneMapElement_PersistentData : public APersistentMapElementData {
+public:
+    ThrowableStoneMapElement_PersistentData(Transform* transform, int throwableStoneType)
+        : APersistentMapElementData(transform), ThrowableStoneType(throwableStoneType) {}
+    int MapElement() const { return ThrowableStoneType; }
+    const char* TypeName() const { return "ThrowableStoneMapElement_PersistentData"; }
+    int ThrowableStoneType;
+protected:
+    void DoRegenerateMapElement(AMapElement*) {}
 };
 
 // ThrowableStoneGenerator.TryGenerate (randomIntProvider 0: ChanceHelpers.PureRandom)

@@ -3,6 +3,7 @@
 #include "../biomes/weather.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/anim/animator.h"
+#include "map_generator.h"
 #include <algorithm>
 #include <string.h>
 
@@ -26,15 +27,26 @@ void AMapElement::load(LoadContext&, const Node& d) {
     _isConsideredATree = d[kTree].asBool();
 }
 
-void AMapElement::NotifyPulledFromSpawningPool(GameObject* go, const ObjRef& prefabRef) {
-    std::vector<AMapElement*> els;
-    go->getComponentsInChildren<AMapElement>(els, true);
-    const CobObject* prefab = assets().object(prefabRef);
-    for (u32 i = 0; i < els.size(); ++i) {
-        const char* only = els[i]->PooledOnlyAsScript();
-        if (only && (!prefab || strcmp(prefab->script, only) != 0)) continue;
-        els[i]->OnPulledFromSpawningPool();
+// ---------------------------------------------------------------- APersistentMapElementData
+APersistentMapElementData::APersistentMapElementData(Transform* transform)
+    : m_parentTransform(transform ? transform->parent() : 0), m_position(transform ? transform->position2() : Vec2()) {}
+
+ObjRef APersistentMapElementData::GetAssociatedPrefab() const {
+    MapGenerator* map = MapGenerator::instance();
+    return map ? map->GetMapElementPrefab(MapElement()) : ObjRef();
+}
+
+AMapElement* APersistentMapElementData::RegenerateMapElement() {
+    ObjRef prefab = GetAssociatedPrefab();
+    if (prefab.isNull()) {
+        CRAB_LOG("[%s] Unable to find a valid prefab to regenerate the map element\n", TypeName());
+        return 0;
     }
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    Vec3 position(m_position.x, m_position.y, 0);
+    AMapElement* instance = pool ? pool->GetInstance<AMapElement>(prefab, m_parentTransform.get(), &position) : 0;
+    DoRegenerateMapElement(instance);
+    return instance;
 }
 
 float AMapElement::PrefabRadiusOfSpaceToNextObjectNeeded(const ObjRef& prefab) {
@@ -59,6 +71,10 @@ void EmptyMapElement::load(LoadContext& ctx, const Node& d) {
     AMapElement::load(ctx, d);
     static const Key kType("_mapElementType");
     _mapElementType = d[kType].asInt();
+}
+
+APersistentMapElementData* EmptyMapElement::GenerateMapElementData() {
+    return new EmptyMapElement_PersistentData(transform(), _mapElementType);
 }
 
 // ---------------------------------------------------------------- DecorativeMapElement
@@ -98,6 +114,15 @@ void DecorativeMapElement::OnPulledFromSpawningPool() {
     }
     _tintColourIndex = pick;
     _spriteRenderer->setColor(t[pick].Colour);
+}
+
+APersistentMapElementData* DecorativeMapElement::GenerateMapElementData() {
+    return new DecorativeMapElement_PersistentData(transform(), _mapElementType, _tintColourIndex);
+}
+
+void DecorativeMapElement_PersistentData::DoRegenerateMapElement(AMapElement* mapElement) {
+    if (mapElement && mapElement->typeInfo()->isA(&DecorativeMapElement::s_type))
+        static_cast<DecorativeMapElement*>(mapElement)->InitializeFromMapElementData(DecorativeMapElementColourIndex);
 }
 
 void DecorativeMapElement::InitializeFromMapElementData(int index) {

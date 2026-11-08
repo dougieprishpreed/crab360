@@ -1,0 +1,16 @@
+# Region persistence check (crab360 <GameData> --headless --script tests/scripts/region_persistence.txt)
+# title -> new run: the start region lists its elements; a tree is left with 1 food; the player warps 8 regions away
+# (the start region unloads: its elements go back to their pools, their data kept) and back (they come back from
+# their pools where they were, the tree still with 1 food).
+70 tap A
+170 tap A
+500 god
+510 region
+520 treefood 1
+530 region
+540 warp 8 0
+700 region 0 0
+710 warp -8 0
+900 region 0 0
+910 shot region_back.png
+920 quit
