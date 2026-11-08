@@ -234,7 +234,11 @@ public:
     void load(LoadContext& ctx, const Node& d);
     void PreInitialization();
     void Initialization();
+    void onEnable();
     void update();
+    // the HUD's evolution bar (the player's): the points of the level so far, against the points the level needs
+    void UpdateProgressBar(bool animate);
+    void UpdateProgressBarToSpecificAmount(float normalizedProgress, bool animate);
     int updateFlags() const { return WANT_UPDATE; }
 
     void AddEvolutionPoints(float points, bool applyGlobalTimeMultiplier);
@@ -289,7 +293,6 @@ public:
     int MinRarityAllowed, MaxRarityAllowed;
     // (handler, abilityId, newLevel)
     Event3<EvolutionHandler*, int, int> OnEvolutionAbilityGained;
-    Event2<int, int> OnProgressChanged;        // (points, needed)
 private:
     std::vector<int> m_specializations;
     std::vector<float> m_visualImpactEvolutionPerLevelPercentage;   // _regular_EvolutionVisualImpactData

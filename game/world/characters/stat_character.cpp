@@ -648,6 +648,7 @@ void PlayerCharacter::awake() {
 
 void PlayerCharacter::Initialization() {
     if (m_initialized) return;
+    PlayerStats::CloneForNewPlayer();
     StatCharacter::Initialization();
     if (CharacterHealth) {
         CharacterHealth->OnTryAvoidHit = this;
@@ -765,9 +766,11 @@ void PlayerCharacter::OnDeath() {
     WorldEvents::PlayerLost.invoke(RunEndReason_Died);
 }
 
+// the death screen comes up
 void PlayerCharacter::OnDeathAnimFinished() {
     StatCharacter::OnDeathAnimFinished();
     OnPlayerDied.invoke(this);
+    if (IGuiManager::Instance) IGuiManager::Instance->ShowDeathScreen();
 }
 
 // ======================================================================= PlayerCharacter as IAttackableEntity

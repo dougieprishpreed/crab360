@@ -60,7 +60,11 @@ struct WorldEvents {
     static TriggerWhenReadyEvent TriggerWhenPlayerBecameVegan;
     // the run went on into endless mode (WorldGuiManager.StartEndless)
     static Event0 EndlessStarted;
-    // the run's ready events start over (PENDING TriggerWhenPlayerExistsEvent / InitialNavMeshCreated: not used by the port)
+    // TriggerPlayerReady: the run's (daytime) player exists
+    static Event1<PlayerCharacter*> PlayerSpawned;
+    static Event1<PlayerCharacter*> PlayerSwapped;
+    static TriggerWhenReadyEvent TriggerWhenPlayerExistsEvent;
+    // the run's ready events start over (PENDING InitialNavMeshCreated: not used by the port)
     static void ResetTriggerWhenReadyEventsRelatedToRun();
     // the run is restarted (after GameplayEnded, before the scene reloads)
     static Event0 BeforeLevelRestarted;

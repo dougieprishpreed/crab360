@@ -1,5 +1,6 @@
 #include "../../ai/nav_mesh_helper.h"
 #include "enemies.h"
+#include "../../../../engine/ui/localization.h"
 #include "../../bosses/boss_tier_data.h"
 #include "../../world_events.h"
 #include "../../../../engine/data/assets.h"
@@ -1109,6 +1110,13 @@ bool EnemyLoadout::CanSpawnInTerrain(int terrainType) const {
     for (u32 i = 0; i < t.size(); ++i)
         if (t.i32(i) == terrainType) return true;
     return false;
+}
+
+LocalizedStringRef EnemyLoadout::PlayerFacingNameLocKey() const {
+    static const Key kName("_playerFacingNameLocKey");
+    LocalizedStringRef r;
+    r.load(m_data[kName]);
+    return r;
 }
 
 bool EnemyLoadout::TryGetRank(int rank, int shinyStateToPrefer, ObjRef& enemyCharacter) const {

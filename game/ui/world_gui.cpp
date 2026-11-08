@@ -30,8 +30,6 @@ CRAB_REGISTER_SCRIPT(EndResultsScreenUI, "World.UI.EndResultsScreen.EndResultsSc
 static ComponentRegistrar s_reg_HudAttackAbilityUI("World.UI.HudAttackAbilityUI", &component_factory<HudAbilityUI>);
 CRAB_REGISTER_SCRIPT(HudDashAbilityUI, "World.UI.HudDashAbilityUI")
 CRAB_DEFINE_COMPONENT(HudAbilityManager, Component)
-CRAB_DEFINE_COMPONENT(HudUIManager, Component)
-CRAB_REGISTER_SCRIPT(HudUIManager, "World.UI.HUD.HudUIManager")
 CRAB_DEFINE_COMPONENT(APlayerAbilityUsageFeedback, Component)
 CRAB_DEFINE_COMPONENT(PlayerDashAbilityUsageFeedback, APlayerAbilityUsageFeedback)
 CRAB_DEFINE_COMPONENT(PlayerAttackAbilityUsageFeedback, APlayerAbilityUsageFeedback)
@@ -74,7 +72,7 @@ void RarityUISwapper::ChangeRarity(int rarity) {
     _image->setSprite(assets().load<Sprite>(m_sprites[rarity]));
 }
 
-static std::string fmt_int(const char* f, int a, int b = 0) {
+std::string fmt_int(const char* f, int a, int b = 0) {
     char buf[32];
     crab_snprintf(buf, sizeof(buf), f, a, b);
     return buf;
@@ -82,28 +80,29 @@ static std::string fmt_int(const char* f, int a, int b = 0) {
 
 // ------------------------------------------------------------------ WorldGuiManager
 WorldGuiManager::WorldGuiManager()
-    : HUD(0), _remainingHealthText(0), _remainingProgressText(0), EvolutionPicker(0), _geneticsManagerUI(0), PoiChoicePickerUI(0),
-      Pause(0), PauseScreen(0), CharacterScreen(0), SettingsScreen(0), _codexScreen(0), _rebindingPanel(0), _uiCanvasRoot(0),
-      _mutagenRoot(0), _minuteText(0), _secondText(0), m_timeFill(0), m_mapHooked(false), m_runStarted(false),
-      m_runRecorded(false), m_deathTimer(-1), m_fpsCounter(0) {}
+    : _minPlatingOpacity(0.1f), _maxPlating(0.9f), HUD(0), _remainingHealthText(0), _remainingProgressText(0), EvolutionPicker(0),
+      _geneticsManagerUI(0), PoiChoicePickerUI(0), PauseScreen(0), CharacterScreen(0), SettingsScreen(0), _codexScreen(0), _rebindingPanel(0),
+      _uiCanvasRoot(0), _mutagenRoot(0), _mutagenNumber(0), _minuteText(0), _secondText(0), _fpsCounter(0), _initialized(false),
+      m_timeBound(false) {}
 
 void WorldGuiManager::load(LoadContext& ctx, const Node& d) {
     static const Key kHud("HUD"), kHB("HealthBars"), kHT("_remainingHealthText"), kPB("PlatingBars"), kEB("EvolutionProgressBars"),
         kET("_remainingProgressText"), kEP("EvolutionPickerUI"), kGen("_geneticsManagerUI"), kPoi("PoiChoicePickerUI"),
         kPause("PauseScreen"), kChar("CharacterScreen"), kSet("SettingsScreen"), kCodex("_codexScreen"), kRebind("_rebindingPanel"),
-        kRoot("_uiCanvasRoot"), kDeath("_deathScreenPrefab"), kWin("_winScreenPrefab"), kMut("_mutagenRoot"), kMin("_minuteText"),
-        kSec("_secondText"), kFps("_fpsCounter");
+        kRoot("_uiCanvasRoot"), kDeath("_deathScreenPrefab"), kWin("_winScreenPrefab"), kMut("_mutagenRoot"), kMutN("_mutagenNumber"),
+        kMin("_minuteText"), kSec("_secondText"), kFps("_fpsCounter"), kMinP("_minPlatingOpacity"), kMaxP("_maxPlating");
+    _minPlatingOpacity = d[kMinP].asFloat(0.1f);
+    _maxPlating = d[kMaxP].asFloat(0.9f);
     HUD = ctx.gameObject(d[kHud]);
     load_component_list(ctx, d[kHB], HealthBars);
     load_component_list(ctx, d[kPB], PlatingBars);
     load_component_list(ctx, d[kEB], EvolutionProgressBars);
-    _remainingHealthText = ctx.get<Component>(d[kHT]);
-    _remainingProgressText = ctx.get<Component>(d[kET]);
+    _remainingHealthText = ctx.get<TextMeshProUGUI>(d[kHT]);
+    _remainingProgressText = ctx.get<TextMeshProUGUI>(d[kET]);
     EvolutionPicker = ctx.get<EvolutionPickerUI>(d[kEP]);
     _geneticsManagerUI = ctx.get<Component>(d[kGen]);
     PoiChoicePickerUI = ctx.get<Component>(d[kPoi]);
     PauseScreen = ctx.gameObject(d[kPause]);
-    Pause = PauseScreen ? PauseScreen->getComponent<PauseScreenUI>() : 0;
     CharacterScreen = ctx.gameObject(d[kChar]);
     SettingsScreen = ctx.gameObject(d[kSet]);
     _codexScreen = ctx.get<Component>(d[kCodex]);
@@ -112,221 +111,380 @@ void WorldGuiManager::load(LoadContext& ctx, const Node& d) {
     _deathScreenPrefab = d[kDeath].asRef();
     _winScreenPrefab = d[kWin].asRef();
     _mutagenRoot = ctx.gameObject(d[kMut]);
-    _minuteText = ctx.get<Component>(d[kMin]);
-    _secondText = ctx.get<Component>(d[kSec]);
-    m_fpsCounter = ctx.get<Component>(d[kFps]);
+    _mutagenNumber = ctx.get<TextMeshProUGUI>(d[kMutN]);
+    _minuteText = ctx.get<TextMeshProUGUI>(d[kMin]);
+    _secondText = ctx.get<TextMeshProUGUI>(d[kSec]);
+    _fpsCounter = ctx.get<Component>(d[kFps]);
 }
 
 void WorldGuiManager::continueAwake() {
-    // every screen starts hidden; the HUD is the only thing visible during a run
+    IGuiManager::Instance = this;
+    Initialization();
+    ui_install_feedback_hooks();
+    // PENDING CharacterScreenUI, CodexManager, GeneticsManagerUI and the input rebinding panel hide themselves once
+    // ported; the pause and settings screens start hidden
     ui_show(PauseScreen, false);
     ui_show(CharacterScreen, false);
     ui_show(SettingsScreen, false);
     ui_show(_codexScreen, false);
     ui_show(_rebindingPanel, false);
     ui_show(_geneticsManagerUI, false);
-    // (the evolution picker hides itself in its Start, after collecting its cards, and the POI choice picker
-    // after binding WorldEvents.PoiInteraction: hidden here, their Start would only run when first shown)
-    ui_show(_mutagenRoot, false);       // meta-progression currency (not ported)
-    ui_show(m_fpsCounter, false);
-    if (HUD) {
-        GameObject* fill = ui_find(ui_find(HUD, "ProgressBar"), "Fill");
-        m_timeFill = fill ? fill->getComponent<Image>() : 0;
-        ui_set_active(HUD, "BossBars", false);
-        ui_set_active(HUD, "CharmCounter", false);
-        ui_set_active(HUD, "TemporaryModifiers", false);
-        ui_set_active(HUD, "MutagenAndCataclysmResistance", false);
-    }
-    ui_install_feedback_hooks();
 }
 
-void WorldGuiManager::continueOnDestroy() {
-    EventSystem::get().autoSelect = true;
+// the FPS counter is a PC option (Config.ShowFpsCounter, off), the bug report snapshot a PC tool
+void WorldGuiManager::Initialization() {
+    if (_initialized) return;
+    _initialized = true;
+    ui_show(_fpsCounter, false);
+    WorldEvents::NumMutagenPointsAvailableChanged.add<WorldGuiManager, &WorldGuiManager::OnNumMutagenPointsAvailableChanged>(this);
+    WorldEvents::BeforeMapSetupStarted.add<WorldGuiManager, &WorldGuiManager::OnBeforeMapSetupStarted>(this);
+    // PENDING genetics (WorldEvents.GeneticsRequested -> OnGeneticsRequested: the genetics screen before a run)
 }
 
 void WorldGuiManager::start() {
-    if (WorldStats* ws = WorldStats::Instance()) ws->CurrentAffinityPoints()->SetRangeToGameplayState();
-    PlayerCharacter::OnPlayerDied.add<WorldGuiManager, &WorldGuiManager::onPlayerDied>(this);
-}
-
-bool WorldGuiManager::IsPaused() const { return Pause && Pause->IsOpen(); }
-bool WorldGuiManager::IsOnCombatScreen() const { return ScreenManagement::ActiveScreenCount() == 0 && Time::timeScale > 0; }
-bool WorldGuiManager::IsShowingEvolutionPickerScreen() const { return EvolutionPicker && EvolutionPicker->gameObject()->activeInHierarchy(); }
-void WorldGuiManager::ClosePauseScreen() { if (Pause && Pause->IsOpen()) Pause->Close(); }
-
-void WorldGuiManager::SetPauseScreen(bool state) {
-    // C#-ok: SetActive, PauseScreenOpened, PauseScreenClosed, EitherPauseOrCharacterOrCodexScreenOpened, PauseAndCharacterAndCodexScreensClosed, SettingsScreen (PauseScreenUI::Open / Close raise them)
-    if (!Pause || Pause->IsOpen() == state) {
-        CRAB_LOG("[WorldGuiManager] Tried setting Pause screen state to same state it already is\n");
-        return;
+    HideEndResultsScreens();
+    if (TimeManager* tm = TimeManager::instance()) {
+        tm->SecondTicked.add<WorldGuiManager, &WorldGuiManager::OnTimeUpdated>(this);
+        m_timeBound = true;
     }
-    if (state) Pause->Open();
-    else Pause->Close();
+    if (WorldStats* ws = WorldStats::Instance()) {
+        ws->CurrentAffinityPoints()->SetRangeToGameplayState();
+        if (_mutagenNumber) _mutagenNumber->setText(fmt_int("%d", ws->CurrentNumMutagenPoints));
+    }
 }
 
-void WorldGuiManager::SetCharacterScreen(bool) {
-    // PENDING the character screen
+void WorldGuiManager::continueOnDestroy() {
+    WorldEvents::NumMutagenPointsAvailableChanged.remove<WorldGuiManager, &WorldGuiManager::OnNumMutagenPointsAvailableChanged>(this);
+    WorldEvents::BeforeMapSetupStarted.remove<WorldGuiManager, &WorldGuiManager::OnBeforeMapSetupStarted>(this);
+    if (m_timeBound)
+        if (TimeManager* tm = TimeManager::instance()) tm->SecondTicked.remove<WorldGuiManager, &WorldGuiManager::OnTimeUpdated>(this);
+    if (IGuiManager::Instance == this) IGuiManager::Instance = 0;
+    EventSystem::get().autoSelect = true;
 }
 
-void WorldGuiManager::onMapRecreated() {
-    // (MapGenerator.RecreateMap restarts the run clock)
-    m_runStarted = true;
+bool WorldGuiManager::IsOnCombatScreen() const { return ScreenManagement::ActiveScreenCount() == 0 && Time::timeScale > 0; }
+
+// C#-ok: CodexManager.IsShowing (PENDING the codex)
+bool WorldGuiManager::IsPauseOrCharacterScreenOrCodexOpen() const { return IsShowingPauseScreen() || IsShowingCharacterScreen(); }
+
+bool WorldGuiManager::IsShowingDeathScreen() const { return _deathScreen.valid() && _deathScreen->gameObject()->activeInHierarchy(); }
+bool WorldGuiManager::IsShowingWinScreen() const { return _winScreen.valid() && _winScreen->gameObject()->activeInHierarchy(); }
+bool WorldGuiManager::IsEndScreenOpen() const { return IsShowingDeathScreen() || IsShowingWinScreen(); }
+bool WorldGuiManager::IsShowingEvolutionPickerScreen() const { return EvolutionPicker && EvolutionPicker->gameObject()->activeInHierarchy(); }
+
+// the pause screen (its AUIScreen pauses the game while shown); closing it closes the settings too
+void WorldGuiManager::SetPauseScreen(bool state) {
+    if (!PauseScreen) return;
+    if (PauseScreen->activeInHierarchy() == state) CRAB_LOG("[WorldGuiManager] Tried setting Pause screen state to same state it already is\n");
+    PauseScreen->setActive(state);
+    if (state) {
+        if (!IsShowingCharacterScreen()) WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened.invoke();
+    } else {
+        if (SettingsScreen) SettingsScreen->setActive(false);
+        if (!IsShowingCharacterScreen()) WorldEvents::PauseAndCharacterAndCodexScreensClosed.invoke();
+    }
+    // C#-ok: PauseScreenOpened, PauseScreenClosed (no listener in the ported game), EventSystem.sendNavigationEvents
 }
 
-void WorldGuiManager::onPlayerDied(PlayerCharacter*) {
-    if (m_deathTimer < 0 && !m_endScreen.valid()) m_deathTimer = 1.0f;   // after the death animation
+// PENDING the character screen (CharacterScreenUI: the run's stats and evolutions)
+void WorldGuiManager::SetCharacterScreen(bool state) { (void)state; }
+
+void WorldGuiManager::HideEndResultsScreens() {
+    if (EndResultsScreenUI* s = _deathScreen.get()) s->Hide();
+    if (EndResultsScreenUI* s = _winScreen.get()) s->Hide();
+    // C#-ok: _progressScreenUI (PENDING the progress screen)
 }
 
-void WorldGuiManager::ShowEndScreen(bool won) {
-    if (m_endScreen.valid()) return;
-    if (Pause && Pause->IsOpen()) Pause->Close();
-    if (EvolutionPicker && EvolutionPicker->IsShowing()) EvolutionPicker->Hide();
-    RecordRunEnd(won);
-    const ObjRef& prefab = won ? _winScreenPrefab : _deathScreenPrefab;
-    GameObject* go = prefab.isNull() ? 0 : world().instantiate(prefab, _uiCanvasRoot);
-    m_endScreen = go;
-    ui_show(HUD, false);
+void WorldGuiManager::ShowDeathScreen() {
+    if (!_deathScreen.valid()) {
+        GameObject* go = _deathScreenPrefab.isNull() ? 0 : world().instantiate(_deathScreenPrefab, _uiCanvasRoot);
+        _deathScreen = go ? go->getComponent<EndResultsScreenUI>() : 0;
+    }
+    if (EndResultsScreenUI* s = _deathScreen.get()) s->Show(0);
 }
 
-// (RunIDTracker.MarkRunEnded is analytics.)  PENDING the end results screen's win reason (EndResultsScreenUI.Show) and
-// the unlocks a win gives (DifficultiesRuntimeManager / ChallengeRuntimeManager.OnPlayerWon: the unlockables save data)
+// C#-ok: RunIDTracker.MarkRunEnded (analytics)
 bool WorldGuiManager::TryStartWinFlow(int winReason) {
+    if (!PlayerCharacter::IsSpawned()) return false;
     PlayerCharacter* p = PlayerCharacter::Instance();
     if (!p || !p->health() || p->health()->CurrentHealth <= 0) return false;
     TimeManager* tm = TimeManager::instance();
     if (!tm || !tm->GameIsRunning) return false;
     WorldEvents::PlayerWon.invoke(winReason);
-    ShowEndScreen(true);
+    ShowWinScreen(winReason);
     return true;
 }
 
-void WorldGuiManager::RecordRunEnd(bool won) {
-    if (m_runRecorded) return;
-    m_runRecorded = true;
-    PlayerCharacter* p = PlayerCharacter::Instance();
-    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
-    TimeManager* tm = TimeManager::instance();
-    EnemyDirector* ed = EnemyDirector::instance();
-    SaveManager::Instance().RecordRunEnd(won, eh ? eh->EvolutionLevel : 0, tm ? (int)floorf(tm->TotalRunTime_TimePassedSoFar) : 0,
-                                         ed ? ed->TotalEnemiesKilled : 0);
+void WorldGuiManager::ShowWinScreen(int winReason) {
+    if (!_winScreen.valid()) {
+        GameObject* go = _winScreenPrefab.isNull() ? 0 : world().instantiate(_winScreenPrefab, _uiCanvasRoot);
+        _winScreen = go ? go->getComponent<EndResultsScreenUI>() : 0;
+    }
+    if (EndResultsScreenUI* s = _winScreen.get()) s->Show(winReason);
 }
 
+// the run goes on past the win: the game unpauses and endless mode starts
+void WorldGuiManager::StartEndless() {
+    TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
+    WorldEvents::EndlessStarted.invoke();
+}
+
+// C#-ok: PlayerID (one player)
+void WorldGuiManager::UpdateHealthBar(float currentHealth, float minHealth, float maxHealth, const std::string&) {
+    for (u32 i = 0; i < HealthBars.size(); ++i) {
+        if (!HealthBars[i]) continue;
+        HealthBars[i]->UpdateBar(currentHealth, minHealth, maxHealth);
+        ui_set_text(_remainingHealthText, fmt_int("%d/%d", (int)ceilf(currentHealth), (int)ceilf(maxHealth)));   // Mathf.CeilToInt
+    }
+}
+
+// the plating bar shows only with plating; its fill is the plating against the player's maximum health
+void WorldGuiManager::UpdatePlatingBar(float currentPlating, float minPlating, float maxPlating, const std::string&) {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    Health* h = p ? p->health() : 0;
+    for (u32 i = 0; i < PlatingBars.size(); ++i) {
+        if (!PlatingBars[i]) continue;
+        PlatingBars[i]->gameObject()->setActive(0 < maxPlating);
+        if (0 < maxPlating && h) PlatingBars[i]->UpdateBar(crab_min(currentPlating, h->MaximumHealth), minPlating, h->MaximumHealth);
+    }
+}
+
+void WorldGuiManager::UpdateEvolutionProgressBar(float currentNormalizedProgress, int currentNumPoints, int pointsTillNextLevel, const std::string&,
+                                                 bool animate) {
+    if (EvolutionProgressBars.empty()) return;
+    float t = clamp01(currentNormalizedProgress);
+    for (u32 i = 0; i < EvolutionProgressBars.size(); ++i) {
+        MMProgressBar* bar = EvolutionProgressBars[i];
+        if (!bar) continue;
+        if (animate) bar->UpdateBar(t, 0, 1);       // C#: UpdateBar01
+        else bar->SetBar01(t);
+        ui_set_text(_remainingProgressText, fmt_int("%d/%d", currentNumPoints, pointsTillNextLevel));
+    }
+}
+
+void WorldGuiManager::SetEvolutionLevel(int level, const std::string&) {
+    for (u32 i = 0; i < EvolutionProgressBars.size(); ++i)
+        if (EvolutionProgressBars[i]) ui_set_text(EvolutionProgressBars[i]->CurrentLevelText, fmt_int("%d", level));
+}
+
+std::string WorldGuiManager::GetTimeAsString(int time) { return fmt_int("%02d", time); }
+
+void WorldGuiManager::OnTimeUpdated(int minutes, int seconds) {
+    ui_set_text(_minuteText, GetTimeAsString(minutes));
+    ui_set_text(_secondText, GetTimeAsString(seconds));
+}
+
+void WorldGuiManager::OnNumMutagenPointsAvailableChanged(int, int newNumber) {
+    if (_mutagenNumber) _mutagenNumber->setText(fmt_int("%d", newNumber));
+}
+
+// C#-ok: the port's UI selection: gameplay has no UI focus (the HUD ability frames are Buttons that must not grab the
+// selection); an open screen gets one
 void WorldGuiManager::update() {
-    if (!m_mapHooked && MapGenerator::instance()) {
-        MapGenerator::instance()->OnMapRecreated.add<WorldGuiManager, &WorldGuiManager::onMapRecreated>(this);
-        m_mapHooked = true;
-    }
-    // the map may have been generated before we could subscribe
-    if (!m_runStarted && MapGenerator::instance() && MapGenerator::instance()->IsMapInitialized() && PlayerCharacter::Instance())
-        onMapRecreated();
-    if (m_deathTimer >= 0) {
-        m_deathTimer -= Time::unscaledDeltaTime;
-        if (m_deathTimer < 0) ShowEndScreen(false);
-    }
-    bool picking = EvolutionPicker && EvolutionPicker->IsShowing();
-    // gameplay has no UI focus: the HUD ability frames are Buttons that must not grab the selection
-    bool uiOpen = picking || (Pause && Pause->IsOpen()) || m_endScreen.valid() || (PoiChoicePickerUI && PoiChoicePickerUI->gameObject()->activeInHierarchy());
+    bool uiOpen = ScreenManagement::ActiveScreenCount() > 0 || IsShowingEvolutionPickerScreen() || IsShowingPoiScreen() || IsEndScreenOpen() ||
+                  IsShowingPauseScreen();
     EventSystem& es = EventSystem::get();
     es.autoSelect = uiOpen;
     if (!uiOpen && es.selected()) es.setSelected(0);
-    updateHud();
-}
-
-void WorldGuiManager::updateHud() {
-    PlayerCharacter* p = PlayerCharacter::Instance();
-    Health* h = p ? p->health() : 0;
-    if (h) {
-        for (u32 i = 0; i < HealthBars.size(); ++i) HealthBars[i]->UpdateBar(h->CurrentHealth, 0, h->MaximumHealth);
-        ui_set_text(_remainingHealthText, fmt_int("%d/%d", (int)ceilf(crab_max(0.0f, h->CurrentHealth)), (int)ceilf(h->MaximumHealth)));
-        for (u32 i = 0; i < PlatingBars.size(); ++i) {
-            ui_show(PlatingBars[i], h->MaximumPlating > 0);
-            PlatingBars[i]->UpdateBar(h->CurrentPlating, 0, h->MaximumPlating);
-        }
-    }
-    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
-    if (eh) {
-        int pts = eh->NumEvolutionPointsInLevel, need = pts + eh->NumPointsTillNextLevel();
-        for (u32 i = 0; i < EvolutionProgressBars.size(); ++i) {
-            EvolutionProgressBars[i]->UpdateBar((float)pts, 0, (float)crab_max(1, need));
-            ui_set_text(EvolutionProgressBars[i]->CurrentLevelText, fmt_int("%d", eh->EvolutionLevel));
-        }
-        ui_set_text(_remainingProgressText, fmt_int("%d/%d", pts, need));
-    }
-    TimeManager* tm = TimeManager::instance();
-    if (tm) {
-        int secs = (int)floorf(tm->ProgressTimeWithExtinction_TimePassedSoFar());
-        ui_set_text(_minuteText, fmt_int("%02d", secs / 60));
-        ui_set_text(_secondText, fmt_int("%02d", secs % 60));
-        if (m_timeFill) m_timeFill->fillAmount = tm->ProgressTime_NormalizedTimePassedSoFar();
-    }
 }
 
 // ------------------------------------------------------------------ PauseScreenUI
 void PauseScreenUI::load(LoadContext& ctx, const Node& d) {
-    static const Key kCG("_contentCanvasGroup");
+    static const Key kCanvas("_canvas"), kCG("_contentCanvasGroup"), kSet("_settingsPanel"), kReport("_reportFeedbackButton"), kCodex("_codexButton"),
+        kQuit("_quitRunButton"), kEndless("_endEndlessButton"), kQQ("_quitClickQuestionLocKey"), kQC("_quitConfirmAnswerLocKey"),
+        kQR("_quitRefuseAnswerLocKey"), kRQ("_restartClickQuestionLocKey"), kRS("_restartSaveScumClickQuestionLocKey"), kRC("_restartConfirmAnswerLocKey"),
+        kRR("_restartRefuseAnswerLocKey"), kEQ("_endEndlessClickQuestionLocKey"), kEC("_endEndlessConfirmAnswerLocKey"), kER("_endEndlessRefuseAnswerLocKey"),
+        kT2("_titleTwoRoot"), kMut("_mutagenNumber"), kT1L("_titleOneLocHandler"), kT2L("_titleTwoLocHandler"), kExt("_extinctionLocKey"),
+        kCam("_cameraButton");
+    _canvas = ctx.get<Canvas>(d[kCanvas]);
     _contentCanvasGroup = ctx.get<CanvasGroup>(d[kCG]);
+    _settingsPanel = ctx.get<Component>(d[kSet]);
+    _reportFeedbackButton = ctx.get<Button>(d[kReport]);
+    _codexButton = ctx.get<Button>(d[kCodex]);
+    _quitRunButton = ctx.get<Button>(d[kQuit]);
+    _endEndlessButton = ctx.get<Button>(d[kEndless]);
+    _quitClickQuestionLocKey.load(d[kQQ]);
+    _quitConfirmAnswerLocKey.load(d[kQC]);
+    _quitRefuseAnswerLocKey.load(d[kQR]);
+    _restartClickQuestionLocKey.load(d[kRQ]);
+    _restartSaveScumClickQuestionLocKey.load(d[kRS]);
+    _restartConfirmAnswerLocKey.load(d[kRC]);
+    _restartRefuseAnswerLocKey.load(d[kRR]);
+    _endEndlessClickQuestionLocKey.load(d[kEQ]);
+    _endEndlessConfirmAnswerLocKey.load(d[kEC]);
+    _endEndlessRefuseAnswerLocKey.load(d[kER]);
+    _titleTwoRoot = ctx.gameObject(d[kT2]);
+    _mutagenNumber = ctx.get<TextMeshProUGUI>(d[kMut]);
+    _titleOneLocHandler = ctx.get<LocalizeStringEvent>(d[kT1L]);
+    _titleTwoLocHandler = ctx.get<LocalizeStringEvent>(d[kT2L]);
+    _extinctionLocKey.load(d[kExt]);
+    _cameraButton = ctx.get<Button>(d[kCam]);
 }
 
-void PauseScreenUI::Open() {
-    if (m_open) return;
-    m_open = true;
-    m_openFrame = Time::frameCount;
-    m_prevTimeScale = Time::timeScale;
-    Time::timeScale = 0;
-    GameObject* go = gameObject();
-    if (!m_hooked) {
-        m_hooked = true;
-        ui_on_click(ui_button(ui_find(go, "ResumeButton")), this, &PauseScreenUI::onResume);
-        ui_on_click(ui_button(ui_find(go, "RestartButton")), this, &PauseScreenUI::onRestart);
-        ui_on_click(ui_button(ui_find(go, "ExitToMainMenuButton")), this, &PauseScreenUI::onMainMenu);
-    }
-    ui_show(go, true);
-    if (_contentCanvasGroup) { _contentCanvasGroup->alpha = 1; _contentCanvasGroup->interactable = true; }
-    // console alpha: codex / character sheet / settings / endless / feedback / screenshot are not available
-    static const char* hidden[] = { "CodexButton", "CharacterScreenButton", "SettingsButton", "EndEndlessButton",
-                                    "ReportFeedbackButton", "Screenshot", "MPs" };
-    for (u32 i = 0; i < CRAB_ARRAY_COUNT(hidden); ++i) ui_set_active(go, hidden[i], false);
-    // the buttons sit at fixed positions: close the gaps left by the hidden ones
-    ui_close_gaps(ui_find(go, "Buttons"), m_buttons);
-    EventSystem::get().setSelectedGameObject(ui_find(go, "ResumeButton"));
-    // WorldGuiManager.SetPauseScreen(true): the screen pauses (TopDownEngine Pause), then the opened events
+// C#-ok: GameInput.BugReportStarted, BugReportSnapshot.OnBugReportCreated (PC bug reporting)
+void PauseScreenUI::start() {
+    WorldEvents::EndlessStarted.add<PauseScreenUI, &PauseScreenUI::SetRunDetails>(this);
+    m_bound = true;
+    SetRunDetails();
+}
+
+void PauseScreenUI::onDestroy() {
+    if (m_bound) WorldEvents::EndlessStarted.remove<PauseScreenUI, &PauseScreenUI::SetRunDetails>(this);
+    m_bound = false;
+}
+
+// shown: the game pauses; quit or end endless (an endless run with the player alive); the codex once unlocked.
+// C#-ok: BugReportManager.IsAllowedBugReporting and the Steam screenshot camera (PC only), LayoutRebuilder (the port's
+// layout is rebuilt every frame)
+void PauseScreenUI::onEnable() {
     ScreenManagement::SetScreenUIActive(this, true);
     ScreenManagement::SetPausableScreenShown(this, true);
-    WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened.invoke();
+    PanelShortcuts::Register(this);
+    ui_show(_reportFeedbackButton, false);
+    TimeManager* tm = TimeManager::instance();
+    bool endless = tm && tm->IsInEndlessMode() && PlayerCharacter::IsPlayerAlive();
+    ui_show(_quitRunButton, !endless);
+    ui_show(_endEndlessButton, endless);
+    ui_show(_cameraButton, false);
+    // PENDING the codex (SaveManager.CurrentCoreSaveData.HasUnlockedCodex, not in Amnesia): not ported, never offered
+    if (_codexButton) _codexButton->setInteractable(false);
+    UpdateMutagenPoints();
+    if (_canvas) _canvas->setEnabled(true);
+    if (_contentCanvasGroup) _contentCanvasGroup->alpha = 1.0f;
+    EventSystem::get().setSelectedGameObject(0);
 }
 
-void PauseScreenUI::Close() {
-    if (!m_open) return;
-    m_open = false;
-    Time::timeScale = m_prevTimeScale > 0 ? m_prevTimeScale : 1.0f;
-    ui_show(gameObject(), false);
+void PauseScreenUI::onDisable() {
     ScreenManagement::SetScreenUIActive(this, false);
     ScreenManagement::SetPausableScreenShown(this, false);
-    WorldEvents::PauseAndCharacterAndCodexScreensClosed.invoke();
+    PanelShortcuts::Unregister(this);
+    if (_contentCanvasGroup) _contentCanvasGroup->alpha = 1.0f;
+    if (_canvas) _canvas->setEnabled(false);
 }
 
 void PauseScreenUI::update() {
-    if (m_open && Time::frameCount != m_openFrame && ui_pad_pressed(PAD_B)) Close();
+    if (PanelShortcuts::ClosePressedFor(this)) OnClose();
 }
 
-// WorldGuiManager.RestartWorld / EICLevelSelector.LoadMainMenu
-void PauseScreenUI::onRestart() {
-    Close();
+bool PauseScreenUI::onMessage(const char* fn, const Node& param) {
+    if (!strcmp(fn, "BTN_RequestRestart")) BTN_RequestRestart();
+    else if (!strcmp(fn, "BTN_SaveAndQuitToMainMenu")) BTN_SaveAndQuitToMainMenu();
+    else if (!strcmp(fn, "BTN_ShowCharacterScreen")) BTN_ShowCharacterScreen();
+    else if (!strcmp(fn, "BTN_ClosePauseScreen")) BTN_ClosePauseScreen();
+    else if (!strcmp(fn, "BTN_ToggleSettingsScreen")) BTN_ToggleSettingsScreen();
+    else if (!strcmp(fn, "BTN_EndEndless")) BTN_EndEndless();
+    else return Component::onMessage(fn, param);
+    return true;
+}
+
+void PauseScreenUI::UpdateMutagenPoints() {
+    WorldStats* ws = WorldStats::Instance();
+    if (ws && _mutagenNumber) _mutagenNumber->setText(fmt_int("%d", ws->CurrentNumMutagenPoints));
+}
+
+// the second title shows the extinction level in endless mode. PENDING the difficulty / challenge title
+// (DifficultiesRuntimeManager / ChallengeRuntimeManager data: the meta package)
+void PauseScreenUI::SetRunDetails() {
+    UpdateMutagenPoints();
+    bool showSecond = false;
+    TimeManager* tm = TimeManager::instance();
+    if (tm && tm->IsInEndlessMode() && _titleTwoLocHandler) {
+        _titleTwoLocHandler->argNames.assign(1, "ExtinctionLevel");
+        _titleTwoLocHandler->argValues.assign(1, fmt_int("%d", tm->ExtinctionLevel));
+        _titleTwoLocHandler->setReference(_extinctionLocKey);
+        showSecond = true;
+    }
+    if (_titleTwoRoot) _titleTwoRoot->setActive(showSecond);
+}
+
+// C#-ok: TrackRunData.IsSaveScumRun (analytics: the save-scum question never applies)
+void PauseScreenUI::BTN_RequestRestart() {
+    if (GenericPopupUI* p = GenericPopupUI::instance())
+        p->ShowGenericPopup2Answer(_restartClickQuestionLocKey, _restartConfirmAnswerLocKey, PopupAction::Of<PauseScreenUI, &PauseScreenUI::ConfirmRestart>(this),
+                                   _restartRefuseAnswerLocKey, PopupAction(), true);
+}
+
+void PauseScreenUI::BTN_SaveAndQuitToMainMenu() {
+    if (GenericPopupUI* p = GenericPopupUI::instance())
+        p->ShowGenericPopup2Answer(_quitClickQuestionLocKey, _quitConfirmAnswerLocKey, PopupAction::Of<PauseScreenUI, &PauseScreenUI::ConfirmQuit>(this),
+                                   _quitRefuseAnswerLocKey, PopupAction(), true);
+}
+
+void PauseScreenUI::BTN_ShowCharacterScreen() {
+    if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->SetCharacterScreen(true);
+}
+
+void PauseScreenUI::BTN_ClosePauseScreen() {
+    if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->SetPauseScreen(false);
+}
+
+void PauseScreenUI::BTN_ToggleSettingsScreen() {
+    if (_settingsPanel) _settingsPanel->gameObject()->setActive(!_settingsPanel->gameObject()->activeInHierarchy());
+}
+
+void PauseScreenUI::BTN_EndEndless() {
+    if (GenericPopupUI* p = GenericPopupUI::instance())
+        p->ShowGenericPopup2Answer(_endEndlessClickQuestionLocKey, _endEndlessConfirmAnswerLocKey,
+                                   PopupAction::Of<PauseScreenUI, &PauseScreenUI::ConfirmEndEndless>(this), _endEndlessRefuseAnswerLocKey, PopupAction(), true);
+}
+
+// WorldGuiManager.RestartWorld. PENDING TryClearSaveScum / SaveCurrentCreature (the meta package's save data)
+void PauseScreenUI::ConfirmRestart() {
     TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
     WorldEvents::GameplayEnded.invoke();
     WorldEvents::BeforeLevelRestarted.invoke();
     GameFlowController::TriggerPlayAgainFlow();
 }
-void PauseScreenUI::onMainMenu() {
-    Close();
+
+// the run ends as a win (ERunEndReason.EndedEndless)
+void PauseScreenUI::ConfirmEndEndless() {
+    TimeManager* tm = TimeManager::instance();
+    if (!tm) return;
+    tm->ManuallyExitedEndless = true;
+    WorldGuiManager* gui = WorldGuiManager::instance();
+    if (!gui) return;
+    gui->ClosePauseScreen();
+    gui->TryStartWinFlow(6);
+}
+
+void PauseScreenUI::ConfirmQuit() {
     WorldEvents::GameplayEnded.invoke();
     GameFlowController::GotoMainMenuScene();
+}
+
+// the gamepad's Close: the character screen if it is open, otherwise the pause screen (not while a popup asks)
+void PauseScreenUI::OnClose() {
+    if (GenericPopupUI::IsShowing()) return;
+    WorldGuiManager* gui = WorldGuiManager::instance();
+    if (!gui) return;
+    if (gui->IsShowingCharacterScreen()) gui->SetCharacterScreen(false);
+    else gui->ClosePauseScreen();
 }
 
 // ------------------------------------------------------------------ EndResultsScreenUI
 void EndResultsScreenUI::onDestroy() { ScreenManagement::SetScreenUIActive(this, false); }
 
-void EndResultsScreenUI::start() {
+void EndResultsScreenUI::Hide() {
+    ScreenManagement::SetScreenUIActive(this, false);
+    gameObject()->setActive(false);
+}
+
+// PENDING the end results screen's own port (EndResultsScreenUI.Show: the win reason, run statistics, unlocks)
+void EndResultsScreenUI::Show(int winReason) {
+    (void)winReason;
+    gameObject()->setActive(true);
+    if (WorldGuiManager* gui = WorldGuiManager::instance()) {
+        if (EvolutionPickerUI* picker = gui->evolutionPickerUI())
+            if (picker->IsShowing()) picker->Hide();
+        if (gui->IsShowingPauseScreen()) gui->ClosePauseScreen();
+        gui->SetHUDActive(false);
+    }
+    PlayerCharacter* rp = PlayerCharacter::Instance();
+    EvolutionHandler* reh = rp ? rp->evolutionHandler() : 0;
+    TimeManager* rtm = TimeManager::instance();
+    EnemyDirector* red = EnemyDirector::instance();
+    SaveManager::Instance().RecordRunEnd(winReason != 0, reh ? reh->EvolutionLevel : 0, rtm ? (int)floorf(rtm->TotalRunTime_TimePassedSoFar) : 0,
+                                         red ? red->TotalEnemiesKilled : 0);
     ScreenManagement::SetScreenUIActive(this, true);
     m_openFrame = Time::frameCount;
     GameObject* go = gameObject();
@@ -393,22 +551,6 @@ void HudAbilityUI::load(LoadContext& ctx, const Node& d) {
     _cooldownCountdown = ctx.get<TextMeshProUGUI>(d[kCd]);
     _contextualInfo = ctx.get<TextMeshProUGUI>(d[kCtx]);
     _placeholderArtText = ctx.get<TextMeshProUGUI>(d[kPh]);
-}
-
-// ------------------------------------------------------------------ HudUIManager
-void HudUIManager::load(LoadContext& ctx, const Node& d) {
-    static const Key kT("_gameTimerTextRoot"), kU("_unavailableProgressBarFillImage");
-    _gameTimerTextRoot = ctx.gameObject(d[kT]);
-    _unavailableProgressBarFillImage = ctx.get<Image>(d[kU]);
-}
-
-void HudUIManager::awake() {
-    if (_gameTimerTextRoot.valid()) _gameTimerTextRoot->setActive(false);   // Config.ShowTimer
-}
-
-void HudUIManager::start() {
-    static const int MAX_MINS_FOR_CURRENT_DEVELOPMENT = 16;
-    if (_unavailableProgressBarFillImage) _unavailableProgressBarFillImage->fillAmount = 1.0f - MAX_MINS_FOR_CURRENT_DEVELOPMENT * 0.0625f;
 }
 
 // ------------------------------------------------------------------ ability usage feedback

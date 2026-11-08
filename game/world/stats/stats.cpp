@@ -364,6 +364,16 @@ void PlayerStats::ResetStatsToDefaultState() {
     if (ws) g_playerStats->forceTo(ws->_originalPlayerStats);
 }
 
+void PlayerStats::CloneForNewPlayer() {
+    WorldStats* ws = WorldStats::Instance();
+    if (!g_playerStats) {
+        ResetStatsToDefaultState();
+        return;
+    }
+    if (ws) g_playerStats->copyFrom(ws->_originalPlayerStats);
+    g_playerStats->enableEnforceRangeLimits();
+}
+
 void PlayerStats::MarkStatsWhichCanReceiveStatChangeMultiplierEffect() {}
 
 // ---------------------------------------------------------------- enemies

@@ -362,6 +362,16 @@ void ScreenManagement::SetScreenUIActive(const void* screen, bool active) {
 
 int ScreenManagement::ActiveScreenCount() { return (int)active_screen_uis().size(); }
 
+const Rect& ui_current_rect(RectTransform* rt) {
+    std::vector<RectTransform*> chain;
+    for (Transform* t = rt; t && t->isRectTransform(); t = t->parent()) {
+        chain.push_back(static_cast<RectTransform*>(t));
+        if (t != rt && static_cast<RectTransform*>(t)->rect().w > 0) break;
+    }
+    for (int i = (int)chain.size() - 2; i >= 0; --i) chain[i]->computeFromParent(&chain[i + 1]->rect());
+    return rt->rect();
+}
+
 void ui_install_feedback_hooks() {
     FeedbackHooks& h = feedback_hooks();
     h.floatingText = &hook_floating_text;

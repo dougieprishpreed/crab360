@@ -225,6 +225,9 @@ public:
     static PlayerStats* Instance();
     static bool IsSpawned();
     static void ResetStatsToDefaultState();
+    // PlayerCharacter.Initialization: the new player's stats are a clone of WorldStats._originalPlayerStats (the
+    // port keeps one PlayerStats object and copies the original into it)
+    static void CloneForNewPlayer();
     void MarkStatsWhichCanReceiveStatChangeMultiplierEffect();
 
     SummedPercentageStatValue MovementAttackPenaltyReduction, DashCooldownModifier, DamageReductionPercentage;

@@ -526,6 +526,18 @@ public:
     virtual float ModifyPreHit(float originalDamage, float currentDamage, GameObject* instigator) = 0;
 };
 
+// MoreMountains.TopDownEngine.IGuiManager: the scene's GUI manager (the WorldGuiManager), told about the player's
+// health and plating and its death
+class IGuiManager {
+public:
+    virtual ~IGuiManager() {}
+    static IGuiManager* Instance;
+    static bool HasInstance() { return Instance != 0; }
+    virtual void ShowDeathScreen() = 0;
+    virtual void UpdateHealthBar(float currentHealth, float minHealth, float maxHealth, const std::string& playerID) = 0;
+    virtual void UpdatePlatingBar(float currentPlating, float minPlating, float maxPlating, const std::string& playerID) = 0;
+};
+
 class Health : public Component, public CoroutineHost {
     CRAB_DECLARE_COMPONENT(Health)
 public:
@@ -578,13 +590,17 @@ public:
     void ResetHealthToMaxHealth();
     void SetMaximumPlating(float p);
     void SetCurrentPlating(float p);
-    void ResetPlatingToMaxPlating() { SetCurrentPlating(MaximumPlating); }
+    void ResetPlatingToMaxPlating() {
+        SetCurrentPlating(MaximumPlating);
+        UpdateHealthBar(false);
+    }
     void DamageDisabled() { Invulnerable = true; }
     void DamageEnabled() { Invulnerable = false; }
     void DamageEnabledAfter(float delay);
     bool IsAlive() const { return CurrentHealth > 0; }
     float CurrentRemainingNormalizedHealth() const { return MaximumHealth > 0 ? CurrentHealth / MaximumHealth : 0; }
-    virtual void UpdateHealthBar(bool show) { (void)show; }
+    // the player's HUD bars (C#-ok: _healthBar.UpdateBar, the bar above a character is an MMHealthBar that follows its Health)
+    virtual void UpdateHealthBar(bool show);
     void DestroyObject();
     void playFeedback(MMFeedbacks* fb, float intensity = 1.0f);
 
@@ -827,13 +843,18 @@ private:
 class GameManager : public Singleton<GameManager> {
     CRAB_DECLARE_COMPONENT(GameManager)
 public:
-    GameManager() : Paused(false), m_savedTimeScale(1) {}
+    GameManager() : Paused(false), m_bound(false) {}
     void load(LoadContext& ctx, const Node& d);
-    void Pause(bool pauseMenu = true);
-    void UnPause(bool pauseMenu = true);
+    void onEnable();
+    void onDisable();
+    // time stops (an already stopped time starts again, when asked); C# PauseMethods: PauseMenu = 0
+    void Pause(int pauseMethod = 0, bool unpauseIfPaused = true);
+    void UnPause(int pauseMethod = 0);
+    // TopDownEngineEvent: Pause / UnPause / TogglePause
+    void OnMMEvent(int eventType, Character* originCharacter);
     bool Paused;
 private:
-    float m_savedTimeScale;
+    bool m_bound;
 };
 
 // MoreMountains.TopDownEngine.TopDownEngineEvent: broadcast through MMEventManager

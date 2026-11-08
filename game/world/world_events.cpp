@@ -22,11 +22,15 @@ Event0 WorldEvents::PoiScreenClosed;
 Event0 WorldEvents::BeforePlayerSpawned;
 Event0 WorldEvents::BeforeMapSetupStarted;
 TriggerWhenReadyEvent WorldEvents::TriggerWhenGameReady;
+TriggerWhenReadyEvent WorldEvents::TriggerWhenPlayerExistsEvent;
+Event1<PlayerCharacter*> WorldEvents::PlayerSpawned;
+Event1<PlayerCharacter*> WorldEvents::PlayerSwapped;
 TriggerWhenReadyEvent WorldEvents::TriggerWhenPlayerBecameVegan;
 Event0 WorldEvents::EndlessStarted;
 
 void WorldEvents::ResetTriggerWhenReadyEventsRelatedToRun() {
     TriggerWhenGameReady.FullCleanse();
+    TriggerWhenPlayerExistsEvent.FullCleanse();
     TriggerWhenPlayerBecameVegan.FullCleanse();
 }
 Event0 WorldEvents::BeforeLevelRestarted;

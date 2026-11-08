@@ -24,30 +24,30 @@
 610 shot 05_gameplay_hud.png
 620 xp 25
 650 shot 06_evolution_picker.png
-660 tap DOWN
+660 tap UP
 680 shot 07_picker_second_card.png
-690 tap A
-700 log
-720 shot 08_after_choice.png
-730 tap START
-760 shot 09_pause.png
-770 log
-780 tap B
-800 log
-810 shot 10_resumed.png
-820 tap START
-840 tap A
-850 log
-860 damage 20
-875 shot 11_damaged.png
-880 kill
-1150 shot 12_death_results.png
-1155 log
-1160 tap LEFT
-1175 tap A
-1300 shot 13_back_to_menu.png
-1305 log
-1320 tap A
-1500 shot 14_second_run.png
+890 tap A
+900 log
+920 shot 08_after_choice.png
+930 tap START
+960 shot 09_pause.png
+970 log
+980 tap B
+1000 log
+1010 shot 10_resumed.png
+1020 tap START
+1040 tap A
+1050 log
+1060 damage 20
+1075 shot 11_damaged.png
+1080 kill
+1350 shot 12_death_results.png
+1355 log
+1360 tap LEFT
+1375 tap A
+1500 shot 13_back_to_menu.png
 1505 log
-1510 quit
+1520 tap A
+1700 shot 14_second_run.png
+1705 log
+1710 quit

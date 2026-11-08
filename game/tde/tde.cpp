@@ -1397,21 +1397,27 @@ void Health::Revive() {
 void Health::ReceiveHealth(float h, GameObject* instigator) {
     if (MasterHealth) { MasterHealth->ReceiveHealth(h, instigator); return; }
     SetHealth(crab_min(CurrentHealth + h, MaximumHealth));
+    UpdateHealthBar(true);
     LastHealed = h;
     if (h > 0) playFeedback(HealMMFeedbacks);
 }
 
 void Health::SetHealth(float h) {
     CurrentHealth = h;
+    UpdateHealthBar(false);
     OnHealthChanged.invoke(this);
 }
 
-void Health::ResetHealthToMaxHealth() {
-    CurrentHealth = MaximumHealth;
-    CurrentPlating = MaximumPlating;
-    OnHealthChanged.invoke(this);
-    OnPlatingChanged.invoke(this);
+IGuiManager* IGuiManager::Instance = 0;
+
+void Health::UpdateHealthBar(bool show) {
+    (void)show;
+    if (MasterHealth || !IGuiManager::HasInstance() || !_character || _character->CharacterType != Character::Player) return;
+    IGuiManager::Instance->UpdateHealthBar(CurrentHealth, 0, MaximumHealth, _character->PlayerID);
+    IGuiManager::Instance->UpdatePlatingBar(CurrentPlating, 0, MaximumPlating, _character->PlayerID);
 }
+
+void Health::ResetHealthToMaxHealth() { SetHealth(MaximumHealth); }
 
 void Health::SetMaximumPlating(float p) {
     MaximumPlating = p;
@@ -1824,19 +1830,39 @@ void LevelManager::SpawnPlayers() {
 
 void GameManager::load(LoadContext& ctx, const Node& d) { (void)ctx; (void)d; }
 
-void GameManager::Pause(bool pauseMenu) {
-    (void)pauseMenu;
-    if (Paused) return;
-    m_savedTimeScale = Time::timeScale;
-    Time::timeScale = 0;
-    Paused = true;
+void GameManager::onEnable() {
+    if (m_bound) return;
+    m_bound = true;
+    TopDownEngineEvent::Listeners.add<GameManager, &GameManager::OnMMEvent>(this);
 }
 
-void GameManager::UnPause(bool pauseMenu) {
-    (void)pauseMenu;
-    if (!Paused) return;
-    Time::timeScale = m_savedTimeScale;
+void GameManager::onDisable() {
+    if (!m_bound) return;
+    m_bound = false;
+    TopDownEngineEvent::Listeners.remove<GameManager, &GameManager::OnMMEvent>(this);
+}
+
+// C#-ok: MMTimeScaleEvent (MMTimeManager freezes / unfreezes to the normal time scale 1), _inventoryOpen and the
+// inventory input (no inventory), LevelManager.ToggleCharacterPause (the stopped time holds the characters)
+void GameManager::Pause(int pauseMethod, bool unpauseIfPaused) {
+    if (0 < Time::timeScale) {
+        Time::timeScale = 0;
+        Paused = true;
+    } else if (unpauseIfPaused) {
+        UnPause(pauseMethod);
+    }
+}
+
+void GameManager::UnPause(int pauseMethod) {
+    (void)pauseMethod;
+    Time::timeScale = 1.0f;
     Paused = false;
+}
+
+void GameManager::OnMMEvent(int eventType, Character*) {
+    if (eventType == TopDownEngineEvent::Pause) Pause(0, true);
+    else if (eventType == TopDownEngineEvent::UnPause) UnPause(0);
+    else if (eventType == TopDownEngineEvent::TogglePause) TopDownEngineEvent::Trigger(Paused ? TopDownEngineEvent::UnPause : TopDownEngineEvent::Pause, 0);
 }
 
 Event2<int, Character*> TopDownEngineEvent::Listeners;

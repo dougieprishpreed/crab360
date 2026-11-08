@@ -5,6 +5,8 @@
 
 #include "ui_common.h"
 #include "../world/combat/combat.h"
+#include "../tde/tde.h"
+#include "generic_popup.h"
 
 namespace crab {
 
@@ -16,8 +18,9 @@ class PauseScreenUI;
 class EvolutionPickerUI;
 class EndResultsScreenUI;
 
-// World.WorldGuiManager
-class WorldGuiManager : public Singleton<WorldGuiManager> {
+// World.WorldGuiManager (the game's IGuiManager): the HUD's player bars and run timer, the pause, character and
+// codex screens, the death and win screens
+class WorldGuiManager : public Singleton<WorldGuiManager>, public IGuiManager {
     CRAB_DECLARE_COMPONENT(WorldGuiManager)
 public:
     WorldGuiManager();
@@ -27,38 +30,47 @@ public:
     void continueOnDestroy();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
-    bool IsPaused() const;
     // C#: get_IsOnCombatScreen (no UI screen open and the game not paused)
     bool IsOnCombatScreen() const;
-    // C#: get_IsShowingEvolutionPickerScreen
+    bool IsPauseOrCharacterScreenOrCodexOpen() const;
+    bool IsEndScreenOpen() const;
     bool IsShowingEvolutionPickerScreen() const;
+    bool IsShowingPauseScreen() const { return PauseScreen && PauseScreen->activeInHierarchy(); }
+    bool IsShowingCharacterScreen() const { return CharacterScreen && CharacterScreen->activeInHierarchy(); }
+    bool IsShowingPoiScreen() const { return PoiChoicePickerUI && PoiChoicePickerUI->gameObject()->activeInHierarchy(); }
+    bool IsShowingDeathScreen() const;
+    bool IsShowingWinScreen() const;
     EvolutionPickerUI* evolutionPickerUI() const { return EvolutionPicker; }
-    void ClosePauseScreen();
-    // C#: get_IsShowingPauseScreen
-    bool IsShowingPauseScreen() const { return IsPaused(); }
-    // C#: get_IsShowingCharacterScreen (PENDING the character screen)
-    bool IsShowingCharacterScreen() const { return false; }
+    void SetHUDActive(bool state) { if (HUD) HUD->setActive(state); }
     void SetPauseScreen(bool state);
-    // C#: get_IsPauseOrCharacterScreenOrCodexOpen (PENDING the character screen and the codex)
-    bool IsPauseOrCharacterScreenOrCodexOpen() const { return IsShowingPauseScreen() || IsShowingCharacterScreen(); }
+    void ClosePauseScreen() { SetPauseScreen(false); }
     void SetCharacterScreen(bool state);
-    bool IsEndScreenShown() const { return m_endScreen.valid(); }
-    void ShowEndScreen(bool won);
+    void HideEndResultsScreens();
+    // IGuiManager
+    void ShowDeathScreen();
+    void UpdateHealthBar(float currentHealth, float minHealth, float maxHealth, const std::string& playerID);
+    void UpdatePlatingBar(float currentPlating, float minPlating, float maxPlating, const std::string& playerID);
+    void UpdateEvolutionProgressBar(float currentNormalizedProgress, int currentNumPoints, int pointsTillNextLevel, const std::string& playerID,
+                                    bool animate);
+    void SetEvolutionLevel(int level, const std::string& playerID);
     // the living player wins while the run is going: PlayerWon, then the win screen (ERunEndReason)
     bool TryStartWinFlow(int winReason);
-    void RecordRunEnd(bool won);    // meta progression (TrackRunData -> SaveManager)
-    void onMapRecreated();
-    void onPlayerDied(PlayerCharacter* p);
+    void ShowWinScreen(int winReason);
+    void StartEndless();
 private:
-    void updateHud();
+    void Initialization();
+    void OnTimeUpdated(int minutes, int seconds);
+    void OnNumMutagenPointsAvailableChanged(int prevNumber, int newNumber);
+    void OnBeforeMapSetupStarted() { if (HUD) HUD->setActive(true); }
+    static std::string GetTimeAsString(int time);
+    float _minPlatingOpacity, _maxPlating;
     GameObject* HUD;
-    std::vector<MMProgressBar*> HealthBars, PlatingBars, EvolutionProgressBars;
-    Component* _remainingHealthText;
-    Component* _remainingProgressText;
+    std::vector<MMProgressBar*> HealthBars, PlatingBars, EvolutionProgressBars;     // the last: ProgressBarWithText
+    TextMeshProUGUI* _remainingHealthText;
+    TextMeshProUGUI* _remainingProgressText;
     EvolutionPickerUI* EvolutionPicker;
     Component* _geneticsManagerUI;
     Component* PoiChoicePickerUI;
-    PauseScreenUI* Pause;
     GameObject* PauseScreen;
     GameObject* CharacterScreen;
     GameObject* SettingsScreen;
@@ -66,36 +78,60 @@ private:
     GameObject* _rebindingPanel;
     Transform* _uiCanvasRoot;
     ObjRef _deathScreenPrefab, _winScreenPrefab;
+    Ref<EndResultsScreenUI> _deathScreen, _winScreen;
     GameObject* _mutagenRoot;
-    Component* _minuteText;
-    Component* _secondText;
-    Image* m_timeFill;
-    Ref<GameObject> m_endScreen;
-    bool m_mapHooked, m_runStarted, m_runRecorded;
-    float m_deathTimer;
-    Component* m_fpsCounter;
+    TextMeshProUGUI* _mutagenNumber;
+    TextMeshProUGUI* _minuteText;
+    TextMeshProUGUI* _secondText;
+    Component* _fpsCounter;
+    bool _initialized, m_timeBound;
 };
 
-// World.UI.PauseScreenUI: Start opens it; resume / restart / main menu
-class PauseScreenUI : public Component {
+// World.UI.PauseScreenUI (an AUIScreen that pauses the game while shown): resume, restart, quit to the main menu,
+// end endless, the settings; restart / quit / end endless ask first (GenericPopupUI)
+class PauseScreenUI : public Component, public IPanelShortcutsActions {
     CRAB_DECLARE_COMPONENT(PauseScreenUI)
 public:
-    PauseScreenUI() : _contentCanvasGroup(0), m_hooked(false), m_open(false), m_prevTimeScale(1), m_openFrame(0) {}
+    PauseScreenUI()
+        : _canvas(0), _contentCanvasGroup(0), _settingsPanel(0), _reportFeedbackButton(0), _codexButton(0), _quitRunButton(0), _endEndlessButton(0),
+          _titleTwoRoot(0), _mutagenNumber(0), _titleOneLocHandler(0), _titleTwoLocHandler(0), _cameraButton(0), m_bound(false) {}
     void load(LoadContext& ctx, const Node& d);
-    void Open();
-    void Close();
-    bool IsOpen() const { return m_open; }
+    void start();
+    void onDestroy();
+    void onEnable();
+    void onDisable();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
-    void onResume() { Close(); }
-    void onRestart();
-    void onMainMenu();
+    bool onMessage(const char* fn, const Node& param);
+    void OnClose();
+    void BTN_RequestRestart();
+    void BTN_SaveAndQuitToMainMenu();
+    void BTN_ShowCharacterScreen();
+    void BTN_ClosePauseScreen();
+    void BTN_ToggleSettingsScreen();
+    void BTN_EndEndless();
 private:
+    void UpdateMutagenPoints();
+    void SetRunDetails();
+    void ConfirmRestart();
+    void ConfirmEndEndless();
+    void ConfirmQuit();
+    Canvas* _canvas;
     CanvasGroup* _contentCanvasGroup;
-    bool m_hooked, m_open;
-    UIColumnSlots m_buttons;
-    float m_prevTimeScale;
-    u32 m_openFrame;
+    Component* _settingsPanel;
+    Button* _reportFeedbackButton;
+    Button* _codexButton;
+    Button* _quitRunButton;
+    Button* _endEndlessButton;
+    LocalizedStringRef _quitClickQuestionLocKey, _quitConfirmAnswerLocKey, _quitRefuseAnswerLocKey, _restartClickQuestionLocKey,
+        _restartSaveScumClickQuestionLocKey, _restartConfirmAnswerLocKey, _restartRefuseAnswerLocKey, _endEndlessClickQuestionLocKey,
+        _endEndlessConfirmAnswerLocKey, _endEndlessRefuseAnswerLocKey, _extinctionLocKey;
+    GameObject* _titleTwoRoot;
+    TextMeshProUGUI* _mutagenNumber;
+    LocalizeStringEvent* _titleOneLocHandler;
+    LocalizeStringEvent* _titleTwoLocHandler;
+    Button* _cameraButton;
+    bool m_bound;
 };
 
 
@@ -104,8 +140,10 @@ class EndResultsScreenUI : public Component {
     CRAB_DECLARE_COMPONENT(EndResultsScreenUI)
 public:
     EndResultsScreenUI() : m_openFrame(0) {}
-    void start();
     void onDestroy();
+    // C#: Show (the death screen with reason 0, or a win) / Hide
+    void Show(int winReason);
+    void Hide();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
     void onRetry();
@@ -176,21 +214,6 @@ private:
     int _matchedAttackSlot;               // EAttackSlot (Primary = 1)
     Ref<CharacterAttackManager> _playerAttackManager;
     AttackCooldownData _currentAttackCooldownData;
-};
-
-// World.UI.HUD.HudUIManager (subset): the run timer text is a debug option (Config.ShowTimer, off in release)
-// and the "unavailable gameplay" part of the run bar covers the minutes not in the game yet
-// (1 - WorldConsts.MAX_MINS_FOR_CURRENT_DEVELOPMENT / 16: nothing in this version)
-class HudUIManager : public Component {
-    CRAB_DECLARE_COMPONENT(HudUIManager)
-public:
-    HudUIManager() : _unavailableProgressBarFillImage(0) {}
-    void load(LoadContext& ctx, const Node& d);
-    void awake();
-    void start();
-private:
-    Ref<GameObject> _gameTimerTextRoot;
-    Image* _unavailableProgressBarFillImage;
 };
 
 // World.UI.HudAbilityManager (slot visibility): the ultimate slot is shown only while an ultimate is equipped

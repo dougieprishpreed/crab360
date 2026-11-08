@@ -611,8 +611,32 @@ bool EvolutionHandler::TryGetRarityForAbility(int abilityId, int& rarity) const 
 
 // (ForceEvolutionApplyMode, set by genetics, is not ported)
 bool EvolutionHandler::TryApplyBossFruitEaten() {
-    OnProgressChanged.invoke(NumPointsTillNextLevel() + NumEvolutionPointsInLevel, NumPointsTillNextLevel() + NumEvolutionPointsInLevel);
+    UpdateProgressBarToSpecificAmount(1.0f, true);
     return TryStartEvolution(ApplyMode_AllowBranchingEvolutions);
+}
+
+// C#-ok: _playerRunEndedBinder (PlayerWon / PlayerLost: the run's evolutions are recorded by the end results screen)
+void EvolutionHandler::onEnable() {
+    WorldGuiManager* gui = WorldGuiManager::instance();
+    if (!_character || !gui) return;
+    gui->SetEvolutionLevel(EvolutionLevel, _character->PlayerID);
+    UpdateProgressBar(true);
+}
+
+void EvolutionHandler::UpdateProgressBar(bool animate) {
+    if (!_character || _character->CharacterType != Character::Player || !WorldGuiManager::exists()) return;
+    EvolutionAbilitiesData* ed = EvolutionAbilitiesData::Instance();
+    if (!ed) return;
+    int needed = ed->GetPointsNeededToLevelUp(EvolutionLevel, true);
+    UpdateProgressBarToSpecificAmount(clamp01((float)NumEvolutionPointsInLevel / (float)needed), animate);
+}
+
+void EvolutionHandler::UpdateProgressBarToSpecificAmount(float normalizedProgress, bool animate) {
+    EvolutionAbilitiesData* ed = EvolutionAbilitiesData::Instance();
+    WorldGuiManager* gui = WorldGuiManager::instance();
+    if (!ed || !gui || !_character) return;
+    gui->UpdateEvolutionProgressBar(normalizedProgress, NumEvolutionPointsInLevel, ed->GetPointsNeededToLevelUp(EvolutionLevel, true), _character->PlayerID,
+                                    animate);
 }
 
 void EvolutionHandler::PreInitialization() {
@@ -708,7 +732,7 @@ bool EvolutionHandler::DoAddEvolutionPoints(float points) {
             return true;
         }
     }
-    OnProgressChanged.invoke(NumEvolutionPointsInLevel, needed);
+    UpdateProgressBar(true);
     return false;
 }
 
@@ -743,7 +767,7 @@ void EvolutionHandler::FinishEvolution() {
         float excess = _excessPointsToAddAfterLevelUp;
         _excessPointsToAddAfterLevelUp = 0;
         if (excess > 0 && DoAddEvolutionPoints(excess)) return;    // chained level up
-        OnProgressChanged.invoke(NumEvolutionPointsInLevel, NumPointsTillNextLevel());
+        UpdateProgressBar(false);
         WorldEvents::PlayerEvolutionFinished.invoke(m_player);
         AddInvulnerabilityStatus();
     }
@@ -768,6 +792,8 @@ void EvolutionHandler::IncreasePlayerEvolutionLevel() {
         WorldStats* ws = WorldStats::Instance();
         if (ws) mh.setFlatValue(mh.flatValue() + ws->MaxHpGainPerLevel);
     }
+    if (_character && _character->CharacterType == Character::Player)
+        if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->SetEvolutionLevel(EvolutionLevel, _character->PlayerID);
     if (_levelUpFeedback) _levelUpFeedback->PlayFeedbacks(transform()->position(), 1.0f);
 }
 

@@ -12,6 +12,7 @@
 #include "../../bosses/boss_entity.h"
 #include "../../mapgen/seeds.h"
 #include "../../../core/spawning_pool.h"
+#include "../../../../engine/ui/localization.h"
 #include <set>
 
 namespace crab {
@@ -52,6 +53,8 @@ public:
     // the rank's prefab (its shiny one when preferred and set), else the lower rank's; null when none is set
     ObjRef GetOfRankOrLower(int rank, int shinyStateToPrefer) const;
     bool TryGetRank(int rank, int shinyStateToPrefer, ObjRef& enemyCharacter) const;
+    // the name the player sees (the boss bar)
+    LocalizedStringRef PlayerFacingNameLocKey() const;
 private:
     Node m_data;
 };
@@ -447,6 +450,8 @@ public:
     bool ForcePreventDroppingBossFruit;
     float ProtectBossDurationTimeAfterSpawn, ProtectBossDurationTimeAfterEnragement;
     bool WasFinalBossDeathCausedByMeteor, IsInFinalBossFight;
+    // the fight's bosses leave (surrender) when the timer runs out, unless the fight ends the game
+    bool WillSurrender() const { return _autoTimeoutOrDeathResult != 3; }
     Event0 OnBossCountdownStarted, OnBossStartTriggered;
     Event1<float> BossRequestCountdownTicked, BossEnclosedTimeTicked;
     void RecalculateEndlessRankAddition();
