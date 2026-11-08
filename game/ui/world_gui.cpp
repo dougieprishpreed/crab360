@@ -21,10 +21,8 @@ namespace crab {
 
 CRAB_DEFINE_COMPONENT(WorldGuiManager, Component)
 CRAB_DEFINE_COMPONENT(PauseScreenUI, Component)
-CRAB_DEFINE_COMPONENT(EndResultsScreenUI, Component)
 CRAB_REGISTER_SCRIPT(WorldGuiManager, "World.WorldGuiManager")
 CRAB_REGISTER_SCRIPT(PauseScreenUI, "World.UI.PauseScreenUI")
-CRAB_REGISTER_SCRIPT(EndResultsScreenUI, "World.UI.EndResultsScreen.EndResultsScreenUI")
 CRAB_DEFINE_COMPONENT(APlayerAbilityUsageFeedback, Component)
 CRAB_DEFINE_COMPONENT(PlayerDashAbilityUsageFeedback, APlayerAbilityUsageFeedback)
 CRAB_DEFINE_COMPONENT(PlayerAttackAbilityUsageFeedback, APlayerAbilityUsageFeedback)
@@ -453,85 +451,6 @@ void PauseScreenUI::OnClose() {
     if (!gui) return;
     if (gui->IsShowingCharacterScreen()) gui->SetCharacterScreen(false);
     else gui->ClosePauseScreen();
-}
-
-// ------------------------------------------------------------------ EndResultsScreenUI
-void EndResultsScreenUI::onDestroy() { ScreenManagement::SetScreenUIActive(this, false); }
-
-void EndResultsScreenUI::Hide() {
-    ScreenManagement::SetScreenUIActive(this, false);
-    gameObject()->setActive(false);
-}
-
-// PENDING the end results screen's own port (EndResultsScreenUI.Show: the win reason, run statistics, unlocks)
-void EndResultsScreenUI::Show(int winReason) {
-    (void)winReason;
-    gameObject()->setActive(true);
-    if (WorldGuiManager* gui = WorldGuiManager::instance()) {
-        if (EvolutionPickerUI* picker = gui->evolutionPickerUI())
-            if (picker->IsShowing()) picker->Hide();
-        if (gui->IsShowingPauseScreen()) gui->ClosePauseScreen();
-        gui->SetHUDActive(false);
-    }
-    PlayerCharacter* rp = PlayerCharacter::Instance();
-    EvolutionHandler* reh = rp ? rp->evolutionHandler() : 0;
-    TimeManager* rtm = TimeManager::instance();
-    EnemyDirector* red = EnemyDirector::instance();
-    SaveManager::Instance().RecordRunEnd(winReason != 0, reh ? reh->EvolutionLevel : 0, rtm ? (int)floorf(rtm->TotalRunTime_TimePassedSoFar) : 0,
-                                         red ? red->TotalEnemiesKilled : 0);
-    ScreenManagement::SetScreenUIActive(this, true);
-    m_openFrame = Time::frameCount;
-    GameObject* go = gameObject();
-    // stats we can't fill yet (meta progression / run statistics) are hidden
-    static const char* hidden[] = { "ChallengeName_EndScreenStat", "Difficulty_EndScreenStat", "MutagenPoints_EndScreenStat",
-                                    "DamageTaken_EndScreenStat", "DamageDealt_EndScreenStat",
-                                    "POIsFound_EndScreenStat", "EndlessBtn", "ShowProgressBtn", "DiscordQrCode", "SteamQrCode",
-                                    "ConsumedByParent", "ContextualDeathTipRoot", "DamageElementPortraitUI_Predator",
-                                    "DamageElementPortraitUI_Prey", "PlayerVisualsFullUIRendererForUICanvas",
-                                    "CaughtPreviously_VerySpecialPoint", "CaughtThisSession_VerySpecialPoint", "Tooltip" };
-    for (u32 i = 0; i < CRAB_ARRAY_COUNT(hidden); ++i) ui_set_active(go, hidden[i], false);
-    PlayerCharacter* p = PlayerCharacter::Instance();
-    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
-    // each stat row: [label box] icon [value box] [record trophy] (EndScreenStatInfo.SetValue(value, isRecord));
-    // the run was recorded in the save data by WorldGuiManager.ShowEndScreen
-    const RunRecordFlags& rec = SaveManager::Instance().LastRunRecords();
-    static const char* rows[] = { "Level_EndScreenStat", "Time_EndScreenStat", "Kills_EndScreenStat" };
-    const bool records[] = { rec.HighestPlayerLevelAchieved, rec.FastestTimeAchievedWin, rec.MostKills };
-    for (u32 i = 0; i < CRAB_ARRAY_COUNT(rows); ++i) {
-        GameObject* row = ui_find(go, rows[i]);
-        ui_set_active(row, "InfoBoxHolder", false);
-        ui_set_active(row, "Trophy", records[i]);
-    }
-    EnemyDirector* ed = EnemyDirector::instance();
-    ui_set_text(ui_find(ui_find(ui_find(go, "Kills_EndScreenStat"), "StatValueBox"), "Text (TMP)"), fmt_int("%d", ed ? ed->TotalEnemiesKilled : 0));
-    if (eh) ui_set_text(ui_find(ui_find(ui_find(go, "Level_EndScreenStat"), "StatValueBox"), "Text (TMP)"), fmt_int("%d", eh->EvolutionLevel));
-    if (TimeManager* tm = TimeManager::instance()) {
-        int secs = (int)floorf(tm->TotalRunTime_TimePassedSoFar);
-        ui_set_text(ui_find(ui_find(ui_find(go, "Time_EndScreenStat"), "StatValueBox"), "Text (TMP)"), fmt_int("%02d:%02d", secs / 60, secs % 60));
-    }
-    ui_on_click(ui_button(ui_find(go, "RetryBtn")), this, &EndResultsScreenUI::onRetry);
-    ui_on_click(ui_button(ui_find(go, "MainMenuBtn")), this, &EndResultsScreenUI::onMainMenu);
-    EventSystem::get().setSelectedGameObject(ui_find(go, "RetryBtn"));
-    if (AudioManager* am = AudioManager::instance()) am->MarkEnteredEndScreen();     // FinaliseScreenReady
-}
-
-void EndResultsScreenUI::update() {
-    if (Time::frameCount == m_openFrame) return;
-    // gamepad shortcuts shown on the buttons: B home, X retry
-    if (ui_pad_pressed(PAD_B)) onMainMenu();
-    else if (ui_pad_pressed(PAD_X)) onRetry();
-}
-
-void EndResultsScreenUI::onRetry() {
-    // BTN_ReplayButtonClicked
-    TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
-    WorldEvents::GameplayEnded.invoke();
-    WorldEvents::BeforeLevelRestarted.invoke();
-    GameFlowController::TriggerPlayAgainFlow();
-}
-void EndResultsScreenUI::onMainMenu() {
-    WorldEvents::GameplayEnded.invoke();
-    GameFlowController::GotoMainMenuScene();
 }
 
 // ------------------------------------------------------------------ ability usage feedback

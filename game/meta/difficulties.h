@@ -8,6 +8,8 @@
 #ifndef CRAB_DIFFICULTIES_H
 #define CRAB_DIFFICULTIES_H
 
+#include "../../engine/ui/localization.h"
+
 #include "../core/csharp.h"
 #include "../world/stats/stats.h"
 #include <map>
@@ -210,6 +212,8 @@ public:
     void ApplyRunProgressionChangesToEnemyStats(AIDetectionController* ai, EnemyStats& instanceStats, BasicEnemyStatsData* defaultEnemyStatsData,
                                                 float& prevAppliedTime);
     void ApplyEntityDataModifiers(AEntityStats* stats, int targetCharacterType);
+    // DifficultyUnlockableInfoEntry._shortNameLocKey (the end screen's difficulty)
+    LocalizedStringRef GetDifficultyShortNameLocKey(int difficulty) const;
 private:
     void OnBeforePlayerSpawned();
     void OnBeforeMapSetupStarted();

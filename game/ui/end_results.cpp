@@ -1,0 +1,260 @@
+#include "end_results.h"
+#include "world_gui.h"
+#include "evolution_picker.h"
+#include "../flow/game_flow.h"
+#include "../save/save_manager.h"
+#include "../audio/audio_manager.h"
+#include "../meta/difficulties.h"
+#include "../meta/challenges.h"
+#include "../tde/tde.h"
+#include "../world/world_events.h"
+#include "../world/track_run_data.h"
+#include "../world/time/time_manager.h"
+#include "../world/characters/stat_character.h"
+#include "../world/characters/attackable.h"
+#include "../world/characters/enemies/enemies.h"
+#include "../world/evolutions/evolution.h"
+#include "../world/mapgen/map_generator.h"
+#include "../../engine/ui/ui_text.h"
+#include <math.h>
+
+namespace crab {
+
+CRAB_DEFINE_COMPONENT(EndScreenStatInfo, Component)
+CRAB_REGISTER_SCRIPT(EndScreenStatInfo, "World.UI.EndResultsScreen.EndScreenStatInfo")
+CRAB_DEFINE_COMPONENT(EndResultsScreenUI, Component)
+CRAB_REGISTER_SCRIPT(EndResultsScreenUI, "World.UI.EndResultsScreen.EndResultsScreenUI")
+
+static std::string int_text(int v) {
+    char buf[16];
+    crab_snprintf(buf, sizeof(buf), "%d", v);
+    return buf;
+}
+
+// ======================================================================= EndScreenStatInfo
+void EndScreenStatInfo::load(LoadContext& ctx, const Node& d) {
+    static const Key kInfo("_infoText"), kVal("_valueText"), kBest("_bestImageRoot");
+    _infoText = ctx.get<TextMeshProUGUI>(d[kInfo]);
+    _valueText = ctx.get<TextMeshProUGUI>(d[kVal]);
+    _bestImageRoot = ctx.gameObject(d[kBest]);
+}
+
+void EndScreenStatInfo::SetValue(const std::string& value, bool isNewBestResult) {
+    if (_valueText) _valueText->setText(value);
+    if (_bestImageRoot) _bestImageRoot->setActive(isNewBestResult);
+}
+
+// ======================================================================= EndResultsScreenUI
+EndResultsScreenUI::EndResultsScreenUI()
+    : _levelSelector(0), _isDeathScreen(false), _mainContentRoot(0), _consumedByLocHandler(0), _contextualDeathTipText(0), _importantCDTIcon(0), _winInfoLocHandler(0),
+      _mostDamagedByPortrait(0), _mostDamagedEnemyPortrait(0), _playerVisualRenderer(0), _challengeNameStatInfo(0), _difficultyStatInfo(0),
+      _levelStatInfo(0), _timeStatInfo(0), _mutagenPointsStatInfo(0), _killsStatInfo(0), _overallDamageTakenStatInfo(0), _overallDamageDealtStatInfo(0),
+      _poisFoundStatInfo(0), _showProgressButton(0), _mainMenuButton(0), _restartButton(0), _captureGifButton(0), _captureGifSpecificRoot(0),
+      _endlessButton(0), m_winReason(0), m_shownFrame(0), m_shown(false) {}
+
+void EndResultsScreenUI::load(LoadContext& ctx, const Node& d) {
+    static const Key kDeath("_isDeathScreen"), kMain("_mainContentRoot"), kConsumed("_consumedByLocHandler"), kTip("_contextualDeathTipText"),
+        kImp("_importantCDTIcon"), kWin("_winInfoLocHandler"), kExpl("_explorationModeWinLocKey"), kNFD("_nonFinalDifficultyWinLocKey"),
+        kFD("_finalDifficultyWinLocKey"), kNFC("_nonFinalChallengeWinLocKey"), kFC("_finalChallengeWinLocKey"), kReady("_readyForNextEndlessLocKey"),
+        kPB("_endEndlessPersonalBestLocKey"), kNPB("_endEndlessNotPersonalBestLocKey"), kBy("_mostDamagedByPortrait"), kEn("_mostDamagedEnemyPortrait"),
+        kPlayer("_playerVisualRenderer"), kCh("_challengeNameStatInfo"), kDiff("_difficultyStatInfo"), kLvl("_levelStatInfo"), kTime("_timeStatInfo"),
+        kMut("_mutagenPointsStatInfo"), kKills("_killsStatInfo"), kTaken("_overallDamageTakenStatInfo"), kDealt("_overallDamageDealtStatInfo"),
+        kPois("_poisFoundStatInfo"), kProg("_showProgressButton"), kMenu("_mainMenuButton"), kRestart("_restartButton"), kGif("_captureGifButton"),
+        kGifRoot("_captureGifSpecificRoot"), kEndless("_endlessButton"), kSelf("_consumedBySelfLocKey"), kHeat("_consumedByHeatLocKey"),
+        kCold("_consumedByColdLocKey"), kNamed("_namedEnemyLocKey"), kMystery("_mysteryLocKey");
+    static const Key kLevel("_levelSelector");
+    _levelSelector = ctx.get<Component>(d[kLevel]);
+    _isDeathScreen = d[kDeath].asBool();
+    _mainContentRoot = ctx.gameObject(d[kMain]);
+    _consumedByLocHandler = ctx.get<LocalizeStringEvent>(d[kConsumed]);
+    _contextualDeathTipText = ctx.get<TextMeshProUGUI>(d[kTip]);
+    _importantCDTIcon = ctx.get<Component>(d[kImp]);
+    _winInfoLocHandler = ctx.get<LocalizeStringEvent>(d[kWin]);
+    _explorationModeWinLocKey.load(d[kExpl]);
+    _nonFinalDifficultyWinLocKey.load(d[kNFD]);
+    _finalDifficultyWinLocKey.load(d[kFD]);
+    _nonFinalChallengeWinLocKey.load(d[kNFC]);
+    _finalChallengeWinLocKey.load(d[kFC]);
+    _readyForNextEndlessLocKey.load(d[kReady]);
+    _endEndlessPersonalBestLocKey.load(d[kPB]);
+    _endEndlessNotPersonalBestLocKey.load(d[kNPB]);
+    _mostDamagedByPortrait = ctx.get<Component>(d[kBy]);
+    _mostDamagedEnemyPortrait = ctx.get<Component>(d[kEn]);
+    _playerVisualRenderer = ctx.get<Component>(d[kPlayer]);
+    _challengeNameStatInfo = ctx.get<EndScreenStatInfo>(d[kCh]);
+    _difficultyStatInfo = ctx.get<EndScreenStatInfo>(d[kDiff]);
+    _levelStatInfo = ctx.get<EndScreenStatInfo>(d[kLvl]);
+    _timeStatInfo = ctx.get<EndScreenStatInfo>(d[kTime]);
+    _mutagenPointsStatInfo = ctx.get<EndScreenStatInfo>(d[kMut]);
+    _killsStatInfo = ctx.get<EndScreenStatInfo>(d[kKills]);
+    _overallDamageTakenStatInfo = ctx.get<EndScreenStatInfo>(d[kTaken]);
+    _overallDamageDealtStatInfo = ctx.get<EndScreenStatInfo>(d[kDealt]);
+    _poisFoundStatInfo = ctx.get<EndScreenStatInfo>(d[kPois]);
+    _showProgressButton = ctx.get<Button>(d[kProg]);
+    _mainMenuButton = ctx.get<Button>(d[kMenu]);
+    _restartButton = ctx.get<Button>(d[kRestart]);
+    _captureGifButton = ctx.get<Button>(d[kGif]);
+    _captureGifSpecificRoot = ctx.gameObject(d[kGifRoot]);
+    _endlessButton = ctx.get<Button>(d[kEndless]);
+    _consumedBySelfLocKey.load(d[kSelf]);
+    _consumedByHeatLocKey.load(d[kHeat]);
+    _consumedByColdLocKey.load(d[kCold]);
+    _namedEnemyLocKey.load(d[kNamed]);
+    _mysteryLocKey.load(d[kMystery]);
+}
+
+void EndResultsScreenUI::onDestroy() { ScreenManagement::SetScreenUIActive(this, false); }
+
+void EndResultsScreenUI::Hide() {
+    m_shown = false;
+    ScreenManagement::SetScreenUIActive(this, false);
+    gameObject()->setActive(false);
+}
+
+// the screen comes up over the run: the stats, the death or win details, the buttons the run allows.
+// C#-ok: GetHighestDamageInstigator / SetupPredatorAndPrey (PENDING DamageElementPortraitUI and the player's UI renderer),
+// SaveManager.GenerateProgressionSnapshot and the unlock notifications, the final boss teaser, the Steam GIF capture and QR
+// codes (PENDING the meta package; PC only), PlayerCharacter.DisablePlayerOnEndScreen
+void EndResultsScreenUI::Show(int winReason) {
+    m_winReason = winReason;
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
+    TimeManager* tm = TimeManager::instance();
+    TrackRunData* tr = TrackRunData::instance();
+    SaveManager::Instance().RecordRunEnd(!_isDeathScreen, eh ? eh->EvolutionLevel : 0, tm ? tm->SegmentRunTime_TotalSecondsPassedSoFar() : 0,
+                                         tr ? tr->GetTotalNumberOfKills() : 0);
+    ui_show(_captureGifSpecificRoot, false);
+    ui_show(_importantCDTIcon, false);
+    if (_endlessButton) _endlessButton->setInteractable(false);
+    ui_show(_endlessButton, false);
+    ui_show(_captureGifButton, false);
+    // PENDING DamageElementPortraitUI (the main predator and prey) and PlayerVisualRendererForUICanvas (the player's
+    // creature): hidden until ported
+    ui_show(_mostDamagedByPortrait, false);
+    ui_show(_mostDamagedEnemyPortrait, false);
+    ui_show(_playerVisualRenderer, false);
+    gameObject()->setActive(true);
+    if (!_isDeathScreen) SetupWinSpecificInfo(false);
+    else SetupDeathSpecificInfo();
+    // no progress to show (PENDING the meta package's unlocks): the main menu and retry buttons
+    ui_show(_showProgressButton, false);
+    ui_show(_mainMenuButton, true);
+    ui_show(_restartButton, true);
+    if (WorldGuiManager* gui = WorldGuiManager::instance()) {
+        if (EvolutionPickerUI* picker = gui->evolutionPickerUI())
+            if (picker->IsShowing()) picker->Hide();
+        if (gui->IsShowingPauseScreen()) gui->ClosePauseScreen();
+        gui->SetHUDActive(false);
+    }
+    SetupStats();
+    FinaliseScreenReady();
+}
+
+void EndResultsScreenUI::FinaliseScreenReady() {
+    m_shown = true;
+    m_shownFrame = Time::frameCount;
+    ScreenManagement::SetScreenUIActive(this, true);
+    EventSystem::get().setSelectedGameObject(_restartButton ? _restartButton->gameObject() : 0);
+    if (AudioManager* am = AudioManager::instance()) am->MarkEnteredEndScreen();
+}
+
+// the run's numbers; a new personal record is marked (the records only show after the first run)
+void EndResultsScreenUI::SetupStats() {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    TrackRunData* tr = TrackRunData::instance();
+    TimeManager* tm = TimeManager::instance();
+    bool showRecords = 1 < SaveManager::Instance().Core.NumTotalRuns;
+    const RunRecordFlags& rec = SaveManager::Instance().LastRunRecords();
+    bool isChallenge = ChallengeRuntimeManager::IsInChallengeRun();
+    ui_show(_difficultyStatInfo, !isChallenge);
+    ui_show(_challengeNameStatInfo, isChallenge);
+    // PENDING the challenge name (ChallengeRuntimeManager data: the meta package)
+    if (!isChallenge && _difficultyStatInfo)
+        if (DifficultiesRuntimeManager* drm = DifficultiesRuntimeManager::instance())
+            _difficultyStatInfo->SetValue(loc().get(drm->GetDifficultyShortNameLocKey(DifficultiesRuntimeManager::RunDifficulty)), false);
+    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
+    if (_levelStatInfo) _levelStatInfo->SetValue(int_text(eh ? eh->EvolutionLevel : 0), showRecords && rec.HighestPlayerLevelAchieved);
+    if (_timeStatInfo && tm) {
+        // PENDING the endless best time text (DifficultiesRuntimeManager.GenerateBestEndlessTimeLocKey)
+        char buf[16];
+        crab_snprintf(buf, sizeof(buf), "%02d:%02d", tm->SegmentRunTime_TotalSecondsPassedSoFar() / 60, tm->SegmentRunTime_TotalSecondsPassedSoFar() % 60);
+        _timeStatInfo->SetValue(buf, showRecords && rec.FastestTimeAchievedWin);
+    }
+    if (_mutagenPointsStatInfo) _mutagenPointsStatInfo->SetValue(int_text(tr ? tr->GetTotalNumCollectedMutagenPoints() : 0), false);
+    if (_killsStatInfo) _killsStatInfo->SetValue(int_text(tr ? tr->GetTotalNumberOfKills() : 0), showRecords && rec.MostKills);
+    if (_overallDamageTakenStatInfo) _overallDamageTakenStatInfo->SetValue(int_text(tr ? (int)floorf(tr->GetTotalDamageDealtToPlayer() + 0.5f) : 0), false);
+    if (_overallDamageDealtStatInfo) _overallDamageDealtStatInfo->SetValue(int_text(tr ? (int)floorf(tr->GetTotalDamageDealtByPlayer() + 0.5f) : 0), false);
+    if (_poisFoundStatInfo) _poisFoundStatInfo->SetValue(int_text(tr ? tr->GetNumPOIsFoundByPlayer() : 0), false);
+}
+
+// what consumed the player: the heat or the cold of its terrain, an enemy (by name), itself, or a mystery.
+// PENDING the contextual death tip (ContextualDeathManager) and named enemies (Twitch EnemyNameAssigner: PC only)
+void EndResultsScreenUI::SetupDeathSpecificInfo() {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    Health* h = p ? p->health() : 0;
+    GameObject* killer = h ? h->LastDamageInstigator.get() : 0;
+    LocalizedStringRef key = _mysteryLocKey;
+    if (!killer) {
+        MapGenerator* mg = MapGenerator::instance();
+        int terrain = mg && p ? mg->GetTerrainTypeAtWorldPos(p->transform()->position2()) : 0;
+        key = terrain == TT_Sand ? _consumedByHeatLocKey : _consumedByColdLocKey;
+    } else if (IAttackableEntity* entity = try_get_attackable(killer)) {
+        key = _consumedBySelfLocKey;
+        if (!entity->IsPlayer() && entity->EnemyArchetype() != 0) {
+            EnemyLoadout loadout;
+            EnemyMappings* mappings = EnemyMappings::Instance();
+            if (mappings && mappings->TryGetEnemyLoadout(entity->EnemyArchetype(), loadout)) key = loadout.PlayerFacingNameLocKey();
+        }
+    }
+    if (_consumedByLocHandler) _consumedByLocHandler->setReference(key);
+    ui_show(_contextualDeathTipText, false);
+    ui_show(_importantCDTIcon, false);
+}
+
+// the win's line: the exploration mode, a difficulty (its last one), a challenge (its last one) or endless mode
+void EndResultsScreenUI::SetupWinSpecificInfo(bool hasBeatenEndlessBestTime) {
+    LocalizedStringRef key;
+    TimeManager* tm = TimeManager::instance();
+    if (ChallengeRuntimeManager::IsInChallengeRun()) key = _nonFinalChallengeWinLocKey;      // PENDING the challenge tiers
+    else if (DifficultiesRuntimeManager::RunDifficulty == Difficulty_ExplorationMode) key = _explorationModeWinLocKey;
+    else if (tm && tm->IsInEndlessMode()) key = hasBeatenEndlessBestTime ? _endEndlessPersonalBestLocKey : _endEndlessNotPersonalBestLocKey;
+    else key = DifficultiesRuntimeManager::RunDifficulty == HighestDifficulty ? _finalDifficultyWinLocKey : _nonFinalDifficultyWinLocKey;
+    if (_winInfoLocHandler) _winInfoLocHandler->setReference(key);
+}
+
+bool EndResultsScreenUI::onMessage(const char* fn, const Node& param) {
+    if (!strcmp(fn, "BTN_ReplayButtonClicked")) BTN_ReplayButtonClicked();
+    else if (!strcmp(fn, "BTN_EndlessButtonClicked")) BTN_EndlessButtonClicked();
+    else if (!strcmp(fn, "BTN_MainMenuButtonClicked")) OnMainMenu();
+    else return Component::onMessage(fn, param);
+    return true;
+}
+
+// the gamepad shortcuts on the buttons: X retry, B main menu
+void EndResultsScreenUI::update() {
+    if (!m_shown || Time::frameCount == m_shownFrame) return;
+    if (ui_pad_pressed(PAD_B)) OnMainMenu();
+    else if (ui_pad_pressed(PAD_X)) BTN_ReplayButtonClicked();
+}
+
+void EndResultsScreenUI::BTN_ReplayButtonClicked() {
+    TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
+    WorldEvents::GameplayEnded.invoke();
+    WorldEvents::BeforeLevelRestarted.invoke();
+    GameFlowController::TriggerPlayAgainFlow();
+}
+
+void EndResultsScreenUI::BTN_EndlessButtonClicked() {
+    Hide();
+    if (WorldGuiManager* gui = WorldGuiManager::instance()) {
+        gui->SetHUDActive(true);
+        gui->StartEndless();
+    }
+}
+
+// C#: BTN_MainMenuButtonClicked / OnMainMenu: EICLevelSelector.LoadMainMenu
+void EndResultsScreenUI::OnMainMenu() {
+    if (_levelSelector) _levelSelector->onMessage("LoadMainMenu", Node());
+}
+
+} // namespace crab

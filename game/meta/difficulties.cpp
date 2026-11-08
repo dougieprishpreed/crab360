@@ -365,6 +365,16 @@ void DifficultiesRuntimeManager::continueOnDestroy() {
     WorldEvents::TriggerWhenGameReady.Unsubscribe<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnGameReady>(this);
 }
 
+LocalizedStringRef DifficultiesRuntimeManager::GetDifficultyShortNameLocKey(int difficulty) const {
+    static const Key kMappings("_mappings"), kShort("_shortNameLocKey");
+    LocalizedStringRef r;
+    SerializedDict mappings;
+    if (_data.valid()) mappings.load(_data[kMappings]);
+    Node entry = mappings.findInt(difficulty);
+    if (entry.valid()) r.load(entry[kShort]);
+    return r;
+}
+
 // the run difficulty's runtime logic (a prefab instantiated under the manager until the gameplay ends)
 void DifficultiesRuntimeManager::OnBeforePlayerSpawned() {
     static const Key kMappings("_mappings"), kPrefab("_runtimeLogicPrefab");

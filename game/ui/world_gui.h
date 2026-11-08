@@ -7,6 +7,7 @@
 #include "../world/combat/combat.h"
 #include "../tde/tde.h"
 #include "generic_popup.h"
+#include "end_results.h"
 
 namespace crab {
 
@@ -134,23 +135,6 @@ private:
     bool m_bound;
 };
 
-
-// World.UI.EndResultsScreen.EndResultsScreenUI (death / win prefab)
-class EndResultsScreenUI : public Component {
-    CRAB_DECLARE_COMPONENT(EndResultsScreenUI)
-public:
-    EndResultsScreenUI() : m_openFrame(0) {}
-    void onDestroy();
-    // C#: Show (the death screen with reason 0, or a win) / Hide
-    void Show(int winReason);
-    void Hide();
-    void update();
-    int updateFlags() const { return WANT_UPDATE; }
-    void onRetry();
-    void onMainMenu();
-private:
-    u32 m_openFrame;
-};
 
 // World.UI.AbilityUsageFeedback.*: the small cooldown icon next to the player, shown from an ability's use
 // until its cooldown has refilled (Start hides it; the fill reaching 1 hides it again)
