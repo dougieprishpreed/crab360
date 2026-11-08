@@ -137,6 +137,7 @@ struct FeedbackHooks {
     void (*animation)(Component* animator, const Node& data, float intensity);
     // MMF_ImageAlpha / MMF_TMPAlpha: set alpha on a UI graphic
     void (*setGraphicAlpha)(Component* graphic, float alpha);
+    float (*getGraphicAlpha)(Component* graphic);
     // MMF_TMPColor: set color on a TMP text
     void (*setGraphicColor)(Component* graphic, const Color& c);
     // MMF_Flash: full-screen flash

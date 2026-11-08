@@ -376,6 +376,11 @@ public:
     int EvolutionAbilityId() const { return AttackAbilityId(); }
     virtual int AttackAbilityId() const = 0;
     virtual bool IsUltimateAttack() const { return false; }
+    // IContextualAbilityInfo: the HUD slot's extra text (Stoner's stones left)
+    virtual bool GetContextualAbilityInfo(std::string& contextualInfo) const {
+        (void)contextualInfo;
+        return false;
+    }
     int MainAttackAnimationType() const;
     std::string SpecializedAttackAnimationName() const;
     const ObjRef& AttackPrefab() const { return _attackPrefab; }

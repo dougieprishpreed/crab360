@@ -152,29 +152,6 @@ private:
     u32 m_openFrame;
 };
 
-// World.UI.HudAttackAbilityUI / HudDashAbilityUI: icon + cooldown fill
-class HudAbilityUI : public Component {
-    CRAB_DECLARE_COMPONENT(HudAbilityUI)
-public:
-    HudAbilityUI() : m_isDash(false), _attackSlot(0), _abilityIconImage(0), _abilityRechargeImage(0), _emptyAbilityImage(0),
-                     _cooldownCountdown(0), _contextualInfo(0), _placeholderArtText(0), m_lastAbility(-1) {}
-    void load(LoadContext& ctx, const Node& d);
-    void start();
-    void update();
-    int updateFlags() const { return WANT_UPDATE; }
-    bool IsDash() const { return m_isDash; }
-    int AttackSlot() const { return _attackSlot; }      // C# EAttackSlot: Primary = 1, Secondary = 2, Ultimate = 3
-protected:
-    bool m_isDash;
-    int _attackSlot;
-    Image* _abilityIconImage;
-    Image* _abilityRechargeImage;
-    Image* _emptyAbilityImage;
-    TextMeshProUGUI* _cooldownCountdown;
-    TextMeshProUGUI* _contextualInfo;
-    TextMeshProUGUI* _placeholderArtText;
-    int m_lastAbility;
-};
 // World.UI.AbilityUsageFeedback.*: the small cooldown icon next to the player, shown from an ability's use
 // until its cooldown has refilled (Start hides it; the fill reaching 1 hides it again)
 class APlayerAbilityUsageFeedback : public Component {
@@ -214,24 +191,6 @@ private:
     int _matchedAttackSlot;               // EAttackSlot (Primary = 1)
     Ref<CharacterAttackManager> _playerAttackManager;
     AttackCooldownData _currentAttackCooldownData;
-};
-
-// World.UI.HudAbilityManager (slot visibility): the ultimate slot is shown only while an ultimate is equipped
-// or the evolution picker offers one; the other slots are always shown.
-class HudAbilityManager : public Component {
-    CRAB_DECLARE_COMPONENT(HudAbilityManager)
-public:
-    void load(LoadContext& ctx, const Node& d);
-    void update();
-    int updateFlags() const { return WANT_UPDATE; }
-private:
-    std::vector<HudAbilityUI*> _hudAbilities;
-};
-
-class HudDashAbilityUI : public HudAbilityUI {
-    CRAB_DECLARE_COMPONENT(HudDashAbilityUI)
-public:
-    HudDashAbilityUI() { m_isDash = true; }
 };
 
 // World.UI.ButtonStateVisualModifier: the alpha of some images follows the button's interactable state

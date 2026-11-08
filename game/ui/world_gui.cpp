@@ -22,20 +22,14 @@ namespace crab {
 CRAB_DEFINE_COMPONENT(WorldGuiManager, Component)
 CRAB_DEFINE_COMPONENT(PauseScreenUI, Component)
 CRAB_DEFINE_COMPONENT(EndResultsScreenUI, Component)
-CRAB_DEFINE_COMPONENT(HudAbilityUI, Component)
-CRAB_DEFINE_COMPONENT(HudDashAbilityUI, HudAbilityUI)
 CRAB_REGISTER_SCRIPT(WorldGuiManager, "World.WorldGuiManager")
 CRAB_REGISTER_SCRIPT(PauseScreenUI, "World.UI.PauseScreenUI")
 CRAB_REGISTER_SCRIPT(EndResultsScreenUI, "World.UI.EndResultsScreen.EndResultsScreenUI")
-static ComponentRegistrar s_reg_HudAttackAbilityUI("World.UI.HudAttackAbilityUI", &component_factory<HudAbilityUI>);
-CRAB_REGISTER_SCRIPT(HudDashAbilityUI, "World.UI.HudDashAbilityUI")
-CRAB_DEFINE_COMPONENT(HudAbilityManager, Component)
 CRAB_DEFINE_COMPONENT(APlayerAbilityUsageFeedback, Component)
 CRAB_DEFINE_COMPONENT(PlayerDashAbilityUsageFeedback, APlayerAbilityUsageFeedback)
 CRAB_DEFINE_COMPONENT(PlayerAttackAbilityUsageFeedback, APlayerAbilityUsageFeedback)
 CRAB_REGISTER_SCRIPT(PlayerDashAbilityUsageFeedback, "World.UI.AbilityUsageFeedback.PlayerDashAbilityUsageFeedback")
 CRAB_REGISTER_SCRIPT(PlayerAttackAbilityUsageFeedback, "World.UI.AbilityUsageFeedback.PlayerAttackAbilityUsageFeedback")
-CRAB_REGISTER_SCRIPT(HudAbilityManager, "World.UI.HudAbilityManager")
 CRAB_DEFINE_COMPONENT(RarityUISwapper, Component)
 CRAB_DEFINE_COMPONENT(ButtonStateVisualModifier, Component)
 CRAB_REGISTER_SCRIPT(ButtonStateVisualModifier, "World.UI.ButtonStateVisualModifier")
@@ -540,19 +534,6 @@ void EndResultsScreenUI::onMainMenu() {
     GameFlowController::GotoMainMenuScene();
 }
 
-// ------------------------------------------------------------------ HUD abilities
-void HudAbilityUI::load(LoadContext& ctx, const Node& d) {
-    static const Key kSlot("_attackSlot"), kIcon("_abilityIconImage"), kRech("_abilityRechargeImage"), kEmpty("_emptyAbilityImage"),
-        kCd("_cooldownCountdown"), kCtx("_contextualInfo"), kPh("_placeholderArtText");
-    _attackSlot = d[kSlot].asInt();
-    _abilityIconImage = ctx.get<Image>(d[kIcon]);
-    _abilityRechargeImage = ctx.get<Image>(d[kRech]);
-    _emptyAbilityImage = ctx.get<Image>(d[kEmpty]);
-    _cooldownCountdown = ctx.get<TextMeshProUGUI>(d[kCd]);
-    _contextualInfo = ctx.get<TextMeshProUGUI>(d[kCtx]);
-    _placeholderArtText = ctx.get<TextMeshProUGUI>(d[kPh]);
-}
-
 // ------------------------------------------------------------------ ability usage feedback
 void APlayerAbilityUsageFeedback::load(LoadContext& ctx, const Node& d) {
     static const Key kP("_playerCharacter"), kF("_imageFill");
@@ -613,93 +594,5 @@ void PlayerAttackAbilityUsageFeedback::OnAttackCooldownSlotTimeChanged(int attac
 }
 
 void PlayerAttackAbilityUsageFeedback::update() { UpdateNormalizedCooldownTime(_currentAttackCooldownData.NormalizedCooldownTime()); }
-
-// ------------------------------------------------------------------ HudAbilityManager
-void HudAbilityManager::load(LoadContext& ctx, const Node& d) {
-    static const Key kA("_hudAbilities");
-    load_component_list(ctx, d[kA], _hudAbilities);
-}
-
-static bool is_ultimate_attack(int evolutionAbilityId) { return evolutionAbilityId >= 300 && evolutionAbilityId < 400; }   // EAttackAbilityId 3xx
-
-void HudAbilityManager::update() {
-    PlayerCharacter* p = PlayerCharacter::Instance();
-    CharacterAttackManager* am = p ? p->getComponent<CharacterAttackManager>() : 0;
-    if (p && !am) am = p->getComponentInChildren<CharacterAttackManager>(true);
-    bool ultimateEquipped = am && am->GetEvolutionAttackAbilityForSlot(AttackSlot_Tertiary) != 0;
-    // ForceShowAllAbilities: while the picker is open the ultimate slot appears if an ultimate is offered
-    bool showingUltimate = false;
-    WorldGuiManager* gui = WorldGuiManager::instance();
-    const std::vector<EvolutionUpgradeData>* choices = gui && gui->evolutionPickerUI() ? gui->evolutionPickerUI()->CachedEvolutionUpgradesToChooseFrom() : 0;
-    if (gui && gui->IsShowingEvolutionPickerScreen() && choices)
-        for (u32 i = 0; i < choices->size(); ++i)
-            if (is_ultimate_attack((*choices)[i].EvolutionAbilityId)) showingUltimate = true;
-    for (u32 i = 0; i < _hudAbilities.size(); ++i) {
-        HudAbilityUI* h = _hudAbilities[i];
-        if (h && !h->IsDash() && h->AttackSlot() == 3) ui_show(h, ultimateEquipped || showingUltimate);
-    }
-}
-
-void HudAbilityUI::start() {
-    ui_show(_contextualInfo, false);
-    ui_show(_placeholderArtText, false);
-    // keyboard/mouse prompt images (gamepad glyph swapping is not ported)
-    ui_set_active(gameObject(), "InputButton", false);
-}
-
-void HudAbilityUI::update() {
-    PlayerCharacter* p = PlayerCharacter::Instance();
-    AEvolutionAbility* ability = 0;
-    float remaining = 0, duration = 0;
-    AttackCooldownData attackCooldown;
-    bool hasAttackCooldown = false;
-    if (p) {
-        if (m_isDash) {
-            CharacterDashManager* dm = p->getComponent<CharacterDashManager>();
-            if (!dm) dm = p->getComponentInChildren<CharacterDashManager>(true);
-            if (dm) {
-                ability = dm->CurrentDashEvolution();
-                if (ADashCharacterAbility* d = dm->CurrentDashAbility()) { remaining = d->CooldownRemaining(); duration = d->CooldownDuration(); }
-            }
-        } else {
-            CharacterAttackManager* am = p->getComponent<CharacterAttackManager>();
-            if (!am) am = p->getComponentInChildren<CharacterAttackManager>(true);
-            if (am && _attackSlot >= AttackSlot_Primary && _attackSlot <= AttackSlot_Quinary) {
-                ability = am->GetEvolutionAttackAbilityForSlot(_attackSlot);
-                attackCooldown = am->GetCooldownDataForAttackOfType(_attackSlot);
-                hasAttackCooldown = true;
-            }
-        }
-    }
-    int id = ability ? ability->EvolutionAbilityId() : 0;
-    if (id != m_lastAbility) {
-        m_lastAbility = id;
-        const EvolutionAbilityIdInformationEntry* info = ability ? ability->AbilityInformation() : 0;
-        Sprite* s = info && !info->icon.isNull() ? assets().load<Sprite>(info->icon) : 0;
-        if (_abilityIconImage) { _abilityIconImage->setSprite(s); ui_show(_abilityIconImage, s != 0); }
-        ui_show(_emptyAbilityImage, s == 0);
-    }
-    if (hasAttackCooldown) {
-        // HudAttackAbilityUI -> AHudAbilityUI.UpdateChargeFillAmount: no countdown for global cooldowns, nor while the
-        // attack itself runs (its slot is blocked for 1000 s until it ends)
-        float amount = attackCooldown.NormalizedCooldownTime();
-        float range = attackCooldown.TimeWhenWeCanNextUse - attackCooldown.LastUsedTime;
-        float left = range - amount * range;
-        bool usable = fabsf(amount - 1.0f) < 1e-6f;
-        if (_abilityRechargeImage) _abilityRechargeImage->fillAmount = clamp01(amount);
-        if (_cooldownCountdown) {
-            bool show = !usable && !attackCooldown.IsGlobalCooldown && left < 900.0f;
-            ui_show(_cooldownCountdown, show);
-            if (show) _cooldownCountdown->setText(fmt_int("%d", (int)ceilf(left)));
-        }
-        return;
-    }
-    if (_abilityRechargeImage) _abilityRechargeImage->fillAmount = duration > 0 ? 1.0f - clamp01(remaining / duration) : 1.0f;
-    if (_cooldownCountdown) {
-        bool show = remaining > 0.05f && duration > 1.0f;
-        ui_show(_cooldownCountdown, show);
-        if (show) _cooldownCountdown->setText(fmt_int("%d", (int)ceilf(remaining)));
-    }
-}
 
 } // namespace crab

@@ -300,6 +300,11 @@ static void hook_graphic_alpha(Component* c, float a) {
     if (g) g->setAlpha(a);
 }
 
+static float hook_get_graphic_alpha(Component* c) {
+    Graphic* g = dynamic_cast<Graphic*>(c);
+    return g ? g->color().a : 1.0f;
+}
+
 static void hook_graphic_color(Component* c, const Color& col) {
     Graphic* g = dynamic_cast<Graphic*>(c);
     if (g) g->setColor(col);
@@ -376,6 +381,7 @@ void ui_install_feedback_hooks() {
     FeedbackHooks& h = feedback_hooks();
     h.floatingText = &hook_floating_text;
     h.setGraphicAlpha = &hook_graphic_alpha;
+    h.getGraphicAlpha = &hook_get_graphic_alpha;
     h.setGraphicColor = &hook_graphic_color;
     h.flash = &hook_flash;
 }

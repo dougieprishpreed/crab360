@@ -1,4 +1,6 @@
 #include "mmf.h"
+#include <set>
+#include <string.h>
 #include "../../engine/render/renderer2d.h"
 #include "../../engine/audio/ak_components.h"
 #include <map>
@@ -468,7 +470,7 @@ public:
     Gradient gradient;
     float t;
     MMF_GraphicFade(bool color, bool tmp) : Mode(0), isColor(color), isTMPAlpha(tmp), Duration(0.2f), InstantAlpha(1), DestinationAlpha(1),
-                                            RemapZero(0), RemapOne(1), t(0) {}
+                                            RemapZero(0), RemapOne(1), t(0), m_initialAlpha(1) {}
     void load(LoadContext& ctx, const Node& d) {
         MMF_Feedback::load(ctx, d);
         static const Key kBI("BoundImage"), kTT("TargetTMPText"), kM("Mode"), kAM("AlphaMode"), kCM("ColorMode"), kD("Duration"),
@@ -490,16 +492,26 @@ public:
         if (isColor) return Mode == 0;
         return isTMPAlpha ? Mode == 0 : Mode == 1;
     }
+    // ImageAlpha.Modes / TMPAlpha.AlphaModes ToDestination: from the alpha at play to DestinationAlpha along the curve
+    bool toDestination() const { return !isColor && Mode == 2; }
     void apply(float n) {
         FeedbackHooks& h = feedback_hooks();
         if (!target.valid()) return;
         if (isColor) {
             if (h.setGraphicColor) h.setGraphicColor(target.get(), instant() ? InstantColor : gradient.evaluate(n));
         } else if (h.setGraphicAlpha) {
-            h.setGraphicAlpha(target.get(), instant() ? InstantAlpha : lerpf(RemapZero, RemapOne, curve.evaluate(n)));
+            float a = instant() ? InstantAlpha : toDestination() ? lerpf(m_initialAlpha, DestinationAlpha, curve.evaluate(n))
+                                                                : lerpf(RemapZero, RemapOne, curve.evaluate(n));
+            h.setGraphicAlpha(target.get(), a);
         }
     }
-    void customPlay(const Vec3&, float) { t = 0; apply(0); }
+    void customPlay(const Vec3&, float) {
+        t = 0;
+        FeedbackHooks& h = feedback_hooks();
+        m_initialAlpha = target.valid() && h.getGraphicAlpha ? h.getGraphicAlpha(target.get()) : 1.0f;
+        apply(0);
+    }
+    float m_initialAlpha;
     bool customUpdate(float dt) {
         if (instant()) return false;
         t += dt;
@@ -624,7 +636,11 @@ void MMF_Player::load(LoadContext& ctx, const Node& d) {
             if (r.value()[kRid].asInt64() != rid) continue;
             const char* cls = r.value()[kType][kClass].asString();
             MMFMap::iterator f = mmf_map().find(cls);
-            if (f == mmf_map().end()) break;
+            if (f == mmf_map().end()) {
+                static std::set<std::string> s_logged;      // the runtime net, as for scripts
+                if (s_logged.insert(cls).second) CRAB_LOG("[unported] feedback %s\n", cls);
+                break;
+            }
             MMF_Feedback* fb = f->second();
             fb->load(ctx, r.value()[kData]);
             m_feedbacks.push_back(fb);
