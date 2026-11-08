@@ -85,6 +85,8 @@ public:
     // renderer.material.SetFloat("_FillAmount") / GetFloat on the sprite fill shader
     void setFillAmount(float v) { m_fillAmount = v; m_hasFillAmount = true; }
     float fillAmount() const { return m_hasFillAmount ? m_fillAmount : (m_material ? m_material->fillAmount : 1.0f); }
+    // renderer.material.SetFloat("_Fade") on the mirage fade shader
+    void setMirageFade(float v) { m_mirageFade = v; m_hasMirageFade = true; }
 private:
     void drawSliced(SpriteBatch& b, const Mat4& m, u32 col, TexHandle tex, ShaderId sh, BlendMode bm);
     Sprite* m_sprite;
@@ -98,6 +100,8 @@ private:
     bool m_hasWaterLevel;
     float m_fillAmount;
     bool m_hasFillAmount;
+    float m_mirageFade;
+    bool m_hasMirageFade;
 };
 
 class SortingGroup : public Component {

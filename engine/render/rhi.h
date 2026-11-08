@@ -19,6 +19,7 @@ enum ShaderId {
     SH_SDF_TEXT,        // aux: x = scale/sharpness, y = outline width, z = face dilate; color = face
     SH_ALPHA_TEXTURE,   // A8 texture * vertex color (bitmap fonts)
     SH_COLOR,           // untextured
+    SH_MIRAGE_FADE,     // aux: x = _Fade, y = _MaskStrength; dissolves by the sprite mask (setSpriteMask)
     SH_COUNT
 };
 
@@ -61,6 +62,8 @@ public:
     virtual void setViewProj(const Mat4& vp) = 0;
     virtual void setScissor(bool enable, int x, int y, int w, int h) = 0;
     virtual void draw(const Vertex* v, int nv, const u16* idx, int ni, TexHandle tex, ShaderId sh, BlendMode bm) = 0;
+    // the second texture of the SH_MIRAGE_FADE sprite shader (the MirageFade material's _NoiseTex)
+    virtual void setSpriteMask(TexHandle t) { (void)t; }
     // Replaces level 0 of a TF_RGBA8 / TF_RGBA8_DATA texture (w * h * 4 bytes, rows as createTexture takes them).
     virtual void updateTexture(TexHandle t, const void* rgba) { (void)t; (void)rgba; }
     // A texture cameras render into (Camera.targetTexture), sampled like any other once drawn.

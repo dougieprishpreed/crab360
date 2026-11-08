@@ -1,0 +1,19 @@
+# Mirage check (crab360 <GameData> --headless --script tests/scripts/mirage.txt)
+# title -> new run -> into the desert during a heatwave: a mirage appears out of view beside the player's region;
+# the player comes within its reveal distance and it fades away (the MirageFade dissolve), back to its pool.
+70 tap A
+170 tap A
+500 god
+510 goto sand
+700 weather heat 1
+710 mirage
+720 mirage
+730 mirage
+740 nearmirage
+742 shot mirage_seen.png
+770 mirage
+775 shot mirage_fading.png
+800 shot mirage_fading2.png
+900 nearmirage
+905 shot mirage_gone.png
+910 quit

@@ -22,8 +22,11 @@ public:
     // ISpawningPoolBehaviour
     virtual void OnPulledFromSpawningPool() {}
     virtual void OnReturnedBackToSpawningPool() {}
-    // the map generator placed this object: tell its map elements
-    static void NotifyPulledFromSpawningPool(GameObject* go);
+    // the map generator placed this object (from the prefab's component prefabRef): tell its map elements
+    static void NotifyPulledFromSpawningPool(GameObject* go, const ObjRef& prefabRef);
+    // only told when the prefab reference is this script's own (the pool tells the referenced component; a Mirage on
+    // a placed food spawner stays idle)
+    virtual const char* PooledOnlyAsScript() const { return 0; }
     // RadiusOfSpaceToNextObjectNeeded of a not yet spawned prefab (the getter of its class, from its serialized data)
     static float PrefabRadiusOfSpaceToNextObjectNeeded(const ObjRef& prefab);
     Region* AssociatedRegion;

@@ -98,7 +98,7 @@ SortingGroup* Renderer::sortingGroup() const {
 // ---------------------------------------------------------------- SpriteRenderer
 SpriteRenderer::SpriteRenderer()
     : m_sprite(0), m_flipX(false), m_flipY(false), m_drawMode(DM_SIMPLE), m_sortPoint(0), m_maskInteraction(0),
-      m_waterLevel(0), m_hasWaterLevel(false), m_fillAmount(1), m_hasFillAmount(false) {}
+      m_waterLevel(0), m_hasWaterLevel(false), m_fillAmount(1), m_hasFillAmount(false), m_mirageFade(0), m_hasMirageFade(false) {}
 
 void SpriteRenderer::load(LoadContext& ctx, const Node& d) {
     Renderer::load(ctx, d);
@@ -166,6 +166,10 @@ void SpriteRenderer::draw(SpriteBatch& b) {
         if (tint.a <= 0 && m_material->colourTint.a > 0) tnt = m_material->colourTint.toRGBA8();
     }
     if (sh == SH_SPRITE_FILL) vaux[0] = fillAmount();
+    if (sh == SH_MIRAGE_FADE && m_material) {
+        vaux[0] = m_hasMirageFade ? m_mirageFade : m_material->fade;
+        vaux[1] = m_material->maskStrength;
+    }
     if (m_drawMode != DM_SIMPLE && (m_sprite->border.x > 0 || m_sprite->border.y > 0 || m_sprite->border.z > 0 || m_sprite->border.w > 0)) {
         drawSliced(b, m, col, tex, sh, bm);
         return;

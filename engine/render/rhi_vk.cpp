@@ -170,6 +170,7 @@ public:
     void beginRenderTarget(TexHandle t, const Color& clear);
     void endRenderTarget();
     void drawPost(PostShaderId sh, const TexHandle* textures, int ntex, const void* uniforms, u32 bytes);
+    void setSpriteMask(TexHandle t);
     bool readPixels(u8* rgba);
     void present();
 
@@ -187,7 +188,8 @@ private:
     bool makePipelines();
     bool makeSwapchain();
     void destroySwapchain();
-    enum PipelineKind { PK_SPRITE, PK_ENCODE, PK_POST };
+    enum PipelineKind { PK_SPRITE, PK_ENCODE, PK_POST, PK_SPRITE_MASKED };
+    VkDescriptorSet maskedSet(TexHandle h, VkTex& t);
     VkPipeline makePipeline(const u32* vs, size_t vsBytes, const u32* fs, size_t fsBytes, PipelineKind kind, BlendMode bm);
     bool makePostPipelines();
     int findMemory(u32 typeBits, VkMemoryPropertyFlags need, VkMemoryPropertyFlags want) const;
@@ -237,6 +239,12 @@ private:
     VkDescriptorPool m_postPool;
     VkPipelineLayout m_postLayout;
     VkPipeline m_postPipelines[PS_COUNT];
+    // SH_MIRAGE_FADE: sprite pipelines with a second texture, the sprite mask
+    VkDescriptorSetLayout m_maskedSetLayout;
+    VkPipelineLayout m_maskedLayout;
+    TexHandle m_spriteMask;
+    HashMap<u32, VkDescriptorSet> m_maskedSets;        // by the sprite's texture
+    bool m_boundMasked;
 
     VkDescriptorSetLayout m_setLayout;
     VkDescriptorPool m_descPool;
@@ -280,7 +288,8 @@ RHI_Vk::RHI_Vk(const VkPlatformHooks& hooks, int w, int h)
       m_queueFamily(0), m_device(VK_NULL_HANDLE), m_queue(VK_NULL_HANDLE), m_pool(VK_NULL_HANDLE), m_frame(0),
       m_inFrame(false), m_scenePass(VK_NULL_HANDLE), m_outputPass(VK_NULL_HANDLE), m_readbackPass(VK_NULL_HANDLE),
       m_scene(0), m_sceneOpen(false), m_target(INVALID_TEX), m_targetW(0), m_targetH(0), m_postSetLayout(VK_NULL_HANDLE),
-      m_postPool(VK_NULL_HANDLE), m_postLayout(VK_NULL_HANDLE), m_setLayout(VK_NULL_HANDLE), m_descPool(VK_NULL_HANDLE), m_layout(VK_NULL_HANDLE),
+      m_postPool(VK_NULL_HANDLE), m_postLayout(VK_NULL_HANDLE), m_maskedSetLayout(VK_NULL_HANDLE), m_maskedLayout(VK_NULL_HANDLE),
+      m_spriteMask(INVALID_TEX), m_boundMasked(false), m_setLayout(VK_NULL_HANDLE), m_descPool(VK_NULL_HANDLE), m_layout(VK_NULL_HANDLE),
       m_encodePipeline(VK_NULL_HANDLE), m_swapchain(VK_NULL_HANDLE), m_swapCount(0), m_presentImage(-1),
       m_readImage(VK_NULL_HANDLE), m_readMem(VK_NULL_HANDLE), m_readView(VK_NULL_HANDLE), m_readFb(VK_NULL_HANDLE),
       m_nextTex(1), m_blockBytes(0), m_texBytes(0), m_vpDirty(true), m_scissorOn(false), m_boundPipeline(VK_NULL_HANDLE), m_boundSet(VK_NULL_HANDLE) {
@@ -639,7 +648,7 @@ bool RHI_Vk::makeScene() {
 }
 
 VkPipeline RHI_Vk::makePipeline(const u32* vs, size_t vsBytes, const u32* fs, size_t fsBytes, PipelineKind kind, BlendMode bm) {
-    const bool sprite = kind == PK_SPRITE;
+    const bool sprite = kind == PK_SPRITE || kind == PK_SPRITE_MASKED;
     VkShaderModule mods[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
     const u32* code[2] = { vs, fs };
     size_t bytes[2] = { vsBytes, fsBytes };
@@ -760,7 +769,7 @@ VkPipeline RHI_Vk::makePipeline(const u32* vs, size_t vsBytes, const u32* fs, si
     pi.pMultisampleState = &ms;
     pi.pColorBlendState = &cb;
     pi.pDynamicState = &ds;
-    pi.layout = kind == PK_POST ? m_postLayout : m_layout;
+    pi.layout = kind == PK_POST ? m_postLayout : kind == PK_SPRITE_MASKED ? m_maskedLayout : m_layout;
     pi.renderPass = kind == PK_ENCODE ? m_outputPass : m_scenePass;
     VkPipeline p = VK_NULL_HANDLE;
     if (vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pi, 0, &p) != VK_SUCCESS) CRAB_LOG("vk: a pipeline failed\n");
@@ -805,18 +814,28 @@ bool RHI_Vk::makePipelines() {
     pli.pushConstantRangeCount = 1;
     pli.pPushConstantRanges = &pc;
     if (vkCreatePipelineLayout(m_device, &pli, 0, &m_layout) != VK_SUCCESS) return false;
+    VkDescriptorSetLayoutBinding mb[2];
+    mb[0] = b;
+    mb[1] = b;
+    mb[1].binding = 1;
+    li.bindingCount = 2;
+    li.pBindings = mb;
+    if (vkCreateDescriptorSetLayout(m_device, &li, 0, &m_maskedSetLayout) != VK_SUCCESS) return false;
+    pli.pSetLayouts = &m_maskedSetLayout;
+    if (vkCreatePipelineLayout(m_device, &pli, 0, &m_maskedLayout) != VK_SUCCESS) return false;
 
     // indexed by ShaderId
     static const u32* const FS[SH_COUNT] = { SPV_sprite_frag, SPV_sprite_fill_frag, SPV_water_level_frag,
                                              SPV_greyscale_frag, SPV_sdf_text_frag, SPV_alpha_texture_frag,
-                                             SPV_color_frag };
+                                             SPV_color_frag, SPV_mirage_fade_frag };
     static const size_t FS_BYTES[SH_COUNT] = { sizeof(SPV_sprite_frag), sizeof(SPV_sprite_fill_frag),
                                                sizeof(SPV_water_level_frag), sizeof(SPV_greyscale_frag),
                                                sizeof(SPV_sdf_text_frag), sizeof(SPV_alpha_texture_frag),
-                                               sizeof(SPV_color_frag) };
+                                               sizeof(SPV_color_frag), sizeof(SPV_mirage_fade_frag) };
     for (int s = 0; s < SH_COUNT; ++s)
         for (int bm = 0; bm < BM_COUNT; ++bm) {
-            m_pipelines[s][bm] = makePipeline(SPV_sprite_vert, sizeof(SPV_sprite_vert), FS[s], FS_BYTES[s], PK_SPRITE, (BlendMode)bm);
+            m_pipelines[s][bm] = makePipeline(SPV_sprite_vert, sizeof(SPV_sprite_vert), FS[s], FS_BYTES[s],
+                                              s == SH_MIRAGE_FADE ? PK_SPRITE_MASKED : PK_SPRITE, (BlendMode)bm);
             if (!m_pipelines[s][bm]) return false;
         }
     m_encodePipeline = makePipeline(SPV_encode_vert, sizeof(SPV_encode_vert), SPV_encode_frag, sizeof(SPV_encode_frag),
@@ -1069,6 +1088,8 @@ RHI_Vk::~RHI_Vk() {
     for (int i = 0; i < 4; ++i)
         if (m_samplers[i]) vkDestroySampler(m_device, m_samplers[i], 0);
     if (m_layout) vkDestroyPipelineLayout(m_device, m_layout, 0);
+    if (m_maskedLayout) vkDestroyPipelineLayout(m_device, m_maskedLayout, 0);
+    if (m_maskedSetLayout) vkDestroyDescriptorSetLayout(m_device, m_maskedSetLayout, 0);
     if (m_descPool) vkDestroyDescriptorPool(m_device, m_descPool, 0);
     if (m_setLayout) vkDestroyDescriptorSetLayout(m_device, m_setLayout, 0);
     for (int s = 0; s < PS_COUNT; ++s)
@@ -1366,6 +1387,13 @@ void RHI_Vk::destroyTexture(TexHandle h) {
     if (!t) return;
     // frames in flight may still sample it: freed once this frame's fence passes
     m_frames[m_frame].deadTex.push_back(*t);
+    if (VkDescriptorSet* ms = m_maskedSets.find(h)) {
+        if (m_boundSet == *ms) m_boundSet = VK_NULL_HANDLE;
+        VkTex dead;                                    // only the set: freed with the frame
+        dead.sets[0] = *ms;
+        m_frames[m_frame].deadTex.push_back(dead);
+        m_maskedSets.erase(h);
+    }
     if (m_boundSet && (m_boundSet == t->sets[0] || m_boundSet == t->sets[1] || m_boundSet == t->sets[2] ||
                        m_boundSet == t->sets[3]))
         m_boundSet = VK_NULL_HANDLE;
@@ -1502,6 +1530,7 @@ void RHI_Vk::restoreSpriteState() {
     vkCmdBindIndexBuffer(f.cmd, f.indices.buf, 0, VK_INDEX_TYPE_UINT16);
     m_boundPipeline = VK_NULL_HANDLE;
     m_boundSet = VK_NULL_HANDLE;
+    m_boundMasked = false;
     m_vpDirty = true;
     applyScissor();
 }
@@ -1626,6 +1655,51 @@ void RHI_Vk::drawPost(PostShaderId sh, const TexHandle* textures, int ntex, cons
     restoreSpriteState();
 }
 
+void RHI_Vk::setSpriteMask(TexHandle t) {
+    if (t == m_spriteMask) return;
+    m_spriteMask = t;
+    for (u32 i = 0; i < m_maskedSets.capacity(); ++i)
+        if (m_maskedSets.usedAt(i)) {
+            VkTex dead;                                // only the set: freed with the frame
+            dead.sets[0] = m_maskedSets.valueAt(i);
+            m_frames[m_frame].deadTex.push_back(dead);
+        }
+    m_maskedSets.clear();
+    m_boundSet = VK_NULL_HANDLE;
+}
+
+// a sprite's texture with the sprite mask (made on first use)
+VkDescriptorSet RHI_Vk::maskedSet(TexHandle h, VkTex& t) {
+    if (VkDescriptorSet* s = m_maskedSets.find(h)) return *s;
+    VkDescriptorSetAllocateInfo ai;
+    memset(&ai, 0, sizeof(ai));
+    ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    ai.descriptorPool = m_descPool;
+    ai.descriptorSetCount = 1;
+    ai.pSetLayouts = &m_maskedSetLayout;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (vkAllocateDescriptorSets(m_device, &ai, &set) != VK_SUCCESS) return VK_NULL_HANDLE;
+    VkTex* mask = m_tex.find(m_spriteMask);
+    if (!mask) mask = &m_white;
+    VkDescriptorImageInfo img[2];
+    img[0].sampler = m_samplers[(t.linear ? 2 : 0) | (t.wrap ? 1 : 0)];
+    img[0].imageView = t.view;
+    img[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    img[1].sampler = m_samplers[(mask->linear ? 2 : 0) | (mask->wrap ? 1 : 0)];
+    img[1].imageView = mask->view;
+    img[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    VkWriteDescriptorSet w;
+    memset(&w, 0, sizeof(w));
+    w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    w.dstSet = set;
+    w.descriptorCount = 2;
+    w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    w.pImageInfo = img;
+    vkUpdateDescriptorSets(m_device, 1, &w, 0, 0);
+    m_maskedSets.insert(h, set);
+    return set;
+}
+
 void RHI_Vk::updateTexture(TexHandle h, const void* rgba) {
     VkTex* t = m_tex.find(h);
     if (!t || (t->fmt != TF_RGBA8 && t->fmt != TF_RGBA8_DATA) || t->fb) return;
@@ -1692,13 +1766,17 @@ void RHI_Vk::draw(const Vertex* v, int nv, const u16* idx, int ni, TexHandle tex
         m_boundPipeline = p;
     }
     VkTex* t = m_tex.find(tex);
-    VkDescriptorSet set = textureSet(t ? *t : m_white);
+    bool masked = sh == SH_MIRAGE_FADE;
+    VkDescriptorSet set = masked ? maskedSet(t ? tex : INVALID_TEX, t ? *t : m_white) : textureSet(t ? *t : m_white);
+    if (masked != m_boundMasked) m_vpDirty = true;
+    m_boundMasked = masked;
+    VkPipelineLayout layout = masked ? m_maskedLayout : m_layout;
     if (set != m_boundSet) {
-        vkCmdBindDescriptorSets(f.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_layout, 0, 1, &set, 0, 0);
+        vkCmdBindDescriptorSets(f.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, 0);
         m_boundSet = set;
     }
     if (m_vpDirty) {
-        vkCmdPushConstants(f.cmd, m_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, 64, m_vp.m);
+        vkCmdPushConstants(f.cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, 64, m_vp.m);
         m_vpDirty = false;
     }
     vkCmdDrawIndexed(f.cmd, (u32)ni, 1, f.indexUsed, (int32_t)f.vertexUsed, 0);

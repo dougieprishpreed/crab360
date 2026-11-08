@@ -26,10 +26,15 @@ void AMapElement::load(LoadContext&, const Node& d) {
     _isConsideredATree = d[kTree].asBool();
 }
 
-void AMapElement::NotifyPulledFromSpawningPool(GameObject* go) {
+void AMapElement::NotifyPulledFromSpawningPool(GameObject* go, const ObjRef& prefabRef) {
     std::vector<AMapElement*> els;
     go->getComponentsInChildren<AMapElement>(els, true);
-    for (u32 i = 0; i < els.size(); ++i) els[i]->OnPulledFromSpawningPool();
+    const CobObject* prefab = assets().object(prefabRef);
+    for (u32 i = 0; i < els.size(); ++i) {
+        const char* only = els[i]->PooledOnlyAsScript();
+        if (only && (!prefab || strcmp(prefab->script, only) != 0)) continue;
+        els[i]->OnPulledFromSpawningPool();
+    }
 }
 
 float AMapElement::PrefabRadiusOfSpaceToNextObjectNeeded(const ObjRef& prefab) {
@@ -41,6 +46,8 @@ float AMapElement::PrefabRadiusOfSpaceToNextObjectNeeded(const ObjRef& prefab) {
     if (!strcmp(s, "World.MapGeneration.MapElements.DecorativeMapElement") || !strcmp(s, "World.MapGeneration.MapElements.ThrowableStone"))
         return o->root[kRadius].asFloat(1);
     if (!strcmp(s, "World.MapGeneration.MapElements.EmptyMapElement") || !strcmp(s, "World.Burrows.Burrow")) return 3.0f;
+    static const Key kReal("_realMapElement");
+    if (!strcmp(s, "World.Biomes.Mirage")) return PrefabRadiusOfSpaceToNextObjectNeeded(o->root[kReal].asRef());
     // PENDING POIs / EdibleMushroom: their getters (the POI's own radius, the mushroom's circle collider)
     if (strncmp(s, "World.POIs.", 11) && strncmp(s, "World.Mushrooms.", 16))
         CRAB_LOG("AMapElement: no spawning clear radius known for %s\n", s);

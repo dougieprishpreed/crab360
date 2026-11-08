@@ -7,6 +7,7 @@
 #include "../characters/stat_character.h"
 #include "../../settings/game_settings.h"
 #include "../world_events.h"
+#include "mirage.h"
 #include "../camera/combat_camera.h"
 #include "../../core/spawning_pool.h"
 #include "../../../engine/render/renderer2d.h"
@@ -78,8 +79,14 @@ void SandBiomeEffectSettings::load(const Node& d) {
     _chanceToSpawnMirage.load(d[kChance]);
     _mirageSpawnCooldownDuration = d[kCool].asVec2();
     Node a = d[kAvail];
+    static const Key kWeight("_weightedChanceToAppear"), kPrefab("_miragePrefab");
     _availableMirages.clear();
-    for (u32 i = 0; i < a.size(); ++i) _availableMirages.push_back(a.at(i));
+    for (u32 i = 0; i < a.size(); ++i) {
+        MirageMapping m;
+        m._weightedChanceToAppear = a.at(i)[kWeight].asFloat();
+        m._miragePrefab = a.at(i)[kPrefab].asRef();
+        _availableMirages.push_back(m);
+    }
     _mirageRevealBaseDistance = d[kReveal].asFloat();
     _heatResistanceRevealDistanceMultiplier.load(d[kHeat]);
     _sensesRevealDistanceMultiplier.load(d[kSenses]);
@@ -630,7 +637,8 @@ void WeatherController::UpdateHeatwaveState() {
     if (!Mathf::approximately(value, __heatwaveStrength)) SetHeatwaveStrength(value);
 }
 
-// TrySpawnMirage needs the Mirage map elements, not ported yet: the timer and its chance roll run, no mirage appears
+// every _mirageReevaluationInterval, a roll against the chance at the player's heat; a mirage that can't be placed
+// tries again after the spawn cooldown
 void WeatherController::UpdateMirageSpawnTimer(float normalizedHeatBuildup) {
     SandBiomeEffectSettings* s = _heatwaveBiomeEffectSettings;
     if (!s || !s->_canSpawnMirage) return;
@@ -638,6 +646,111 @@ void WeatherController::UpdateMirageSpawnTimer(float normalizedHeatBuildup) {
     if (now < _timeToNextTryToSpawnMirage) return;
     _timeToNextTryToSpawnMirage = now + s->_mirageReevaluationInterval;
     if (s->_chanceToSpawnMirage.evaluate(normalizedHeatBuildup) <= Random::range(0.0f, 1.0f)) return;
+    if (!TrySpawnMirage()) return;
+    _timeToNextTryToSpawnMirage = random_in_range(s->_mirageSpawnCooldownDuration) + now;
+}
+
+void WeatherController::RegisterMirage(Mirage* mirage) {
+    for (u32 i = 0; i < _activeMirages.size(); ++i)
+        if (_activeMirages[i].get() == mirage) return;
+    _activeMirages.push_back(Ref<Mirage>(mirage));
+}
+
+void WeatherController::UnregisterMirage(Mirage* mirage) {
+    for (u32 i = 0; i < _activeMirages.size(); ++i)
+        if (_activeMirages[i].get() == mirage) {
+            _activeMirages.erase(_activeMirages.begin() + i);
+            return;
+        }
+}
+
+float WeatherController::MirageRevealDistance(float senses, float heatAdaptation) const {
+    SandBiomeEffectSettings* s = _heatwaveBiomeEffectSettings;
+    if (!s) return 0.0f;
+    return s->_heatResistanceRevealDistanceMultiplier.evaluate(heatAdaptation) * s->_sensesRevealDistanceMultiplier.evaluate(senses) *
+           s->_mirageRevealBaseDistance;
+}
+
+namespace {
+// ChanceHelpers.PureRandom (UnityEngine.Random)
+struct PureRandomFloat : IRandomFloatProvider {
+    float nextFloat() { return Random::range(0.0f, 1.0f); }
+};
+struct PureRandomInt : IRandomIntProvider {
+    int nextInt(int maxExclusive) { return Random::range(0, maxExclusive); }
+};
+}
+
+// fewer than _maxActiveMirages: a weighted pick of the mirages, on the first of the shuffled spawn points, added to
+// its region and started
+bool WeatherController::TrySpawnMirage() {
+    SandBiomeEffectSettings* s = _heatwaveBiomeEffectSettings;
+    for (int i = (int)_activeMirages.size() - 1; i >= 0; --i)
+        if (!_activeMirages[i].get()) _activeMirages.erase(_activeMirages.begin() + i);
+    if (!s || s->_maxActiveMirages <= (int)_activeMirages.size() || s->_availableMirages.empty()) return false;
+    std::vector<float> weights(s->_availableMirages.size());
+    for (u32 i = 0; i < weights.size(); ++i) weights[i] = s->_availableMirages[i]._weightedChanceToAppear;
+    PureRandomFloat rnd;
+    int pick = pick_weighted(&weights[0], (int)weights.size(), rnd);
+    if (pick < 0) return false;
+    ObjRef prefab = s->_availableMirages[pick]._miragePrefab;
+    if (prefab.isNull()) {
+        CRAB_LOG("[WeatherController] Unable to spawn Mirage due to missing Mirage Prefab\n");
+        return false;
+    }
+    FindPotentialSpawningPointsForMirage(prefab);
+    if (_reusableSpawningPointsForMirage.empty() || !_mapGenerator) return false;
+    GridCellId cell = _reusableSpawningPointsForMirage[0];
+    Vec2 w = _mapGenerator->GetWorldPosFromGridCellId(cell, false);
+    Vec3 pos(w.x, w.y, 0);
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    Mirage* mirage = pool ? pool->GetInstance<Mirage>(prefab, 0, &pos) : 0;
+    if (!mirage) return false;
+    if (_mapGenerator->GetRegionFromGridCellId(cell, false)) {
+        _mapGenerator->AssociateMapElementToRegion(mirage->gameObject(), w);
+        mirage->StartMirage();
+    }
+    return true;
+}
+
+// sand cells deep enough into the desert, out of view (the camera bounds grown by the mirage's clear radius) and
+// clear of the other elements, in the four regions beside the player's, shuffled
+void WeatherController::FindPotentialSpawningPointsForMirage(const ObjRef& miragePrefab) {
+    _reusableSpawningPointsForMirage.clear();
+    PlayerCharacter* player = PlayerCharacter::Instance();
+    WorldMapGridCellTrackable* trackable = player ? player->GridCellTrackable() : 0;
+    CombatCamera* cc = CombatCamera::instance();
+    if (!trackable || !cc) return;
+    RegionId r = trackable->CurrentRegionId();
+    float radius = AMapElement::PrefabRadiusOfSpaceToNextObjectNeeded(miragePrefab);
+    const Bounds& b = cc->CameraBounds();
+    Bounds grown(b.center, Vec3(b.extents.x + radius, b.extents.y + radius, b.extents.z));
+    std::vector<GridCellId> cells;
+    std::vector<Ref<GameObject> > elements;
+    FindPotentialSpawningPointsForMirageInRegion(RegionId(r.X, r.Y - 1), grown, cells, elements, radius);
+    FindPotentialSpawningPointsForMirageInRegion(RegionId(r.X, r.Y + 1), grown, cells, elements, radius);
+    FindPotentialSpawningPointsForMirageInRegion(RegionId(r.X - 1, r.Y), grown, cells, elements, radius);
+    FindPotentialSpawningPointsForMirageInRegion(RegionId(r.X + 1, r.Y), grown, cells, elements, radius);
+    PureRandomInt rnd;
+    shuffle_deterministic(_reusableSpawningPointsForMirage, rnd);
+}
+
+void WeatherController::FindPotentialSpawningPointsForMirageInRegion(const RegionId& regionId, const Bounds& cameraBounds,
+                                                                     std::vector<GridCellId>& emptyGridCellsInNeighbouringRegions,
+                                                                     std::vector<Ref<GameObject> >& spawningRadiusElementsToAvoid,
+                                                                     float spawningRadius) {
+    if (!_mapGenerator) return;
+    emptyGridCellsInNeighbouringRegions.clear();
+    _mapGenerator->PopulateSurroundingAreasAndNearbyEmptyGridCells(regionId, emptyGridCellsInNeighbouringRegions, spawningRadiusElementsToAvoid, TT_Sand);
+    SandBiomeEffectSettings* s = _heatwaveBiomeEffectSettings;
+    for (u32 i = 0; i < emptyGridCellsInNeighbouringRegions.size(); ++i) {
+        GridCellId cell = emptyGridCellsInNeighbouringRegions[i];
+        if (!s || _mapGenerator->GetNumTilesToDifferentBiome(cell) < s->_minDepthToSpawnMirage) continue;
+        Vec2 w = _mapGenerator->GetWorldPosFromGridCellId(cell, false);
+        if (cameraBounds.Contains(Vec3(w.x, w.y, 0))) continue;
+        if (MapGenerator::IsFarEnoughAwayFromOtherSpawnedElementsInRegion(cell, spawningRadiusElementsToAvoid, spawningRadius))
+            _reusableSpawningPointsForMirage.push_back(cell);
+    }
 }
 
 // ----------------------------------------------------------------------- rain

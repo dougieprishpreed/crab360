@@ -9,12 +9,14 @@
 #include "../../core/csharp.h"
 #include "../../../engine/audio/ak_components.h"
 #include "../mapgen/map_generator.h"
+#include "../camera/combat_camera.h"
 #include <float.h>
 #include <string.h>
 
 namespace crab {
 
 class WeatherCover;
+class Mirage;
 class Camera;
 class Material;
 class Texture;
@@ -69,8 +71,8 @@ public:
     int _minDepthToSpawnMirage;
     AnimationCurve _chanceToSpawnMirage;
     Vec2 _mirageSpawnCooldownDuration;
-    struct MirageMapping { ObjRef prefab; Node data; };
-    std::vector<Node> _availableMirages;
+    struct MirageMapping { float _weightedChanceToAppear; ObjRef _miragePrefab; };
+    std::vector<MirageMapping> _availableMirages;
     float _mirageRevealBaseDistance;
     AnimationCurve _heatResistanceRevealDistanceMultiplier, _sensesRevealDistanceMultiplier;
     float _mirageFadeDuration;
@@ -129,8 +131,14 @@ public:
     float HeatwaveIntensityVariation() const { return m_heatwaveIntensityVariation; }
     float HeatwaveMirageFadeDuration() const;
     Event1<float> OnHeatwaveStrengthChanged;
-    // PlayerThermometer: mirages are not ported yet (Mirage), the spawn timer only runs
+    // PlayerThermometer, while the player is hot enough to see mirages
     void UpdateMirageSpawnTimer(float normalizedHeatBuildup);
+    void RegisterMirage(Mirage* mirage);
+    bool TrySpawnMirage();
+    const std::vector<Ref<Mirage> >& ActiveMirages() const { return _activeMirages; }
+    void UnregisterMirage(Mirage* mirage);
+    // how near the player has to come to a mirage: _mirageRevealBaseDistance by the senses and heat adaptation curves
+    float MirageRevealDistance(float senses, float heatAdaptation) const;
 
     float RainStrength() const { return __rainStrength; }
     void SetRainStrength(float value);
@@ -149,6 +157,10 @@ private:
     void UpdateSplishSplashVfx();
     void UpdateHeatwaveSizzlingVfx();
     void SpawnVfxOnRandomCells(const std::vector<GridCellId>& cells, const ObjRef& prefab, int count);
+    void FindPotentialSpawningPointsForMirage(const ObjRef& miragePrefab);
+    void FindPotentialSpawningPointsForMirageInRegion(const RegionId& regionId, const Bounds& cameraBounds,
+                                                     std::vector<GridCellId>& emptyGridCellsInNeighbouringRegions,
+                                                     std::vector<Ref<GameObject> >& spawningRadiusElementsToAvoid, float spawningRadius);
     static void DrawBiomePass(void* owner, Camera* cam, int screenW, int screenH);
     void OnMapReady();
     void InitializeCachedTerrainDepthToOpacity();
@@ -221,6 +233,8 @@ private:
     ObjRef _raindropVfxPrefab, _sizzlingVfxPrefab;
     float _timePassedSinceLastSplishSplash, _timePassedSinceLastSizzling;
     bool m_postBound;
+    std::vector<Ref<Mirage> > _activeMirages;
+    std::vector<GridCellId> _reusableSpawningPointsForMirage;
 };
 
 class WeatherCoverManager : public Singleton<WeatherCoverManager> {

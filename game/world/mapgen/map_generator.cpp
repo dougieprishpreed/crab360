@@ -1422,7 +1422,7 @@ bool MapGenerator::IsSupportedTerrainType(const Node& supportedTerrains) const {
 
 GameObject* MapGenerator::SpawnMapElementInstance(const ObjRef& prefab, const Vec2& pos, Transform* parent) {
     GameObject* go = world().instantiateAt(prefab, Vec3(pos.x, pos.y, 0), Quat(), parent);
-    if (go) AMapElement::NotifyPulledFromSpawningPool(go);
+    if (go) AMapElement::NotifyPulledFromSpawningPool(go, prefab);
     return go;
 }
 

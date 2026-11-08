@@ -54,7 +54,7 @@ void NavGrid::collectModifierSources() {
         NavMeshModifier* m = m_modifiers[i];
         GameObject* go = m->gameObject();
         if (!go->activeInHierarchy() || !((m_layerMask >> (go->layer() & 31)) & 1) || !m->AffectsAgentType(m_agentTypeId)) continue;
-        if (m->ignoreFromBuild) continue;
+        if (m->ignoreFromBuild || !m->enabled()) continue;          // NavMeshModifier.activeModifiers: the enabled ones
         int area = m->overrideArea ? m->area : m_defaultArea;
         SpriteRenderer* sr = m->getComponent<SpriteRenderer>();
         Sprite* sprite = sr ? sr->sprite() : 0;

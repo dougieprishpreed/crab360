@@ -43,6 +43,7 @@
 #include "../world/evolutions/passive_evolutions.h"
 #include "../world/mushrooms/mushrooms.h"
 #include "../world/biomes/weather.h"
+#include "../world/biomes/mirage.h"
 #include "../world/time/time_manager.h"
 #include "../world/stats/stats.h"
 #include "../world/characters/player_charm.h"
@@ -360,6 +361,22 @@ bool ui_script_pre_frame(int frame) {
                 else if (c.args[0] == "snow") w->SetSnowstormStrength(v);
                 else if (c.args[0] == "heat") w->SetHeatwaveStrength(v);
                 CRAB_LOG("script[%d]: weather %s %.2f\n", frame, c.args[0].c_str(), v);
+            }
+        } else if (c.cmd == "mirage" || c.cmd == "nearmirage") {
+            // mirage: WeatherController spawns a mirage (out of view, in the regions beside the player's);
+            // nearmirage: the player moves 6 units from the first active mirage (inside its reveal distance)
+            if (WeatherController* w = WeatherController::instance()) {
+                if (c.cmd == "mirage") {
+                    bool ok = w->TrySpawnMirage();
+                    CRAB_LOG("script[%d]: mirage spawned %d, active %d\n", frame, (int)ok, (int)w->ActiveMirages().size());
+                }
+                for (u32 i = 0; i < w->ActiveMirages().size(); ++i)
+                    if (Mirage* m = w->ActiveMirages()[i].get()) {
+                        Vec2 at = m->transform()->position2();
+                        CRAB_LOG("script[%d]: mirage %s at %.1f %.1f, fading %d\n", frame, m->gameObject()->name().c_str(), at.x, at.y,
+                                 (int)!m->IsMirageEnabled());
+                        if (c.cmd == "nearmirage" && p && i == 0) p->transform()->setPosition2(at + Vec2(-6.0f, 0.0f));
+                    }
             }
         } else if (c.cmd == "time" && c.args.size() >= 1) {
             // time day|night [seconds]: the day/night cycle changes over that long (0: at once)

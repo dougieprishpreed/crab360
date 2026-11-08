@@ -225,7 +225,7 @@ void Graphic::shaderFor(Texture* tex, ShaderId& sh, BlendMode& bm) const {
     if (m_material) {
         sh = m_material->shader;
         bm = m_material->blend;
-        if (sh == SH_WATER_LEVEL || sh == SH_SDF_TEXT) sh = SH_SPRITE;
+        if (sh == SH_WATER_LEVEL || sh == SH_SDF_TEXT || sh == SH_MIRAGE_FADE) sh = SH_SPRITE;
     }
     if (tex && tex->format() == TF_A8 && sh == SH_SPRITE) sh = SH_ALPHA_TEXTURE;
 }
