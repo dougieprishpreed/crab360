@@ -11,6 +11,7 @@
 #include "../../ai/ai_detection.h"
 #include "../../bosses/boss_entity.h"
 #include "../../mapgen/seeds.h"
+#include "../../../core/spawning_pool.h"
 #include <set>
 
 namespace crab {
@@ -251,7 +252,7 @@ private:
 
 
 // ------------------------------------------------------------------ character
-class BasicEnemyCharacter : public StatCharacter, public IPreHitModifier {
+class BasicEnemyCharacter : public StatCharacter, public IPreHitModifier, public ISpawningPoolBehaviour {
     CRAB_DECLARE_COMPONENT(BasicEnemyCharacter)
 public:
     BasicEnemyCharacter();
@@ -259,8 +260,14 @@ public:
     void load(LoadContext& ctx, const Node& d);
     void awake();
     void start();
+    void onEnable();
+    void onDisable();
     void onDestroy();
     void Initialization();
+    // EnemyDirector pools its enemies: pulled, they get this instance's stats again and come back to life; returned,
+    // they leave their region
+    void OnPulledFromSpawningPool();
+    void OnReturnedBackToSpawningPool();
     // C#: CheckForTargetedDamageIncrease (Health.OnPreHit, registered in Initialization): a tracked enemy takes more
     // from the player
     float ModifyPreHit(float originalDamage, float currentDamage, GameObject* instigator);
@@ -282,7 +289,7 @@ public:
 
     // EnemyDirector.CreateEnemy -> InitEnemy
     void InitEnemy(int archetype, int rank, int shiny);
-    // ReturnToSpawningPool (the port destroys it)
+    // C#: ReturnToSpawningPool
     void Despawn();
     bool IsDead() const { return m_dead; }
     int Archetype() const;
@@ -298,6 +305,7 @@ private:
     // joins the simulated region it walked into; one that is not simulated returns it
     void OnCurrentRegionChanged(WorldMapGridCellTrackable* trackable, RegionId oldRegion, RegionId newRegion);
     void OnDeathAnimFinished();
+    void DeathAnimFallback();
     void OnAiBtReady();
     void CheckMovementState(bool isMoving);
     void onHealthDeath(Health* h);

@@ -22,6 +22,16 @@ public:
         HideBarAtZero = d[kZero].asBool(true);
     }
     void awake() { ui_set_active(gameObject(), "NamedEnemy", false); }
+    // back to the initial state: hidden unless always visible (a pooled enemy coming back)
+    void onEnable() {
+        m_last = -1;
+        m_timer = 0;
+        if (TargetProgressBar) ui_show(TargetProgressBar, AlwaysVisible);
+    }
+    void ShowBar(bool show) {
+        m_timer = show ? DisplayDurationOnHit : 0.0f;
+        if (TargetProgressBar) ui_show(TargetProgressBar, show || AlwaysVisible);
+    }
     void start() {
         m_health = gameObject()->getComponentInChildren<Health>(true);
         if (!m_health) m_health = gameObject()->getComponentInParent<Health>();

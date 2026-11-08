@@ -243,6 +243,26 @@ bool ui_script_pre_frame(int frame) {
                                 c.args.size() > 1 ? atoi(c.args[1].c_str()) : 0, (float)atof(c.args[0].c_str()), Node());
         } else if (c.cmd == "kill") {
             if (p && p->health()) p->health()->Kill();
+        } else if (c.cmd == "killenemies" || c.cmd == "enemystate") {
+            // killenemies: every active enemy dies; enemystate: each active enemy's name (the pool's #n), health,
+            // position, walking and whether its tree runs
+            if (EnemyDirector* dir = EnemyDirector::instance()) {
+                std::vector<BasicEnemyCharacter*> list;
+                for (u32 i = 0; i < dir->ActiveEnemies().size(); ++i)
+                    if (BasicEnemyCharacter* e = dir->ActiveEnemies()[i].get()) list.push_back(e);
+                CRAB_LOG("script[%d]: %s: %d active\n", frame, c.cmd.c_str(), (int)list.size());
+                for (u32 i = 0; i < list.size(); ++i) {
+                    BasicEnemyCharacter* e = list[i];
+                    if (c.cmd == "killenemies") {
+                        if (e->health() && e->health()->IsAlive()) e->health()->Kill();
+                        continue;
+                    }
+                    Vec2 at = e->transform()->position2();
+                    CRAB_LOG("script[%d]:   %s hp %.0f/%.0f dead %d at %.1f %.1f walking %d tree %d\n", frame, e->gameObject()->name().c_str(),
+                             e->health() ? e->health()->CurrentHealth : -1.0f, e->health() ? e->health()->MaximumHealth : -1.0f,
+                             (int)e->IsDead(), at.x, at.y, (int)e->IsWalking(), e->behaviourTree() ? (int)e->behaviourTree()->isRunning() : -1);
+                }
+            }
         } else if (c.cmd == "log") {
             log_state(frame);
         } else if (c.cmd == "charm") {

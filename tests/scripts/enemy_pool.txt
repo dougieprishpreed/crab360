@@ -1,0 +1,16 @@
+# Enemy pooling check (crab360 <GameData> --headless --script tests/scripts/enemy_pool.txt)
+# title -> new run -> every enemy around is killed three times over: the dead go back to their pools after their death
+# animation, and the director's next waves take them out again (same "#n" names) at full health, alive, walking with
+# their trees running. god keeps the player out of it.
+70 tap A
+170 tap A
+500 god
+600 enemystate
+610 killenemies
+1000 enemystate
+1010 killenemies
+1500 enemystate
+1510 killenemies
+2000 enemystate
+2010 shot enemy_pool.png
+2020 quit

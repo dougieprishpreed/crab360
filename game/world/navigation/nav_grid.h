@@ -36,6 +36,12 @@ public:
     // NearbyNavMeshGenerator.NavMeshUpdated: after every rebuild
     Event0 OnNavMeshUpdated;
     bool valid() const { return m_built; }
+    // the point lies in the built window (the game's navmesh covers the simulated regions; the port's grid less)
+    bool covers(const Vec2& p) const {
+        if (!m_built) return false;
+        float x = (p.x - m_origin.x) / m_cell, y = (p.y - m_origin.y) / m_cell;
+        return x >= 0 && y >= 0 && x < (float)m_w && y < (float)m_h;
+    }
 
     int areaAt(const Vec2& p) const;     // NAV_AREA_NONE if outside / blocked
     bool isWalkable(const Vec2& p, u32 areaMask) const;

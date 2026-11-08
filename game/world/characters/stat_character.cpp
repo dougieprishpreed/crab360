@@ -185,6 +185,15 @@ void PlayerMovementController::DoRefreshMovementState(bool isEnabled) {
     if (_topDownController) _topDownController->FreeMovement = isEnabled;
 }
 
+// the modifiers go; a modifier other than 1 tells its listeners it is 1 again
+void MovementSpeedModificationController::onDisable() {
+    m_mods.clear();
+    float scale = crab_max(1.0f, fabsf(m_current));
+    if (fabsf(m_current - 1.0f) < crab_max(scale * 1e-6f, 1.17549435e-38f * 8.0f)) return;     // Mathf.Approximately
+    m_current = 1.0f;
+    MovementSpeedChangedEvent.invoke(1.0f);
+}
+
 void MovementSpeedModificationController::SetModifier(const void* key, float m) {
     for (u32 i = 0; i < m_mods.size(); ++i)
         if (m_mods[i].key == key) { m_mods[i].m = m; recompute(); return; }

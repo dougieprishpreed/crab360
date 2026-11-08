@@ -1,4 +1,5 @@
 #include "tde.h"
+#include "../ui/health_bars.h"
 #include "temporary_damage_resistance.h"
 #include "../world/world_events.h"
 #include "weapon.h"
@@ -1367,6 +1368,17 @@ void Health::DestroyObject() {
     if (!DestroyOnDeath) return;
     if (_character) world().destroy(_character->gameObject());
     else world().destroy(gameObject());
+}
+
+// the damage flicker stops (C#-ok: CancelInvoke, the port's Health keeps no invokes)
+void Health::onDisable() {
+    if (FlickerOnDamageMMFeedbacks) FlickerOnDamageMMFeedbacks->StopFeedbacks();
+}
+
+void Health::HideHealthAndPlatingBars() {
+    std::vector<MMHealthBar*> bars;                 // C#: _healthBar, _platingBar
+    gameObject()->getComponentsInChildren<MMHealthBar>(bars, true);
+    for (u32 i = 0; i < bars.size(); ++i) bars[i]->ShowBar(false);
 }
 
 void Health::Revive() {

@@ -683,16 +683,97 @@ void BasicEnemyCharacter::OnCurrentRegionChanged(WorldMapGridCellTrackable*, Reg
 
 void BasicEnemyCharacter::start() {
     SetupInitialStats();
-    if (_navMeshController) _navMeshController->InitialiseEnemyStats(this);
     if (!m_registered)
         if (EnemyDirector* d = EnemyDirector::instance()) d->RegisterEnemy(this);
-    if (animator()) animator()->setBool("Alive", true);
-    // C#: AEnemyCharacter.OnEnable (the position it last stopped at)
+}
+
+// C#: BasicEnemyCharacter.OnEnable (and AEnemyCharacter's): back on the map, on the navmesh (one that isn't, unless a
+// boss, goes back to its pool), its animator at the start, alpha and boss markers, walking, its tree to finish setting up
+void BasicEnemyCharacter::onEnable() {
+    InitEnemyInstanceStatsIfNeeded();
+    StatCharacter::onEnable();
     _lastPos = _lastStoppedPosition = transform()->position();
-    if (_aiDetectionController && !m_btReadyBound) {
-        _aiDetectionController->TriggerWhenBehaviourTreeReady.TriggerWhenReady<BasicEnemyCharacter, &BasicEnemyCharacter::OnAiBtReady>(this);
-        m_btReadyBound = true;
+    if (GridCellTrackable()) GridCellTrackable()->RefreshPosition(true);
+    if (_navMeshAgent) {
+        _navMeshAgent->setEnabled(false);
+        _navMeshAgent->setEnabled(true);
+        _navMeshAgent->Warp(transform()->position2());
+        // C#-ok: only where the port's nav grid reaches (the game's navmesh covers every simulated region)
+        if (!_navMeshAgent->isOnNavMesh() && NavGrid::get().covers(transform()->position2())) {
+            GridCellId cell = GridCellTrackable() ? GridCellTrackable()->CurrentGridCellId() : GridCellId();
+            if (!_aiDetectionController || !_aiDetectionController->IsBossOrBabyBoss()) {
+                CRAB_LOG("[BasicEnemyCharacter] Spawned enemy off of NavMesh (%d, %d) %s: Returning to pool\n", cell.X, cell.Y,
+                         gameObject()->name().c_str());
+                Despawn();
+                return;
+            }
+            CRAB_LOG("[BasicEnemyCharacter] Spawned boss off of NavMesh (%d, %d) %s: Avoiding returning to pool\n", cell.X, cell.Y,
+                     gameObject()->name().c_str());
+        }
     }
+    if (Animator* a = animator()) {
+        a->resetToDefaultState();
+        a->step(0);
+    }
+    if (_aiDetectionController) {
+        if (StatusController* sc = GetStatusController()) {
+            sc->SetAlpha(_aiDetectionController->IsAlpha() && !_aiDetectionController->IsBossOrBabyBoss());
+            sc->SetBoss(_aiDetectionController->IsBossOrBabyBoss(), false);
+        }
+    }
+    SetSprintMode(0);
+    if (_navMeshController) {
+        _navMeshController->TryEnableMovement(this);
+        _navMeshController->InitialiseEnemyStats(this);
+    }
+    if (_aiDetectionController && !m_btReadyBound) {
+        m_btReadyBound = true;
+        _aiDetectionController->TriggerWhenBehaviourTreeReady.TriggerWhenReady<BasicEnemyCharacter, &BasicEnemyCharacter::OnAiBtReady>(this);
+    }
+}
+
+// C#: AEnemyCharacter.OnDisable: its tree stops
+void BasicEnemyCharacter::onDisable() {
+    StatCharacter::onDisable();
+    if (_behaviourTree) _behaviourTree->DisableBehavior(false);
+}
+
+// this instance's stats brought up to the run's progression, full health, alive again, its animator at the start,
+// and among the director's active enemies
+void BasicEnemyCharacter::OnPulledFromSpawningPool() {
+    if (!gameObject()->activeInHierarchy()) return;   // OnEnable found it off the navmesh and sent it back
+    InitEnemyInstanceStatsIfNeeded();
+    if (DifficultiesRuntimeManager* drm = DifficultiesRuntimeManager::instance())
+        drm->ApplyRunProgressionChangesToEnemyStats(_aiDetectionController, m_stats, _basicEnemyStats, _lastNormalizedTimeEnemyStatsWereUpdated);
+    m_dead = false;                                   // C#-ok: the port's death flags (Health.IsDead in the game)
+    m_deathTime = 0;
+    m_isWalking = false;
+    if (Health* h = CharacterHealth) {
+        h->MaximumHealth = h->InitialHealth = m_stats.MaxHp.value();
+        if (h->CurrentHealth < h->MaximumHealth) h->ResetHealthToMaxHealth();
+        h->HideHealthAndPlatingBars();
+        h->Revive();
+    }
+    if (Animator* a = animator()) {
+        a->resetToDefaultState();
+        a->step(0);
+    }
+    if (EnemyDirector* d = EnemyDirector::instance()) d->RegisterEnemy(this);
+}
+
+// C#: AEnemyCharacter.OnReturnedBackToSpawningPool: its animator at the start, out of its region, its walking sound
+// stopped, no longer an active enemy
+void BasicEnemyCharacter::OnReturnedBackToSpawningPool() {
+    if (Animator* a = animator()) {
+        a->resetToDefaultState();
+        a->step(0);
+    }
+    if (EnemyDirector* d = EnemyDirector::instance()) {
+        std::map<BasicEnemyCharacter*, Region*>::iterator it = d->CurrentRegionAssociatedToEnemy.find(this);
+        if (it != d->CurrentRegionAssociatedToEnemy.end() && it->second) it->second->UnassociateEnemyToRegion(this);
+    }
+    _stopMovingEvent.post(gameObject());
+    if (EnemyDirector* d = EnemyDirector::instance()) d->UnregisterEnemy(this);
 }
 
 void BasicEnemyCharacter::OnAiBtReady() {
@@ -846,7 +927,7 @@ void BasicEnemyCharacter::OnDeath() {
         d->UnregisterEnemy(this);
     }
     // the "Death" state's exit finishes it (the port's fallback in case that event doesn't come)
-    world().invoke(static_cast<StatCharacter*>(this), &StatCharacter::FinishDeathAnimation, 5.0f);
+    world().invoke(this, &BasicEnemyCharacter::DeathAnimFallback, 5.0f);
 }
 
 // the death animation is over: back to the pool
@@ -855,9 +936,14 @@ void BasicEnemyCharacter::OnDeathAnimFinished() {
     Despawn();
 }
 
+// a fallback still pending from an earlier life of a pooled enemy doesn't count: only 5 s after this death
+void BasicEnemyCharacter::DeathAnimFallback() {
+    if (m_dead && m_deathTime + 4.9f <= Time::time) FinishDeathAnimation();
+}
+
 void BasicEnemyCharacter::Despawn() {
     if (EnemyDirector* d = EnemyDirector::instance()) d->UnregisterEnemy(this);
-    world().destroy(gameObject());
+    return_to_spawning_pool(this);
 }
 
 // ======================================================================= BehaviourTreeManager
@@ -1170,13 +1256,22 @@ BasicEnemyCharacter* EnemyDirector::CreateEnemy(const EnemySpawnInfo& info, bool
     }
     MapGenerator* mg = MapGenerator::instance();
     Vec2 p = mg ? mg->GetWorldPosFromGridCellId(info.cell) : Vec2((float)info.cell.X, (float)info.cell.Y);
-    GameObject* go = world().instantiateAt(prefab, Vec3(p.x, p.y, 0), Quat(), _enemyParentTransform);
-    if (!go) return 0;
-    BasicEnemyCharacter* e = go->getComponent<BasicEnemyCharacter>();
-    if (!e) {
-        world().destroy(go);
-        return 0;
+    // on the navmesh near the cell's centre (within the region's smaller side); C#-ok: beyond the port's nav grid
+    // (it covers less than the game's navmesh) the cell's centre is used
+    NavGrid& grid = NavGrid::get();
+    if (mg && grid.covers(p)) {
+        NavHit hit;
+        if (!grid.samplePosition(p, (float)crab_min(mg->RegionWidth(), mg->RegionHeight()), 0xFFFFFFFFu, hit)) {
+            CRAB_LOG("[EnemyDirector] Unable to CreateEnemy due to not having a valid NavMesh position at (%d, %d)\n", info.cell.X, info.cell.Y);
+            return 0;
+        }
+        p = hit.position;
     }
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    Vec3 at(p.x, p.y, 0);
+    BasicEnemyCharacter* e = pool ? pool->GetInstance<BasicEnemyCharacter>(prefab, _enemyParentTransform, &at) : 0;
+    if (!e) return 0;
+    if (!e->gameObject()->activeInHierarchy()) return 0;     // off the navmesh: OnEnable sent it back
     e->InitEnemy(info.archetype, info.rank, info.shiny);
     if (e->navigation()) e->navigation()->Warp(p);
     // OnEnable: the trackable joins the enemy to its region

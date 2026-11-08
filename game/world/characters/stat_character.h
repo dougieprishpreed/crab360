@@ -124,6 +124,7 @@ class MovementSpeedModificationController : public Component {
     CRAB_DECLARE_COMPONENT(MovementSpeedModificationController)
 public:
     MovementSpeedModificationController() : m_current(1) {}
+    void onDisable();
     void SetModifier(const void* key, float multiplier);
     void RemoveModifier(const void* key);
     float CurrentModifier() const { return m_current; }

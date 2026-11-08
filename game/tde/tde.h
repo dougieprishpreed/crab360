@@ -536,6 +536,9 @@ public:
     void awake();
     void start();
     void onEnable();
+    void onDisable();
+    // the health and plating bars in the hierarchy hidden
+    void HideHealthAndPlatingBars();
     // damage -> intensity (damage text size, hit reactions); the curve follows the run time (TimeManagementData)
     static float EvaluateDamageIntensity(float damage) { return s_damageTextIntensityModifierCurve.empty() ? 1.0f : s_damageTextIntensityModifierCurve.evaluate(damage); }
     static void SetDamageTextIntensityModifierCurve(const AnimationCurve& curve) { s_damageTextIntensityModifierCurve = curve; }
