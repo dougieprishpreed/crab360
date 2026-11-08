@@ -27,26 +27,24 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 | Weather and night | rain, heatwaves and snowstorms with the game's biome weather pass (rebuilt from its compiled shader), raindrops and sizzles, mirages; night's tint and darkness closing in on the player, the night eyes |
 | Player | stats, health/plating, eating + XP, evolution flow with affinities, specialisations and the apex level, charming and courting, burrowing |
 | Evolutions | all attack evolutions, all 7 ultimates, the passives' own behaviour (Cheek Pouch, Detachable Tail, Fungoid included) |
-| Enemies | BehaviorDesigner runtime + AI tasks, EnemyDirector spawning, melee/ranged/charge/deployable attacks, projectiles and splines, bosses (Aquaconda arenas terraformed, Krabken tentacles), burrow hunters, eating, facing and walking state, the crabbybara's moods, spiderfrog camouflage, Crabby Bramble walls |
+| Enemies | BehaviorDesigner runtime + AI tasks, EnemyDirector spawning, melee/ranged/charge/deployable attacks, projectiles and splines, bosses (Aquaconda arenas terraformed, Krabken tentacles), burrow hunters, pooling, eating, facing and walking state, the crabbybara's moods, spiderfrog camouflage, Crabby Bramble walls |
 | HUD / UI | health/plating/XP bars, timer, evolution slots, floating damage text, evolution picker |
 | Saves | `crab360.sav` (settings + run records, little-endian + CRC-32), see `game/save/save_manager.h`; not yet the game's SaveManager data |
 
 ## Known gaps, in porting order
-1. **Enemy pooling (rest of package 2):** enemies are instantiated and destroyed (about 0.9 ms an enemy on the PC)
-   where the game pools them; pooling needs BasicEnemyCharacter's OnEnable/OnPulledFromSpawningPool lifecycle
-   (the port does that set-up in start, InitEnemy and CreateEnemy) and the missing OnEnable/OnDisable of Health,
-   MMHealthBar, MMProgressBar, MovementSpeedModificationController and TrackBossKilledEvent. Regions hide their map
-   elements instead of pooling and saving them.
-2. **In-run UI:** HudUIManager/HudAbilityManager, keyword tooltips (KeywordMappingData, AAbilityIdInformationEntry
+1. **In-run UI:** HudUIManager/HudAbilityManager, keyword tooltips (KeywordMappingData, AAbilityIdInformationEntry
    descriptions), boss bar, trackers (TargetTrackingManager), temporary modifier visuals, pause and end-results
    screens, contextual death tips.
-3. **Meta:** the game's SaveManager and codex data, run IDs, genetics, challenges, difficulties, achievements,
+2. **Meta:** the game's SaveManager and codex data, run IDs, genetics, challenges, difficulties, achievements,
    tutorial, progress and codex screens, most of the main menu's options.
-4. **Sound:** terrain/weather ambience, POI sounds, boss music changer, the Deafening mushroom's mix.
+3. **Sound:** terrain/weather ambience, POI sounds, boss music changer, the Deafening mushroom's mix.
 
 Shaders the game compiled (biome weather, night, mirage fade) are rebuilt from their Vulkan programs: Unity keeps
 them as SMOL-V, `out/tools` has the decoder and SPIRV-Cross (built from their GitHub sources). The Xenos can't run
 integer or bitwise shader maths, so the rain and the night noise hash with floats: same look, other patterns.
+
+Enemies are pooled as in the game, but regions still hide their map elements instead of pooling and saving them,
+and the nav grid covers 192 x 128 units around the player where the game's navmesh covers every simulated region.
 
 Smaller pending hooks are marked `PENDING` in the sources; `grep "[unported]"` in a walkthrough log lists the
 stubbed classes a run touches.
