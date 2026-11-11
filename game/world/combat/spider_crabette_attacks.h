@@ -62,6 +62,7 @@ public:
     Health* EntityHealth() const { return _health; }
     float EntityRadius() const;
     WorldMapGridCellTrackable* EntityGridCellTrackable() const;
+    const std::vector<int>* ContextualDeathTips() const { return &_lazyCDTs; }
 protected:
     void DoInitAttack(Character* owner);
 private:
@@ -78,6 +79,7 @@ private:
     float _timeToTriggerDying;
     AIDetectionController* _ownerDetectionController;
     u32 _initialAnimationHash;
+    std::vector<int> _lazyCDTs;
     bool m_bound;
     static int s_activeSpiderNests;
 };

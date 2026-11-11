@@ -17,12 +17,16 @@ namespace crab {
 CRAB_DEFINE_COMPONENT(AMovementController, Component)
 CRAB_DEFINE_COMPONENT(PlayerMovementController, AMovementController)
 CRAB_DEFINE_COMPONENT(MovementSpeedModificationController, Component)
+CRAB_DEFINE_COMPONENT(MovementSpeedModifier, Component)
+CRAB_DEFINE_SO(MovementSpeedAffectorsData, ScriptableObject)
 CRAB_DEFINE_COMPONENT(HealthAutoRefill, Component)
 CRAB_DEFINE_COMPONENT(StatCharacter, Character)
 CRAB_DEFINE_COMPONENT(PlayerCharacter, StatCharacter)
 
 CRAB_REGISTER_SCRIPT(PlayerMovementController, "World.Characters.PlayerMovementController")
 CRAB_REGISTER_SCRIPT(MovementSpeedModificationController, "World.Characters.MovementSpeedModifiers.MovementSpeedModificationController")
+CRAB_REGISTER_SCRIPT(MovementSpeedModifier, "World.Characters.MovementSpeedModifiers.MovementSpeedModifier")
+CRAB_REGISTER_SCRIPTABLE(MovementSpeedAffectorsData, "World.Characters.MovementSpeedModifiers.MovementSpeedAffectorsData")
 CRAB_REGISTER_SCRIPT(HealthAutoRefill, "MoreMountains.TopDownEngine.HealthAutoRefill")
 CRAB_REGISTER_SCRIPT(PlayerCharacter, "World.Characters.PlayerCharacter")
 
@@ -185,35 +189,88 @@ void PlayerMovementController::DoRefreshMovementState(bool isEnabled) {
     if (_topDownController) _topDownController->FreeMovement = isEnabled;
 }
 
-// the modifiers go; a modifier other than 1 tells its listeners it is 1 again
+// ======================================================================= MovementSpeedAffectorsData
+void MovementSpeedAffectorsData::load(const Node& d) {
+    static const Key kMap("_elementMappings"), kK("m_keys"), kV("m_values"), kSpeed("_speedModifier");
+    Node keys = d[kMap][kK], vals = d[kMap][kV];
+    for (u32 i = 0; i < keys.size() && i < vals.size(); ++i) _elementMappings[keys.i32(i)] = vals.at(i)[kSpeed].asFloat(1);
+}
+
+bool MovementSpeedAffectorsData::TryGetModificationSpeed(int element, float& value) const {
+    std::map<int, float>::const_iterator it = _elementMappings.find(element);
+    value = it != _elementMappings.end() ? it->second : 1.0f;
+    return it != _elementMappings.end();
+}
+
+// ======================================================================= MovementSpeedModificationController
+void MovementSpeedModificationController::load(LoadContext& ctx, const Node& d) {
+    (void)ctx;
+    static const Key kData("_affectedByData");
+    _affectedByData = load_so<MovementSpeedAffectorsData>(d[kData]);
+}
+
+// the affectors go; a modifier other than 1 tells its listeners it is 1 again
 void MovementSpeedModificationController::onDisable() {
-    m_mods.clear();
-    float scale = crab_max(1.0f, fabsf(m_current));
-    if (fabsf(m_current - 1.0f) < crab_max(scale * 1e-6f, 1.17549435e-38f * 8.0f)) return;     // Mathf.Approximately
-    m_current = 1.0f;
-    MovementSpeedChangedEvent.invoke(1.0f);
+    _affectors.clear();
+    SetCurrentModifier(1.0f);
 }
 
-void MovementSpeedModificationController::SetModifier(const void* key, float m) {
-    for (u32 i = 0; i < m_mods.size(); ++i)
-        if (m_mods[i].key == key) { m_mods[i].m = m; recompute(); return; }
-    Mod md = { key, m };
-    m_mods.push_back(md);
-    recompute();
+void MovementSpeedModificationController::RegisterAffector(MovementSpeedModifier* affector) {
+    if (!affector || affector->Element() == 0) return;
+    if (std::find(_affectors.begin(), _affectors.end(), affector) != _affectors.end()) return;     // ListExtensions.AddIfNotExists
+    _affectors.push_back(affector);
+    RefreshMultiplier();
 }
 
-void MovementSpeedModificationController::RemoveModifier(const void* key) {
-    for (u32 i = 0; i < m_mods.size(); ++i)
-        if (m_mods[i].key == key) { m_mods.erase(m_mods.begin() + i); recompute(); return; }
+void MovementSpeedModificationController::UnregisterAffector(MovementSpeedModifier* affector) {
+    if (!affector || affector->Element() == 0) return;
+    std::vector<MovementSpeedModifier*>::iterator it = std::find(_affectors.begin(), _affectors.end(), affector);
+    if (it == _affectors.end()) return;
+    _affectors.erase(it);
+    RefreshMultiplier();
 }
 
-void MovementSpeedModificationController::recompute() {
-    float m = 1;
-    for (u32 i = 0; i < m_mods.size(); ++i) m *= m_mods[i].m;
-    if (m != m_current) {
-        m_current = m;
-        MovementSpeedChangedEvent.invoke(m);
+// the slowest multiplier the data has for the affectors' elements (1 without any)
+void MovementSpeedModificationController::RefreshMultiplier() {
+    float multiplier = 3.4028235e+38f;
+    bool found = false;
+    for (u32 i = 0; i < _affectors.size(); ++i) {
+        float speed = 1;
+        if (_affectors[i]->Element() == 0 || !_affectedByData) continue;
+        if (_affectedByData->TryGetModificationSpeed(_affectors[i]->Element(), speed)) {
+            found = true;
+            if (speed <= multiplier) multiplier = speed;
+        }
     }
+    SetCurrentModifier(_affectors.empty() || !found ? 1.0f : multiplier);
+}
+
+// C#: set_CurrentModifier (announced when Mathf.Approximately tells the values apart)
+void MovementSpeedModificationController::SetCurrentModifier(float value) {
+    float scale = crab_max(fabsf(value), fabsf(m_current));
+    if (fabsf(m_current - value) < crab_max(scale * 1e-6f, 1.17549435e-38f * 8.0f)) return;
+    m_current = value;
+    MovementSpeedChangedEvent.invoke(value);
+}
+
+// ======================================================================= MovementSpeedModifier
+void MovementSpeedModifier::load(LoadContext& ctx, const Node& d) {
+    (void)ctx;
+    static const Key kE("_element");
+    _element = d[kE].asInt();
+}
+
+// a solid collider (not a trigger) with a speed controller on its object
+void MovementSpeedModifier::onTriggerEnter2D(Collider2D* other) {
+    if (!other || other->isTrigger) return;
+    MovementSpeedModificationController* c = other->gameObject()->getComponent<MovementSpeedModificationController>();
+    if (c) c->RegisterAffector(this);
+}
+
+void MovementSpeedModifier::onTriggerExit2D(Collider2D* other) {
+    if (!other || other->isTrigger) return;
+    MovementSpeedModificationController* c = other->gameObject()->getComponent<MovementSpeedModificationController>();
+    if (c) c->UnregisterAffector(this);
 }
 
 // ======================================================================= HealthAutoRefill

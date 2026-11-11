@@ -161,6 +161,8 @@ public:
     int CurrentRarity() const { return m_currentRarity; }
     const EvolutionAbilityIdInformationEntry* AbilityInformation() const { return m_info; }
     const Node& EvolutionAbilityData() const { return m_data; }
+    // the data asset's script class (the type the descriptions read its properties from)
+    const char* EvolutionAbilityDataClass() const { return m_dataClass; }
     // a level array of rarity mappings of the ability's data at its level and rarity
     float DataValueForCurrentLevel(const char* field) const { return GetValueForCurrentLevel(m_data[field]); }
     EvolutionHandler* evolutionHandler() const { return _evolutionHandler; }
@@ -189,6 +191,7 @@ protected:
     void ResetHybridStat_Flat(HybridStatValue* stat, float& lastSetValue);
     EvolutionHandler* _evolutionHandler;
     Node m_data;                  // the TAbilityData ScriptableObject
+    const char* m_dataClass;
     const EvolutionAbilityIdInformationEntry* m_info;
     int m_currentLevel, m_currentRarity;
     int m_specializationAbilityId;

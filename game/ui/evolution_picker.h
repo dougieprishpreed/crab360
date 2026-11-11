@@ -26,6 +26,11 @@ class Button;
 class Sprite;
 class EvolutionChoiceCardUI;
 class SpecializationPickerUI;
+class AbilityTooltipController;
+class GenericTooltip;
+class TwitchPollCountdownUI;
+class AffinityPointsSnapshot;
+class PollChosenPercentageFeedbackUI;
 class SpecializationChoiceCardUI;
 class AUnlockedSlot;
 class UnlockedAttackSlot;
@@ -109,7 +114,11 @@ public:
     // C#: get_ShortcutHint
     ShortcutHint* GetShortcutHint() const { return _shortcutHint; }
 protected:
+    // Twitch.UI.PollChosenPercentageFeedbackUI.Hide: the poll's percentage label, hidden whenever a card is shown (C#-ok:
+    // SetPercentage, the Twitch polls)
+    void HidePollChosenPercentage();
     bool m_isRevealed, m_isShowing;
+    Component* _pollChosenPercentageFeedbackUI;
     Image* _cardRevealImageRoot;
     Animator* _cardRevealAnimator;
     Transform* _dataContainerRoot;
@@ -259,6 +268,8 @@ private:
     void OnCardHovered(SpecializationChoiceCardUI*) {}
     void OnCardFinishedHovered(SpecializationChoiceCardUI*) {}
     bool m_isShowing;
+    TwitchPollCountdownUI* _twitchPollCountdownUI;
+    PollChosenPercentageFeedbackUI* _skipPollResultUI;
     EvolutionChoiceCardUI* _evolutionChoiceCardUI;
     SpecializationChoiceCardUI* _specializationChoiceCard_1;
     SpecializationChoiceCardUI* _specializationChoiceCard_2;
@@ -461,6 +472,18 @@ private:
     int _currentUpgradeCost;
     Ref<EvolutionChoiceCardUI> _chosenCard;
     bool _isShowingChangeLoadoutState;
+    // C#: CleanupPoll: the poll's countdown and result labels hidden (C#-ok: the poll itself, Twitch)
+    void CleanupPoll();
+    TwitchPollCountdownUI* _twitchPollCountdownUI;
+    PollChosenPercentageFeedbackUI *_rerollPollResultUI, *_upgradePollResultUI, *_skipPollResultUI;
+    AbilityTooltipController* _abilityTooltipController;
+    GenericTooltip* _affinityStatUiTooltip;
+    GenericTooltip* _specializationAbilityUiTooltip;
+    std::vector<std::string> _reusableKeywords;
+    Color _carcinisationScoreIncreaseColour;
+    AffinityPointsSnapshot* m_futureAffinityPoints;      // C#: the clone UpdateFuturePotentialAffinityPoints hands out
+    void UpdateFuturePotentialAffinityPoints(EvolutionChoiceCardUI* abilityCard);
+    bool _isShowingStubbornTooltip;     // PENDING genetics: the Stubborn genetic's tooltip
     ShortcutHint* _continueShortcutHint;
     ShortcutHint* _rerollShortcutHint;
     ShortcutHint* _upgradeShortcutHint;

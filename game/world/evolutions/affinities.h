@@ -79,7 +79,8 @@ public:
     void AddAffinityScore(const EvolutionAbilityIdInformationEntry* evolutionAbilityData);
     void AddAffinityScore(const SpecializationAbilityIdInformationEntry* specializationData);
     // an evolution's additional affinity growths (only their affinities count)
-    void AddAffinityScoresRange(const std::vector<int>& additionalAffinityGrowths);
+    // an evolution data's AdditionalAffinityGrowths (an AffinityGrowthDictionary: EAffinity -> { _growth })
+    void AddAffinityScoresRange(const Node& additionalAffinityGrowths);
     AffinityPointsSnapshot Clone() const {
         // C#-ok: _affinityModifiers (the copy)
         return *this;

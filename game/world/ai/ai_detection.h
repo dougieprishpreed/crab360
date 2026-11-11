@@ -101,6 +101,8 @@ public:
     float EntityRadius() const { return m_radius; }
     WorldMapGridCellTrackable* EntityGridCellTrackable() const { return _gridCellTrackable; }
     const std::vector<APreventBeingAttackedOnSight*>& PreventBeingAttackedOnSight() const { return _preventBeingAttackedOnSight; }
+    // the ContextualDeathTipsBatch's tips (0 without a batch)
+    const std::vector<int>* ContextualDeathTips() const { return _contextualDeathTips.valid() ? &m_contextualDeathTips : 0; }
 
     // --- accessors
     BasicEnemyCharacter* EnemyCharacter() const;
@@ -284,6 +286,7 @@ private:
     EnemyCharmController* _enemyCharmController;
     int _enemyArchetype, _enemyRank, _shinyState;
     Node _contextualDeathTips;
+    std::vector<int> m_contextualDeathTips;
     GeneralAiEntityStatsData* _generalStats;
     BasicAiFleeingStatsData* _fleeingStats;
     HitWhileFleeingStatsData* _hitWhileFleeingStats;

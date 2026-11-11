@@ -8,6 +8,9 @@
 #include "../../engine/ui/ui.h"
 #include "../../engine/render/renderer2d.h"
 #include "../../engine/ui/ui_text.h"
+#include "../../engine/ui/localization.h"
+#include <stdio.h>
+#include <stdlib.h>
 
 namespace crab {
 
@@ -43,6 +46,58 @@ bool GameInputSpriteMappingHolder::TryGetInputSprite(const char* path, Sprite*& 
     std::map<std::string, Sprite*>::const_iterator it = mappings().paths.find(path ? path : "");
     sprite = it != mappings().paths.end() ? it->second : 0;
     return sprite != 0;
+}
+
+bool GameInputSpriteMappingHolder::TryGetSpriteNameFromPrompt(const char* inputPrompt, std::string& spriteName) {
+    spriteName.clear();
+    Sprite* sprite = 0;
+    if (TryGetInputSprite(inputPrompt, sprite)) spriteName = sprite->name();
+    return !spriteName.empty();
+}
+
+// ---------------------------------------------------------------- CompleteTextWithButtonPromptSprite
+std::string CompleteTextWithButtonPromptSprite::ReadAndReplaceBinding(const LocalizedStringRef& localizedString) {
+    static const char INTENT_PREFIX[] = "INTENT_";
+    std::string text = loc().get(localizedString), out;
+    size_t startIndex = 0;
+    for (;;) {
+        size_t open = text.find('{', startIndex);
+        if (open == std::string::npos) break;
+        size_t close = text.find('}', open + 1);
+        if (close == std::string::npos) break;
+        out += text.substr(startIndex, open - startIndex);
+        std::string tag = text.substr(open + 1, close - open - 1);
+        startIndex = close + 1;
+        if (tag.compare(0, sizeof(INTENT_PREFIX) - 1, INTENT_PREFIX) != 0) {
+            std::string spriteName;
+            GameInputSpriteMappingHolder::TryGetSpriteNameFromPrompt(tag.c_str(), spriteName);
+            out += spriteName;
+            continue;
+        }
+        // INTENT_<action>[:<binding index>]
+        std::string data = tag.substr(sizeof(INTENT_PREFIX) - 1), action = data;
+        int bindingIndex = 0;
+        size_t colon = data.find(':');
+        if (colon != std::string::npos) {
+            action = data.substr(0, colon);
+            bindingIndex = atoi(data.c_str() + colon + 1);
+        }
+        std::string displayName;
+        bool hasName = GameInput::TryGetBindingDisplayName(action.c_str(), bindingIndex, true, displayName);
+        std::string path = GameInput::GetBindingPath(action.c_str(), bindingIndex, true);
+        // C#-ok: keyboard bindings swap their path for "<Keyboard>/" + the key's name (no keyboard on the console)
+        Sprite* sprite = 0;
+        if (GameInputSpriteMappingHolder::TryGetInputSprite(path.c_str(), sprite) && sprite) {
+            char buf[160];
+            snprintf(buf, sizeof(buf), "<sprite name=\"%s\">", sprite->name());
+            out += buf;
+        } else {
+            if (!hasName) CRAB_LOG("CompleteTextWithButtonPromptSprite: unable to replace binding %s\n", tag.c_str());
+            out += displayName;
+        }
+    }
+    out += text.substr(startIndex < text.size() ? startIndex : text.size());
+    return out;
 }
 
 // ---------------------------------------------------------------- GameInput

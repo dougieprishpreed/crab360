@@ -1,0 +1,13 @@
+# Run statistics and death tips (crab360 <GameData> --headless --script tests/scripts/run_stats.txt)
+# title -> new run -> the nearest enemy hits the player four times in a row and then kills it: the results screen shows
+# the damage taken (TrackRunData), the enemy as the killer and a death tip (ContextualDeathManager).
+70 tap A
+170 tap A
+900 nearenemy
+905 damage 10 enemy
+920 damage 10 enemy
+935 damage 10 enemy
+950 damage 10 enemy
+965 damage 999 enemy
+1250 shot run_stats_01_results.png
+1260 quit

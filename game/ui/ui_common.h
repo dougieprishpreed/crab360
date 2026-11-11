@@ -43,6 +43,8 @@ void ui_install_feedback_hooks();
 // the rect of a RectTransform whose branch the layout pass hasn't reached yet (hidden until now): computed down from
 // the nearest laid out ancestor (C#: a RectTransform's rect is always current in Unity)
 const Rect& ui_current_rect(RectTransform* rt);
+// LayoutRebuilder.ForceRebuildLayoutImmediate: lays out the subtree now (groups, fitters, text sizes)
+void ui_rebuild_layout(RectTransform* rt);
 
 // World.UI.UIScreens.ScreenManagement (pausable screen tracking): the first IPauseOnShowingUIScreen shown
 // triggers TopDownEngineEvent Pause, the last one hidden UnPause.  The screens manage Time.timeScale themselves.

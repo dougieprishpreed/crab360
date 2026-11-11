@@ -2,10 +2,13 @@
 #include <algorithm>
 #include "../world/custom_abilities.h"
 #include "shortcut_hint.h"
+#include "tooltips.h"
+#include "poll_feedback.h"
 #include "../input/game_input.h"
 #include "world_gui.h"
 #include "../world/characters/stat_character.h"
 #include "../world/evolutions/evolution_choice_helper.h"
+#include "../world/evolutions/ability_descriptions.h"
 #include "../world/combat/combat.h"
 #include "../world/combat/dashes.h"
 #include "../world/characters/enemies/enemies.h"
@@ -155,16 +158,21 @@ void SpecializationInfoRowForEvolutionCardUI::Initialize(int evolutionAbilityId,
 static const u32 REVEAL_IDLE_ANIM_HASH = crc32_str("Idle");
 
 AAbilityChoiceCardUI::AAbilityChoiceCardUI()
-    : m_isRevealed(false), m_isShowing(false), _cardRevealImageRoot(0), _cardRevealAnimator(0), _dataContainerRoot(0), _timeToChangeGreyscale(0.5f),
+    : m_isRevealed(false), m_isShowing(false), _pollChosenPercentageFeedbackUI(0), _cardRevealImageRoot(0), _cardRevealAnimator(0), _dataContainerRoot(0), _timeToChangeGreyscale(0.5f),
       _greyscaleMaterialController(0), _onRevealFeedback(0), _onShowFeedback(0), _onStartHoverFeedback(0), _onFinishedHoverFeedback(0),
       _onChosenFeedback(0), _hideWhenDiscardedFeedback(0), _hideAfterChosenFeedback(0), _shortcutHint(0) {}
+
+void AAbilityChoiceCardUI::HidePollChosenPercentage() {
+    if (_pollChosenPercentageFeedbackUI) _pollChosenPercentageFeedbackUI->gameObject()->setActive(false);
+}
 
 void AAbilityChoiceCardUI::load(LoadContext& ctx, const Node& d) {
     static const Key kImg("_cardRevealImageRoot"), kAn("_cardRevealAnimator"), kData("_dataContainerRoot"), kTime("_timeToChangeGreyscale"),
         kGs("_greyscaleMaterialController"), kRev("_onRevealFeedback"), kShow("_onShowFeedback"), kHov("_onStartHoverFeedback"),
         kHovEnd("_onFinishedHoverFeedback"), kCh("_onChosenFeedback"), kDis("_hideWhenDiscardedFeedback"), kAfter("_hideAfterChosenFeedback"),
-        kHint("_shortcutHint");
+        kHint("_shortcutHint"), kPoll("_pollChosenPercentageFeedbackUI");
     _shortcutHint = ctx.get<ShortcutHint>(d[kHint]);
+    _pollChosenPercentageFeedbackUI = ctx.get<Component>(d[kPoll]);
     _cardRevealImageRoot = ctx.get<Image>(d[kImg]);
     _cardRevealAnimator = ctx.get<Animator>(d[kAn]);
     _dataContainerRoot = ctx.get<Transform>(d[kData]);
@@ -293,7 +301,8 @@ bool EvolutionChoiceCardUI::IsShowingFrontOfCard() const { return _frontCardRoot
 // the evolution's icon, name (with its new level), description, level dots, specialisations, kind and affinities; the back's
 // fun fact; covered until revealed.  Amnesia hides what it is.
 void EvolutionChoiceCardUI::Show(const EvolutionUpgradeData& upgradeData, bool isAmnesiac) {
-    // C#-ok: _pollChosenPercentageFeedbackUI, _stubbornMpIcon, HideSeal, TryGetEvolutionTitleOverride, MarkEvolutionSeen (Twitch, genetics, cheats, the codex)
+    // C#-ok: _stubbornMpIcon, HideSeal, TryGetEvolutionTitleOverride, MarkEvolutionSeen (genetics, cheats, the codex)
+    HidePollChosenPercentage();
     m_isAmnesiac = isAmnesiac;
     m_grayOut = isAmnesiac;
     set_active(_flipCard, false);
@@ -353,8 +362,16 @@ void EvolutionChoiceCardUI::Show(const EvolutionUpgradeData& upgradeData, bool i
     if (_frontCardInfoBoxRarity) _frontCardInfoBoxRarity->ChangeRarity(rarity);
     if (_funFactImageBox) _funFactImageBox->setSprite(load_sprite(_funFactImageBoxUnhoveredSprite));
     if (_frontWipTmp) _frontWipTmp->setEnabled(!info->isIconFinal);
-    // PENDING AAbilityIdInformationEntry.BuildFullDescription (the description's values): the placeholders are dropped
-    std::string description = isAmnesiac && em ? loc().get(em->AmnesiaLocKey()) : ui_strip_placeholders(ui_loc(info->raw[kDesc]));
+    // the description at the new level ("old -> new" values); a challenge (EChallenge 0x10) shows it a level lower
+    std::string description;
+    if (isAmnesiac && em) {
+        description = loc().get(em->AmnesiaLocKey());
+    } else {
+        LocalizedStringRef descriptionLocKey;
+        descriptionLocKey.load(info->raw[kDesc]);
+        description = AbilityDescriptions::BuildFullDescription(descriptionLocKey, handler, ability->EvolutionAbilityData(), ability->EvolutionAbilityDataClass(),
+                                                                abilityId, rarity, 0, false, ChallengeRuntimeManager::IsInChallenge(0x10) ? -1 : 0);
+    }
     ui_set_text(_evolutionDescription, description);
     bool isDash = EEvolutionAbilityIdExt::IsDash(abilityId), isAttack = EEvolutionAbilityIdExt::IsAttack(abilityId);
     bool isUltimate = EEvolutionAbilityIdExt::IsUltimateAttack(abilityId);
@@ -561,7 +578,8 @@ void SpecializationChoiceCardUI::start() {
 
 // the specialisation's icon, name and description; locked (not choosable, its requirement shown) while its constraints fail
 void SpecializationChoiceCardUI::Show(EvolutionHandler* evolutionHandler, const EvolutionUpgradeData& evolutionUpgradeData, int specializationAbilityId) {
-    // C#-ok: _pollChosenPercentageFeedbackUI, TryGetEvolutionTitleOverride, ResetFeedbacks (Twitch, cheats)
+    // C#-ok: TryGetEvolutionTitleOverride, ResetFeedbacks (cheats)
+    HidePollChosenPercentage();
     m_isRevealed = false;
     if (_dataContainerRoot) _dataContainerRoot->setLocalScale(Vec3(1, 1, 1));
     SpecializationAbilitiesData* sd = SpecializationAbilitiesData::Instance();
@@ -577,8 +595,14 @@ void SpecializationChoiceCardUI::Show(EvolutionHandler* evolutionHandler, const 
     static const Key kTitle("_titleLocKey"), kDesc("_descriptionLocKey"), kUnlock("_unlockDescriptionLocKey");
     ui_set_text(_specializationName, ui_loc(e->raw[kTitle]));
     if (_frontWipTmp) _frontWipTmp->setEnabled(!e->isIconFinal);
-    // PENDING SpecializationAbilityIdInformationEntry.BuildFullDescription (the description's values): the placeholders are dropped
-    ui_set_text(_specializationDescription, ui_strip_placeholders(ui_loc(e->raw[kDesc])));
+    // the description's values come from its evolution's data
+    AEvolutionAbility* ability = evolutionHandler ? evolutionHandler->TryGetEvolutionAbility(m_evolutionAbilityId) : 0;
+    LocalizedStringRef descriptionLocKey;
+    descriptionLocKey.load(e->raw[kDesc]);
+    ui_set_text(_specializationDescription,
+                AbilityDescriptions::BuildFullDescription(descriptionLocKey, evolutionHandler, ability ? ability->EvolutionAbilityData() : Node(),
+                                                          ability ? ability->EvolutionAbilityDataClass() : "", m_evolutionAbilityId,
+                                                          evolutionUpgradeData.Rarity, 0, false, 0));
     m_isUnlocked = e->DoesPassConstraints(evolutionHandler);
     set_active(_specializationAvailableText, m_isUnlocked);
     set_active(_unlockRequirementsText, !m_isUnlocked);
@@ -626,11 +650,16 @@ void SpecializationChoiceCardUI::OnPointerClick(int button) {
 
 // ======================================================================= SpecializationPickerUI
 SpecializationPickerUI::SpecializationPickerUI()
-    : m_isShowing(false), _evolutionChoiceCardUI(0), _specializationChoiceCard_1(0), _specializationChoiceCard_2(0), _skipSpecializationsButton(0),
+    : m_isShowing(false), _twitchPollCountdownUI(0), _skipPollResultUI(0), _evolutionChoiceCardUI(0), _specializationChoiceCard_1(0), _specializationChoiceCard_2(0), _skipSpecializationsButton(0),
       _skipSpecialisationMpRoot(0), _skipSpecialisationMpValue(0), _carcinisationLevelText(0), _defaultCarcinisationTextColor(1, 1, 1, 1),
       _evolutionAbilityId(0), _evolutionRarity(0) {}
 
 void SpecializationPickerUI::load(LoadContext& ctx, const Node& d) {
+    {
+        static const Key kCountdown("_twitchPollCountdownUI"), kSkipPoll("_skipPollResultUI");
+        _twitchPollCountdownUI = ctx.get<TwitchPollCountdownUI>(d[kCountdown]);
+        _skipPollResultUI = ctx.get<PollChosenPercentageFeedbackUI>(d[kSkipPoll]);
+    }
     static const Key kCard("_evolutionChoiceCardUI"), kS1("_specializationChoiceCard_1"), kS2("_specializationChoiceCard_2"),
         kSkip("_skipSpecializationsButton"), kMpRoot("_skipSpecialisationMpRoot"), kMp("_skipSpecialisationMpValue"),
         kC1("_1stOptionConnectors"), kC2("_2ndOptionConnectors"), kCarc("_carcinisationLevelText"), kSfx("_onShowSfx");
@@ -703,7 +732,10 @@ void SpecializationPickerUI::Show(EvolutionHandler* evolutionHandler, const Evol
 }
 
 void SpecializationPickerUI::Hide() {
-    // C#-ok: CleanupPoll, _eventBinder, _currentHoveredCardChoice (Twitch; the card events are unbound below; PENDING the hover tooltips)
+    // C#-ok: _eventBinder, _currentHoveredCardChoice (the card events are unbound below; PENDING the hover tooltips)
+    // C#: CleanupPoll (C#-ok: the poll itself, Twitch)
+    if (_twitchPollCountdownUI) _twitchPollCountdownUI->Hide();
+    if (_skipPollResultUI) _skipPollResultUI->Hide();
     m_isShowing = false;
     _currentAffectedPlayerEvolutionHandler.reset();
     SpecializationChoiceCardUI* cards[] = { _specializationChoiceCard_1, _specializationChoiceCard_2 };
@@ -815,7 +847,9 @@ static const float DEFAULT_HOLD_TIME = 0.4f;
 
 
 EvolutionPickerUI::EvolutionPickerUI()
-    : _evolutionPickerType(ApplyMode_AllowNormalEvolutions), _evolutionMode(EvolutionMode_Standard), _canvas(0), _evolutionCardParent(0),
+    : _carcinisationScoreIncreaseColour(1, 1, 1, 1), m_futureAffinityPoints(0), _twitchPollCountdownUI(0), _rerollPollResultUI(0), _upgradePollResultUI(0), _skipPollResultUI(0), _abilityTooltipController(0),
+      _affinityStatUiTooltip(0), _specializationAbilityUiTooltip(0), _isShowingStubbornTooltip(false),
+      _evolutionPickerType(ApplyMode_AllowNormalEvolutions), _evolutionMode(EvolutionMode_Standard), _canvas(0), _evolutionCardParent(0),
       _daytimeBackground(0), _titleLocKeyHandler(0), _upgradeAndRerollAnimator(0), _numCardsStillToReveal(0), _forceRevealCardsCoroutine(0), _hasRevealedAnyCards(false),
       _timeRevealedAllCards(0), _carcinisationLevelText(0), _defaultCarcinisationTextColor(1, 1, 1, 1), _continueButton(0), _attackSlotsPanelRoot(0),
       _ultimatesSlotsPanelRoot(0), _dashSlotsPanelRoot(0), _newLoadoutLocKeyHandler(0), _rerollButton(0), _rerollButtonVisualModifier(0), _rerollCostTxt(0),
@@ -830,6 +864,21 @@ EvolutionPickerUI::EvolutionPickerUI()
       m_screenActive(false) {}
 
 void EvolutionPickerUI::load(LoadContext& ctx, const Node& d) {
+    {
+        static const Key kCountdown("_twitchPollCountdownUI"), kReroll("_rerollPollResultUI"), kUpgrade("_upgradePollResultUI"), kSkip("_skipPollResultUI");
+        _twitchPollCountdownUI = ctx.get<TwitchPollCountdownUI>(d[kCountdown]);
+        _rerollPollResultUI = ctx.get<PollChosenPercentageFeedbackUI>(d[kReroll]);
+        _upgradePollResultUI = ctx.get<PollChosenPercentageFeedbackUI>(d[kUpgrade]);
+        _skipPollResultUI = ctx.get<PollChosenPercentageFeedbackUI>(d[kSkip]);
+    }
+    {
+        static const Key kTips("_abilityTooltipController"), kAff("_affinityStatUiTooltip"), kSpec("_specializationAbilityUiTooltip"),
+            kCarcInc("_carcinisationScoreIncreaseColour");
+        _carcinisationScoreIncreaseColour = d[kCarcInc].asColor(_carcinisationScoreIncreaseColour);
+        _abilityTooltipController = ctx.get<AbilityTooltipController>(d[kTips]);
+        _affinityStatUiTooltip = ctx.get<GenericTooltip>(d[kAff]);
+        _specializationAbilityUiTooltip = ctx.get<GenericTooltip>(d[kSpec]);
+    }
     static const Key kCanvas("_canvas"), kParent("_evolutionCardParent"), kPrefab("_evolutionChoicePrefab"), kDay("_daytimeBackground"),
         kTitle("_titleLocKeyHandler"), kRegT("_regularEvolutionTitleLocKey"), kBraT("_branchingEvolutionTitleLocKey"), kOddT("_oddMutationsTitleLocKey"),
         kUrAn("_upgradeAndRerollAnimator"), kCarc("_carcinisationLevelText"), kCont("_continueButton"), kAtkRoot("_attackSlotsPanelRoot"),
@@ -910,9 +959,17 @@ void EvolutionPickerUI::start() {
     Hide();
 }
 
+void EvolutionPickerUI::CleanupPoll() {
+    if (_twitchPollCountdownUI) _twitchPollCountdownUI->Hide();
+    if (_upgradePollResultUI) _upgradePollResultUI->Hide();
+    if (_rerollPollResultUI) _rerollPollResultUI->Hide();
+    if (_skipPollResultUI) _skipPollResultUI->Hide();
+}
+
 void EvolutionPickerUI::onDestroy() {
     // C#-ok: Disable, SetCallbacks (the IChoiceSelectionPanelActions callbacks: HandleInput reads the pad while shown)
-    // C#-ok: _generalEventBinder, _additionalCardUiEventBinder, _cardClickedEventBinder, _specializationPickerEventBinder, CleanupPoll, _uiDefaultInputActions
+    // C#-ok: _generalEventBinder, _additionalCardUiEventBinder, _cardClickedEventBinder, _specializationPickerEventBinder, _uiDefaultInputActions
+    CleanupPoll();
     if (m_mutagenEventBound) WorldEvents::NumMutagenPointsAvailableChanged.remove<EvolutionPickerUI, &EvolutionPickerUI::OnNumMutagenPointsAvailableChanged>(this);
     if (m_screenActive) {
         ScreenManagement::SetScreenUIActive(this, false);
@@ -1041,6 +1098,9 @@ void EvolutionPickerUI::ShowAsChosenEvolution(int evolutionMode, PlayerCharacter
 
 void EvolutionPickerUI::DoShow(int evolutionMode, PlayerCharacter* player, std::vector<EvolutionUpgradeData>* evolutions, bool isLastEvolutions) {
     // C#-ok: _reusableInfoStringBuilder, _affinityStatUis, _abilityTooltipController, _affinityStatUiTooltip, _specializationAbilityUiTooltip, _uiDefaultInputActions, _carcinisationMeterUI, RefreshSimulatedFutureVisuals, FuturePotentialAffinityPointsUpdated, AttackHudAbilityClicked, DashHudAbilityClicked, OnBeginDragUnlockedSlotEvent, OnDragUnlockedSlotEvent, OnEndDragUnlockedSlotEvent, OnClickedUnlockedSlotEvent, OnPointerEnter_HudAbilityUIEvent, OnPointerExit_HudAbilityUIEvent, OnDragAndDropped_HudAbilityUIEvent, BeforeCharacterScreenOpened (the PC tooltips, mouse drag & drop and input callbacks; PENDING affinities, the carcinisation meter)
+    if (_abilityTooltipController) _abilityTooltipController->HideAllTooltips();
+    if (_affinityStatUiTooltip) _affinityStatUiTooltip->Hide();
+    if (_specializationAbilityUiTooltip) _specializationAbilityUiTooltip->Hide();
     _evolutionMode = evolutionMode;
     _evolutionPickerType = evolutionMode == EvolutionMode_Branching ? ApplyMode_AllowBranchingEvolutions : ApplyMode_AllowNormalEvolutions;
     const LocalizedStringRef& title = IsOddMutation() || (IsEvenOdds() && evolutionMode != EvolutionMode_Branching) ? _oddMutationsTitleLocKey
@@ -1401,7 +1461,8 @@ void EvolutionPickerUI::OnEvolutionScreenRarityTriggered(int rarityToReveal) {
 
 // all cards shown: the buttons wake up, the skip button (when allowed), the quick level ups toggle; a forced evolution picks itself
 void EvolutionPickerUI::FinishedRevealingCards() {
-    // C#-ok: set_runInBackground, set_IsAllowedToShowSeal, IsConnected, TryStartEvolutionPoll, StartTrackingPoll, CleanupPoll, _stubbornMpIcon, OnEvolutionScreenRarityTriggered (Twitch, genetics)
+    // C#-ok: set_runInBackground, set_IsAllowedToShowSeal, IsConnected, TryStartEvolutionPoll, StartTrackingPoll, _stubbornMpIcon, OnEvolutionScreenRarityTriggered (Twitch, genetics)
+    CleanupPoll();      // no Twitch connection: no poll
     if (!_hasRevealedAnyCards) {
         _hasRevealedAnyCards = true;
         EnemyDirector* ed = EnemyDirector::instance();
@@ -1490,19 +1551,99 @@ void EvolutionPickerUI::DebugChooseCard(int index) {
 }
 
 
+// the hovered (selected) card's keyword tooltips (and its charm chances); PENDING UpdateFuturePotentialAffinityPoints (affinities)
 void EvolutionPickerUI::OnCardHovered(EvolutionChoiceCardUI* abilityCard) {
-    // C#-ok: _abilityTooltipController, UpdateFuturePotentialAffinityPoints (the PC tooltips; PENDING affinities)
     _currentHoveredCardChoice = abilityCard;
+    if (!abilityCard || !abilityCard->IsRevealed() || _isShowingStubbornTooltip) return;
+    // a challenge (EChallenge 0x10) shows no tooltips before a card is chosen
+    if (ChallengeRuntimeManager::IsInChallenge(0x10) && !_chosenCard.valid()) return;
+    int evolutionAbilityId = abilityCard->UpgradeData().EvolutionAbilityId, rarity = abilityCard->UpgradeData().Rarity;
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    const EvolutionAbilityIdInformationEntry* info = data ? data->TryGetEvolutionDataEntry(evolutionAbilityId) : 0;
+    if (!info) {
+        CRAB_LOG("[EvolutionPickerUI] EEvolutionAbilityId %d not yet supported\n", evolutionAbilityId);
+        return;
+    }
+    PlayerCharacter* player = _currentAffectedPlayerCharacter.get();
+    EvolutionHandler* handler = player ? player->evolutionHandler() : 0;
+    AEvolutionAbility* ability = handler ? handler->TryGetEvolutionAbility(evolutionAbilityId) : 0;
+    if (!ability) return;
+    int level = handler->GetCurrentEvolutionAbilityLevel(evolutionAbilityId);
+    if (!_isForcingASingleEvolutionToAutoGain && !_chosenCard.valid()) ++level;
+    float charmChanceMultiplier = 0;
+    bool hasSpecial = AbilityDescriptions::GenerateSpecialTooltipProvider(ability->EvolutionAbilityData(), ability->EvolutionAbilityDataClass(), rarity,
+                                                                          level, 0, charmChanceMultiplier);
+    static const Key kSpecial("_specialTooltip"), kDesc("_descriptionLocKey");
+    if (!hasSpecial && info->raw[kSpecial].asInt() != 0)
+        CRAB_LOG("[EvolutionPickerUI] Unable to generate ASpecialTooltipProvider for ability %d\n", evolutionAbilityId);
+    _reusableKeywords.clear();
+    LocalizedStringRef descriptionLocKey;
+    descriptionLocKey.load(info->raw[kDesc]);
+    AbilityDescriptions::BuildFullDescription(descriptionLocKey, handler, ability->EvolutionAbilityData(), ability->EvolutionAbilityDataClass(),
+                                              evolutionAbilityId, rarity, &_reusableKeywords, false, 0);
+    CharmChance_SpecialTooltipProvider special(charmChanceMultiplier);
+    if (_abilityTooltipController)
+        _abilityTooltipController->ShowTooltipsForAbility(abilityCard, abilityCard->IsRevealed(), &_reusableKeywords, hasSpecial ? &special : 0);
+    if (_timeWhenScreenWasShown + 0.75f <= Time::unscaledTime && _numCardsStillToReveal < 1 && !_isShowingChangeLoadoutState)
+        UpdateFuturePotentialAffinityPoints(abilityCard);
+}
+
+// the affinity points (and carcinisation level) the hovered card would lead to
+void EvolutionPickerUI::UpdateFuturePotentialAffinityPoints(EvolutionChoiceCardUI* abilityCard) {
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws || !abilityCard) return;
+    if (!m_futureAffinityPoints) m_futureAffinityPoints = new AffinityPointsSnapshot();
+    *m_futureAffinityPoints = ws->CurrentAffinityPoints()->Clone();
+    int evolutionAbilityId = abilityCard->UpgradeData().EvolutionAbilityId;
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    const EvolutionAbilityIdInformationEntry* info = data ? data->TryGetEvolutionDataEntry(evolutionAbilityId) : 0;
+    if (!info) {
+        CRAB_LOG("[EvolutionPickerUI] EvolutionData not found for %d\n", evolutionAbilityId);
+        return;
+    }
+    m_futureAffinityPoints->AddAffinityScore(info);
+    PlayerCharacter* player = _currentAffectedPlayerCharacter.get();
+    EvolutionHandler* handler = player ? player->evolutionHandler() : 0;
+    AEvolutionAbility* ability = handler ? handler->TryGetEvolutionAbility(evolutionAbilityId) : 0;
+    if (!ability) {
+        CRAB_LOG("[EvolutionPickerUI] Evolution %d not found\n", evolutionAbilityId);
+        return;
+    }
+    static const Key kGrowths("_additionalAffinityGrowths");
+    m_futureAffinityPoints->AddAffinityScoresRange(ability->EvolutionAbilityData()[kGrowths]);
+    if (!info->isCarcinisationAbility) {
+        WorldEvents::FuturePotentialAffinityPointsUpdated.invoke(m_futureAffinityPoints);
+        return;
+    }
+    // a carcinisation evolution taken for the first time raises the carcinisation level
+    if (ability->CurrentLevel() != 0) return;
+    if (_carcinisationLevelText) {
+        _carcinisationLevelText->setText(fmt_int("%d", ws->CarcinisationLevel + 1));
+        _carcinisationLevelText->setColor(_carcinisationScoreIncreaseColour);
+    }
+    // PENDING CarcinisationMeterUI.RefreshSimulatedFutureVisuals
 }
 
 void EvolutionPickerUI::OnCardFinishedHovered(EvolutionChoiceCardUI* abilityCard) {
     if (_currentHoveredCardChoice.get() == abilityCard) _currentHoveredCardChoice.reset();
+    if (_abilityTooltipController) _abilityTooltipController->HideAllTooltips();
+    if (_affinityStatUiTooltip) _affinityStatUiTooltip->Hide();
+    if (_specializationAbilityUiTooltip) _specializationAbilityUiTooltip->Hide();
+    if (WorldStats* ws = WorldStats::Instance()) {
+        if (_carcinisationLevelText) {
+            _carcinisationLevelText->setText(fmt_int("%d", ws->CarcinisationLevel));
+            _carcinisationLevelText->setColor(_defaultCarcinisationTextColor);
+        }
+        // PENDING CarcinisationMeterUI.RefreshSimulatedFutureVisuals
+        if (!_isShowingChangeLoadoutState) WorldEvents::FuturePotentialAffinityPointsUpdated.invoke(0);
+    }
 }
 
 // the reroll: costs mutagen points and grows the cost; new choices (the ones already rolled are dispreferred)
 bool EvolutionPickerUI::RerollEvolutions() {
-    // C#-ok: realtimeSinceStartup, AchievementsRuntimeManager, CleanupPoll, Record, _reusableInfoStringBuilder (Time::unscaledTime; the achievements, Twitch and analytics)
+    // C#-ok: realtimeSinceStartup, AchievementsRuntimeManager, Record, _reusableInfoStringBuilder (Time::unscaledTime; the achievements and analytics)
     if (!CardInputAllowed() || _chosenCard.valid()) return false;
+    CleanupPoll();
     WorldStats* ws = WorldStats::Instance();
     PlayerCharacter* player = _currentAffectedPlayerCharacter.get();
     EvolutionHandler* h = player ? player->evolutionHandler() : 0;
@@ -1522,8 +1663,9 @@ bool EvolutionPickerUI::RerollEvolutions() {
 
 // the upgrade: costs mutagen points and grows the cost; every card one rarity up (to legendary)
 bool EvolutionPickerUI::UpgradeEvolutions() {
-    // C#-ok: realtimeSinceStartup, CleanupPoll, Record, IsUsingGenetic, isActiveAndEnabled, _reusableInfoStringBuilder (Time::unscaledTime; Twitch, analytics; PENDING genetics' Stubborn card)
+    // C#-ok: realtimeSinceStartup, Record, IsUsingGenetic, isActiveAndEnabled, _reusableInfoStringBuilder (Time::unscaledTime; analytics; PENDING genetics' Stubborn card)
     if (!CardInputAllowed() || _chosenCard.valid()) return false;
+    CleanupPoll();
     WorldStats* ws = WorldStats::Instance();
     if (!ws) return false;
     _evolutionsToUpgrade.clear();

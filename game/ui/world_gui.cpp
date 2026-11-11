@@ -163,6 +163,7 @@ bool WorldGuiManager::IsShowingDeathScreen() const { return _deathScreen.valid()
 bool WorldGuiManager::IsShowingWinScreen() const { return _winScreen.valid() && _winScreen->gameObject()->activeInHierarchy(); }
 bool WorldGuiManager::IsEndScreenOpen() const { return IsShowingDeathScreen() || IsShowingWinScreen(); }
 bool WorldGuiManager::IsShowingEvolutionPickerScreen() const { return EvolutionPicker && EvolutionPicker->gameObject()->activeInHierarchy(); }
+bool WorldGuiManager::IsShowingSpecializationPickerUI() const { return EvolutionPicker && EvolutionPicker->IsShowingSpecializationPickerUI(); }
 
 // the pause screen (its AUIScreen pauses the game while shown); closing it closes the settings too
 void WorldGuiManager::SetPauseScreen(bool state) {

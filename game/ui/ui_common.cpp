@@ -4,6 +4,7 @@
 #include "../input/input_actions.h"
 #include "../tde/tde.h"
 #include "../../engine/scene/world.h"
+#include "../../engine/ui/ui_layout.h"
 
 namespace crab {
 
@@ -375,6 +376,17 @@ const Rect& ui_current_rect(RectTransform* rt) {
     }
     for (int i = (int)chain.size() - 2; i >= 0; --i) chain[i]->computeFromParent(&chain[i + 1]->rect());
     return rt->rect();
+}
+
+void ui_rebuild_layout(RectTransform* rt) {
+    if (!rt) return;
+    Transform* p = rt->parent();
+    if (p && p->isRectTransform()) {
+        const Rect& parentRect = ui_current_rect(static_cast<RectTransform*>(p));
+        layout_apply(rt, &parentRect);
+    } else {
+        layout_apply(rt, 0);
+    }
 }
 
 void ui_install_feedback_hooks() {

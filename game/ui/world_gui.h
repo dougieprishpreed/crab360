@@ -36,6 +36,7 @@ public:
     bool IsPauseOrCharacterScreenOrCodexOpen() const;
     bool IsEndScreenOpen() const;
     bool IsShowingEvolutionPickerScreen() const;
+    bool IsShowingSpecializationPickerUI() const;
     bool IsShowingPauseScreen() const { return PauseScreen && PauseScreen->activeInHierarchy(); }
     bool IsShowingCharacterScreen() const { return CharacterScreen && CharacterScreen->activeInHierarchy(); }
     bool IsShowingPoiScreen() const { return PoiChoicePickerUI && PoiChoicePickerUI->gameObject()->activeInHierarchy(); }

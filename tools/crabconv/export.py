@@ -23,6 +23,8 @@ SKIP_TYPES = set([
 # MonoBehaviour classes (by prefix) that are irrelevant for the console port
 SKIP_SCRIPT_PREFIX = ('Twitch.', 'QFSW.', 'EIC.Analytics', 'BugReporting', 'Unity.Services',
                       'GifMotion', 'Steamworks', 'Stove', 'CI.HttpClient', 'UnityEngine.Rendering.Universal.UniversalRenderPipelineGlobalSettings')
+# ...except these: the run statistics (TrackRunData) and the Twitch poll labels the game hides whenever a picker shows
+KEEP_SCRIPTS = ('EIC.Analytics.TrackRunData', 'Twitch.UI.PollChosenPercentageFeedbackUI', 'Twitch.UI.TwitchPollCountdownUI')
 
 
 # Plug-in points for specialised converters (animation, audio, localisation...):
@@ -297,7 +299,7 @@ class Exporter(object):
                 script = None
                 if tn == 'MonoBehaviour':
                     script, asm = self.script_of(f, d)
-                    if script and script.startswith(SKIP_SCRIPT_PREFIX):
+                    if script and script.startswith(SKIP_SCRIPT_PREFIX) and script not in KEEP_SCRIPTS:
                         continue
                 if tn in TYPE_CONVERTERS:
                     v = TYPE_CONVERTERS[tn](self, f, obj, d)

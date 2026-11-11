@@ -38,6 +38,8 @@ public:
     virtual Health* EntityHealth() const = 0;
     virtual float EntityRadius() const = 0;
     virtual WorldMapGridCellTrackable* EntityGridCellTrackable() const = 0;
+    // EContextualDeathTips the death screen may show when this entity killed the player (0: none)
+    virtual const std::vector<int>* ContextualDeathTips() const { return 0; }
     virtual const std::vector<APreventBeingAttackedOnSight*>& PreventBeingAttackedOnSight() const;
 };
 

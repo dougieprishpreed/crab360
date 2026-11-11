@@ -24,6 +24,7 @@ class BasicEnemyCharacter;
 struct BossSpawnInfo;
 struct EvolutionUpgradeData;
 class EvolutionChoiceCardUI;
+class AffinityPointsSnapshot;
 
 // ERunEndReason (WorldEvents.PlayerLost argument)
 enum ERunEndReason {
@@ -41,6 +42,8 @@ struct WorldEvents {
     static Event1<PlayerCharacter*> PlayerEvolutionFinished;
     // (abilityId, rarity, newLevel)
     static Event2<int, int> AffinityPointChanged;     // EAffinity, the points
+    // the affinity points the evolution picker's hovered card would lead to (null: back to the current ones)
+    static Event1<const AffinityPointsSnapshot*> FuturePotentialAffinityPointsUpdated;
     // the player interacted with a POI (its choices) / a choice was taken (EPointOfInterest); the POI screen
     static Event2<APointOfInterest*, std::vector<APointOfInterestChoiceData*>*> PoiInteraction;
     static Event2<int, APointOfInterestChoiceData*> PoiWasUsed;
@@ -124,6 +127,7 @@ struct WorldEvents {
     // (fight bosses, EBossFightEndedState, fight index)
     static Event3<const std::vector<BossSpawnInfo>*, int, int> BossFightEnded;
     static Event0 BossFruitDropped;
+    static Event0 BossFruitCollected;     // never invoked in the game
 };
 
 } // namespace crab

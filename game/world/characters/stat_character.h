@@ -119,21 +119,51 @@ protected:
     TopDownController2D* _topDownController;
 };
 
-// MovementSpeedModificationController: product of all active speed multipliers
+// World.Characters.MovementSpeedModifiers.MovementSpeedAffectorsData: EMovementModifierElement -> speed multiplier
+class MovementSpeedAffectorsData : public ScriptableObject {
+    CRAB_DECLARE_SO(MovementSpeedAffectorsData)
+public:
+    void load(const Node& d);
+    // the element's multiplier (1 and false when the data has none)
+    bool TryGetModificationSpeed(int element, float& value) const;
+private:
+    std::map<int, float> _elementMappings;      // ModificationData._speedModifier
+};
+
+class MovementSpeedModifier;
+
+// World.Characters.MovementSpeedModifiers.MovementSpeedModificationController: the slowest multiplier of the elements
+// (cobwebs) the character stands in
 class MovementSpeedModificationController : public Component {
     CRAB_DECLARE_COMPONENT(MovementSpeedModificationController)
 public:
-    MovementSpeedModificationController() : m_current(1) {}
+    MovementSpeedModificationController() : _affectedByData(0), m_current(1) {}
+    void load(LoadContext& ctx, const Node& d);
     void onDisable();
-    void SetModifier(const void* key, float multiplier);
-    void RemoveModifier(const void* key);
+    const std::vector<MovementSpeedModifier*>& Affectors() const { return _affectors; }
     float CurrentModifier() const { return m_current; }
+    void RegisterAffector(MovementSpeedModifier* affector);
+    void UnregisterAffector(MovementSpeedModifier* affector);
     Event1<float> MovementSpeedChangedEvent;
 private:
-    struct Mod { const void* key; float m; };
-    std::vector<Mod> m_mods;
+    void RefreshMultiplier();
+    void SetCurrentModifier(float value);
+    MovementSpeedAffectorsData* _affectedByData;
+    std::vector<MovementSpeedModifier*> _affectors;
     float m_current;
-    void recompute();
+};
+
+// World.Characters.MovementSpeedModifiers.MovementSpeedModifier: an element (a cobweb) that slows whoever walks into it
+class MovementSpeedModifier : public Component {
+    CRAB_DECLARE_COMPONENT(MovementSpeedModifier)
+public:
+    MovementSpeedModifier() : _element(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    int Element() const { return _element; }
+    void onTriggerEnter2D(Collider2D* other);
+    void onTriggerExit2D(Collider2D* other);
+private:
+    int _element;       // EMovementModifierElement
 };
 
 class HealthAutoRefill : public Component {

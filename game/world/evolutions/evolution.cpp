@@ -426,13 +426,18 @@ int EvolutionAbilitiesData::GetPointsNeededToLevelUp(int level, bool applyDiscou
 // ======================================================================= AEvolutionAbility
 CRAB_DEFINE_COMPONENT(AEvolutionAbility, Component)
 
-AEvolutionAbility::AEvolutionAbility() : _evolutionHandler(0), m_info(0), m_currentLevel(0), m_currentRarity(0), m_specializationAbilityId(0) {}
+AEvolutionAbility::AEvolutionAbility()
+    : _evolutionHandler(0), m_dataClass(""), m_info(0), m_currentLevel(0), m_currentRarity(0), m_specializationAbilityId(0) {}
 
 void AEvolutionAbility::load(LoadContext& ctx, const Node& d) {
     static const Key kEH("_evolutionHandler"), kData("_evolutionAbilityData");
     _evolutionHandler = ctx.get<EvolutionHandler>(d[kEH]);
     ObjRef r = d[kData].asRef();
-    if (!r.isNull()) m_data = assets().node(r);
+    const CobObject* o = r.isNull() ? 0 : assets().object(r);
+    if (o) {
+        m_data = o->root;
+        m_dataClass = o->script;
+    }
 }
 
 void AEvolutionAbility::awake() {

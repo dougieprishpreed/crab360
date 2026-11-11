@@ -66,6 +66,11 @@ void AIDetectionController::load(LoadContext& ctx, const Node& d) {
     _enemyRank = d[kR].asInt();
     _shinyState = d[kS].asInt();
     _contextualDeathTips = assets().node(d[kTips].asRef());
+    if (_contextualDeathTips.valid()) {
+        static const Key kList("_contextualDeathTips");
+        Node list = _contextualDeathTips[kList];
+        for (u32 i = 0; i < list.size(); ++i) m_contextualDeathTips.push_back(list.i32(i));
+    }
     _generalStats = load_so<GeneralAiEntityStatsData>(d[kG]);
     _fleeingStats = load_so<BasicAiFleeingStatsData>(d[kF]);
     _hitWhileFleeingStats = load_so<HitWhileFleeingStatsData>(d[kHWF]);

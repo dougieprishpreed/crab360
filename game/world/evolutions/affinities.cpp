@@ -191,11 +191,14 @@ void AffinityPointsSnapshot::AddAffinityScore(const SpecializationAbilityIdInfor
         AddAffinityScore(specializationData->hiddenLinkedAffinities[i], hidden);
 }
 
-void AffinityPointsSnapshot::AddAffinityScoresRange(const std::vector<int>& additionalAffinityGrowths) {
+// each affinity's growth times the score multiplier
+void AffinityPointsSnapshot::AddAffinityScoresRange(const Node& additionalAffinityGrowths) {
     AffinityMappings* mappings = AffinityMappings::Instance();
     if (!mappings) return;
-    for (u32 i = 0; i < additionalAffinityGrowths.size(); ++i)
-        AddAffinityScore(additionalAffinityGrowths[i], mappings->_scoreMultiplierPerEvoStatDrivenAffinityGrowth);
+    static const Key kK("m_keys"), kV("m_values"), kGrowth("_growth");
+    Node keys = additionalAffinityGrowths[kK], vals = additionalAffinityGrowths[kV];
+    for (u32 i = 0; i < keys.size() && i < vals.size(); ++i)
+        AddAffinityScore(keys.i32(i), vals.at(i)[kGrowth].asInt() * mappings->_scoreMultiplierPerEvoStatDrivenAffinityGrowth);
 }
 
 void AffinityPointsSnapshot::TryUnlockAchievements(int, int) {

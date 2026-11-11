@@ -31,6 +31,16 @@ std::string input_action_name(const char* actionId);
 // World.UI.GameInputSpriteMappingHolder: input control path -> prompt sprite (Xbox sprite for gamepad paths)
 struct GameInputSpriteMappingHolder {
     static bool TryGetInputSprite(const char* path, Sprite*& sprite);
+    // the prompt sprite's name for a {PROMPT} key of the map (empty and false without one)
+    static bool TryGetSpriteNameFromPrompt(const char* inputPrompt, std::string& spriteName);
+};
+
+struct LocalizedStringRef;
+
+// World.UI.CompleteTextWithButtonPromptSprite: a localized text with its {INTENT_Action[:binding]} and {PROMPT} tags
+// replaced by the TextMeshPro sprite of the binding (its display name when there's no sprite)
+struct CompleteTextWithButtonPromptSprite {
+    static std::string ReadAndReplaceBinding(const LocalizedStringRef& localizedString);
 };
 
 } // namespace crab

@@ -43,6 +43,19 @@ struct CoreSaveDataSnapshot {
                              ConsecutiveWins(0), MaxConsecutiveWins(0), TotalKills(0) {}
 };
 
+// SaveSystem.ContextualDeathTipSaveDataEntry: how often a death tip was shown and the run it was last shown in
+struct ContextualDeathTipSaveDataEntry {
+    int DeathTip;
+    int NumTimesShown;
+    int LastRunIdShown;
+    ContextualDeathTipSaveDataEntry() : DeathTip(0), NumTimesShown(0), LastRunIdShown(0) {}
+};
+
+// SaveSystem.ContextualDeathTipsSaveDataSnapshot (the game keeps it in a file of its own)
+struct ContextualDeathTipsSaveDataSnapshot {
+    std::vector<ContextualDeathTipSaveDataEntry> ContextualDeathTips;
+};
+
 // GameSettings subset available on console (volumes 0..1, empty language = platform default)
 struct SettingsSaveData {
     float MasterVolume, SfxVolume, MusicVolume;
@@ -85,6 +98,7 @@ public:
 
     SettingsSaveData Settings;
     CoreSaveDataSnapshot Core;
+    ContextualDeathTipsSaveDataSnapshot CurrentContextualDeathTipsSaveData;
 
 private:
     RunRecordFlags m_lastRun;

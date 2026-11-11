@@ -45,6 +45,7 @@ void SpiderNestDeployable::load(LoadContext& ctx, const Node& d) {
 }
 
 void SpiderNestDeployable::awake() {
+    _lazyCDTs.push_back(ContextualDeathTip);
     if (!_health) return;
     if (_health->TargetAnimator) _initialAnimationHash = _health->TargetAnimator->currentState(0).fullPathHash;
     if (!m_bound) {

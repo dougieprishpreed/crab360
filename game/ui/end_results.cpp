@@ -15,6 +15,8 @@
 #include "../world/characters/enemies/enemies.h"
 #include "../world/evolutions/evolution.h"
 #include "../world/mapgen/map_generator.h"
+#include "../world/contextual_death.h"
+#include "../input/game_input.h"
 #include "../../engine/ui/ui_text.h"
 #include <math.h>
 
@@ -187,8 +189,8 @@ void EndResultsScreenUI::SetupStats() {
     if (_poisFoundStatInfo) _poisFoundStatInfo->SetValue(int_text(tr ? tr->GetNumPOIsFoundByPlayer() : 0), false);
 }
 
-// what consumed the player: the heat or the cold of its terrain, an enemy (by name), itself, or a mystery.
-// PENDING the contextual death tip (ContextualDeathManager) and named enemies (Twitch EnemyNameAssigner: PC only)
+// what consumed the player: the heat or the cold of its terrain, an enemy (by name), itself, or a mystery; and the
+// death tip (marked important when it was highly relevant). C#-ok: named enemies (Twitch EnemyNameAssigner: PC only)
 void EndResultsScreenUI::SetupDeathSpecificInfo() {
     PlayerCharacter* p = PlayerCharacter::Instance();
     Health* h = p ? p->health() : 0;
@@ -207,8 +209,13 @@ void EndResultsScreenUI::SetupDeathSpecificInfo() {
         }
     }
     if (_consumedByLocHandler) _consumedByLocHandler->setReference(key);
-    ui_show(_contextualDeathTipText, false);
-    ui_show(_importantCDTIcon, false);
+    ContextualDeathManager* cdm = ContextualDeathManager::Instance();
+    if (!cdm) return;
+    const ContextualDeathTipEntry* tip = cdm->BestDeathTipInfo();
+    if (tip && _contextualDeathTipText)
+        _contextualDeathTipText->setText(CompleteTextWithButtonPromptSprite::ReadAndReplaceBinding(tip->GetDescriptionLocKeyForDevice(GameInput::ActiveDevice())));
+    ui_show(_contextualDeathTipText, tip != 0);
+    ui_show(_importantCDTIcon, tip != 0 && cdm->CurrentBestRelevance() > CDR_Medium);
 }
 
 // the win's line: the exploration mode, a difficulty (its last one), a challenge (its last one) or endless mode

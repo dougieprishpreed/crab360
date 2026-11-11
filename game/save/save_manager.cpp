@@ -29,7 +29,9 @@ enum SaveTag {
     TAG_PB_LEVEL      = SAVE_TAG('R', 'H', 'L', ' '),
     TAG_PB_FASTEST    = SAVE_TAG('R', 'F', 'T', ' '),
     TAG_PB_KILLS      = SAVE_TAG('R', 'M', 'K', ' '),
-    TAG_PB_LONGEST    = SAVE_TAG('R', 'L', 'R', ' ')
+    TAG_PB_LONGEST    = SAVE_TAG('R', 'L', 'R', ' '),
+    // ContextualDeathTipsSaveDataSnapshot: { DeathTip, NumTimesShown, LastRunIdShown } per tip
+    TAG_DEATH_TIPS    = SAVE_TAG('C', 'D', 'T', 'S')
 };
 
 u32 save_crc32(const u8* data, u32 size) {
@@ -56,6 +58,7 @@ SaveManager& SaveManager::Instance() {
 void SaveManager::ResetToDefaults() {
     Settings = SettingsSaveData();
     Core = CoreSaveDataSnapshot();
+    CurrentContextualDeathTipsSaveData = ContextualDeathTipsSaveDataSnapshot();
     m_lastRun = RunRecordFlags();
 }
 
@@ -89,6 +92,14 @@ void SaveManager::Serialize(std::vector<u8>& out) const {
     put_s32(body, TAG_PB_FASTEST, r.FastestTimeAchievedWin);
     put_s32(body, TAG_PB_KILLS, r.MostKills);
     put_s32(body, TAG_PB_LONGEST, r.LongestRunSeconds);
+    const std::vector<ContextualDeathTipSaveDataEntry>& tips = CurrentContextualDeathTipsSaveData.ContextualDeathTips;
+    std::vector<u8> tipBytes(tips.size() * 12);
+    for (u32 i = 0; i < tips.size(); ++i) {
+        store_le32(&tipBytes[i * 12], (u32)tips[i].DeathTip);
+        store_le32(&tipBytes[i * 12 + 4], (u32)tips[i].NumTimesShown);
+        store_le32(&tipBytes[i * 12 + 8], (u32)tips[i].LastRunIdShown);
+    }
+    put_raw(body, TAG_DEATH_TIPS, tipBytes.empty() ? 0 : &tipBytes[0], (u32)tipBytes.size());
 
     out.resize(HEADER_SIZE + body.size());
     out[0] = 'C'; out[1] = 'R'; out[2] = 'B'; out[3] = 'S';
@@ -133,6 +144,16 @@ bool SaveManager::Deserialize(const u8* data, u32 size) {
                     Settings.Language.clear();
                     break;
                 }
+            }
+            continue;
+        }
+        if (tag == TAG_DEATH_TIPS) {
+            for (u32 i = 0; i + 12 <= n; i += 12) {
+                ContextualDeathTipSaveDataEntry e;
+                e.DeathTip = (int)load_le32(v + i);
+                e.NumTimesShown = non_negative((int)load_le32(v + i + 4));
+                e.LastRunIdShown = (int)load_le32(v + i + 8);
+                CurrentContextualDeathTipsSaveData.ContextualDeathTips.push_back(e);
             }
             continue;
         }

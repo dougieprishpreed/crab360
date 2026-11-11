@@ -1,0 +1,12 @@
+# Evolution picker descriptions and keyword tooltips (crab360 <GameData> --headless --script tests/scripts/picker_tooltips.txt)
+# title -> new run -> level up -> once the cards are revealed, the selected card's keyword tooltips show beside the
+# cards, the affinities panel previews the card's points; the selection moves to the next card and back.
+70 tap A
+170 tap A
+400 xp 25
+800 shot picker_tooltips_01_revealed.png
+810 tap DOWN
+850 shot picker_tooltips_02_next_card.png
+860 tap DOWN
+900 shot picker_tooltips_03_third_card.png
+910 quit
