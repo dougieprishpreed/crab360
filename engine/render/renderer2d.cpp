@@ -241,7 +241,7 @@ void SortingGroup::load(LoadContext& ctx, const Node& d) {
 // ---------------------------------------------------------------- Camera
 Camera::Camera()
     : orthographicSize(5), orthographic(true), depth(0), nearClipPlane(0.3f), farClipPlane(1000), cullingMask(0xFFFFFFFF), clearFlags(2),
-      rendersToTexture(false), viewport(0, 0, 1, 1) {}
+      rendersToTexture(false), targetHandle(INVALID_TEX), viewport(0, 0, 1, 1) {}
 
 void Camera::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
@@ -410,7 +410,7 @@ void RenderSystem::render(int sw, int sh) {
             cams.push_back(cam);
             continue;
         }
-        TexHandle t = renderTarget(cam->targetTexture);
+        TexHandle t = cam->targetHandle ? cam->targetHandle : renderTarget(cam->targetTexture);
         if (!t) continue;
         Node rt = assets().node(cam->targetTexture);
         static const Key kW("m_Width"), kH("m_Height");
@@ -459,6 +459,17 @@ TexHandle RenderSystem::renderTarget(const ObjRef& renderTexture) {
     TexHandle t = rhi()->createRenderTarget(rt[kW].asInt(0), rt[kH].asInt(0));
     m_targets[key] = t;
     return t;
+}
+
+TexHandle RenderSystem::getTemporaryTarget(const ObjRef& descriptorFrom) {
+    Node rt = assets().node(descriptorFrom);
+    static const Key kW("m_Width"), kH("m_Height");
+    int w = rt[kW].asInt(0), h = rt[kH].asInt(0);
+    return w > 0 && h > 0 ? rhi()->createRenderTarget(w, h) : INVALID_TEX;
+}
+
+void RenderSystem::releaseTemporaryTarget(TexHandle t) {
+    if (t) rhi()->destroyTexture(t);
 }
 
 void register_render_components() {

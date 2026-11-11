@@ -52,7 +52,7 @@ EndResultsScreenUI::EndResultsScreenUI()
       _mostDamagedByPortrait(0), _mostDamagedEnemyPortrait(0), _playerVisualRenderer(0), _challengeNameStatInfo(0), _difficultyStatInfo(0),
       _levelStatInfo(0), _timeStatInfo(0), _mutagenPointsStatInfo(0), _killsStatInfo(0), _overallDamageTakenStatInfo(0), _overallDamageDealtStatInfo(0),
       _poisFoundStatInfo(0), _showProgressButton(0), _mainMenuButton(0), _restartButton(0), _captureGifButton(0), _captureGifSpecificRoot(0),
-      _endlessButton(0), m_winReason(0), m_shownFrame(0), m_shown(false) {}
+      _endlessButton(0), _highestDamageInstigator(0), _highestDamageReceived(0), m_winReason(0), m_shownFrame(0), m_shown(false) {}
 
 void EndResultsScreenUI::load(LoadContext& ctx, const Node& d) {
     static const Key kDeath("_isDeathScreen"), kMain("_mainContentRoot"), kConsumed("_consumedByLocHandler"), kTip("_contextualDeathTipText"),
@@ -80,8 +80,34 @@ void EndResultsScreenUI::load(LoadContext& ctx, const Node& d) {
     _readyForNextEndlessLocKey.load(d[kReady]);
     _endEndlessPersonalBestLocKey.load(d[kPB]);
     _endEndlessNotPersonalBestLocKey.load(d[kNPB]);
-    _mostDamagedByPortrait = ctx.get<Component>(d[kBy]);
-    _mostDamagedEnemyPortrait = ctx.get<Component>(d[kEn]);
+    _mostDamagedByPortrait = ctx.get<DamageElementPortraitUI>(d[kBy]);
+    _mostDamagedEnemyPortrait = ctx.get<DamageElementPortraitUI>(d[kEn]);
+    {
+        static const Key kSelfP("_selfDamageAsOwnPredatorPortrait"), kMushP("_mushroomDamageAsOwnPredatorPortrait"), kCatP("_cataclysmDamageAsPredatorPortrait"),
+            kSandP("_terrainDamageSandPredatorPortrait"), kSnowP("_terrainDamageSnowPredatorPortrait"), kSpine("_alphaSpineapplePortrait"),
+            kSelfT("_mostDamagedBySelfTitleLocKey"), kSelfD("_mostDamagedBySelfDescriptionLocKey"), kMushT("_mostDamagedByMushroomsTitleLocKey"),
+            kMushD("_mostDamagedByMushroomsDescriptionLocKey"), kCatT("_mostDamagedByCataclysmTitleLocKey"), kCatD("_mostDamagedByCataclysmDescriptionLocKey"),
+            kHeatT("_mostDamagedByHeatTitleLocKey"), kHeatD("_mostDamagedByHeatDescriptionLocKey"), kColdT("_mostDamagedByColdTitleLocKey"),
+            kColdD("_mostDamagedByColdDescriptionLocKey"), kEnemyD("_mostDamagedByEnemyDescriptionLocKey"), kDealtD("_mostDamageDealtToEnemyDescriptionLocKey");
+        _selfDamageAsOwnPredatorPortrait = d[kSelfP].asRef();
+        _mushroomDamageAsOwnPredatorPortrait = d[kMushP].asRef();
+        _cataclysmDamageAsPredatorPortrait = d[kCatP].asRef();
+        _terrainDamageSandPredatorPortrait = d[kSandP].asRef();
+        _terrainDamageSnowPredatorPortrait = d[kSnowP].asRef();
+        _alphaSpineapplePortrait = d[kSpine].asRef();
+        _mostDamagedBySelfTitleLocKey.load(d[kSelfT]);
+        _mostDamagedBySelfDescriptionLocKey.load(d[kSelfD]);
+        _mostDamagedByMushroomsTitleLocKey.load(d[kMushT]);
+        _mostDamagedByMushroomsDescriptionLocKey.load(d[kMushD]);
+        _mostDamagedByCataclysmTitleLocKey.load(d[kCatT]);
+        _mostDamagedByCataclysmDescriptionLocKey.load(d[kCatD]);
+        _mostDamagedByHeatTitleLocKey.load(d[kHeatT]);
+        _mostDamagedByHeatDescriptionLocKey.load(d[kHeatD]);
+        _mostDamagedByColdTitleLocKey.load(d[kColdT]);
+        _mostDamagedByColdDescriptionLocKey.load(d[kColdD]);
+        _mostDamagedByEnemyDescriptionLocKey.load(d[kEnemyD]);
+        _mostDamageDealtToEnemyDescriptionLocKey.load(d[kDealtD]);
+    }
     _playerVisualRenderer = ctx.get<Component>(d[kPlayer]);
     _challengeNameStatInfo = ctx.get<EndScreenStatInfo>(d[kCh]);
     _difficultyStatInfo = ctx.get<EndScreenStatInfo>(d[kDiff]);
@@ -114,11 +140,11 @@ void EndResultsScreenUI::Hide() {
 }
 
 // the screen comes up over the run: the stats, the death or win details, the buttons the run allows.
-// C#-ok: GetHighestDamageInstigator / SetupPredatorAndPrey (PENDING DamageElementPortraitUI and the player's UI renderer),
-// SaveManager.GenerateProgressionSnapshot and the unlock notifications, the final boss teaser, the Steam GIF capture and QR
-// codes (PENDING the meta package; PC only), PlayerCharacter.DisablePlayerOnEndScreen
+// C#-ok: SaveManager.GenerateProgressionSnapshot and the unlock notifications, the final boss teaser, the Steam GIF capture
+// and QR codes (PENDING the meta package; PC only), PlayerCharacter.DisablePlayerOnEndScreen
 void EndResultsScreenUI::Show(int winReason) {
     m_winReason = winReason;
+    _highestDamageInstigator = GetHighestDamageInstigator(_highestDamageReceived);
     PlayerCharacter* p = PlayerCharacter::Instance();
     EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
     TimeManager* tm = TimeManager::instance();
@@ -130,11 +156,6 @@ void EndResultsScreenUI::Show(int winReason) {
     if (_endlessButton) _endlessButton->setInteractable(false);
     ui_show(_endlessButton, false);
     ui_show(_captureGifButton, false);
-    // PENDING DamageElementPortraitUI (the main predator and prey) and PlayerVisualRendererForUICanvas (the player's
-    // creature): hidden until ported
-    ui_show(_mostDamagedByPortrait, false);
-    ui_show(_mostDamagedEnemyPortrait, false);
-    ui_show(_playerVisualRenderer, false);
     gameObject()->setActive(true);
     if (!_isDeathScreen) SetupWinSpecificInfo(false);
     else SetupDeathSpecificInfo();
@@ -149,7 +170,152 @@ void EndResultsScreenUI::Show(int winReason) {
         gui->SetHUDActive(false);
     }
     SetupStats();
+    SetupPredatorAndPrey();
     FinaliseScreenReady();
+}
+
+// the largest of the player's own damage (attacks or mushrooms), the terrain's, the cataclysm's and the enemy type that
+// hurt it most.  PENDING the meta package: the achievements it unlocks (the self-damage and impervious ones)
+int EndResultsScreenUI::GetHighestDamageInstigator(float& damage) const {
+    TrackRunData* tr = TrackRunData::instance();
+    damage = 0;
+    if (!tr) return Instigator_None;
+    int instigator = Instigator_None;
+    float highest = 0, selfDamage = 0;
+    std::string selfName;
+    if (tr->TryGetBiggestSelfDamage(selfName, selfDamage)) {
+        instigator = selfName == "Mushrooms" ? Instigator_Self_Mushrooms : Instigator_Self_Attacks;
+        highest = selfDamage;
+    } else {
+        selfDamage = 0;
+    }
+    if (highest < tr->TerrainDamageSand()) {
+        instigator = Instigator_Terrain_Sand;
+        highest = tr->TerrainDamageSand();
+    }
+    if (highest < tr->TerrainDamageSnow()) {
+        instigator = Instigator_Terrain_Snow;
+        highest = tr->TerrainDamageSnow();
+    }
+    if (highest < tr->CataclysmDamage()) {
+        instigator = Instigator_Cataclysm;
+        highest = tr->CataclysmDamage();
+    }
+    int archetype = 0, rank = 0;
+    float enemyDamage = 0;
+    if (tr->IdentifyEnemyTypeWhichDamagedPlayerTheMost(archetype, rank, enemyDamage) && highest < enemyDamage) {
+        instigator = Instigator_Enemy;
+        highest = enemyDamage;
+    }
+    damage = highest;
+    return instigator;
+}
+
+// the predator's portrait and tooltip texts (C#-ok: the tooltip texts' DamageAmount / EnemyName variables: only the mouse
+// hover shows the tooltip)
+Sprite* EndResultsScreenUI::FetchAssociatedSpriteForBiggestDamageToPlayer(LocalizedStringRef& tooltipTitle, LocalizedStringRef& tooltipDescription) {
+    tooltipTitle = LocalizedStringRef();
+    tooltipDescription = LocalizedStringRef();
+    ObjRef portrait;
+    switch (_highestDamageInstigator) {
+    case Instigator_Self_Attacks:
+        portrait = _selfDamageAsOwnPredatorPortrait;
+        tooltipTitle = _mostDamagedBySelfTitleLocKey;
+        tooltipDescription = _mostDamagedBySelfDescriptionLocKey;
+        break;
+    case Instigator_Self_Mushrooms:
+        portrait = _mushroomDamageAsOwnPredatorPortrait;
+        tooltipTitle = _mostDamagedByMushroomsTitleLocKey;
+        tooltipDescription = _mostDamagedByMushroomsDescriptionLocKey;
+        break;
+    case Instigator_Terrain_Sand:
+        portrait = _terrainDamageSandPredatorPortrait;
+        tooltipTitle = _mostDamagedByHeatTitleLocKey;
+        tooltipDescription = _mostDamagedByHeatDescriptionLocKey;
+        break;
+    case Instigator_Terrain_Snow:
+        portrait = _terrainDamageSnowPredatorPortrait;
+        tooltipTitle = _mostDamagedByColdTitleLocKey;
+        tooltipDescription = _mostDamagedByColdDescriptionLocKey;
+        break;
+    case Instigator_Cataclysm:
+        portrait = _cataclysmDamageAsPredatorPortrait;
+        tooltipTitle = _mostDamagedByCataclysmTitleLocKey;
+        tooltipDescription = _mostDamagedByCataclysmDescriptionLocKey;
+        break;
+    case Instigator_Enemy: {
+        TrackRunData* tr = TrackRunData::instance();
+        int archetype = 0, rank = 0;
+        float damage = 0;
+        EnemyLoadout loadout;
+        EnemyMappings* mappings = EnemyMappings::Instance();
+        if (!tr || !tr->IdentifyEnemyTypeWhichDamagedPlayerTheMost(archetype, rank, damage) || !mappings ||
+            !mappings->TryGetEnemyLoadout(archetype, loadout))
+            return 0;
+        portrait = loadout.PortraitIcon();
+        // the alpha spineapples have a portrait of their own
+        if (rank == 2 && (archetype - 0x3c < 2u || archetype == 0x3e)) portrait = _alphaSpineapplePortrait;
+        tooltipTitle = loadout.PlayerFacingNameLocKey();
+        tooltipDescription = _mostDamagedByEnemyDescriptionLocKey;
+        if (portrait.isNull()) CRAB_LOG("[EndResultsScreenUI] Missing Portrait icon for %d\n", archetype);
+        break;
+    }
+    default:
+        return 0;
+    }
+    return assets().load<Sprite>(portrait);
+}
+
+// the predator (what hurt the player most) and the prey (the enemy type the player hurt most)
+void EndResultsScreenUI::SetupPredatorAndPrey() {
+    LocalizedStringRef title, description;
+    Sprite* predator = FetchAssociatedSpriteForBiggestDamageToPlayer(title, description);
+    if (_mostDamagedByPortrait) {
+        if (predator) _mostDamagedByPortrait->ShowPortrait(predator, title, description);
+        else _mostDamagedByPortrait->HidePortrait();
+    }
+    TrackRunData* tr = TrackRunData::instance();
+    int archetype = 0, rank = 0;
+    float damage = 0;
+    EnemyLoadout loadout;
+    EnemyMappings* mappings = EnemyMappings::Instance();
+    if (tr && tr->IdentifyEnemyTypeMostDamagedByPlayer(archetype, rank, damage) && mappings && mappings->TryGetEnemyLoadout(archetype, loadout)) {
+        ObjRef portrait = loadout.PortraitIcon();
+        if (rank == 2 && (archetype - 0x3c < 2u || archetype == 0x3e)) portrait = _alphaSpineapplePortrait;
+        if (_mostDamagedEnemyPortrait) _mostDamagedEnemyPortrait->ShowPortrait(assets().load<Sprite>(portrait), loadout.PlayerFacingNameLocKey(),
+                                                                              _mostDamageDealtToEnemyDescriptionLocKey);
+        return;
+    }
+    if (_mostDamagedEnemyPortrait) _mostDamagedEnemyPortrait->HidePortrait();
+}
+
+// ======================================================================= DamageElementPortraitUI
+CRAB_DEFINE_COMPONENT(DamageElementPortraitUI, Component)
+CRAB_REGISTER_SCRIPT(DamageElementPortraitUI, "World.UI.EndResultsScreen.DamageElementPortraitUI")
+
+void DamageElementPortraitUI::load(LoadContext& ctx, const Node& d) {
+    static const Key kImg("_portraitImage"), kTip("_tooltip"), kTitle("_tooltipTitleLocKey"), kDesc("_tooltipDescriptionLocKey");
+    _portraitImage = ctx.get<Image>(d[kImg]);
+    _tooltip = ctx.get<Component>(d[kTip]);
+    _tooltipTitleLocKey.load(d[kTitle]);
+    _tooltipDescriptionLocKey.load(d[kDesc]);
+}
+
+void DamageElementPortraitUI::HideTooltip() {
+    if (_tooltip) _tooltip->gameObject()->setActive(false);     // GenericTooltip.Hide
+}
+
+void DamageElementPortraitUI::ShowPortrait(Sprite* portrait, const LocalizedStringRef& tooltipTitle, const LocalizedStringRef& tooltipDescription) {
+    _tooltipTitleLocKey = tooltipTitle;
+    _tooltipDescriptionLocKey = tooltipDescription;
+    HideTooltip();
+    if (_portraitImage) _portraitImage->setSprite(portrait);
+    gameObject()->setActive(true);
+}
+
+void DamageElementPortraitUI::HidePortrait() {
+    gameObject()->setActive(false);
+    HideTooltip();
 }
 
 void EndResultsScreenUI::FinaliseScreenReady() {

@@ -528,6 +528,7 @@ void RawImage::load(LoadContext& ctx, const Node& d) {
     Graphic::load(ctx, d);
     static const Key kTex("m_Texture"), kUV("m_UVRect");
     texture = assets().load<Texture>(d[kTex]);
+    if (!texture) renderTexture = d[kTex].asRef();
     uvRect = d[kUV].asRect();
 }
 
@@ -542,7 +543,8 @@ void RawImage::draw(SpriteBatch& b, const UIDrawState& st) {
     shaderFor(texture, sh, bm);
     const Rect& r = rt->rect();
     const Mat4& m = rt->localToWorld();
-    u32 base = b.reserve(4, 6, texture ? texture->handle() : INVALID_TEX, sh, bm);
+    TexHandle tex = texture ? texture->handle() : targetHandle ? (TexHandle)targetHandle : RenderSystem::get().renderTarget(renderTexture);
+    u32 base = b.reserve(4, 6, tex, sh, bm);
     float xs[4] = { r.x, r.xMax(), r.xMax(), r.x }, ys[4] = { r.y, r.y, r.yMax(), r.yMax() };
     float us[4] = { uvRect.x, uvRect.xMax(), uvRect.xMax(), uvRect.x }, vs[4] = { uvRect.y, uvRect.y, uvRect.yMax(), uvRect.yMax() };
     u32 col = c.toRGBA8();

@@ -24,6 +24,11 @@ struct PanelShortcuts {
     static void Unregister(IPanelShortcutsActions* user);
     // the user gets the callbacks and Close (B) was pressed this frame
     static bool ClosePressedFor(IPanelShortcutsActions* user);
+    // the user gets the callbacks (the last one registered)
+    static bool IsActiveUser(IPanelShortcutsActions* user);
+    // a PanelShortcuts action pressed this frame for the user: Close (B), MoreInformation (Y), PreviousPage (LB),
+    // NextPage (RB) (the gamepad bindings of UIDefaultInputActions)
+    static bool PressedFor(IPanelShortcutsActions* user, const char* action);
 };
 
 // an answer's Action: a component's method

@@ -698,6 +698,8 @@ def main():
             of = t.full[:len(t.full) - (len(t.name) - len(t.outer))]
             tt = by_full.get(of, t)
         for key, why in waivers:
+            if key.startswith('*.') and key[2:] == name:
+                return why
             if '.' in key and key.rsplit('.', 1)[1] == name and \
                     (tt.full == key.rsplit('.', 1)[0] or tt.short == key.rsplit('.', 1)[0]):
                 return why

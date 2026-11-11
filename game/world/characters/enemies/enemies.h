@@ -55,6 +55,8 @@ public:
     bool TryGetRank(int rank, int shinyStateToPrefer, ObjRef& enemyCharacter) const;
     // the name the player sees (the boss bar)
     LocalizedStringRef PlayerFacingNameLocKey() const;
+    // the enemy's portrait (the end screen's predator and prey)
+    ObjRef PortraitIcon() const;
 private:
     Node m_data;
 };

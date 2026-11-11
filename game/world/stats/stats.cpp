@@ -13,6 +13,22 @@ static bool approx_eq(float a, float b) {
     return d < crab_max(m, 1.1e-44f * 8.0f);
 }
 
+// FlatIntStatValue: the whole number; SummedPercentageStatValue: Mathf.RoundToInt(value * 100) and "%"; FlatStatValue and
+// HybridStatValue: value.ToString("0.#")
+std::string AStatValue::GetStatText() const {
+    char buf[32];
+    switch (m_type) {
+    case EStatValueType_Int:
+        snprintf(buf, sizeof(buf), "%d", intValue());
+        return buf;
+    case EStatValueType_Percentage:
+        snprintf(buf, sizeof(buf), "%d%%", (int)floorf(floatValue() * 100.0f + 0.5f));
+        return buf;
+    default:
+        return csharp_format_number(floatValue(), 1);
+    }
+}
+
 float AStatValue::scaleDelta(float delta) const {
     return multiplierModifier ? delta * multiplierModifier->floatValue() : delta;
 }

@@ -1112,6 +1112,11 @@ bool EnemyLoadout::CanSpawnInTerrain(int terrainType) const {
     return false;
 }
 
+ObjRef EnemyLoadout::PortraitIcon() const {
+    static const Key kPortrait("_portraitIcon");
+    return m_data[kPortrait].asRef();
+}
+
 LocalizedStringRef EnemyLoadout::PlayerFacingNameLocKey() const {
     static const Key kName("_playerFacingNameLocKey");
     LocalizedStringRef r;

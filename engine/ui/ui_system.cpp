@@ -2,6 +2,7 @@
 #include "ui_layout.h"
 #include "ui_select.h"
 #include "ui_text.h"
+#include "ui_line_renderer.h"
 #include "localization.h"
 #include "../scene/world.h"
 #include <algorithm>
@@ -285,6 +286,7 @@ void register_ui_components() {
     ComponentRegistry::add("UnityEngine.UI.CanvasScaler", &component_factory<CanvasScaler>);
     ComponentRegistry::add("UnityEngine.UI.Image", &component_factory<Image>);
     ComponentRegistry::add("UnityEngine.UI.RawImage", &component_factory<RawImage>);
+    ComponentRegistry::add("UnityEngine.UI.Extensions.UILineRenderer", &component_factory<UILineRenderer>);
     ComponentRegistry::add("UnityEngine.UI.Mask", &component_factory<Mask>);
     ComponentRegistry::add("UnityEngine.UI.RectMask2D", &component_factory<RectMask2D>);
     ComponentRegistry::add("UnityEngine.UI.LayoutElement", &component_factory<LayoutElement>);

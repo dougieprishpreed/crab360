@@ -107,6 +107,10 @@ struct WorldEvents {
     static Event0 GameplayEnded;
     // WorldGuiManager: pause (or character / codex) screen opened; all of them closed
     static Event0 EitherPauseOrCharacterOrCodexScreenOpened;
+    // WorldGuiManager.SetCharacterScreen
+    static Event0 BeforeCharacterScreenOpened;
+    static Event0 CharacterScreenOpened;
+    static Event0 CharacterScreenClosed;
     static Event0 PauseAndCharacterAndCodexScreensClosed;
     // GameInput: the device used for input changed (EGameDevice; the 360 only has the gamepad)
     static Event1<int> OnGameDeviceChanged;

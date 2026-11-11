@@ -1,0 +1,18 @@
+# Character screen (crab360 <GameData> --headless --script tests/scripts/character_screen.txt)
+# title -> new run -> a few evolutions (the first card each time) -> View opens the character screen: the player's level,
+# the affinity star, the stats and the evolutions; RB pages the evolutions, B closes it.
+70 tap A
+170 tap A
+400 xp 25
+800 tap A
+900 xp 40
+1300 tap A
+1400 shot character_screen_00_before.png
+1410 tap BACK
+1460 shot character_screen_01_open.png
+1470 tap RB
+1500 shot character_screen_02_next_page.png
+1510 tap B
+1560 shot character_screen_03_closed.png
+1570 log
+1580 quit

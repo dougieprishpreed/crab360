@@ -26,6 +26,25 @@ private:
     GameObject* _bestImageRoot;
 };
 
+// World.UI.EndResultsScreen.DamageElementPortraitUI: the predator's (what hurt the player most) or the prey's (the enemy
+// the player hurt most) portrait.  C#-ok: the tooltip (EXTERN_TryShowTooltip / EXTERN_TryHideTooltip, OnPointerEnter /
+// OnPointerExit: only the mouse hover shows it)
+class DamageElementPortraitUI : public Component {
+    CRAB_DECLARE_COMPONENT(DamageElementPortraitUI)
+public:
+    DamageElementPortraitUI() : _portraitImage(0), _tooltip(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onEnable() { HideTooltip(); }
+    void onDisable() { HideTooltip(); }
+    void ShowPortrait(Sprite* portrait, const LocalizedStringRef& tooltipTitle, const LocalizedStringRef& tooltipDescription);
+    void HidePortrait();
+private:
+    void HideTooltip();
+    Image* _portraitImage;
+    Component* _tooltip;
+    LocalizedStringRef _tooltipTitleLocKey, _tooltipDescriptionLocKey;
+};
+
 // World.UI.EndResultsScreen.EndResultsScreenUI
 class EndResultsScreenUI : public Component {
     CRAB_DECLARE_COMPONENT(EndResultsScreenUI)
@@ -47,6 +66,12 @@ private:
     void SetupStats();
     void SetupDeathSpecificInfo();
     void SetupWinSpecificInfo(bool hasBeatenEndlessBestTime);
+    // EHighestDamageInstigator: what hurt the player most (its damage in damage)
+    enum { Instigator_None = 0, Instigator_Self_Attacks = 1, Instigator_Self_Mushrooms = 2, Instigator_Terrain_Sand = 3, Instigator_Terrain_Snow = 4,
+           Instigator_Enemy = 5, Instigator_Cataclysm = 6 };
+    int GetHighestDamageInstigator(float& damage) const;
+    Sprite* FetchAssociatedSpriteForBiggestDamageToPlayer(LocalizedStringRef& tooltipTitle, LocalizedStringRef& tooltipDescription);
+    void SetupPredatorAndPrey();
     Component* _levelSelector;
     bool _isDeathScreen;
     GameObject* _mainContentRoot;
@@ -56,8 +81,16 @@ private:
     LocalizeStringEvent* _winInfoLocHandler;
     LocalizedStringRef _explorationModeWinLocKey, _nonFinalDifficultyWinLocKey, _finalDifficultyWinLocKey, _nonFinalChallengeWinLocKey,
         _finalChallengeWinLocKey, _readyForNextEndlessLocKey, _endEndlessPersonalBestLocKey, _endEndlessNotPersonalBestLocKey;
-    Component* _mostDamagedByPortrait;
-    Component* _mostDamagedEnemyPortrait;
+    DamageElementPortraitUI* _mostDamagedByPortrait;
+    DamageElementPortraitUI* _mostDamagedEnemyPortrait;
+    ObjRef _selfDamageAsOwnPredatorPortrait, _mushroomDamageAsOwnPredatorPortrait, _cataclysmDamageAsPredatorPortrait, _terrainDamageSandPredatorPortrait,
+        _terrainDamageSnowPredatorPortrait, _alphaSpineapplePortrait;
+    LocalizedStringRef _mostDamagedBySelfTitleLocKey, _mostDamagedBySelfDescriptionLocKey, _mostDamagedByMushroomsTitleLocKey,
+        _mostDamagedByMushroomsDescriptionLocKey, _mostDamagedByCataclysmTitleLocKey, _mostDamagedByCataclysmDescriptionLocKey, _mostDamagedByHeatTitleLocKey,
+        _mostDamagedByHeatDescriptionLocKey, _mostDamagedByColdTitleLocKey, _mostDamagedByColdDescriptionLocKey, _mostDamagedByEnemyDescriptionLocKey,
+        _mostDamageDealtToEnemyDescriptionLocKey;
+    int _highestDamageInstigator;
+    float _highestDamageReceived;
     Component* _playerVisualRenderer;
     EndScreenStatInfo* _challengeNameStatInfo;
     EndScreenStatInfo* _difficultyStatInfo;

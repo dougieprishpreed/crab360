@@ -30,6 +30,18 @@ bool PanelShortcuts::ClosePressedFor(IPanelShortcutsActions* user) {
     return !v.empty() && v.back() == user && ui_pad_pressed(PAD_B);
 }
 
+bool PanelShortcuts::IsActiveUser(IPanelShortcutsActions* user) {
+    std::vector<IPanelShortcutsActions*>& v = panel_users();
+    return !v.empty() && v.back() == user;
+}
+
+bool PanelShortcuts::PressedFor(IPanelShortcutsActions* user, const char* action) {
+    if (!IsActiveUser(user)) return false;
+    u32 button = !strcmp(action, "Close") ? PAD_B : !strcmp(action, "MoreInformation") ? PAD_Y : !strcmp(action, "PreviousPage") ? PAD_LB
+                 : !strcmp(action, "NextPage") ? PAD_RB : 0;
+    return button && ui_pad_pressed(button);
+}
+
 // ======================================================================= GenericPopupUI
 void GenericPopupUI::load(LoadContext& ctx, const Node& d) {
     static const Key kCloseLoc("_closeButtonLocKey"), kClose("_closeButton"), kQ("_questionLocHandler"), kB1("_button1"), kA1("_answerButton1LocHandler"),

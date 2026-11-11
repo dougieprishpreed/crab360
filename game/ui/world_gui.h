@@ -47,6 +47,7 @@ public:
     void SetPauseScreen(bool state);
     void ClosePauseScreen() { SetPauseScreen(false); }
     void SetCharacterScreen(bool state);
+    void CloseCharacterScreen() { SetCharacterScreen(false); }
     void HideEndResultsScreens();
     // IGuiManager
     void ShowDeathScreen();

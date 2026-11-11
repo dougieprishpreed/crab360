@@ -113,10 +113,8 @@ void WorldGuiManager::continueAwake() {
     IGuiManager::Instance = this;
     Initialization();
     ui_install_feedback_hooks();
-    // PENDING CharacterScreenUI, CodexManager, GeneticsManagerUI and the input rebinding panel hide themselves once
-    // ported; the pause and settings screens start hidden
-    ui_show(PauseScreen, false);
-    ui_show(CharacterScreen, false);
+    // PENDING CodexManager, GeneticsManagerUI and the input rebinding panel hide themselves once ported; the settings
+    // screen starts hidden.  Start hides the pause and character screens (SetPauseScreen / SetCharacterScreen)
     ui_show(SettingsScreen, false);
     ui_show(_codexScreen, false);
     ui_show(_rebindingPanel, false);
@@ -134,6 +132,8 @@ void WorldGuiManager::Initialization() {
 }
 
 void WorldGuiManager::start() {
+    SetPauseScreen(false);
+    SetCharacterScreen(false);
     HideEndResultsScreens();
     if (TimeManager* tm = TimeManager::instance()) {
         tm->SecondTicked.add<WorldGuiManager, &WorldGuiManager::OnTimeUpdated>(this);
@@ -179,8 +179,23 @@ void WorldGuiManager::SetPauseScreen(bool state) {
     // C#-ok: PauseScreenOpened, PauseScreenClosed (no listener in the ported game), EventSystem.sendNavigationEvents
 }
 
-// PENDING the character screen (CharacterScreenUI: the run's stats and evolutions)
-void WorldGuiManager::SetCharacterScreen(bool state) { (void)state; }
+// the character screen; opening it closes the pause and settings screens.  C#-ok: EventSystem.sendNavigationEvents (the
+// port's EventSystem navigates whenever a screen has a selection)
+void WorldGuiManager::SetCharacterScreen(bool state) {
+    if (!CharacterScreen) return;
+    if (CharacterScreen->activeInHierarchy() == state) CRAB_LOG("[WorldGuiManager] Tried setting Character screen state to same state it already is\n");
+    if (state) WorldEvents::BeforeCharacterScreenOpened.invoke();
+    CharacterScreen->setActive(state);
+    if (state) {
+        WorldEvents::CharacterScreenOpened.invoke();
+        if (!IsShowingPauseScreen()) WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened.invoke();
+        if (PauseScreen) PauseScreen->setActive(false);
+        if (SettingsScreen) SettingsScreen->setActive(false);
+    } else {
+        WorldEvents::CharacterScreenClosed.invoke();
+        if (!IsShowingPauseScreen()) WorldEvents::PauseAndCharacterAndCodexScreensClosed.invoke();
+    }
+}
 
 void WorldGuiManager::HideEndResultsScreens() {
     if (EndResultsScreenUI* s = _deathScreen.get()) s->Hide();

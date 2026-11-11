@@ -200,11 +200,14 @@ private:
 class RawImage : public Graphic {
     CRAB_DECLARE_COMPONENT(RawImage)
 public:
-    RawImage() : texture(0), uvRect(0, 0, 1, 1) {}
+    RawImage() : texture(0), uvRect(0, 0, 1, 1), targetHandle(0) {}
     void load(LoadContext& ctx, const Node& d);
     void draw(SpriteBatch& b, const UIDrawState& st);
     Texture* texture;
     Rect uvRect;
+    // a RenderTexture shown (a camera's target): the asset's target, or targetHandle when set (a temporary one)
+    ObjRef renderTexture;
+    u32 targetHandle;
 };
 
 class Mask : public Component {

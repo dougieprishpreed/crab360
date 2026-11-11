@@ -46,6 +46,8 @@ public:
     virtual void copyFrom(const AStatValue& o) = 0;     // value + ranges (Clone)
     virtual void forceToValue(const AStatValue& o) = 0; // runtime values only (fires OnChanged)
     virtual float normalizedMaxAllowedValue() const = 0;
+    // AStatValue.ToString / GetStatText: the value as the character screen shows it
+    std::string GetStatText() const;
     void enableEnforcingRangeLimits() { shouldEnforceRangeLimits = true; doEnableEnforcingRangeLimits(); }
     void setMultiplier(SummedPercentageStatValue* m) { multiplierModifier = m; }
     // Adds a delta in the "natural" unit of the stat (flat value or percentage)

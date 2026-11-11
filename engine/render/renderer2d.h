@@ -129,6 +129,7 @@ public:
     int clearFlags;
     bool rendersToTexture;
     ObjRef targetTexture;      // a RenderTexture (RenderSystem::renderTarget)
+    TexHandle targetHandle;    // a temporary target in place of the asset's (RenderTexture.GetTemporary: its size)
     Rect viewport;     // normalized
     Mat4 viewProj(float aspect) const;
     Vec2 screenToWorld(const Vec2& screenPx, int sw, int sh) const;
@@ -159,6 +160,9 @@ public:
     void removeCameraPost(CameraPostFn f, void* owner);
     // the RHI target of a RenderTexture asset (made on first use, its m_Width x m_Height)
     TexHandle renderTarget(const ObjRef& renderTexture);
+    // RenderTexture.GetTemporary / ReleaseTemporary: a target of the asset's size of its own
+    TexHandle getTemporaryTarget(const ObjRef& descriptorFrom);
+    void releaseTemporaryTarget(TexHandle t);
 private:
     RenderSystem() : m_seq(0), m_visible(0), m_overlay(0), m_current(0) {}
     void drawCamera(Camera* cam, float aspect);
