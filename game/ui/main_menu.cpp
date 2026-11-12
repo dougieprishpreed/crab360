@@ -1,6 +1,7 @@
 // Main menu (level6): MainMenuScreenUI (main_menu.h) and a reduced settings panel (volumes + language).
 #include "main_menu.h"
 #include "difficulty_selector.h"
+#include "challenges_ui.h"
 #include "tooltips.h"
 #include "shortcut_hint.h"
 #include "../flow/game_flow.h"
@@ -99,7 +100,7 @@ void MainMenuScreenUI::load(LoadContext& ctx, const Node& d) {
         if (Component* c = ctx.get<Component>(d[kPcOnly[i]])) m_pcOnly.push_back(c->gameObject());
     _quitPopupRoot = ctx.gameObject(d[kQuitPopup]);
     _settingsPanel = ctx.get<SettingsPanel>(d[kPanel]);
-    _challengesSelectionScreenUI = ctx.get<Component>(d[kChallengesScreen]);
+    _challengesSelectionScreenUI = ctx.get<ChallengesSelectionScreenUI>(d[kChallengesScreen]);
     _codexManager = ctx.get<Component>(d[kCodexManager]);
     _codexOpeningSfxEvent.load(d[kCodexSfx]);
     _difficultySelectorScreenUI = ctx.get<DifficultySelectorScreenUI>(d[kSelector]);
@@ -296,11 +297,11 @@ void MainMenuScreenUI::TransitionToMainMenu() {
     if (_startRunButton) EventSystem::get().setSelectedGameObject(_startRunButton->gameObject());
 }
 
-// PENDING challenges screens: ChallengesSelectionScreenUI.PrepareToShow
 void MainMenuScreenUI::TransitionToChallenges(bool isInstant) {
     if (!isInstant && _currentState == MainMenuState_MainMenu && _transitionMainMenuToChallengesSfx.valid())
         _transitionMainMenuToChallengesSfx.post(gameObject());
     if (!_challengesSelectionScreenUI) return;
+    _challengesSelectionScreenUI->PrepareToShow();
     TransitionToMenuState(MainMenuState_Challenges);
     if (isInstant && _menuAnimator) _menuAnimator->play("Challenges_Idle");
 }

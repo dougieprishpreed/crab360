@@ -505,7 +505,7 @@ EventSystem& EventSystem::get() {
 
 EventSystem::EventSystem()
     : inputEnabled(true), padOverride(0), forceAutoNavigation(true), autoSelect(true), injectMoveX(0), injectMoveY(0), injectSubmit(false),
-      injectCancel(false), m_repeatTimer(0), m_lastDir(-1), m_prevButtons(0) {}
+      injectCancel(false), suppressSubmit(false), m_repeatTimer(0), m_lastDir(-1), m_prevButtons(0) {}
 
 void EventSystem::registerSelectable(Selectable* s) {
     for (u32 i = 0; i < m_all.size(); ++i)
@@ -619,7 +619,8 @@ void EventSystem::update(float dt) {
         if (m_repeatTimer <= 0) { m_repeatTimer = 0.12f; move(dx, dy); }
     }
     if (injectMoveX || injectMoveY) { move(injectMoveX, injectMoveY); injectMoveX = injectMoveY = 0; }
-    if (sub || injectSubmit) { injectSubmit = false; submit(); }
+    if ((sub || injectSubmit) && !suppressSubmit) submit();
+    injectSubmit = suppressSubmit = false;
     if (can || injectCancel) { injectCancel = false; cancel(); }
 }
 

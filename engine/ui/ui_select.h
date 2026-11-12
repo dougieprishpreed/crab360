@@ -235,6 +235,8 @@ public:
     // Injected input (for tests / remapping): set before update(), consumed once
     int injectMoveX, injectMoveY;
     bool injectSubmit, injectCancel;
+    // this frame's submit is skipped (a selection the game moved during the same press: a popup that just opened)
+    bool suppressSubmit;
     // Global cancel listeners (screens that close on B)
     UIEvent onCancel;
     // last activated selectable (debug / tests)

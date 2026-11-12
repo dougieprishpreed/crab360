@@ -77,6 +77,11 @@ private:
     void OnButton3Clicked() { OnButtonClicked(_onAnswer3Clicked); }
     void OnButtonClicked(PopupAction action);
     void ClearReferences();
+    // port: the game's (virtual) mouse moves onto a popup's answers; the console's selection does: the first answer is
+    // selected while it shows, the selection goes back when it closes
+    void SelectFirstAnswer();
+    void RestoreSelection();
+    Ref<GameObject> m_previousSelected;
     LocalizedStringRef _closeButtonLocKey;
     Button* _closeButton;
     LocalizeStringEvent* _questionLocHandler;

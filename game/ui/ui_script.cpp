@@ -322,6 +322,40 @@ bool ui_script_pre_frame(int frame) {
             WorldGuiManager* gui = WorldGuiManager::instance();
             bool ok = gui && gui->TryStartWinFlow(c.args.size() >= 1 && c.args[0] == "kills" ? RunEndReason_WonByKillingBoss : RunEndReason_WonBySurviving);
             CRAB_LOG("script[%d]: win %s\n", frame, ok ? "started" : "refused");
+        } else if (c.cmd == "uiinfo" && c.args.size() == 1) {
+            // uiinfo <GameObject name>: every object of that name - active, its rect (world space) and its text
+            std::vector<GameObject*> all, stack;
+            for (u32 i = 0; i < world().rootCount(); ++i) stack.push_back(world().rootAt(i));
+            while (!stack.empty()) {
+                GameObject* g = stack.back();
+                stack.pop_back();
+                if (g->name() == c.args[0]) all.push_back(g);
+                for (u32 k = 0; k < g->transform()->childCount(); ++k) stack.push_back(g->transform()->child(k)->gameObject());
+            }
+            for (u32 i = 0; i < all.size(); ++i) {
+                GameObject* go = all[i];
+                Transform* t = go->transform();
+                Rect r = t && t->isRectTransform() ? ui_current_rect(static_cast<RectTransform*>(t)) : Rect();
+                TextMeshProUGUI* tmp = go->getComponent<TextMeshProUGUI>();
+                CRAB_LOG("script[%d]: uiinfo %s #%u active %d rect (%.1f %.1f %.1f %.1f) text '%s' enabled %d\n", frame, c.args[0].c_str(), i,
+                         go->activeInHierarchy() ? 1 : 0, r.x, r.y, r.w, r.h, tmp ? tmp->text().c_str() : "-", tmp ? (tmp->enabled() ? 1 : 0) : -1);
+            }
+        } else if (c.cmd == "reenable" && c.args.size() == 1) {
+            // reenable <GameObject name>: off and on again (a screen re-reads the save as it opens)
+            GameObject* go = world().find(c.args[0].c_str());
+            if (go) {
+                go->setActive(false);
+                go->setActive(true);
+            }
+            CRAB_LOG("script[%d]: reenable %s%s\n", frame, c.args[0].c_str(), go ? "" : " (not found)");
+        } else if (c.cmd == "unlock" && c.args.size() == 1 && c.args[0] == "challenges") {
+            // unlock challenges: the main menu's challenges page (a regular win above pressure 1 opens it)
+            SaveManager::Instance().CurrentCoreSaveData.HasUnlockedChallenges = true;
+            CRAB_LOG("script[%d]: unlock challenges\n", frame);
+        } else if (c.cmd == "beaten" && c.args.size() == 1) {
+            // beaten <difficulty>: the highest pressure level beaten
+            if (DifficultiesRuntimeManager* drm = DifficultiesRuntimeManager::instance()) drm->SetHighestBeatenDifficulty(NullableInt(atoi(c.args[0].c_str())));
+            CRAB_LOG("script[%d]: highest beaten pressure %s\n", frame, c.args[0].c_str());
         } else if (c.cmd == "unlock" && c.args.size() >= 2) {
             // unlock genetic|difficulty|challenge|achievement <id>: the unlock's saved progress set to what it needs
             int id = atoi(c.args[1].c_str());

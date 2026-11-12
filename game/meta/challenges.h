@@ -102,6 +102,8 @@ public:
     static bool IsChallengeTierUnlocked(int challenge);
     // the run's challenge logic (C#: GetData(challenge)._runtimeLogicPrefab, whose data is the same)
     AChallengeRuntimeLogic* CurrentChallengeRuntimeLogic() const { return _currentChallengeRuntimeLogic; }
+    // C#: get_FutureContentChallenge (the info holder's box for the tree's coming challenges)
+    const ChallengeUnlockableInfoEntry* FutureContentChallenge() const { return &m_futureContentChallenge; }
 protected:
     void ContinueAwake();
     void ContinueOnDestroy();
@@ -117,6 +119,7 @@ private:
     void TryUnlockAchievements(int challenge);
     AChallengeRuntimeLogic* _currentChallengeRuntimeLogic;
     ObjRef _willBeEnabledInNearFutureSprite;
+    ChallengeUnlockableInfoEntry m_futureContentChallenge;
 };
 
 } // namespace crab

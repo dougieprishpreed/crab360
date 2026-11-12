@@ -1,0 +1,29 @@
+# Challenges page (crab360 <GameData> --headless --script tests/scripts/challenges_screen.txt)
+# challenges unlocked, pressure 4 beaten, two challenges unlocked -> main menu -> Challenges -> the tiers; the first
+# challenge's card, its back (Y), the next page (RB), back (LB) -> a challenge started from its box (the first time:
+# the explanation popup) -> the run in that challenge.
+50 unlock challenges
+51 beaten 4
+52 unlock challenge 1
+53 unlock challenge 16
+60 reenable MainMenuScreen
+70 tap A
+160 shot challenges_screen_01_menu.png
+170 tap DOWN
+200 shot challenges_screen_02_menu_down.png
+210 tap A
+330 shot challenges_screen_03_page.png
+335 log
+340 tap Y
+380 shot challenges_screen_04_back.png
+390 tap Y
+400 tap RB
+480 shot challenges_screen_05_next_page.png
+490 tap LB
+570 shot challenges_screen_06_first_page.png
+580 tap A
+640 shot challenges_screen_07_popup.png
+650 tap A
+900 shot challenges_screen_08_run.png
+905 log
+960 quit

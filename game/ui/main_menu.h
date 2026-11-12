@@ -89,7 +89,7 @@ private:
     std::vector<GameObject*> m_pcOnly;
     GameObject* _quitPopupRoot;
     SettingsPanel* _settingsPanel;
-    Component* _challengesSelectionScreenUI;     // PENDING challenges screens: ChallengesSelectionScreenUI
+    ChallengesSelectionScreenUI* _challengesSelectionScreenUI;
     Component* _codexManager;                    // PENDING codex: CodexManager
     AkEventRef _codexOpeningSfxEvent;
     DifficultySelectorScreenUI* _difficultySelectorScreenUI;

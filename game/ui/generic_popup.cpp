@@ -1,6 +1,7 @@
 #include "generic_popup.h"
 #include "../../engine/ui/ui_text.h"
 #include "../../engine/scene/world.h"
+#include "../../engine/ui/ui_select.h"
 #include <algorithm>
 
 namespace crab {
@@ -87,6 +88,7 @@ void GenericPopupUI::ShowGenericPopup1Answer(const LocalizedStringRef& questionL
     ui_show(_button3, false);
     ui_show(_closeButton, isCloseEnabled);
     gameObject()->setActive(true);
+    SelectFirstAnswer();
 }
 
 void GenericPopupUI::ShowGenericPopup2Answer(const LocalizedStringRef& questionLocKey, const LocalizedStringRef& answer1LocKey,
@@ -103,6 +105,7 @@ void GenericPopupUI::ShowGenericPopup2Answer(const LocalizedStringRef& questionL
     ui_show(_button3, false);
     ui_show(_closeButton, isCloseEnabled);
     gameObject()->setActive(true);
+    SelectFirstAnswer();
 }
 
 void GenericPopupUI::ShowGenericPopup3Answer(const LocalizedStringRef& questionLocKey, const LocalizedStringRef& answer1LocKey,
@@ -122,18 +125,38 @@ void GenericPopupUI::ShowGenericPopup3Answer(const LocalizedStringRef& questionL
     ui_show(_button3, true);
     ui_show(_closeButton, isCloseEnabled);
     gameObject()->setActive(true);
+    SelectFirstAnswer();
 }
 
 // the popup closes first, then the answer runs
 void GenericPopupUI::OnButtonClicked(PopupAction action) {
     ClearReferences();
     gameObject()->setActive(false);
+    RestoreSelection();
     action.invoke();
 }
 
 void GenericPopupUI::HidePopup() {
     ClearReferences();
     gameObject()->setActive(false);
+    RestoreSelection();
+}
+
+void GenericPopupUI::SelectFirstAnswer() {
+    Selectable* sel = EventSystem::get().selected();
+    GameObject* current = sel ? sel->gameObject() : 0;
+    bool onPopup = false;
+    for (Transform* t = current ? current->transform() : 0; t; t = t->parent())
+        if (t == transform()) onPopup = true;
+    if (!onPopup) m_previousSelected = current;
+    if (_button1 && _button1->gameObject()->activeInHierarchy()) EventSystem::get().setSelectedGameObject(_button1->gameObject());
+    EventSystem::get().suppressSubmit = true;      // (the press that opened it doesn't answer it)
+}
+
+void GenericPopupUI::RestoreSelection() {
+    GameObject* previous = m_previousSelected.get();
+    m_previousSelected.reset();
+    if (previous && previous->activeInHierarchy()) EventSystem::get().setSelectedGameObject(previous);
 }
 
 // Close closes the popup when its close button is offered

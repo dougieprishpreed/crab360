@@ -94,7 +94,10 @@ void ChallengeUnlockableInfoEntry::load(const Node& objectRoot, const Node& d) {
 // C#-ok: _futureContentChallenge, FutureContentChallenge (the holder's placeholder for the coming challenges: none on the console)
 void ChallengeRuntimeManager::load(LoadContext&, const Node& d) {
     static const Key kData("_data"), kSprite("_willBeEnabledInNearFutureSprite");
-    _data.load(assets().node(d[kData].asRef()));
+    Node holder = assets().node(d[kData].asRef());
+    _data.load(holder);
+    static const Key kFuture("_futureContentChallenge");
+    m_futureContentChallenge.load(holder, holder[kFuture]);
     _willBeEnabledInNearFutureSprite = d[kSprite].asRef();
 }
 
