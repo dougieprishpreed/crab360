@@ -1,10 +1,14 @@
-// Unlockables.Challenges: run modifiers picked before a run (EChallenge flags).  The selection screen and
-// ChallengeRuntimeManager's unlock bookkeeping live with the meta screens; gameplay code only asks which
-// challenges the current run uses.
+// Unlockables.Challenges: run modifiers unlocked tier by tier (the challenge tree); a challenge run plays at its tier's
+// pressure level with its runtime logic, and is beaten, then finalised (beaten with every genetic).
+//
+//   ChallengeTreeStructure        -> the tiers: their challenges, pressure level and linked achievement
+//   ChallengeUnlockableInfoEntry  -> a challenge's texts, bans and runtime logic prefab
+//   ChallengeRuntimeManager       -> unlocks, completion and finalisation; instantiates the run's challenge logic
+//   AChallengeRuntimeLogic        -> a challenge's run hooks (challenge_logics.cpp has the challenges)
 #ifndef CRAB_CHALLENGES_H
 #define CRAB_CHALLENGES_H
 
-#include "../../engine/core/base.h"
+#include "unlockables.h"
 
 namespace crab {
 
@@ -14,10 +18,86 @@ enum EChallenge {
     Challenge_Frenzy = 512, Challenge_BossRush = 1024, Challenge_EvenOdds = 2048
 };
 
-struct ChallengeRuntimeManager {
-    static u32 s_activeChallenges;          // EChallenge flags of the current run
-    static bool IsInChallenge(int challenge) { return (s_activeChallenges & (u32)challenge) != 0; }
-    static bool IsInChallengeRun() { return s_activeChallenges != 0; }
+// Unlockables.Challenges.ChallengeTreeStructure (GlobalGameDataHolder._challengeTreeStructure)
+struct ChallengeTreeStructure {
+    struct TierStructure {
+        int _tierLinkedAchievement;     // EAchievement
+        int _pressureLevelDifficulty;   // EDifficulty
+        std::vector<int> _challenges;
+    };
+    std::vector<TierStructure> _tiers;
+    static const ChallengeTreeStructure* Instance();
+    bool TryGetTierIndexAssociatedToChallenge(int challenge, int& tierIndex) const;
+    bool TryGetTierAssociatedToChallenge(int challenge, const TierStructure*& tier) const;
+};
+
+// Unlockables.Challenges.ChallengeUnlockableInfoEntry
+struct ChallengeUnlockableInfoEntry : AUnlockableInfoEntry {
+    LocalizedStringRef _extraDetailsLocKey;
+    std::vector<LocalizedStringRef> _bannedEvolutionDetailsLocKeys, _bannedGeneticsDetailsLocKeys;
+    int _perceivedDifficulty;           // EChallengePerceivedDifficulty
+    std::vector<int> _bannedEvolutions, _bannedSpecialisations, _bannedGenetics, _bannedPois;
+    bool _isHiddenInCurrentBuild;
+    ObjRef _runtimeLogicPrefab;
+    ChallengeUnlockableInfoEntry() : _perceivedDifficulty(0), _isHiddenInCurrentBuild(false) {}
+    void load(const Node& objectRoot, const Node& d);
+};
+
+// Unlockables.Challenges.AChallengeRuntimeLogic
+class AChallengeRuntimeLogic : public Component {
+    CRAB_DECLARE_COMPONENT(AChallengeRuntimeLogic)
+public:
+    virtual void TriggerOnBeforePlayerSpawned() {}
+    virtual void TriggerOnBeforeMapSetupStarted() {}
+    virtual void TriggerOnGameReady() {}
+    virtual void TriggerOnGameEnded() {}
+};
+
+// Unlockables.Challenges.ChallengeRuntimeManager
+class ChallengeRuntimeManager : public AUnlockableRuntimeManager<ChallengeRuntimeManager, ChallengeUnlockableInfoEntry, ChallengeSavableData> {
+    CRAB_DECLARE_COMPONENT(ChallengeRuntimeManager)
+public:
+    ChallengeRuntimeManager() : _currentChallengeRuntimeLogic(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    // the run's challenge (RuntimeDataManager.RunData.Challenge)
+    static bool IsInChallengeRun();
+    static bool IsInChallenge(int challenge);
+    bool AreChallengesUnlocked() const;
+    bool IsSpecialisationBanned(int specializationAbilityId) const;
+    PersonalRunRecords* FetchOrCreatePersonalRunRecords(int challenge);
+    bool HasFinalisedAllChallenges(int& numFinalised, int& numAvailable) const;
+    bool AreAllChallengersUnlocked() const;
+    // the challenges of the tree, in tier order
+    int GetAvailableChallenges(std::vector<int>& availableChallenges) const;
+    bool IsHiddenInCurrentBuild(int challenge) const;
+    bool IsCompleted(int challenge) const;
+    bool IsFinalised(int challenge) const;
+    int GetNumTimesBeatenChallenge(int challenge) const;
+    PersonalRunRecords* FetchChallengePersonalBestRecords(int challenge);
+    bool HasBeatenChallengeWithGenetic(int challenge, int genetic) const;
+    const std::vector<int>* GetBannedGenetics(int challenge) const;
+    const std::vector<int>* GetBannedEvolutions(int challenge) const;
+    const std::vector<int>* GetBannedSpecialisations(int challenge) const;
+    const std::vector<int>* GetBannedPois(int challenge) const;
+    NullableInt GetPressureLevelDifficultyAssociatedWithChallenge(int challenge) const;
+    // UnlockedChallenge_UnlockableRequirement: the first tier with the challenges unlocked; a later one once a challenge
+    // of the tier before is completed and unlocked, or once the tier's pressure level is beaten
+    static bool IsChallengeTierUnlocked(int challenge);
+protected:
+    void ContinueAwake();
+    void ContinueOnDestroy();
+    bool IsSupportedTypeToSave(int type) const { return type != 0; }
+    std::vector<ChallengeSavableData>& GetSaveDataListRef(CoreSaveDataSnapshot& saveData) { return saveData.UnlockableChallengesProgress; }
+private:
+    void OnBeforePlayerSpawned();
+    void OnBeforeMapSetupStarted();
+    void OnGameReady();
+    void OnGameplayEnded();
+    void OnPlayerWon(int runEndReason);
+    void CheckForChallengeFinalised(int challenge);
+    void TryUnlockAchievements(int challenge);
+    AChallengeRuntimeLogic* _currentChallengeRuntimeLogic;
+    ObjRef _willBeEnabledInNearFutureSprite;
 };
 
 } // namespace crab

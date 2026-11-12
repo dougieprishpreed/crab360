@@ -1,0 +1,9 @@
+# Meta progression (crab360 <GameData> --headless --script tests/scripts/meta_progress.txt)
+# title -> new run -> the unlock state, a win (counters, codex, pressure 2 unlocked, the end screen), the state again.
+70 tap A
+170 tap A
+520 meta
+560 win
+700 meta
+720 shot meta_progress_01_win.png
+760 quit

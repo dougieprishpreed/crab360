@@ -6,6 +6,9 @@
 #include "bosses/final_boss_cataclysm.h"
 #include "../tde/tde.h"
 #include "../../engine/scene/world.h"
+#include "../meta/runtime_data.h"
+#include "evolutions/evolution.h"
+#include "time/time_manager.h"
 
 namespace crab {
 
@@ -32,7 +35,9 @@ float EnemiesData::GetTotalAggregatedDamageToPlayer() const {
 
 TrackRunData::TrackRunData()
     : _terrainDamageSand(0), _terrainDamageSnow(0), _cataclysmDamage(0), _numPointOfInterestsInteractedWith(0), _numCollectedMutagenPoints(0),
-      m_runEndReason(RunEndReason_None), m_bound(false) {}
+      m_runEndReason(RunEndReason_None), m_bound(false), _hasRecordedEvent(false) {}
+
+void TrackRunData::continueAwake() { SaveManager::Instance().RegisterSaveDataUser(this); }
 
 void TrackRunData::start() {
     WorldEvents::PlayerSpawned.add<TrackRunData, &TrackRunData::OnPlayerSpawnedOrSwapped>(this);
@@ -48,6 +53,7 @@ void TrackRunData::start() {
 }
 
 void TrackRunData::continueOnDestroy() {
+    SaveManager::Instance().UnregisterSaveDataUser(this);
     if (!m_bound) return;
     m_bound = false;
     WorldEvents::PlayerSpawned.remove<TrackRunData, &TrackRunData::OnPlayerSpawnedOrSwapped>(this);
@@ -79,8 +85,106 @@ void TrackRunData::OnTerrainDamage(int terrainType, Health* healthAffected, floa
     if (terrainType == TerrainType_Snow) _terrainDamageSnow += damage;
 }
 
-void TrackRunData::OnPlayerDeath(int reason) { m_runEndReason = reason; }
-void TrackRunData::OnPlayerWon(int winReason) { m_runEndReason = winReason; }
+// the first run's end opens the codex (with the starting attack and dash in it)
+void TrackRunData::UnlockCodexAtFirstRunEnd() {
+    SaveManager& save = SaveManager::Instance();
+    CoreSaveDataSnapshot& core = save.CurrentCoreSaveData;
+    if (core.HasUnlockedCodex) return;
+    core.HasUnlockedCodex = true;
+    core.NewContentNotifications_.CodexMainMenu = true;
+    save.CurrentCodexSaveData.MarkEvolutionSeen(100);
+    save.CurrentCodexSaveData.MarkEvolutionSeen(400);
+}
+
+void TrackRunData::OnPlayerDeath(int reason) {
+    m_runEndReason = RunEndReason_Died;
+    (void)reason;
+    RecordRunEndedEvent();
+    UnlockCodexAtFirstRunEnd();
+}
+
+// a win counts for the codex: the genetics, the evolutions owned and their specialisations
+void TrackRunData::OnPlayerWon(int winReason) {
+    m_runEndReason = winReason;
+    RecordRunEndedEvent();
+    UnlockCodexAtFirstRunEnd();
+    CodexSaveDataSnapshot& codex = SaveManager::Instance().CurrentCodexSaveData;
+    const RunData& run = RuntimeDataManager::Run();
+    codex.MarkWonWithGenetic(run.Genetic_1, winReason);
+    if (run.Genetic_2.hasValue) codex.MarkWonWithGenetic(run.Genetic_2.value, winReason);
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
+    if (!eh || (winReason != RunEndReason_WonByKillingBoss && winReason != RunEndReason_WonBySurviving)) return;
+    const std::vector<AEvolutionAbility*>& abilities = eh->UnlockedAbilities();
+    for (u32 i = 0; i < abilities.size(); ++i) {
+        AEvolutionAbility* a = abilities[i];
+        if (!a) continue;
+        int rarity = 0;
+        if (!eh->TryGetRarityForAbility(a->EvolutionAbilityId(), rarity)) continue;
+        codex.MarkWonWithEvolution(a->EvolutionAbilityId(), winReason);
+        if (a->SpecializationAbilityId() != 0) codex.MarkWonWithSpecialization(a->SpecializationAbilityId(), winReason);
+    }
+}
+
+// the mode's win streak (C#-ok: RunEndedEvent, AnalyticsService: analytics)
+void TrackRunData::RecordRunEndedEvent() {
+    if (_hasRecordedEvent) return;
+    const RunData& run = RuntimeDataManager::Run();
+    RuntimeDataManager* rdm = RuntimeDataManager::instance();
+    PersonalRunRecords* records = rdm ? rdm->FetchOrCreatePersonalRunRecords(run.Difficulty, run.Challenge) : 0;
+    if (!records) return;
+    bool won = m_runEndReason == RunEndReason_WonByKillingBoss || m_runEndReason == RunEndReason_WonBySurviving;
+    records->ConsecutiveWins = won ? records->ConsecutiveWins + 1 : 0;
+    if (records->MaxConsecutiveWins < records->ConsecutiveWins) records->MaxConsecutiveWins = records->ConsecutiveWins;
+    _hasRecordedEvent = true;
+}
+
+void TrackRunData::PrepareSaveData(CoreSaveDataSnapshot& saveDataSnapshot) {
+    if (!PlayerCharacter::IsSpawned()) return;
+    const RunData& run = RuntimeDataManager::Run();
+    RuntimeDataManager* rdm = RuntimeDataManager::instance();
+    if (!rdm) return;
+    UpdateRunRecords(saveDataSnapshot, rdm->FetchOrCreatePersonalRunRecords(run.Difficulty, run.Challenge));
+    if (run.Challenge == 0) UpdateRunRecords(saveDataSnapshot, rdm->FetchOrCreateDifficultySpecificPersonalRunRecords(run.Difficulty));
+}
+
+// the run's bests: level, a boss win's time and damage taken, mutagen, kills, damage dealt, POIs, the endless reach
+void TrackRunData::UpdateRunRecords(CoreSaveDataSnapshot& saveDataSnapshot, PersonalRunRecords* runRecords) {
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    if (!runRecords || !p) return;
+    EvolutionHandler* eh = p->evolutionHandler();
+    int level = eh ? eh->EvolutionLevel : 0;
+    if (runRecords->HighestPlayerLevelAchieved < level) runRecords->HighestPlayerLevelAchieved = level;
+    TimeManager* tm = TimeManager::instance();
+    bool endless = tm && tm->IsInEndlessMode();
+    if (m_runEndReason == RunEndReason_WonByKillingBoss && tm && !endless) {
+        int t = tm->TotalRunTime_TotalSecondsPassedSoFar();
+        if (t < runRecords->FastestTimeAchievedWin) runRecords->FastestTimeAchievedWin = t;
+        int taken = (int)GetTotalDamageDealtToPlayer();
+        if (taken <= runRecords->LowestDamageTakenOnWin) runRecords->LowestDamageTakenOnWin = taken;
+    }
+    if (runRecords->MostMutagensAchieved < _numCollectedMutagenPoints) runRecords->MostMutagensAchieved = _numCollectedMutagenPoints;
+    int kills = GetTotalNumberOfKills();
+    if (runRecords->MostKills < kills) runRecords->MostKills = kills;
+    int dealt = (int)GetTotalDamageDealtByPlayer();
+    if (runRecords->HighestDamageDealtAcrossRun < dealt) runRecords->HighestDamageDealtAcrossRun = dealt;
+    if (runRecords->MostPOIsFound < _numPointOfInterestsInteractedWith) runRecords->MostPOIsFound = _numPointOfInterestsInteractedWith;
+    if (!endless) {
+        if (runRecords->HighestDamageDealtAcrossRunExcludingEndless < dealt) runRecords->HighestDamageDealtAcrossRunExcludingEndless = dealt;
+        return;
+    }
+    int extinction = tm->ExtinctionLevel, minute = tm->ProgressTime_CurrentMinute(false);
+    if (saveDataSnapshot.BestExtinctionLevelReached < extinction ||
+        (saveDataSnapshot.BestExtinctionLevelReached == extinction && saveDataSnapshot.BestTimeIntoExtinctionLevelReached < minute)) {
+        saveDataSnapshot.BestExtinctionLevelReached = extinction;
+        saveDataSnapshot.BestTimeIntoExtinctionLevelReached = minute;
+    }
+    if (runRecords->BestExtinctionLevelReached < extinction ||
+        (runRecords->BestExtinctionLevelReached == extinction && runRecords->BestTimeIntoExtinctionLevelReached < minute)) {
+        runRecords->BestExtinctionLevelReached = extinction;
+        runRecords->BestTimeIntoExtinctionLevelReached = minute;
+    }
+}
 
 int TrackRunData::GetTotalNumberOfKills() const {
     int kills = 0;

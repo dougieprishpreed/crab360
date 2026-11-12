@@ -1,60 +1,24 @@
-// SaveSystem.SaveManager (simplified for the console port): one save slot holding the
-// settings shown on console and the core meta progression the port can use so far
-// (SaveSystem.CoreSaveDataSnapshot / PersonalRunRecords subset).
+// SaveSystem.SaveManager: the save slot's snapshots (core, contextual death tips, codex, last runs' and favourite
+// creatures), the users that fill the core snapshot before a save and read it after a load, and the run-start marks.
 //
-// File format (all values little-endian on every platform, see docs/STATUS.md):
+// The game keeps each snapshot in a JSON file of its own (plus backups); the port keeps them, with the console's
+// settings, in one file (all values little-endian on every platform):
 //   0  "CRBS" magic
 //   4  u32 format version
 //   8  u32 payload size
 //   12 u32 CRC-32 of the payload
 //   16 payload: entries { u32 tag (FourCC), u32 length, u8 data[length] }
-// Unknown tags are skipped and missing tags keep their defaults, so fields can be
-// added without bumping the version.  A missing, truncated or corrupt file loads
-// the defaults (the next save overwrites it).
+// Unknown tags are skipped and missing tags keep their defaults.  A missing, truncated or corrupt file loads the
+// defaults (the next save overwrites it).  Version 1 files (the port's earlier counters) are read into the snapshots.
 #ifndef CRAB_SAVE_MANAGER_H
 #define CRAB_SAVE_MANAGER_H
 
-#include "../../engine/core/base.h"
-#include <string>
-#include <vector>
+#include "save_data.h"
+#include "../meta/progress_comparison.h"
+#include "../core/csharp.h"
+#include <set>
 
 namespace crab {
-
-// SaveSystem.PersonalRunRecords (fields the port can fill; times in seconds)
-struct PersonalRunRecords {
-    int HighestPlayerLevelAchieved;
-    int FastestTimeAchievedWin;        // 0 = no win yet
-    int MostKills;
-    int LongestRunSeconds;             // port addition: best survival time
-    PersonalRunRecords() : HighestPlayerLevelAchieved(0), FastestTimeAchievedWin(0), MostKills(0), LongestRunSeconds(0) {}
-};
-
-// SaveSystem.CoreSaveDataSnapshot (subset)
-struct CoreSaveDataSnapshot {
-    u32 TotalPlayTimeSeconds;          // accumulated run time
-    int NumTotalRuns;
-    int NumWinsBySurviving;
-    int NumLossesByDeath;
-    int ConsecutiveWins;
-    int MaxConsecutiveWins;
-    int TotalKills;                    // port addition (the original tracks kills per enemy type)
-    PersonalRunRecords RegularRunPersonalRunRecords;
-    CoreSaveDataSnapshot() : TotalPlayTimeSeconds(0), NumTotalRuns(0), NumWinsBySurviving(0), NumLossesByDeath(0),
-                             ConsecutiveWins(0), MaxConsecutiveWins(0), TotalKills(0) {}
-};
-
-// SaveSystem.ContextualDeathTipSaveDataEntry: how often a death tip was shown and the run it was last shown in
-struct ContextualDeathTipSaveDataEntry {
-    int DeathTip;
-    int NumTimesShown;
-    int LastRunIdShown;
-    ContextualDeathTipSaveDataEntry() : DeathTip(0), NumTimesShown(0), LastRunIdShown(0) {}
-};
-
-// SaveSystem.ContextualDeathTipsSaveDataSnapshot (the game keeps it in a file of its own)
-struct ContextualDeathTipsSaveDataSnapshot {
-    std::vector<ContextualDeathTipSaveDataEntry> ContextualDeathTips;
-};
 
 // GameSettings subset available on console (volumes 0..1, empty language = platform default)
 struct SettingsSaveData {
@@ -63,46 +27,72 @@ struct SettingsSaveData {
     SettingsSaveData() : MasterVolume(1), SfxVolume(1), MusicVolume(1) {}
 };
 
-// World.UI.ProgressScreen.ProgressUnlockedSnapshotComparison.HasRecord* for the last run
-struct RunRecordFlags {
-    bool HighestPlayerLevelAchieved, FastestTimeAchievedWin, MostKills, LongestRun;
-    RunRecordFlags() : HighestPlayerLevelAchieved(false), FastestTimeAchievedWin(false), MostKills(false), LongestRun(false) {}
+// SaveSystem.ISaveDataUser: fills the core snapshot before a save, reads it after a load
+class ISaveDataUser {
+public:
+    virtual ~ISaveDataUser() {}
+    virtual void PrepareSaveData(CoreSaveDataSnapshot& saveDataSnapshot) = 0;
+    virtual void LoadFromSaveData(const CoreSaveDataSnapshot& saveData) = 0;
 };
 
 class SaveManager {
 public:
-    enum { FORMAT_VERSION = 1, HEADER_SIZE = 16 };
+    enum { FORMAT_VERSION = 2, HEADER_SIZE = 16 };
     static const char* FileName;       // in the platform save root
     static SaveManager& Instance();
 
-    SaveManager() : m_storageEnabled(false) {}
+    SaveManager();
     void ResetToDefaults();
-    // Reads the save file.  Missing / corrupt -> defaults (returns false).  Enables storage.
-    bool Load();
-    // Writes the save file (no-op returning false until Load() enabled storage, so tests
-    // that load scenes directly never write saves).
-    bool Save();
+
+    // C#: LoadCurrentSaveDataFile / DoLoadCurrentSaveDataFile: reads the file (defaults when missing or corrupt),
+    // corrects it (EnsureSaveDataFileCorrect), hands the core snapshot to every save data user, marks it loaded
+    void LoadCurrentSaveDataFile();
+    // C#: Save: every user prepares the core snapshot, then the snapshots are written (no-op until a load enabled
+    // storage, so tests that load scenes directly never write saves)
+    void Save();
+    void SaveIfNotInGameplay();
+    void MarkRunStarted();
+    void MarkReachedNewSplicingOpportunity() { DoSetHasReachedNewSplicingOpportunity(true, false); }
+    void LockSplicingSeed();
+    bool HasPreviousPressureRunSeed() const;
+    // the users prepare the core snapshot, which is compared with the base (the save as last written)
+    ProgressUnlockedSnapshotComparison GenerateProgressionSnapshot(const CoreSaveDataSnapshot& baseSnapshot);
+
+    void RegisterSaveDataUser(ISaveDataUser* saveDataUser);
+    void UnregisterSaveDataUser(ISaveDataUser* saveDataUser);
+    TriggerWhenReadyEvent OnLoadedSaveData;     // C#: TriggerWhenReadyEvent<CoreSaveDataSnapshot> (read CurrentCoreSaveData)
+    static Event0 OnSavedCoreData;
+
     bool StorageEnabled() const { return m_storageEnabled; }
     void SetStorageEnabled(bool on) { m_storageEnabled = on; }
-
     void Serialize(std::vector<u8>& out) const;
     bool Deserialize(const u8* data, u32 size);
 
-    // Applies the saved settings (audio RTPCs + language)
+    // the console's settings (the game keeps them in PlayerPrefs)
     void ApplySettings() const;
     void ApplyVolumes() const;
-
-    // Run end (TrackRunData / ProgressManager): updates counters + records and saves.
-    RunRecordFlags RecordRunEnd(bool won, int playerLevel, int runSeconds, int kills);
-    const RunRecordFlags& LastRunRecords() const { return m_lastRun; }
+    void SaveSettings();
 
     SettingsSaveData Settings;
-    CoreSaveDataSnapshot Core;
+    CoreSaveDataSnapshot CurrentCoreSaveData;
     ContextualDeathTipsSaveDataSnapshot CurrentContextualDeathTipsSaveData;
+    CodexSaveDataSnapshot CurrentCodexSaveData;
+    LastRuns_CreatureCreationsSaveDataSnapshot CurrentLastRunsCreatureCreationsSaveData;
+    Favourites_CreatureCreationsSaveDataSnapshot CurrentFavouritesCreatureCaptureSaveData;
+    // the snapshots as last written (the progress screen compares against them)
+    CoreSaveDataSnapshot LastKnownCoreSavedData;
+    CodexSaveDataSnapshot LastKnownCodexSaveData;
 
 private:
-    RunRecordFlags m_lastRun;
+    void DoSetHasReachedNewSplicingOpportunity(bool hasReachedNewSplicingOpportunity, bool markAsStartOfRun);
+    bool EnsureSaveDataFileCorrect(CoreSaveDataSnapshot& coreSaveData);
+    bool WriteToDisk();
+    ContextualDeathTipsSaveDataSnapshot m_lastKnownTips;
+    LastRuns_CreatureCreationsSaveDataSnapshot m_lastKnownLastRuns;
+    Favourites_CreatureCreationsSaveDataSnapshot m_lastKnownFavourites;
+    std::set<ISaveDataUser*> _saveDataListeners;
     bool m_storageEnabled;
+    bool m_loaded;
 };
 
 u32 save_crc32(const u8* data, u32 size);

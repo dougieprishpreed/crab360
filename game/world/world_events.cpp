@@ -28,6 +28,7 @@ Event0 WorldEvents::BeforePlayerSpawned;
 Event0 WorldEvents::BeforeMapSetupStarted;
 TriggerWhenReadyEvent WorldEvents::TriggerWhenGameReady;
 TriggerWhenReadyEvent WorldEvents::TriggerWhenPlayerExistsEvent;
+Event0 WorldEvents::GeneticsConfirmed;
 Event1<PlayerCharacter*> WorldEvents::PlayerSpawned;
 Event1<PlayerCharacter*> WorldEvents::PlayerSwapped;
 TriggerWhenReadyEvent WorldEvents::TriggerWhenPlayerBecameVegan;

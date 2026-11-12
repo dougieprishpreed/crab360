@@ -67,6 +67,8 @@ struct WorldEvents {
     static Event1<PlayerCharacter*> PlayerSpawned;
     static Event1<PlayerCharacter*> PlayerSwapped;
     static TriggerWhenReadyEvent TriggerWhenPlayerExistsEvent;
+    // the run's genetics are picked (GeneticsManagerUI): their runtime logics start, the map setup goes on
+    static Event0 GeneticsConfirmed;
     // the run's ready events start over (PENDING InitialNavMeshCreated: not used by the port)
     static void ResetTriggerWhenReadyEventsRelatedToRun();
     // the run is restarted (after GameplayEnded, before the scene reloads)

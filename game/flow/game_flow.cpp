@@ -17,13 +17,14 @@ const char* scene_file(int scene) {
     return scene >= 0 && scene < 8 ? names[scene] : "";
 }
 
+// C#: the Preload scene's managers awake (registering as save data users), then RuntimeDataManager loads the save
+// (SaveManager.LoadCurrentSaveDataFile hands it to them) and starts the game
 void GameFlowController::Boot() {
-    // SaveSystem.SaveManager.LoadCoreSaveData: settings + meta progression (defaults if missing/corrupt)
-    SaveManager& save = SaveManager::Instance();
-    save.Load();
-    save.ApplySettings();
-    // Preload holds the persistent managers (input, audio, tooltips, runtime data...).
+    // Preload holds the persistent managers (input, audio, tooltips, runtime data, unlocks...).
     world().loadScene(scene_file(SCENE_PRELOAD));
+    SaveManager& save = SaveManager::Instance();
+    save.LoadCurrentSaveDataFile();
+    save.ApplySettings();
     // PC-only services/overlays have no console equivalent
     static const char* pcOnly[] = { "Quantum Console (SRP)", "TwitchPanel", "GifCreator", "GifRecorder", "BugReporting",
                                     "UGSAnalytics", "RemoteConfig", "CrashNotifier", "ResolutionMonitor" };

@@ -175,7 +175,7 @@ int AContextualDeathManager::GenerateContextualDeathTipEntry(const ContextualDea
         saved = &tips.back();
     }
     ++saved->NumTimesShown;
-    saved->LastRunIdShown = SaveManager::Instance().Core.NumTotalRuns;     // C#: RuntimeDataManager.TotalRunsAttempted
+    saved->LastRunIdShown = SaveManager::Instance().CurrentCoreSaveData.NumTotalRuns;     // C#: RuntimeDataManager.TotalRunsAttempted
     return tip;
 }
 
@@ -211,7 +211,7 @@ void AContextualDeathManager::TryAddTipWithRelevance(int tip, int relevance) {
     // C#-ok: Config.IsConferenceModeEnabled skips the recently-shown check (never on the console)
     std::map<int, ContextualDeathTipSaveDataEntry*>::const_iterator it = _savedCdtMappings.find(tip);
     if (it != _savedCdtMappings.end()) {
-        int runsSinceShown = SaveManager::Instance().Core.NumTotalRuns - it->second->LastRunIdShown;
+        int runsSinceShown = SaveManager::Instance().CurrentCoreSaveData.NumTotalRuns - it->second->LastRunIdShown;
         int minRuns = relevance == CDR_Low ? 20 : relevance == CDR_Medium ? 10 : relevance == CDR_High ? 5 : 3;
         if (runsSinceShown <= minRuns) return;
     }

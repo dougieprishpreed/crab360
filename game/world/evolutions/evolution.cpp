@@ -1,4 +1,5 @@
 #include "evolution.h"
+#include "../../meta/runtime_data.h"
 #include "evolution_choice_helper.h"
 #include "../characters/stat_character.h"
 #include "../characters/enemies/enemies.h"
@@ -1137,15 +1138,15 @@ void EvolutionManager::OnGameplayEnded_TrackDeincentivisationData() {
 
 // on for the first lifetime runs below the pressure limit; counts the unique evolutions across the tracked runs
 void EvolutionManager::RecalculateDeincentivisationState() {
-    // C#-ok: Difficulty, _runData (DifficultiesRuntimeManager::RunDifficulty), RunIDLifetime (SaveManager Core.NumTotalRuns)
+    // C#-ok: Difficulty, _runData (RuntimeDataManager::Run()), RunIDLifetime (SaveManager CurrentCoreSaveData.NumTotalRuns)
     m_numUniqueEvolutionsAcrossTrackedDeincentivisationRuns = 0;
     if (!_deincentivisedEvolutionsData) {
         m_isEvolutionDeincentivisationEnabled = false;
         return;
     }
-    int runIdLifetime = SaveManager::Instance().Core.NumTotalRuns;
+    int runIdLifetime = SaveManager::Instance().CurrentCoreSaveData.NumTotalRuns;
     m_isEvolutionDeincentivisationEnabled = runIdLifetime < _deincentivisedEvolutionsData->_maxNumberOfLifetimeRunsBeforeSystemIsDisabled &&
-                                            DifficultiesRuntimeManager::RunDifficulty < _deincentivisedEvolutionsData->_maxPressureBeforeDisabling;
+                                            RuntimeDataManager::Run().Difficulty < _deincentivisedEvolutionsData->_maxPressureBeforeDisabling;
     if (!m_isEvolutionDeincentivisationEnabled) return;
     std::set<int> unique;
     for (u32 i = 0; i < _recentRunsDeincentivisationData.size(); ++i) {
@@ -1174,7 +1175,7 @@ float EvolutionManager::CalculateDeincentivisationFactorForEvolution(int evoluti
                                                    : data->_recentRunLossToDeincentivityFactorIncreaseCurve;
         factor += curve.evaluate((float)(n - i - 1));
     }
-    float lifetime = data->_numRunsPlayedLifetimeDFMultiplierCurve.evaluate((float)SaveManager::Instance().Core.NumTotalRuns);
+    float lifetime = data->_numRunsPlayedLifetimeDFMultiplierCurve.evaluate((float)SaveManager::Instance().CurrentCoreSaveData.NumTotalRuns);
     float levels = data->_numLevelsInCurrentRunDFMultiplierCurve.evaluate((float)level);
     float total = data->_totalNumberOfEvolutionsDFMultiplierCurve.evaluate((float)m_numUniqueEvolutionsAcrossTrackedDeincentivisationRuns);
     return total * lifetime * factor * levels;

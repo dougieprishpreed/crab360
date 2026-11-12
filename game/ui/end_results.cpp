@@ -1,4 +1,5 @@
 #include "end_results.h"
+#include "../meta/runtime_data.h"
 #include "world_gui.h"
 #include "evolution_picker.h"
 #include "../flow/game_flow.h"
@@ -152,18 +153,18 @@ void EndResultsScreenUI::Hide() {
     gameObject()->setActive(false);
 }
 
-// the screen comes up over the run: the stats, the death or win details, the buttons the run allows.
-// C#-ok: SaveManager.GenerateProgressionSnapshot and the unlock notifications, the final boss teaser, the Steam GIF capture
-// and QR codes (PENDING the meta package; PC only), PlayerCharacter.DisablePlayerOnEndScreen
+// the screen comes up over the run: what the run changed in the save (then saved), the stats, the death or win details,
+// the buttons the run allows.  C#-ok: the final boss teaser, the Steam GIF capture and QR codes (PENDING the progress
+// screen; PC only), PlayerCharacter.DisablePlayerOnEndScreen, EvolutionHandler.RecordCurrentCreatureInSaveData (PENDING
+// the codex's creations)
 void EndResultsScreenUI::Show(int winReason) {
     m_winReason = winReason;
     _highestDamageInstigator = GetHighestDamageInstigator(_highestDamageReceived);
-    PlayerCharacter* p = PlayerCharacter::Instance();
-    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
-    TimeManager* tm = TimeManager::instance();
-    TrackRunData* tr = TrackRunData::instance();
-    SaveManager::Instance().RecordRunEnd(!_isDeathScreen, eh ? eh->EvolutionLevel : 0, tm ? tm->SegmentRunTime_TotalSecondsPassedSoFar() : 0,
-                                         tr ? tr->GetTotalNumberOfKills() : 0);
+    SaveManager& save = SaveManager::Instance();
+    CoreSaveDataSnapshot baseSnapshot = save.LastKnownCoreSavedData;
+    _progressionFromRun = save.GenerateProgressionSnapshot(baseSnapshot);
+    save.MarkReachedNewSplicingOpportunity();
+    save.Save();
     ui_show(_captureGifSpecificRoot, false);
     ui_show(_importantCDTIcon, false);
     if (_endlessButton) _endlessButton->setInteractable(false);
@@ -339,33 +340,51 @@ void EndResultsScreenUI::FinaliseScreenReady() {
     if (AudioManager* am = AudioManager::instance()) am->MarkEnteredEndScreen();
 }
 
-// the run's numbers; a new personal record is marked (the records only show after the first run)
+// the run's numbers; a new personal record is marked (the records only show after the first run).  A challenge shows its
+// name (marked when this win was its first), a regular run its pressure (marked when beaten for the first time).
+// C#-ok: Config.IsConferenceModeEnabled (a PC show build)
 void EndResultsScreenUI::SetupStats() {
     PlayerCharacter* p = PlayerCharacter::Instance();
     TrackRunData* tr = TrackRunData::instance();
     TimeManager* tm = TimeManager::instance();
-    bool showRecords = 1 < SaveManager::Instance().Core.NumTotalRuns;
-    const RunRecordFlags& rec = SaveManager::Instance().LastRunRecords();
-    bool isChallenge = ChallengeRuntimeManager::IsInChallengeRun();
+    RuntimeDataManager* rdm = RuntimeDataManager::instance();
+    bool showRecords = rdm && 1 < rdm->TotalRunsAttempted();
+    const ProgressUnlockedSnapshotComparison& rec = _progressionFromRun;
+    const RunData& run = RuntimeDataManager::Run();
+    bool isChallenge = run.IsChallenge();
     ui_show(_difficultyStatInfo, !isChallenge);
     ui_show(_challengeNameStatInfo, isChallenge);
-    // PENDING the challenge name (ChallengeRuntimeManager data: the meta package)
-    if (!isChallenge && _difficultyStatInfo)
+    if (isChallenge) {
+        ChallengeRuntimeManager* crm = ChallengeRuntimeManager::instance();
+        ChallengeUnlockableInfoEntry* info = crm ? crm->GetData(run.Challenge) : 0;
+        bool first = crm && crm->GetNumTimesBeatenChallenge(run.Challenge) == 1 && tr && tr->IsAWinningRun();
+        if (_challengeNameStatInfo && info) _challengeNameStatInfo->SetValue(info->Title(), first);
+    } else if (_difficultyStatInfo) {
         if (DifficultiesRuntimeManager* drm = DifficultiesRuntimeManager::instance())
-            _difficultyStatInfo->SetValue(loc().get(drm->GetDifficultyShortNameLocKey(DifficultiesRuntimeManager::RunDifficulty)), false);
-    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
-    if (_levelStatInfo) _levelStatInfo->SetValue(int_text(eh ? eh->EvolutionLevel : 0), showRecords && rec.HighestPlayerLevelAchieved);
-    if (_timeStatInfo && tm) {
-        // PENDING the endless best time text (DifficultiesRuntimeManager.GenerateBestEndlessTimeLocKey)
-        char buf[16];
-        crab_snprintf(buf, sizeof(buf), "%02d:%02d", tm->SegmentRunTime_TotalSecondsPassedSoFar() / 60, tm->SegmentRunTime_TotalSecondsPassedSoFar() % 60);
-        _timeStatInfo->SetValue(buf, showRecords && rec.FastestTimeAchievedWin);
+            _difficultyStatInfo->SetValue(loc().get(drm->GetDifficultyShortNameLocKey(run.Difficulty)), showRecords && rec.HasBeatenThisDifficultyForFirstTime);
     }
-    if (_mutagenPointsStatInfo) _mutagenPointsStatInfo->SetValue(int_text(tr ? tr->GetTotalNumCollectedMutagenPoints() : 0), false);
-    if (_killsStatInfo) _killsStatInfo->SetValue(int_text(tr ? tr->GetTotalNumberOfKills() : 0), showRecords && rec.MostKills);
-    if (_overallDamageTakenStatInfo) _overallDamageTakenStatInfo->SetValue(int_text(tr ? (int)floorf(tr->GetTotalDamageDealtToPlayer() + 0.5f) : 0), false);
-    if (_overallDamageDealtStatInfo) _overallDamageDealtStatInfo->SetValue(int_text(tr ? (int)floorf(tr->GetTotalDamageDealtByPlayer() + 0.5f) : 0), false);
-    if (_poisFoundStatInfo) _poisFoundStatInfo->SetValue(int_text(tr ? tr->GetNumPOIsFoundByPlayer() : 0), false);
+    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
+    if (_levelStatInfo) _levelStatInfo->SetValue(int_text(eh ? eh->EvolutionLevel : 0), showRecords && rec.HasRecordHighestPlayerLevelAchieved);
+    if (_timeStatInfo && tm) {
+        if (RuntimeDataManager::IsInEndlessMode()) {
+            DifficultiesRuntimeManager* drm = DifficultiesRuntimeManager::instance();
+            std::string text = drm ? drm->GenerateBestEndlessTimeText(tm->ExtinctionLevel, tm->SegmentRunTime_CurrentMinute()) : std::string();
+            _timeStatInfo->SetValue(text, showRecords && rec.HasBeatenEndlessBestTime);
+        } else {
+            char buf[16];
+            crab_snprintf(buf, sizeof(buf), "%02d:%02d", tm->SegmentRunTime_CurrentMinute(), tm->SegmentRunTime_CurrentSecondOfCurrentMinute());
+            _timeStatInfo->SetValue(buf, showRecords && rec.HasRecordFastestTimeAchievedNonEndlessWin);
+        }
+    }
+    if (_mutagenPointsStatInfo)
+        _mutagenPointsStatInfo->SetValue(int_text(tr ? tr->GetTotalNumCollectedMutagenPoints() : 0), showRecords && rec.HasRecordMostMutagensAchieved);
+    if (_killsStatInfo) _killsStatInfo->SetValue(int_text(tr ? tr->GetTotalNumberOfKills() : 0), showRecords && rec.HasRecordMostKills);
+    if (_overallDamageTakenStatInfo)
+        _overallDamageTakenStatInfo->SetValue(int_text(tr ? (int)floorf(tr->GetTotalDamageDealtToPlayer() + 0.5f) : 0), showRecords && rec.HasRecordLowestDamageTakenOnWin);
+    if (_overallDamageDealtStatInfo)
+        _overallDamageDealtStatInfo->SetValue(int_text(tr ? (int)floorf(tr->GetTotalDamageDealtByPlayer() + 0.5f) : 0),
+                                              showRecords && rec.HasRecordHighestDamageDealtAcrossRun);
+    if (_poisFoundStatInfo) _poisFoundStatInfo->SetValue(int_text(tr ? tr->GetNumPOIsFoundByPlayer() : 0), showRecords && rec.HasRecordMostPOIsFound);
 }
 
 // what consumed the player: the heat or the cold of its terrain, an enemy (by name), itself, or a mystery; and the
@@ -402,9 +421,9 @@ void EndResultsScreenUI::SetupWinSpecificInfo(bool hasBeatenEndlessBestTime) {
     LocalizedStringRef key;
     TimeManager* tm = TimeManager::instance();
     if (ChallengeRuntimeManager::IsInChallengeRun()) key = _nonFinalChallengeWinLocKey;      // PENDING the challenge tiers
-    else if (DifficultiesRuntimeManager::RunDifficulty == Difficulty_ExplorationMode) key = _explorationModeWinLocKey;
+    else if (RuntimeDataManager::Run().Difficulty == Difficulty_ExplorationMode) key = _explorationModeWinLocKey;
     else if (tm && tm->IsInEndlessMode()) key = hasBeatenEndlessBestTime ? _endEndlessPersonalBestLocKey : _endEndlessNotPersonalBestLocKey;
-    else key = DifficultiesRuntimeManager::RunDifficulty == HighestDifficulty ? _finalDifficultyWinLocKey : _nonFinalDifficultyWinLocKey;
+    else key = RuntimeDataManager::Run().Difficulty == HighestDifficulty ? _finalDifficultyWinLocKey : _nonFinalDifficultyWinLocKey;
     if (_winInfoLocHandler) _winInfoLocHandler->setReference(key);
 }
 

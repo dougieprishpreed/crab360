@@ -1,4 +1,5 @@
 #include "mushrooms.h"
+#include "../../meta/runtime_data.h"
 #include "../characters/stat_character.h"
 #include "../evolutions/evolution.h"
 #include "../evolutions/ability_ids.h"
@@ -319,7 +320,7 @@ void MushroomManager::DetermineWhichEffectsAreAvailable(std::vector<int>& negati
     all.erase(std::find(all.begin(), all.end(), (int)MushroomEffect_Invalid));
     shuffle_deterministic(all, _mushroomDistributionRandom);
     int numRareNegative = 0, numRarePositive = 0;
-    int difficulty = DifficultiesRuntimeManager::RunDifficulty;
+    int difficulty = RuntimeDataManager::Run().Difficulty;
     // PENDING tutorial: RuntimeDataManager._runData.ShouldPlayTutorial (the port has no tutorial run)
     bool shouldPlayTutorial = false;
     for (u32 i = 0; i < all.size(); ++i) {

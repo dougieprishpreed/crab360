@@ -1,4 +1,5 @@
 #include "krabaroo_attacks.h"
+#include "../../meta/runtime_data.h"
 #include "../characters/stat_character.h"
 #include "../characters/enemies/enemies.h"
 #include "../ai/ai_detection.h"
@@ -456,7 +457,7 @@ bool CheerleadingAttack_Shared::TryFindBestCharmTarget(BasicEnemyCharacter*& bes
         if (!ai || !ai->CanAttack() || !ai->EnemyCharacter() || !ai->EnemyCharacter()->GetStatusController()) continue;
         // bosses only qualify in a Wild Wild World run (that challenge alone), as wild bosses
         if (ai->IsBossOrBabyBoss() &&
-            (ChallengeRuntimeManager::s_activeChallenges != (u32)Challenge_WildWildWorld || !ai->bossEntityIsWild())) continue;
+            (RuntimeDataManager::Run().Challenge != (int)Challenge_WildWildWorld || !ai->bossEntityIsWild())) continue;
         if (!e->GridCellTrackable() || map->IsGridCellInBlockingBrambleArea(e->GridCellTrackable()->CurrentGridCellId()) != ownerInBramble) continue;
         Vec3 ep3 = e->transform()->position();
         if ((Vec2(ep3.x, ep3.y) - ownerPos).length() > _maxDistanceToFindCharmableTargets) continue;

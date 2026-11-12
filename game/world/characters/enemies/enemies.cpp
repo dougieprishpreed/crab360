@@ -1117,6 +1117,11 @@ ObjRef EnemyLoadout::PortraitIcon() const {
     return m_data[kPortrait].asRef();
 }
 
+bool EnemyLoadout::IsHiddenInCodex() const {
+    static const Key kHidden("_isHiddenInCodex");
+    return m_data[kHidden].asBool();
+}
+
 LocalizedStringRef EnemyLoadout::PlayerFacingNameLocKey() const {
     static const Key kName("_playerFacingNameLocKey");
     LocalizedStringRef r;

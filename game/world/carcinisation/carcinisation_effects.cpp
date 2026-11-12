@@ -1,4 +1,5 @@
 #include "carcinisation_effects.h"
+#include "../../meta/runtime_data.h"
 #include "../stats/world_stats.h"
 #include "../world_events.h"
 #include "../../meta/difficulties.h"
@@ -147,7 +148,7 @@ void CarcinisationEffectsManager::OnCarcinisationLevelChanged(int) {
 // a seeded pick among the inactive effects of that kind allowed on the run's difficulty (and in tutorial runs)
 bool CarcinisationEffectsManager::AddRandomEffect(bool isUltimateEffect, int& effect) {
     const bool shouldPlayTutorial = false;      // RuntimeDataManager run data: the tutorial run is not ported
-    int difficulty = DifficultiesRuntimeManager::RunDifficulty;
+    int difficulty = RuntimeDataManager::Run().Difficulty;
     std::vector<int> candidates;
     for (u32 i = 0; i < sizeof(kAllEffects) / sizeof(kAllEffects[0]); ++i) {
         int e = kAllEffects[i];

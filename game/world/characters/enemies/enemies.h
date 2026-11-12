@@ -57,6 +57,7 @@ public:
     LocalizedStringRef PlayerFacingNameLocKey() const;
     // the enemy's portrait (the end screen's predator and prey)
     ObjRef PortraitIcon() const;
+    bool IsHiddenInCodex() const;
 private:
     Node m_data;
 };

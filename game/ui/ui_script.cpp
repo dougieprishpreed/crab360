@@ -22,6 +22,8 @@
 //   enemy                debug: print the remembered enemy's health, stun, charm, whether it is the courted ally, position
 //   quit                 end the run
 #include "ui_script.h"
+#include "../world/world_events.h"
+#include "world_gui.h"
 #include "ui_common.h"
 #include "../input/input_actions.h"
 #include "../input/game_input.h"
@@ -52,6 +54,11 @@
 #include "../feedbacks/mmf.h"
 #include "../../engine/core/file.h"
 #include "../../engine/scene/world.h"
+#include "../meta/runtime_data.h"
+#include "../meta/achievements.h"
+#include "../meta/genetics.h"
+#include "../meta/challenges.h"
+#include "../meta/difficulties.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -101,6 +108,47 @@ bool ui_script_load(const char* path) {
 bool ui_script_active() { return s_active; }
 
 static Ref<BasicEnemyCharacter> s_enemy;   // the last enemy nearenemy picked
+
+// meta progression: the save's counters and what's unlocked
+static void log_meta(int frame) {
+    const CoreSaveDataSnapshot& core = SaveManager::Instance().CurrentCoreSaveData;
+    CRAB_LOG("script[%d]: meta: runs %d wins %d/%d losses %d streak %d/%d playtime %um%us highest beaten %s%d codex %d challenges %d splicing %d endless %d\n",
+             frame, core.NumTotalRuns, core.NumWinsByKills, core.NumWinsBySurviving, core.NumLossesByDeath, core.ConsecutiveWins, core.MaxConsecutiveWins,
+             core.TotalPlayTimeMins, core.TotalPlayTimeSeconds, core.HighestBeatenDifficulty.hasValue ? "" : "-", core.HighestBeatenDifficulty.value,
+             (int)core.HasUnlockedCodex, (int)core.HasUnlockedChallenges, (int)core.HasUnlockedSplicing, (int)core.HasUnlockedEndless);
+    const RunData& run = RuntimeDataManager::Run();
+    CRAB_LOG("script[%d]: meta: run difficulty %d challenge %d genetics %d/%s%d seed %s\n", frame, run.Difficulty, run.Challenge, run.Genetic_1,
+             run.Genetic_2.hasValue ? "" : "-", run.Genetic_2.value, RunSeed::current().toString().c_str());
+    if (DifficultiesRuntimeManager* drm = DifficultiesRuntimeManager::instance())
+        CRAB_LOG("script[%d]: meta: difficulties %u entries, highest unlocked %d\n", frame, (unsigned)drm->AllData().size(), drm->HighestUnlockedRegularDifficulty());
+    if (GeneticsRuntimeManager* g = GeneticsRuntimeManager::instance()) {
+        std::vector<int> unlocked;
+        g->GetUnlockedGenetics(unlocked);
+        std::string list;
+        char buf[16];
+        for (u32 i = 0; i < unlocked.size(); ++i) {
+            crab_snprintf(buf, sizeof(buf), "%s%d", i ? "," : "", unlocked[i]);
+            list += buf;
+        }
+        CRAB_LOG("script[%d]: meta: genetics %u entries, %d in game, unlocked [%s]\n", frame, (unsigned)g->AllData().size(), g->GetNumGeneticsInGame(), list.c_str());
+    }
+    if (AchievementsRuntimeManager* a = AchievementsRuntimeManager::instance()) {
+        int done = 0, all = 0;
+        a->HasFinalisedAllAchievements(done, all);
+        CRAB_LOG("script[%d]: meta: achievements %u entries, %d of %d unlocked\n", frame, (unsigned)a->AllData().size(), done, all);
+    }
+    if (ChallengeRuntimeManager* crm = ChallengeRuntimeManager::instance()) {
+        std::vector<int> list;
+        int n = crm->GetAvailableChallenges(list), unlocked = 0;
+        for (u32 i = 0; i < list.size(); ++i)
+            if (crm->IsUnlocked(list[i])) ++unlocked;
+        CRAB_LOG("script[%d]: meta: challenges %u entries, %d available, %d unlocked, %s\n", frame, (unsigned)crm->AllData().size(), n, unlocked,
+                 crm->AreChallengesUnlocked() ? "open" : "closed");
+    }
+    const CodexSaveDataSnapshot& codex = SaveManager::Instance().CurrentCodexSaveData;
+    CRAB_LOG("script[%d]: meta: codex enemies %u evolutions %u genetics %u pois %u\n", frame, (unsigned)codex.EnemyCodexMappings.size(),
+             (unsigned)codex.EvolutionsCodexMappings.size(), (unsigned)codex.GeneticsCodexMappings.size(), (unsigned)codex.PoiCodexMappings.size());
+}
 
 static void log_state(int frame) {
     GameObject* sel = EventSystem::get().selectedObject();
@@ -265,6 +313,13 @@ bool ui_script_pre_frame(int frame) {
                              (int)e->IsDead(), at.x, at.y, (int)e->IsWalking(), e->behaviourTree() ? (int)e->behaviourTree()->isRunning() : -1);
                 }
             }
+        } else if (c.cmd == "meta") {
+            log_meta(frame);
+        } else if (c.cmd == "win") {
+            // win [kills]: the run is won by surviving (or by killing the final boss)
+            WorldGuiManager* gui = WorldGuiManager::instance();
+            bool ok = gui && gui->TryStartWinFlow(c.args.size() >= 1 && c.args[0] == "kills" ? RunEndReason_WonByKillingBoss : RunEndReason_WonBySurviving);
+            CRAB_LOG("script[%d]: win %s\n", frame, ok ? "started" : "refused");
         } else if (c.cmd == "log") {
             log_state(frame);
         } else if (c.cmd == "charm") {

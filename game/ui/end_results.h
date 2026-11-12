@@ -8,6 +8,7 @@
 
 #include "ui_common.h"
 #include "../../engine/ui/localization.h"
+#include "../meta/progress_comparison.h"
 
 namespace crab {
 
@@ -122,6 +123,7 @@ private:
     Button* _endlessButton;
     LocalizedStringRef _consumedBySelfLocKey, _consumedByHeatLocKey, _consumedByColdLocKey, _namedEnemyLocKey, _mysteryLocKey;
     int m_winReason;
+    ProgressUnlockedSnapshotComparison _progressionFromRun;
     u32 m_shownFrame;
     bool m_shown;
 };

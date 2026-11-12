@@ -192,7 +192,7 @@ void SettingsPanel::Close() {
     const SettingsSaveData& a = save.Settings;
     const SettingsSaveData& b = m_openedWith;
     if (a.MasterVolume != b.MasterVolume || a.SfxVolume != b.SfxVolume || a.MusicVolume != b.MusicVolume || a.Language != b.Language)
-        save.Save();
+        save.SaveSettings();
     if (m_owner) m_owner->onSettingsClosed();
 }
 

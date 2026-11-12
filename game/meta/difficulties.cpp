@@ -1,4 +1,10 @@
 #include "difficulties.h"
+#include "runtime_data.h"
+#include "achievements.h"
+#include "../world/characters/stat_character.h"
+#include "../world/evolutions/evolution.h"
+#include "../ui/ui_common.h"
+#include "../../engine/data/assets.h"
 #include "../world/ai/ai_detection.h"
 #include "../world/carcinisation/carcinisation_effects.h"
 #include "../world/characters/enemies/enemies.h"
@@ -12,7 +18,7 @@
 
 namespace crab {
 
-int DifficultiesRuntimeManager::RunDifficulty = Difficulty_One;
+
 
 void OverrideableFloat::load(const Node& n) {
     static const Key kS("ShouldOverride"), kV("Value");
@@ -129,7 +135,7 @@ void EnemyStatsProgressionThroughRunData::EnemyProgressionStatChange::ApplyTo(AI
                                                                                float currentValueMultiplier) const {
     if (!ai) return;
     if (!(ai->IsBossOrBabyBoss() ? _applyToBosses : _applyToRegularEnemies)) return;
-    int difficulty = DifficultiesRuntimeManager::RunDifficulty;
+    int difficulty = RuntimeDataManager::Run().Difficulty;
     if (_hasMinDifficultyToApplyTo && difficulty < _minDifficultyToApplyTo) return;
     if (_hasMaxDifficultyToApplyTo && _maxDifficultyToApplyTo < difficulty) return;
     float previous = _progressIncreaseCurve.evaluate(prevAppliedTime) * currentValueMultiplier;
@@ -341,53 +347,83 @@ void DifficultyRuntimeLogic::TriggerOnGameReady() {
         carcinisation->SetNumAdditionalEffectsFromStartup(_data->_numAdditionalBossCarcinisationEffectsToApplyAtTheStart);
 }
 
+// ======================================================================= DifficultyUnlockableInfoEntry
+void DifficultyUnlockableInfoEntry::load(const Node& objectRoot, const Node& d) {
+    AUnlockableInfoEntry::load(objectRoot, d);
+    static const Key kShort("_shortNameLocKey"), kPrefab("_runtimeLogicPrefab"), kRewards("_rewards");
+    _shortNameLocKey.load(d[kShort]);
+    _runtimeLogicPrefab = d[kPrefab].asRef();
+    _rewards.clear();
+    for (Node::Iter it = d[kRewards].iter(); it.valid(); it.next()) _rewards.push_back(resolve_managed_ref(objectRoot, it.value()));
+}
+
 // ======================================================================= DifficultiesRuntimeManager
 CRAB_DEFINE_COMPONENT(DifficultiesRuntimeManager, Component)
 CRAB_REGISTER_SCRIPT(DifficultiesRuntimeManager, "Unlockables.Difficulties.DifficultiesRuntimeManager")
 
 void DifficultiesRuntimeManager::load(LoadContext&, const Node& d) {
-    static const Key kData("_data"), kProg("_enemyStatsProgressionData");
-    _data = assets().node(d[kData].asRef());
+    static const Key kData("_data"), kProg("_enemyStatsProgressionData"), kBest("_bestEndlessTimeLocKey");
+    _data.load(assets().node(d[kData].asRef()));
     _enemyStatsProgressionData = load_so<EnemyStatsProgressionThroughRunData>(d[kProg]);
+    _bestEndlessTimeLocKey.load(d[kBest]);
 }
 
-// (PlayerLost / PlayerWon only update the unlock and personal-best records: not ported)
-void DifficultiesRuntimeManager::continueAwake() {
+void DifficultiesRuntimeManager::ContinueAwake() {
     WorldEvents::BeforePlayerSpawned.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnBeforePlayerSpawned>(this);
     WorldEvents::BeforeMapSetupStarted.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnBeforeMapSetupStarted>(this);
     WorldEvents::GameplayEnded.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnGameplayEnded>(this);
+    WorldEvents::PlayerLost.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnPlayerLost>(this);
+    WorldEvents::PlayerWon.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnPlayerWon>(this);
 }
 
-void DifficultiesRuntimeManager::continueOnDestroy() {
+void DifficultiesRuntimeManager::ContinueOnDestroy() {
     WorldEvents::BeforePlayerSpawned.remove<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnBeforePlayerSpawned>(this);
     WorldEvents::BeforeMapSetupStarted.remove<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnBeforeMapSetupStarted>(this);
     WorldEvents::GameplayEnded.remove<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnGameplayEnded>(this);
+    WorldEvents::PlayerLost.remove<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnPlayerLost>(this);
+    WorldEvents::PlayerWon.remove<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnPlayerWon>(this);
     WorldEvents::TriggerWhenGameReady.Unsubscribe<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnGameReady>(this);
 }
 
+std::string DifficultiesRuntimeManager::GenerateBestEndlessTimeText(int extinctionLevel, int minsIntoRun) const {
+    std::vector<std::string> names, values;
+    names.push_back("ExtinctionLevel");
+    char buf[16];
+    crab_snprintf(buf, sizeof(buf), "%d", extinctionLevel);
+    values.push_back(buf);
+    names.push_back("MinsIntoRun");
+    crab_snprintf(buf, sizeof(buf), "%d", minsIntoRun);
+    values.push_back(buf);
+    return loc_format_named(loc().get(_bestEndlessTimeLocKey), names, values);
+}
+
+int DifficultiesRuntimeManager::HighestUnlockedRegularDifficulty() const {
+    const NullableInt& h = SaveManager::Instance().CurrentCoreSaveData.HighestBeatenDifficulty;
+    if (!h.hasValue) return LowestRegularDifficulty;
+    return h.value < (int)HighestDifficulty ? h.value + 1 : (int)HighestDifficulty;
+}
+
+NullableInt DifficultiesRuntimeManager::HighestBeatenDifficulty() const { return SaveManager::Instance().CurrentCoreSaveData.HighestBeatenDifficulty; }
+
+void DifficultiesRuntimeManager::SetHighestBeatenDifficulty(const NullableInt& value) { SaveManager::Instance().CurrentCoreSaveData.HighestBeatenDifficulty = value; }
+
+bool DifficultiesRuntimeManager::IsInExplorationMode() { return exists() && RuntimeDataManager::Run().Difficulty == Difficulty_ExplorationMode; }
+
 LocalizedStringRef DifficultiesRuntimeManager::GetDifficultyShortNameLocKey(int difficulty) const {
-    static const Key kMappings("_mappings"), kShort("_shortNameLocKey");
-    LocalizedStringRef r;
-    SerializedDict mappings;
-    if (_data.valid()) mappings.load(_data[kMappings]);
-    Node entry = mappings.findInt(difficulty);
-    if (entry.valid()) r.load(entry[kShort]);
-    return r;
+    DifficultyUnlockableInfoEntry* info = GetData(difficulty);
+    return info ? info->_shortNameLocKey : LocalizedStringRef();
 }
 
 // the run difficulty's runtime logic (a prefab instantiated under the manager until the gameplay ends)
 void DifficultiesRuntimeManager::OnBeforePlayerSpawned() {
-    static const Key kMappings("_mappings"), kPrefab("_runtimeLogicPrefab");
-    SerializedDict mappings;
-    if (_data.valid()) mappings.load(_data[kMappings]);
-    Node entry = mappings.findInt(RunDifficulty);
-    if (!entry.valid()) {
-        CRAB_LOG("DifficultiesRuntimeManager: no data registered for difficulty %d\n", RunDifficulty);
+    int difficulty = RuntimeDataManager::Run().Difficulty;
+    DifficultyUnlockableInfoEntry* info = GetData(difficulty);
+    if (!info) {
+        CRAB_LOG("DifficultiesRuntimeManager: no data registered for difficulty %d\n", difficulty);
         return;
     }
-    ObjRef prefab = entry[kPrefab].asRef();
-    if (prefab.isNull()) return;
-    _currentDifficultyRuntimeLogic = world().instantiateComponent<ADifficultyRuntimeLogic>(prefab, transform());
+    if (info->_runtimeLogicPrefab.isNull()) return;
+    _currentDifficultyRuntimeLogic = world().instantiateComponent<ADifficultyRuntimeLogic>(info->_runtimeLogicPrefab, transform());
     if (ADifficultyRuntimeLogic* logic = _currentDifficultyRuntimeLogic.get()) logic->TriggerOnBeforePlayerSpawned();
 }
 
@@ -406,6 +442,68 @@ void DifficultiesRuntimeManager::OnGameplayEnded() {
     logic->TriggerOnGameEnded();
     world().destroy(logic->gameObject());
     _currentDifficultyRuntimeLogic.reset();
+}
+
+// the run's time joins the total (seconds carried into minutes)
+void DifficultiesRuntimeManager::UpdateTimePlayedAtEndOfRun() {
+    TimeManager* tm = TimeManager::instance();
+    if (!tm) return;
+    int minutes = tm->SegmentRunTime_CurrentMinute(), seconds = tm->SegmentRunTime_CurrentSecondOfCurrentMinute();
+    CoreSaveDataSnapshot& core = SaveManager::Instance().CurrentCoreSaveData;
+    core.TotalPlayTimeSeconds += (u32)seconds;
+    while (core.TotalPlayTimeSeconds >= 60) {
+        core.TotalPlayTimeSeconds -= 60;
+        ++minutes;
+    }
+    core.TotalPlayTimeMins += (u32)minutes;
+}
+
+void DifficultiesRuntimeManager::OnPlayerLost(int runEndReason) {
+    UpdateTimePlayedAtEndOfRun();
+    CoreSaveDataSnapshot& core = SaveManager::Instance().CurrentCoreSaveData;
+    if (runEndReason == RunEndReason_Died) ++core.NumLossesByDeath;
+    TimeManager* tm = TimeManager::instance();
+    if (tm && !tm->IsInEndlessMode()) core.ConsecutiveWins = 0;
+}
+
+// a win: the counters, the achievements, and in a regular run the next pressure level and the difficulty's beaten mark
+void DifficultiesRuntimeManager::OnPlayerWon(int runEndReason) {
+    UpdateTimePlayedAtEndOfRun();
+    CoreSaveDataSnapshot& core = SaveManager::Instance().CurrentCoreSaveData;
+    if (runEndReason == RunEndReason_WonByKillingBoss) ++core.NumWinsByKills;
+    else if (runEndReason == RunEndReason_WonBySurviving) ++core.NumWinsBySurviving;
+    TimeManager* tm = TimeManager::instance();
+    if (tm && tm->IsInEndlessMode()) return;
+    ++core.ConsecutiveWins;
+    if (core.MaxConsecutiveWins < core.ConsecutiveWins) core.MaxConsecutiveWins = core.ConsecutiveWins;
+    int sessionDifficulty = RuntimeDataManager::Run().Difficulty;
+    if (runEndReason == RunEndReason_WonByKillingBoss || runEndReason == RunEndReason_WonBySurviving) TryUnlockAchievementsOnWinning(sessionDifficulty);
+    if (RuntimeDataManager::Run().IsChallenge()) return;
+    if (HighestUnlockedRegularDifficulty() <= sessionDifficulty) core.HighestBeatenDifficulty = NullableInt(sessionDifficulty);
+    DifficultySavableData& d = GetOrCreateSavedData(sessionDifficulty);
+    d.HasBeatenDifficulty = true;
+    ++d.NumTimesBeatenDifficulty;
+}
+
+// EAchievement 918-920: the total wins; 17: a win above pressure 9 below level 31; 930-934: each extinction level reached
+void DifficultiesRuntimeManager::TryUnlockAchievementsOnWinning(int sessionDifficulty) {
+    AchievementsRuntimeManager* a = AchievementsRuntimeManager::instance();
+    if (!a) return;
+    int wins = SaveManager::Instance().CurrentCoreSaveData.TotalNumWins();
+    a->SetProgressIfHigher(918, wins);
+    a->SetProgressIfHigher(919, wins);
+    a->SetProgressIfHigher(920, wins);
+    if (RuntimeDataManager::Run().IsChallenge()) return;
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
+    if (9 < sessionDifficulty && eh && eh->EvolutionLevel < 31) a->AddProgress(17, 1, false);
+    TimeManager* tm = TimeManager::instance();
+    int extinction = tm ? tm->ExtinctionLevel : 0;
+    for (int i = 0; i < 5 && i < extinction; ++i) a->AddProgress(930 + i, 1, false);
+}
+
+PersonalRunRecords* DifficultiesRuntimeManager::FetchOrCreateDifficultySpecificPersonalRunRecords(int difficulty) {
+    return &GetOrCreateSavedData(difficulty).PersonalBestRecords;
 }
 
 void DifficultiesRuntimeManager::GenerateEnemyStats(BasicEnemyStatsData* defaultEnemyStatsData, int targetCharacterType, EnemyStats& out) {

@@ -3,14 +3,15 @@
 //   player spawns.  The logic writes its DifficultyData into the run's WorldStats, TimeManager, EnemyDirector and
 //   MapGenerator, and every enemy's stats go through it: the difficulty's modifiers for its character type, then the
 //   run progression of GlobalEnemyStatProgressionData (bigger the further the run is).
-// Not ported: unlocks, beaten records / personal bests, achievements and the difficulty selector (every run is played
-// on DifficultiesRuntimeManager::RunDifficulty).
+//   The manager also keeps the difficulties' unlocks (the next pressure level opens when the highest is beaten), the
+//   play time and win counters, and the win achievements.
 #ifndef CRAB_DIFFICULTIES_H
 #define CRAB_DIFFICULTIES_H
 
 #include "../../engine/ui/localization.h"
 
 #include "../core/csharp.h"
+#include "unlockables.h"
 #include "../world/stats/stats.h"
 #include <map>
 
@@ -196,30 +197,50 @@ private:
     DifficultyData* _data;
 };
 
+// Unlockables.Difficulties.DifficultyUnlockableInfoEntry
+struct DifficultyUnlockableInfoEntry : AUnlockableInfoEntry {
+    LocalizedStringRef _shortNameLocKey;
+    ObjRef _runtimeLogicPrefab;
+    std::vector<ManagedRef> _rewards;
+    void load(const Node& objectRoot, const Node& d);
+};
+
 // Unlockables.Difficulties.DifficultiesRuntimeManager
-class DifficultiesRuntimeManager : public Singleton<DifficultiesRuntimeManager> {
+class DifficultiesRuntimeManager : public AUnlockableRuntimeManager<DifficultiesRuntimeManager, DifficultyUnlockableInfoEntry, DifficultySavableData> {
     CRAB_DECLARE_COMPONENT(DifficultiesRuntimeManager)
 public:
     DifficultiesRuntimeManager() : _enemyStatsProgressionData(0) {}
     void load(LoadContext& ctx, const Node& d);
-    void continueAwake();
-    void continueOnDestroy();
-    // RuntimeDataManager._runData.Difficulty (no selector yet: the first regular difficulty)
-    static int RunDifficulty;
-    static bool IsInExplorationMode() { return RunDifficulty == Difficulty_ExplorationMode; }
+    // C#: GenerateBestEndlessTimeLocKey (the localized string with its ExtinctionLevel and MinsIntoRun variables set)
+    std::string GenerateBestEndlessTimeText(int extinctionLevel, int minsIntoRun) const;
+    // the highest beaten pressure's next one (pressure 1 before any win)
+    int HighestUnlockedRegularDifficulty() const;
+    NullableInt HighestBeatenDifficulty() const;
+    void SetHighestBeatenDifficulty(const NullableInt& value);
+    static bool IsInExplorationMode();
     // the per-instance stats of an enemy (BasicEnemyCharacter.InitEnemyInstanceStatsIfNeeded)
     void GenerateEnemyStats(BasicEnemyStatsData* defaultEnemyStatsData, int targetCharacterType, EnemyStats& out);
     void ApplyRunProgressionChangesToEnemyStats(AIDetectionController* ai, EnemyStats& instanceStats, BasicEnemyStatsData* defaultEnemyStatsData,
                                                 float& prevAppliedTime);
     void ApplyEntityDataModifiers(AEntityStats* stats, int targetCharacterType);
+    PersonalRunRecords* FetchOrCreateDifficultySpecificPersonalRunRecords(int difficulty);
     // DifficultyUnlockableInfoEntry._shortNameLocKey (the end screen's difficulty)
     LocalizedStringRef GetDifficultyShortNameLocKey(int difficulty) const;
+protected:
+    void ContinueAwake();
+    void ContinueOnDestroy();
+    bool IsWorthSaving(int, const DifficultyUnlockableInfoEntry*, const DifficultySavableData&) const { return true; }
+    std::vector<DifficultySavableData>& GetSaveDataListRef(CoreSaveDataSnapshot& saveData) { return saveData.UnlockableDifficultiesProgress; }
 private:
     void OnBeforePlayerSpawned();
     void OnBeforeMapSetupStarted();
     void OnGameReady();
     void OnGameplayEnded();
-    Node _data;             // DifficultiesUnlockableInfoHolder (EDifficulty -> DifficultyUnlockableInfoEntry)
+    void UpdateTimePlayedAtEndOfRun();
+    void OnPlayerLost(int runEndReason);
+    void OnPlayerWon(int runEndReason);
+    void TryUnlockAchievementsOnWinning(int sessionDifficulty);
+    LocalizedStringRef _bestEndlessTimeLocKey;
     EnemyStatsProgressionThroughRunData* _enemyStatsProgressionData;
     Ref<ADifficultyRuntimeLogic> _currentDifficultyRuntimeLogic;
 };

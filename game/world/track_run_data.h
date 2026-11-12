@@ -6,6 +6,7 @@
 #define CRAB_TRACK_RUN_DATA_H
 
 #include "../core/csharp.h"
+#include "../save/save_manager.h"
 #include <map>
 #include <string>
 
@@ -38,13 +39,17 @@ struct EnemiesData {
     float GetTotalAggregatedDamageToPlayer() const;
 };
 
-class TrackRunData : public Singleton<TrackRunData> {
+class TrackRunData : public Singleton<TrackRunData>, public ISaveDataUser {
     CRAB_DECLARE_COMPONENT(TrackRunData)
 public:
     TrackRunData();
     void load(LoadContext& ctx, const Node& d) { (void)ctx; (void)d; }
+    void continueAwake();
     void start();
     void continueOnDestroy();
+    // ISaveDataUser: the run's personal bests (the mode's, and a regular run's difficulty's)
+    void PrepareSaveData(CoreSaveDataSnapshot& saveDataSnapshot);
+    void LoadFromSaveData(const CoreSaveDataSnapshot&) {}
     int RunEndReason() const { return m_runEndReason; }
     bool IsAWinningRun() const;
     float TerrainDamageSand() const { return _terrainDamageSand; }
@@ -66,6 +71,9 @@ private:
     void OnTerrainDamage(int terrainType, Health* healthAffected, float damage);
     void OnPlayerDeath(int reason);
     void OnPlayerWon(int winReason);
+    void UnlockCodexAtFirstRunEnd();
+    void RecordRunEndedEvent();
+    void UpdateRunRecords(CoreSaveDataSnapshot& saveDataSnapshot, PersonalRunRecords* runRecords);
     void TrackPlayerDamageToEnemy(const MMDamageTakenEvent& e, Health* affectedHealth, GameObject* instigator);
     void TrackSelfDamage(const MMDamageTakenEvent& e, GameObject* instigator);
     void TrackEnemyDamageToPlayer(const MMDamageTakenEvent& e, Health* attackersHealth, GameObject* instigator);
@@ -78,6 +86,7 @@ private:
     std::map<std::pair<int, int>, EnemiesData> _enemiesData;
     std::map<std::string, float> _selfDamageData;
     bool m_bound;
+    bool _hasRecordedEvent;
 };
 
 } // namespace crab
