@@ -11,6 +11,8 @@
 #include "../world/stats/stats.h"
 #include "../world/stats/world_stats.h"
 #include "../world/stats/stat_name_mappings.h"
+#include "../world/carcinisation/carcinisation_effects.h"
+#include "../world/evolutions/ability_descriptions.h"
 #include "../world/characters/stat_character.h"
 #include "../helpers/material_helpers.h"
 #include "../feedbacks/mmf.h"
@@ -18,6 +20,7 @@
 #include "../input/input_actions.h"
 #include "../../engine/ui/ui.h"
 #include "../../engine/ui/ui_text.h"
+#include "../../engine/ui/ui_system.h"
 #include "../../engine/ui/ui_line_renderer.h"
 #include "../../engine/data/assets.h"
 #include <math.h>
@@ -64,10 +67,25 @@ static EvolutionHandler* player_evolution_handler() {
 
 // ======================================================================= AffinityInfoUI
 void AffinityInfoUI::load(LoadContext& ctx, const Node& d) {
-    static const Key kAff("_affinity"), kText("_textMeshPro"), kGrey("_greyscaleMaterialController");
+    static const Key kAff("_affinity"), kText("_textMeshPro"), kGrey("_greyscaleMaterialController"), kPos("_tooltipPosition"),
+        kPad("_tooltipPadding"), kStart("_onStartHoverFeedback"), kFinished("_onFinishedHoverFeedback");
     _affinity = d[kAff].asInt();
     _textMeshPro = ctx.get<TextMeshProUGUI>(d[kText]);
     _greyscaleMaterialController = ctx.get<GreyscaleMaterialController>(d[kGrey]);
+    _tooltipPosition = d[kPos].asInt();
+    _tooltipPadding = d[kPad].asVec2();
+    _onStartHoverFeedback = ctx.get<MMFeedbacks>(d[kStart]);
+    _onFinishedHoverFeedback = ctx.get<MMFeedbacks>(d[kFinished]);
+}
+
+void AffinityInfoUI::OnPointerEnter() {
+    if (_onStartHoverFeedback) _onStartHoverFeedback->PlayFeedbacks();
+    OnStartHover.invoke(this);
+}
+
+void AffinityInfoUI::OnPointerExit() {
+    if (_onFinishedHoverFeedback) _onFinishedHoverFeedback->PlayFeedbacks();
+    OnFinishedHover.invoke(this);
 }
 
 void AffinityInfoUI::GreyOutAffinity(bool isSupported) {
@@ -154,11 +172,88 @@ void CarcinisationLevelUI::SimulateFutureVisuals(int futureLevel) {
     if (_lockedVisuals) _lockedVisuals->setActive(futureLevel < _level);
 }
 
-// C#-ok: the hover tooltips (OnEnable / OnDisable rent them from the TooltipManager; the mouse)
+CarcinisationMeterUI::CarcinisationMeterUI()
+    : _rectTransform(0), _carcinisationDescriptionTooltip(0), _tooltipPosition(0), _effectsParent1(0), _effectsParent2(0),
+      _carcinisationIntroEffect1Tooltip(0), _carcinisationIntroEffect2Tooltip(0), _carcinisationAddedEffect1Tooltip(0),
+      _carcinisationAddedEffect2Tooltip(0), _carcinisationAddedEffect3Tooltip(0) {}
+
 void CarcinisationMeterUI::load(LoadContext& ctx, const Node& d) {
-    static const Key kLevels("_carcinisationLevels");
+    static const Key kLevels("_carcinisationLevels"), kRect("_rectTransform"), kKeyword("_carcinisationKeyword"), kPos("_tooltipPosition"),
+        kPad("_tooltipPadding"), kParent1("_effectsParent1"), kParent2("_effectsParent2");
     Node levels = d[kLevels];
     for (u32 i = 0; i < levels.size(); ++i) _carcinisationLevels.push_back(ctx.get<CarcinisationLevelUI>(levels.at(i)));
+    _rectTransform = ctx.get<RectTransform>(d[kRect]);
+    _carcinisationKeyword = d[kKeyword].asString();
+    _tooltipPosition = d[kPos].asInt();
+    _tooltipPadding = d[kPad].asVec2();
+    _effectsParent1 = ctx.get<Transform>(d[kParent1]);
+    _effectsParent2 = ctx.get<Transform>(d[kParent2]);
+}
+
+// its tooltips rented while shown: the description by the meter, the start-up effects and the bosses' effects (the
+// later ones under the second parent when the start-up effects take the first)
+void CarcinisationMeterUI::onEnable() {
+    TooltipManager* tm = TooltipManager::instance();
+    CarcinisationEffectsManager* cem = CarcinisationEffectsManager::instance();
+    if (!tm || !cem) return;
+    _carcinisationDescriptionTooltip = tm->RentGenericTooltip(transform());
+    _carcinisationIntroEffect1Tooltip = tm->RentGenericTooltip(_effectsParent1);
+    _carcinisationIntroEffect2Tooltip = tm->RentGenericTooltip(_effectsParent1);
+    _carcinisationAddedEffect1Tooltip = tm->RentGenericTooltip(_effectsParent1);
+    int startup = cem->NumAdditionalEffectsFromStartup();
+    _carcinisationAddedEffect2Tooltip = tm->RentGenericTooltip(1 < startup ? _effectsParent2 : _effectsParent1);
+    _carcinisationAddedEffect3Tooltip = tm->RentGenericTooltip(startup != 0 ? _effectsParent2 : _effectsParent1);
+    GenericTooltip* all[5] = { _carcinisationIntroEffect1Tooltip, _carcinisationIntroEffect2Tooltip, _carcinisationAddedEffect1Tooltip,
+                               _carcinisationAddedEffect2Tooltip, _carcinisationAddedEffect3Tooltip };
+    for (int i = 0; i < 5; ++i)
+        if (all[i]) all[i]->Hide();
+}
+
+void CarcinisationMeterUI::onDisable() {
+    TooltipManager* tm = TooltipManager::instance();
+    if (!tm || !CarcinisationEffectsManager::instance()) return;
+    tm->ReturnTooltip(_carcinisationDescriptionTooltip);
+    tm->ReturnTooltip(_carcinisationIntroEffect1Tooltip);
+    tm->ReturnTooltip(_carcinisationIntroEffect2Tooltip);
+    tm->ReturnTooltip(_carcinisationAddedEffect1Tooltip);
+    tm->ReturnTooltip(_carcinisationAddedEffect2Tooltip);
+    tm->ReturnTooltip(_carcinisationAddedEffect3Tooltip);
+}
+
+void CarcinisationMeterUI::OnPointerEnter() {
+    TooltipManager* tm = TooltipManager::instance();
+    if (!tm) return;
+    tm->SetTooltipAtBestPosition(_carcinisationDescriptionTooltip, _rectTransform, _tooltipPosition, _tooltipPadding);
+    TooltipHelpers::ShowKeyword(_carcinisationDescriptionTooltip, _carcinisationKeyword);
+    SetupEffectsTooltips();
+}
+
+void CarcinisationMeterUI::OnPointerExit() {
+    GenericTooltip* all[6] = { _carcinisationDescriptionTooltip, _carcinisationIntroEffect1Tooltip, _carcinisationIntroEffect2Tooltip,
+                               _carcinisationAddedEffect1Tooltip, _carcinisationAddedEffect2Tooltip, _carcinisationAddedEffect3Tooltip };
+    for (int i = 0; i < 6; ++i)
+        if (all[i]) all[i]->Hide();
+}
+
+void CarcinisationMeterUI::SetupEffectsTooltips() {
+    CarcinisationEffectsManager* cem = CarcinisationEffectsManager::instance();
+    if (!cem) return;
+    TrySetupEffectTooltip(_carcinisationIntroEffect1Tooltip, cem->AdditionalEffectOnStartup_1());
+    TrySetupEffectTooltip(_carcinisationIntroEffect2Tooltip, cem->AdditionalEffectOnStartup_2());
+    TrySetupEffectTooltip(_carcinisationAddedEffect1Tooltip, cem->Effect_1());
+    TrySetupEffectTooltip(_carcinisationAddedEffect2Tooltip, cem->Effect_2());
+    TrySetupEffectTooltip(_carcinisationAddedEffect3Tooltip, cem->Effect_3());
+}
+
+// an effect's name and description (hidden without one)
+void CarcinisationMeterUI::TrySetupEffectTooltip(GenericTooltip* tooltip, int effect) {
+    if (effect == 0) {
+        if (tooltip) tooltip->Hide();
+        return;
+    }
+    CarcinisationEffectsManager* cem = CarcinisationEffectsManager::instance();
+    if (!cem || !tooltip) return;
+    tooltip->Show(cem->GetEffectNameLocKey(effect), cem->GetEffectDescriptionLocKey(effect));
 }
 
 void CarcinisationMeterUI::RefreshSimulatedFutureVisuals(int futureLevel) {
@@ -193,8 +288,10 @@ void AbilityMiniCardUI::load(LoadContext& ctx, const Node& d) {
     _evolutionTooltipPadding = d[kPad].asVec2();
     _onStartHoverFeedback = ctx.get<MMFeedbacks>(d[kStart]);
     _onFinishedHoverFeedback = ctx.get<MMFeedbacks>(d[kFinished]);
-    // C#-ok: _frameBackground (never read), _specializationTooltipPositionFromEvolutionTooltip / _specializationTooltipPadding
-    // (the character screen positions its specialisation tooltip itself)
+    static const Key kSpecPad("_specializationTooltipPadding");
+    _specializationTooltipPadding = d[kSpecPad].asVec2();
+    // C#-ok: _frameBackground (never read), _specializationTooltipPositionFromEvolutionTooltip (the holder uses the
+    // evolution tooltip's side)
 }
 
 void AbilityMiniCardUI::OnPointerEnter() {
@@ -315,6 +412,90 @@ void UnlockedEvolutionsHolderUI::load(LoadContext& ctx, const Node& d) {
 void UnlockedEvolutionsHolderUI::HideTooltip() {
     if (_evolutionAbilityTooltip) _evolutionAbilityTooltip->Hide();
     if (_specializationAbilityTooltip) _specializationAbilityTooltip->Hide();
+    if (_specialTooltip)
+        if (TooltipManager* tm = TooltipManager::instance()) tm->ReturnTooltip(_specialTooltip);
+}
+
+void UnlockedEvolutionsHolderUI::BindCard(AbilityMiniCardUI* card, bool bind) {
+    if (!card) return;
+    if (bind) {
+        card->OnHoverStartedEvent.add<UnlockedEvolutionsHolderUI, &UnlockedEvolutionsHolderUI::OnAbilityHoverStarted>(this);
+        card->OnHoverEndedEvent.add<UnlockedEvolutionsHolderUI, &UnlockedEvolutionsHolderUI::OnAbilityHoverEnded>(this);
+    } else {
+        card->OnHoverStartedEvent.remove<UnlockedEvolutionsHolderUI, &UnlockedEvolutionsHolderUI::OnAbilityHoverStarted>(this);
+        card->OnHoverEndedEvent.remove<UnlockedEvolutionsHolderUI, &UnlockedEvolutionsHolderUI::OnAbilityHoverEnded>(this);
+    }
+}
+
+void UnlockedEvolutionsHolderUI::OnAbilityHoverStarted(AbilityMiniCardUI* abilityMiniCard) {
+    int evolutionAbilityId = abilityMiniCard ? abilityMiniCard->AbilityId() : 0;
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    const EvolutionAbilityIdInformationEntry* info = data && evolutionAbilityId != 0 && PlayerCharacter::IsSpawned()
+                                                         ? data->TryGetEvolutionDataEntry(evolutionAbilityId) : 0;
+    EvolutionHandler* handler = player_evolution_handler();
+    AEvolutionAbility* ability = info && handler ? handler->TryGetEvolutionAbility(evolutionAbilityId) : 0;
+    int rarity = 0;
+    if (!ability || !handler->TryGetRarityForAbility(evolutionAbilityId, rarity)) {
+        HideTooltip();
+        return;
+    }
+    static const Key kTitle("_titleLocKey"), kDesc("_descriptionLocKey");
+    LocalizedStringRef titleLocKey, descriptionLocKey;
+    titleLocKey.load(info->raw[kTitle]);
+    descriptionLocKey.load(info->raw[kDesc]);
+    std::string description = AbilityDescriptions::BuildFullDescription(descriptionLocKey, handler, ability->EvolutionAbilityData(),
+                                                                         ability->EvolutionAbilityDataClass(), evolutionAbilityId, rarity, 0, true, 0);
+    TooltipManager* tm = TooltipManager::instance();
+    RectTransform* cardRect = abilityMiniCard->getComponent<RectTransform>();
+    if (!tm || !cardRect) return;
+    // right of the card on the screen's left half, left of it on the right half (the padding mirrored)
+    float middle = UISystem::get().screenWidth() * 0.5f;
+    Vec2 padding = abilityMiniCard->EvolutionTooltipPadding();
+    bool rightHalf = middle < cardRect->position().x;
+    if (rightHalf) padding = padding * -1.0f;
+    int tooltipPosition = rightHalf ? TooltipPosition_Left : TooltipPosition_Right;
+    tm->SetTooltipAtBestPosition(_evolutionAbilityTooltip, cardRect, tooltipPosition, padding);
+    if (!_evolutionAbilityTooltip) return;
+    _evolutionAbilityTooltip->Show(&titleLocKey, description);
+    GenericTooltip* lastShown = _evolutionAbilityTooltip;
+    const SpecializationAbilityIdInformationEntry* spec = 0;
+    if (ability->SpecializationAbilityId() != 0) {
+        SpecializationAbilitiesData* specs = SpecializationAbilitiesData::Instance();
+        spec = specs ? specs->TryGetSpecializationDataEntry(ability->SpecializationAbilityId()) : 0;
+    }
+    if (spec) {
+        LocalizedStringRef specTitle, specDescription;
+        specTitle.load(spec->raw[kTitle]);
+        specDescription.load(spec->raw[kDesc]);
+        std::string text = AbilityDescriptions::BuildFullDescription(specDescription, handler, ability->EvolutionAbilityData(),
+                                                                      ability->EvolutionAbilityDataClass(), evolutionAbilityId, rarity, 0, true, 0);
+        tm->SetTooltipAtBestPosition(_specializationAbilityTooltip, _evolutionAbilityTooltip->getComponent<RectTransform>(), tooltipPosition,
+                                     abilityMiniCard->SpecializationTooltipPadding());
+        if (_specializationAbilityTooltip) {
+            _specializationAbilityTooltip->Show(&specTitle, text);
+            lastShown = _specializationAbilityTooltip;
+        }
+    } else if (_specializationAbilityTooltip) {
+        _specializationAbilityTooltip->Hide();
+    }
+    float charmChanceMultiplier = 0;
+    int level = handler->GetCurrentEvolutionAbilityLevel(evolutionAbilityId);
+    if (AbilityDescriptions::GenerateSpecialTooltipProvider(ability->EvolutionAbilityData(), ability->EvolutionAbilityDataClass(), rarity, level, 0,
+                                                            charmChanceMultiplier)) {
+        CharmChance_SpecialTooltipProvider provider(charmChanceMultiplier);
+        if (!_specialTooltip) _specialTooltip = tm->RentCharmChanceTooltip(_evolutionAbilityTooltip->transform()->parent());
+        if (_specialTooltip) {
+            _specialTooltip->Show(&provider);
+            tm->SetTooltipAtBestPosition(_specialTooltip, lastShown->getComponent<RectTransform>(), tooltipPosition,
+                                         abilityMiniCard->SpecializationTooltipPadding());
+        }
+    }
+    OnHoverStartedEvent.invoke(abilityMiniCard);
+}
+
+void UnlockedEvolutionsHolderUI::OnAbilityHoverEnded(AbilityMiniCardUI* abilityMiniCard) {
+    HideTooltip();
+    OnHoverEndedEvent.invoke(abilityMiniCard);
 }
 
 void UnlockedEvolutionsHolderUI::awake() { _abilityMiniCards.assign(crab_max(0, _maxEvolutionsToShow), (AbilityMiniCardUI*)0); }
@@ -330,6 +511,7 @@ void UnlockedEvolutionsHolderUI::InitializeData() {
         AbilityMiniCardUI* card = _abilityMiniCards[i];
         if (end - 1 < i + first) {
             if (card) {
+                BindCard(card, false);
                 return_to_spawning_pool(card);
                 _abilityMiniCards[i] = 0;
             }
@@ -339,6 +521,7 @@ void UnlockedEvolutionsHolderUI::InitializeData() {
             card = pool ? pool->GetInstance<AbilityMiniCardUI>(_abilityMiniCardPrefab, _abilityParentRoot) : 0;
             if (!card) break;
             _abilityMiniCards[i] = card;
+            BindCard(card, true);
         }
         AEvolutionAbility* ability = abilities[i + first];
         card->SetAbility(ability->EvolutionAbilityId(), ability->SpecializationAbilityId(), false, true, true);
@@ -349,6 +532,7 @@ void UnlockedEvolutionsHolderUI::InitializeData() {
 void UnlockedEvolutionsHolderUI::CleanupData() {
     for (u32 i = 0; i < _abilityMiniCards.size(); ++i)
         if (_abilityMiniCards[i]) {
+            BindCard(_abilityMiniCards[i], false);
             return_to_spawning_pool(_abilityMiniCards[i]);
             _abilityMiniCards[i] = 0;
         }
@@ -474,6 +658,9 @@ void PlayerStatInfoUI::load(LoadContext& ctx, const Node& d) {
     _defaultColour = d[kDef].asColor(_defaultColour);
     _betterColour = d[kBetter].asColor(_betterColour);
     _worseColour = d[kWorse].asColor(_worseColour);
+    static const Key kPos("_tooltipPosition"), kPad("_tooltipPadding");
+    _tooltipPosition = d[kPos].asInt();
+    _tooltipPadding = d[kPad].asVec2();
 }
 
 void PlayerStatInfoUI::Unbind() {
@@ -553,8 +740,95 @@ void StatSectionDrawerUI::load(LoadContext& ctx, const Node& d) {
     // C#-ok: _sectionTitle (unused)
 }
 
-void StatSectionDrawerUI::onEnable() {
+void StatSectionDrawerUI::onDestroy() {
+    for (u32 i = 0; i < _playerStats.size(); ++i)
+        if (PlayerStatInfoUI* row = _playerStats[i]) {
+            row->OnHoverStartedEvent.remove<StatSectionDrawerUI, &StatSectionDrawerUI::OnStatHoverStarted>(this);
+            row->OnHoverEndedEvent.remove<StatSectionDrawerUI, &StatSectionDrawerUI::OnStatHoverEnded>(this);
+        }
+    HideTooltip();
+}
+
+void StatSectionDrawerUI::OnStatHoverStarted(PlayerStatInfoUI* statInfoUI) {
+    int stat = statInfoUI ? statInfoUI->Stat() : 0;
+    StatNameMappings* names = StatNameMappings::Instance();
+    const LocalizedStringRef* displayName = 0;
+    const LocalizedStringRef* description = 0;
+    if (stat == 0 || !names || !names->TryGetFriendlyDisplayName(stat, displayName) || !names->TryGetDescription(stat, description)) {
+        HideTooltip();
+        return;
+    }
+    TooltipManager* tm = TooltipManager::instance();
+    if (!tm) return;
+    tm->SetTooltipAtBestPosition(_tooltip, statInfoUI->getComponent<RectTransform>(), statInfoUI->TooltipPosition(), statInfoUI->TooltipPadding());
+    if (!_tooltip) return;
+    _tooltip->Show(displayName, description);
+    if (stat != EStat_TerrainAdaptation) return;
+    // C#: TriggerWhenFinalisedPositioning
+    m_nextTerrainTooltip = 0;
+    m_lastShownStat = EStat_TerrainAdaptation;
+    m_waitingOn = _tooltip;
+}
+
+void StatSectionDrawerUI::update() {
+    if (m_nextTerrainTooltip < 0 || !m_waitingOn || !m_waitingOn->IsFinalisedPositioning()) return;
+    int index = m_nextTerrainTooltip, last = m_lastShownStat;
+    m_nextTerrainTooltip = -1;
+    m_waitingOn = 0;
+    TryShowNextTerrainAdaptationTooltip(index, last);
+}
+
+// the next terrain (sand, snow, water) whose adaptation bonus is above 0%, in the next rented tooltip under the last
+void StatSectionDrawerUI::TryShowNextTerrainAdaptationTooltip(int tooltipIndexToUse, int lastShownStat) {
+    PlayerStats* stats = PlayerStats::Instance();
+    if (!stats) return;
+    int stat = 0, number = 0;
+    const char* terrain = 0;
+    for (;;) {
+        if (lastShownStat == EStat_TerrainAdaptation) { stat = EStat_SandTerrainAdaptation; terrain = "SAND"; }
+        else if (lastShownStat == EStat_SandTerrainAdaptation) { stat = EStat_SnowTerrainAdaptation; terrain = "SNOW"; }
+        else if (lastShownStat == EStat_SnowTerrainAdaptation) { stat = EStat_WaterTerrainAdaptation; terrain = "WATER"; }
+        else return;
+        AStatValue* value = stats->getStatValue((EStat)stat);
+        if (!value) return;
+        number = (int)floorf(value->floatValue() * 100.0f + 0.5f);
+        if (0 < number) break;
+        lastShownStat = stat;
+    }
+    if (tooltipIndexToUse < 0 || tooltipIndexToUse >= 3) return;
+    LocalizedStringRef titleLocKey, descriptionLocKey;
+    titleLocKey.table = descriptionLocKey.table = "UI_CharacterScreen";
+    titleLocKey.key = std::string("TOOLTIP_TERRAIN_ADAPTATION_") + terrain + "_TITLE";
+    descriptionLocKey.key = std::string("TOOLTIP_TERRAIN_ADAPTATION_") + terrain + "_DESCRIPTION";
+    std::string description = loc().get(descriptionLocKey);
+    size_t at = description.find("{Amount}");
+    if (at != std::string::npos) description.replace(at, 8, int_text(number));
+    TooltipManager* tm = TooltipManager::instance();
+    GenericTooltip*& tooltip = _additionalRentableTooltips[tooltipIndexToUse];
+    if (!tooltip) {
+        if (!tm || !_tooltip) return;
+        tooltip = tm->RentGenericTooltip(_tooltip->transform()->parent());
+    }
+    GenericTooltip* above = tooltipIndexToUse == 0 ? _tooltip : _additionalRentableTooltips[tooltipIndexToUse - 1];
+    if (!above || !tooltip || !tm) return;
+    tm->SetTooltipAtBestPosition(tooltip, above->getComponent<RectTransform>(), TooltipPosition_Above, Vec2(0, 0));
+    tooltip->Show(&titleLocKey, description);
+    m_nextTerrainTooltip = tooltipIndexToUse + 1;
+    m_lastShownStat = stat;
+    m_waitingOn = tooltip;
+}
+
+void StatSectionDrawerUI::HideTooltip() {
+    m_nextTerrainTooltip = -1;
+    m_waitingOn = 0;
     if (_tooltip) _tooltip->Hide();
+    TooltipManager* tm = TooltipManager::instance();
+    for (int i = 0; i < 3; ++i)
+        if (_additionalRentableTooltips[i]) {
+            _additionalRentableTooltips[i]->Hide();
+            if (tm) tm->ReturnTooltip(_additionalRentableTooltips[i]);
+            _additionalRentableTooltips[i] = 0;
+        }
 }
 
 // C#-ok: the PlayerSpawned wait (the screen is only built with the run's player spawned)
@@ -583,6 +857,8 @@ void StatSectionDrawerUI::Init() {
         if (!row) break;
         row->SetStatType(stat);
         _playerStats[i] = row;
+        row->OnHoverStartedEvent.add<StatSectionDrawerUI, &StatSectionDrawerUI::OnStatHoverStarted>(this);
+        row->OnHoverEndedEvent.add<StatSectionDrawerUI, &StatSectionDrawerUI::OnStatHoverEnded>(this);
     }
 }
 
@@ -615,14 +891,61 @@ void CharacterScreenUI::load(LoadContext& ctx, const Node& d) {
 
 void CharacterScreenUI::awake() { SetShowFullEvolutionsPanel(false); }
 
-// C#-ok: the affinity points' and the mini cards' hover events (the mouse)
 void CharacterScreenUI::start() {
     if (PlayerCharacter::IsSpawned()) RefreshAffinityStar();
     else WorldEvents::PlayerSpawned.add<CharacterScreenUI, &CharacterScreenUI::OnPlayerSpawnedOrSwapped>(this);
     WorldEvents::AffinityPointChanged.add<CharacterScreenUI, &CharacterScreenUI::TryRefreshAffinityStar>(this);
     WorldEvents::PlayerSwapped.add<CharacterScreenUI, &CharacterScreenUI::OnPlayerSpawnedOrSwapped>(this);
     m_bound = true;
+    // the mini cards' and the affinity points' hovers
+    UnlockedEvolutionsHolderUI* holder = _evolutionPanelUI ? _evolutionPanelUI->UnlockedEvolutionsHolder() : 0;
+    if (holder) {
+        holder->OnHoverStartedEvent.add<CharacterScreenUI, &CharacterScreenUI::OnAbilityCardStartHover>(this);
+        holder->OnHoverEndedEvent.add<CharacterScreenUI, &CharacterScreenUI::OnAbilityCardFinishHover>(this);
+    }
+    if (_affinityStarDrawer)
+        for (u32 i = 0; i < _affinityStarDrawer->StarPoints().size(); ++i)
+            if (AffinityInfoUI* point = _affinityStarDrawer->StarPoints()[i]) {
+                point->OnStartHover.add<CharacterScreenUI, &CharacterScreenUI::OnAffinityStartHover>(this);
+                point->OnFinishedHover.add<CharacterScreenUI, &CharacterScreenUI::OnAffinityFinishHover>(this);
+            }
     SetGenetics();
+}
+
+// the page's evolutions linked to the hovered affinity stay coloured
+void CharacterScreenUI::OnAffinityStartHover(AffinityInfoUI* affinityInfo) {
+    if (!affinityInfo || affinityInfo->Affinity() == 0) return;
+    _currentHoveredAffinity = affinityInfo->Affinity();
+    if (_evolutionPanelUI && _evolutionPanelUI->UnlockedEvolutionsHolder())
+        _evolutionPanelUI->UnlockedEvolutionsHolder()->RefreshGreyOut(_currentHoveredAffinity, false);
+}
+
+void CharacterScreenUI::OnAffinityFinishHover(AffinityInfoUI*) {
+    _currentHoveredAffinity = 0;
+    if (_evolutionPanelUI && _evolutionPanelUI->UnlockedEvolutionsHolder())
+        _evolutionPanelUI->UnlockedEvolutionsHolder()->RefreshGreyOut(0, true);
+}
+
+// the star's points the hovered evolution isn't linked to greyed out
+void CharacterScreenUI::OnAbilityCardStartHover(AbilityMiniCardUI* abilityMiniCard) {
+    int evolutionAbilityId = abilityMiniCard ? abilityMiniCard->AbilityId() : 0;
+    if (evolutionAbilityId == 0 || !PlayerCharacter::IsSpawned() || !_affinityStarDrawer) return;
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    const EvolutionAbilityIdInformationEntry* info = data ? data->TryGetEvolutionDataEntry(evolutionAbilityId) : 0;
+    if (!info) return;
+    const std::vector<AffinityInfoUI*>& points = _affinityStarDrawer->StarPoints();
+    for (u32 i = 0; i < points.size(); ++i) {
+        AffinityInfoUI* point = points[i];
+        if (!point || !point->greyscaleMaterialController()) break;
+        bool linked = point->Affinity() == info->primaryLinkedAffinity1 || point->Affinity() == info->primaryLinkedAffinity2;
+        point->greyscaleMaterialController()->SetGreyScaleInstantly(linked ? 0.0f : 1.0f);
+    }
+}
+
+// the star coloured again
+void CharacterScreenUI::OnAbilityCardFinishHover(AbilityMiniCardUI*) {
+    if (_affinityStarDrawer && _affinityStarDrawer->greyscaleMaterialController())
+        _affinityStarDrawer->greyscaleMaterialController()->SetGreyScaleInstantly(0.0f);
 }
 
 // the run's genetics, once more than one genetic is unlocked (C#-ok: Config.ShowGenetics on, conference mode off)
@@ -647,8 +970,31 @@ CRAB_DEFINE_COMPONENT(GeneticIconUI, Component)
 CRAB_REGISTER_SCRIPT(GeneticIconUI, "World.UI.CharacterScreen.GeneticIconUI")
 
 void GeneticIconUI::load(LoadContext& ctx, const Node& d) {
-    static const Key kImg("_geneticImage");
+    static const Key kImg("_geneticImage"), kRect("_rectTransform"), kTip("_tooltip"), kPos("_tooltipPosition"), kPad("_tooltipPadding");
     _geneticImage = ctx.get<Image>(d[kImg]);
+    _rectTransform = ctx.get<RectTransform>(d[kRect]);
+    _tooltip = ctx.get<GenericTooltip>(d[kTip]);
+    _tooltipPosition = d[kPos].asInt();
+    _tooltipPadding = d[kPad].asVec2();
+}
+
+// the genetic's tooltip by the icon (none without a genetic)
+void GeneticIconUI::OnPointerEnter() {
+    if (_genetic < 0) {
+        if (_tooltip) _tooltip->Hide();
+        return;
+    }
+    TooltipManager* tm = TooltipManager::instance();
+    if (!tm) return;
+    tm->SetTooltipAtBestPosition(_tooltip, _rectTransform, _tooltipPosition, _tooltipPadding);
+    GeneticsRuntimeManager* grm = GeneticsRuntimeManager::instance();
+    GeneticUnlockableInfoEntry* data = grm ? grm->GetData(_genetic) : 0;
+    if (!data || !_tooltip) return;
+    _tooltip->Show(&data->_titleLocKey, &data->_descriptionLocKey);
+}
+
+void GeneticIconUI::OnPointerExit() {
+    if (_tooltip) _tooltip->Hide();
 }
 
 void GeneticIconUI::SetUpGenetic(int genetic) {

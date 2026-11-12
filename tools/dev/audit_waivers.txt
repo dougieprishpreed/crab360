@@ -30,21 +30,11 @@ MoreMountains.Tools.MMFPSCounter               FPS counter overlay
 
 # --- PC-only input and Twitch: the console has only the gamepad (its selection sends OnSelect, never pointer events) and
 # no Twitch connection.  The game hides the Twitch labels itself (HidePollChosenState, CleanupPoll): those stay ported.
-*.OnPointerEnter                               mouse hover (gamepad selection is OnSelect)
-*.OnPointerExit                                mouse hover
-*.OnPointerClick                               mouse click (a Button's gamepad submit calls its onClick, not this)
-*.OnPointerDown                                mouse press
-*.OnPointerUp                                  mouse release
-*.OnBeginDrag                                  mouse drag and drop
-*.OnDrag                                       mouse drag and drop
-*.OnEndDrag                                    mouse drag and drop
-*.OnDrop                                       mouse drag and drop
 World.UI.ReactToHoverUI                        mouse hover reactions only (its pointer handlers)
 World.UI.ReactToClickUI                        mouse click reactions only
 World.UI.DisplayTooltipOnHover                 a tooltip on mouse hover (shown only from its pointer handlers)
 World.UI.ScrollArrowUI                         scroll arrows held with the mouse
 World.UI.EvolutionPicker.HoverFadeInOutUI      mouse hover fade (AdjustOpacity only runs from its pointer handlers)
-World.UI.EvolutionPicker.DraggableGhostSlot    the slot dragged with the mouse (EvolutionPickerUI shows it from OnBeginDrag)
 *.OnSelect1stChoice                            keyboard number shortcut (ChoiceSelectionPanel: Keyboard&Mouse only)
 *.OnSelect2ndChoice                            keyboard number shortcut
 *.OnSelect3rdChoice                            keyboard number shortcut

@@ -277,6 +277,132 @@ void UISystem::renderOverlay(int sw, int sh) {
     b.end();
 }
 
+// ------------------------------------------------------------- raycasts
+struct UIRaycastItem {
+    Graphic* g;
+    bool clip;
+    Rect clipRect;
+};
+
+struct UIRaycastList {
+    int layer, order;
+    u32 seq;
+    std::vector<UIRaycastItem> items;
+};
+
+static bool rc_less(const UIRaycastList& a, const UIRaycastList& b) {
+    if (a.layer != b.layer) return a.layer < b.layer;
+    if (a.order != b.order) return a.order < b.order;
+    return a.seq < b.seq;
+}
+
+// the draw walk (collect) without the alpha and culling: what stops raycasts is a CanvasGroup with blocksRaycasts off
+// (up to one that ignores its parents) and the masks' rects
+static void collect_raycast(Transform* t, u32 listIdx, bool blocks, bool clip, Rect clipRect, bool raycaster,
+                            std::vector<UIRaycastList>& lists, Canvas* listCanvas, GameObject* ignore) {
+    GameObject* go = t->gameObject();
+    if (!go->activeInHierarchy() || go == ignore) return;
+    Canvas* c = go->getComponent<Canvas>();
+    if (c) {
+        if (!c->enabled()) return;
+        // GraphicRegistry: a graphic belongs to its nearest canvas, raycast by that canvas's GraphicRaycaster
+        Component* gr = go->getComponentByScript("UnityEngine.UI.GraphicRaycaster");
+        raycaster = gr && gr->enabled();
+        if (c != listCanvas && c->overrideSorting) {
+            UIRaycastList l;
+            l.layer = c->sortingLayer;
+            l.order = c->sortingOrder;
+            l.seq = (u32)lists.size();
+            lists.push_back(l);
+            listIdx = (u32)lists.size() - 1;
+            listCanvas = c;
+        }
+    }
+    CanvasGroup* cg = go->getComponent<CanvasGroup>();
+    if (cg && cg->enabled()) blocks = cg->ignoreParentGroups ? cg->blocksRaycasts : (blocks && cg->blocksRaycasts);
+    Graphic* g = go->getComponent<Graphic>();
+    if (g && g->enabled() && g->raycastTarget() && blocks && raycaster) {
+        UIRaycastItem it;
+        it.g = g;
+        it.clip = clip;
+        it.clipRect = clipRect;
+        lists[listIdx].items.push_back(it);
+    }
+    Mask* mask = go->getComponent<Mask>();
+    RectMask2D* rm = go->getComponent<RectMask2D>();
+    if (((mask && mask->enabled()) || (rm && rm->enabled())) && t->isRectTransform()) {
+        Rect r = static_cast<RectTransform*>(t)->worldRect();
+        if (clip) {
+            Rect o;
+            if (!intersect(clipRect, r, o)) return;
+            clipRect = o;
+        } else {
+            clipRect = r;
+            clip = true;
+        }
+    }
+    for (u32 i = 0; i < t->childCount(); ++i)
+        collect_raycast(t->child(i), listIdx, blocks, clip, clipRect, raycaster, lists, listCanvas, ignore);
+}
+
+// RectTransformUtility.RectangleContainsScreenPoint: inside the rect's (possibly rotated) world quad
+static bool rect_contains(RectTransform* rt, const Vec2& p) {
+    Vec2 c[4];
+    rt->worldCorners(c);
+    // a zero-size rect contains nothing
+    float area = (c[2].x - c[0].x) * (c[1].y - c[3].y) - (c[1].x - c[3].x) * (c[2].y - c[0].y);
+    if (fabsf(area) < 1e-6f) return false;
+    bool any = false, neg = false, pos = false;
+    for (int i = 0; i < 4; ++i) {
+        const Vec2& a = c[i];
+        const Vec2& b = c[(i + 1) & 3];
+        float cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+        if (cross < 0) neg = true;
+        else if (cross > 0) pos = true;
+        any = true;
+    }
+    return any && !(neg && pos);
+}
+
+GameObject* ui_raycast(const Vec2& p, GameObject* ignore) {
+    UISystem& u = UISystem::get();
+    u.updateIfNeeded();
+    std::vector<UIRaycastList> camLists, ovLists;
+    const std::vector<Canvas*>& canvases = u.canvases();
+    for (u32 i = 0; i < canvases.size(); ++i) {
+        Canvas* c = canvases[i];
+        if (!c->isActiveAndEnabled() || !c->isRootCanvas() || c->renderMode == Canvas::WORLD) continue;
+        std::vector<UIRaycastList> lists;
+        UIRaycastList root;
+        root.layer = c->renderMode == Canvas::OVERLAY ? 0 : c->sortingLayer;
+        root.order = c->sortingOrder;
+        root.seq = 0;
+        lists.push_back(root);
+        collect_raycast(c->transform(), 0, true, false, Rect(), false, lists, c, ignore);
+        std::vector<UIRaycastList>& dst = c->renderMode == Canvas::OVERLAY ? ovLists : camLists;
+        for (u32 k = 0; k < lists.size(); ++k) {
+            lists[k].seq = (u32)dst.size();
+            if (c->renderMode == Canvas::OVERLAY) lists[k].layer = 0;
+            dst.push_back(lists[k]);
+        }
+    }
+    std::stable_sort(camLists.begin(), camLists.end(), rc_less);
+    std::stable_sort(ovLists.begin(), ovLists.end(), rc_less);
+    // overlays draw over the camera canvases; within a list the last drawn is on top
+    for (int pass = 0; pass < 2; ++pass) {
+        std::vector<UIRaycastList>& lists = pass == 0 ? ovLists : camLists;
+        for (int li = (int)lists.size() - 1; li >= 0; --li)
+            for (int i = (int)lists[li].items.size() - 1; i >= 0; --i) {
+                const UIRaycastItem& it = lists[li].items[i];
+                if (it.clip && !it.clipRect.contains(p)) continue;
+                RectTransform* rt = it.g->rectTransform();
+                if (!rt || !rect_contains(rt, p)) continue;
+                return it.g->gameObject();
+            }
+    }
+    return 0;
+}
+
 // ------------------------------------------------------------- registration
 void register_ui_components() {
     ComponentRegistry::addBuiltin(CID_RectTransform, &component_factory<RectTransform>);

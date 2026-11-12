@@ -67,6 +67,8 @@ static void load_event(UIEvent& e, const Node& n, LoadContext& ctx) {
 
 void ui_dispatch(GameObject* go, int ev) {
     if (!go) return;
+    if (ev == UIEV_ENTER || ev == UIEV_EXIT)
+        if (Selectable* s = go->getComponent<Selectable>()) s->setPointerInside(ev == UIEV_ENTER);
     for (u32 i = 0; i < go->componentCount(); ++i) {
         Component* c = go->componentAt(i);
         if (!c->isActiveAndEnabled()) continue;
@@ -89,7 +91,7 @@ Selectable::Selectable()
     : pointerNavigable(false), transition(T_COLOR), targetGraphic(0), normalColor(1, 1, 1, 1), highlightedColor(0.96f, 0.96f, 0.96f, 1),
       pressedColor(0.78f, 0.78f, 0.78f, 1), selectedColor(0.96f, 0.96f, 0.96f, 1), disabledColor(0.78f, 0.78f, 0.78f, 0.5f),
       colorMultiplier(1), fadeDuration(0.1f), highlightedSprite(0), pressedSprite(0), selectedSprite(0), disabledSprite(0),
-      m_interactable(true), m_pressTimer(0), m_curTint(1, 1, 1, 1), m_lastState(-1) {}
+      m_interactable(true), m_pointerInside(false), m_pressTimer(0), m_curTint(1, 1, 1, 1), m_lastState(-1) {}
 
 void Selectable::load(LoadContext& ctx, const Node& d) {
     static const Key kNav("m_Navigation"), kMode("m_Mode"), kWrap("m_WrapAround"), kUp("m_SelectOnUp"), kDown("m_SelectOnDown"),
@@ -136,6 +138,7 @@ void Selectable::onEnable() {
 }
 
 void Selectable::onDisable() {
+    m_pointerInside = false;
     EventSystem::get().unregisterSelectable(this);
     if (EventSystem::get().selected() == this) EventSystem::get().setSelected(0);
     if (targetGraphic && transition == T_SPRITE && targetGraphic->typeInfo()->isA(&Image::s_type))
@@ -161,6 +164,7 @@ Selectable::State Selectable::currentState() const {
     if (!isInteractable()) return DISABLED;
     if (m_pressTimer > 0) return PRESSED;
     if (isSelected()) return SELECTED;
+    if (m_pointerInside) return HIGHLIGHTED;
     return NORMAL;
 }
 
@@ -507,7 +511,8 @@ EventSystem& EventSystem::get() {
 
 EventSystem::EventSystem()
     : inputEnabled(true), padOverride(0), forceAutoNavigation(true), autoSelect(true), injectMoveX(0), injectMoveY(0), injectSubmit(false),
-      injectCancel(false), suppressSubmit(false), m_repeatTimer(0), m_lastDir(-1), m_prevButtons(0) {}
+      injectCancel(false), suppressSubmit(false), m_hoverIsPointer(false), m_pointerActive(false), m_pointerMode(false),
+      m_repeatTimer(0), m_lastDir(-1), m_prevButtons(0) {}
 
 void EventSystem::pushModalRoot(Transform* root) {
     if (!root) return;
@@ -579,7 +584,8 @@ void EventSystem::setSelected(Selectable* s) {
         s->onSelect();
         ui_dispatch(s->gameObject(), UIEV_SELECT);
     }
-    pointer_exit_and_enter(oldGo.get(), s && m_selected.get() == s ? s->gameObject() : 0);
+    (void)oldGo;
+    if (!pointerMode()) setHover(s && m_selected.get() == s ? s->gameObject() : 0, false);
     if (s && m_selected.get() == s) {
         // keep it visible inside scroll views
         for (Transform* t = s->transform()->parent(); t; t = t->parent()) {
@@ -588,6 +594,71 @@ void EventSystem::setSelected(Selectable* s) {
                 sr->ensureVisible(static_cast<RectTransform*>(s->transform()));
         }
         if (UISystem::get().debugLog) CRAB_LOG("ui: select %s\n", s->gameObject()->name().c_str());
+    }
+}
+
+// one hover chain at a time: the pointer's in pointer mode, the selection's otherwise
+void EventSystem::setHover(GameObject* go, bool fromPointer) {
+    m_hoverIsPointer = fromPointer;
+    GameObject* old = m_hover.get();
+    if (old == go) return;
+    m_hover = go;
+    pointer_exit_and_enter(old, go);
+}
+
+void EventSystem::setPointer(bool active, const Vec2& pos, GameObject* ignore) {
+    m_pointerActive = active;
+    m_pointerPos = pos;
+    m_pointerIgnore = ignore;
+    if (!active) m_pointerMode = false;
+}
+
+const GamepadState& EventSystem::pad() const { return padOverride ? *padOverride : platform_pad(0); }
+
+// the virtual mouse: the hover follows the object under it; A down presses the first object up from it that takes
+// clicks (a Selectable, which it selects, or a UI event handler), A up over the same object clicks it
+void EventSystem::updatePointer(bool aDown, bool aUp) {
+    if (!pointerMode()) {
+        if (m_hoverIsPointer) {
+            Selectable* s = selected();
+            setHover(s ? s->gameObject() : 0, false);
+        }
+        m_pointerPress.reset();
+        return;
+    }
+    GameObject* hit = ui_raycast(m_pointerPos, m_pointerIgnore.get());
+    setHover(hit, true);
+    if (aDown) {
+        m_pointerPress.reset();
+        for (Transform* t = hit ? hit->transform() : 0; t; t = t->parent()) {
+            GameObject* go = t->gameObject();
+            Selectable* s = go->getComponent<Selectable>();
+            bool handler = false;
+            for (u32 i = 0; i < go->componentCount() && !handler; ++i)
+                handler = go->componentAt(i)->isActiveAndEnabled() && dynamic_cast<IUIEventHandler*>(go->componentAt(i)) != 0;
+            if ((s && s->isActiveAndEnabled()) || handler) {
+                m_pointerPress = go;
+                if (s && s->isActiveAndEnabled() && (s->isInteractable() || s->pointerNavigable)) {
+                    setSelected(s);
+                    if (s->isInteractable()) s->pressFlash();
+                }
+                break;
+            }
+        }
+    }
+    if (aUp) {
+        GameObject* press = m_pointerPress.get();
+        m_pointerPress.reset();
+        bool over = false;
+        for (Transform* t = hit ? hit->transform() : 0; t && press && !over; t = t->parent()) over = t->gameObject() == press;
+        if (over) {
+            Selectable* s = press->getComponent<Selectable>();
+            if (s && s->isActiveAndEnabled() && selected() == s) submit();
+            else {
+                lastSubmitted = press->name();
+                ui_dispatch(press, UIEV_CLICK);
+            }
+        }
     }
 }
 
@@ -650,14 +721,21 @@ void EventSystem::update(float dt) {
     if (inputEnabled) {
         const GamepadState& p = padOverride ? *padOverride : platform_pad(0);
         u32 b = p.connected || padOverride ? p.buttons : 0;
-        if ((b & PAD_UP) || p.ly > 0.5f) dy = 1;
-        else if ((b & PAD_DOWN) || p.ly < -0.5f) dy = -1;
-        else if ((b & PAD_LEFT) || p.lx < -0.5f) dx = -1;
-        else if ((b & PAD_RIGHT) || p.lx > 0.5f) dx = 1;
-        sub = (b & PAD_A) && !(m_prevButtons & PAD_A);
+        // the virtual mouse takes the stick; the d-pad goes back to the selection
+        bool stick = !m_pointerActive;
+        if (b & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)) m_pointerMode = false;
+        if ((b & PAD_UP) || (stick && p.ly > 0.5f)) dy = 1;
+        else if ((b & PAD_DOWN) || (stick && p.ly < -0.5f)) dy = -1;
+        else if ((b & PAD_LEFT) || (stick && p.lx < -0.5f)) dx = -1;
+        else if ((b & PAD_RIGHT) || (stick && p.lx > 0.5f)) dx = 1;
+        bool aDown = (b & PAD_A) && !(m_prevButtons & PAD_A), aUp = !(b & PAD_A) && (m_prevButtons & PAD_A);
+        if (injectMoveX || injectMoveY) m_pointerMode = false;
+        if (pointerMode()) updatePointer(aDown, aUp);
+        else sub = aDown;
         can = (b & PAD_B) && !(m_prevButtons & PAD_B);
         m_prevButtons = b;
     }
+    if (!pointerMode()) updatePointer(false, false);
     int dir = dx < 0 ? 0 : dx > 0 ? 1 : dy < 0 ? 2 : dy > 0 ? 3 : -1;
     if (dir < 0) { m_lastDir = -1; }
     else if (dir != m_lastDir) {

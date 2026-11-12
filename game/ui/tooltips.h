@@ -130,7 +130,7 @@ private:
 };
 
 // World.UI.InfoIconUI
-class InfoIconUI : public Component {
+class InfoIconUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(InfoIconUI)
 public:
     enum EHoverStatus { HoverStatus_Normal = 0, HoverStatus_Hovered = 1 };
@@ -141,6 +141,9 @@ public:
     void onDisable();
     void ShowInfoTooltip();
     void HideInfoTooltip();
+    // the pointer's hover: its sound, then the tooltip
+    void uiPointerEnter();
+    void uiPointerExit();
     // the tooltip's texts (a null title: none).  C#: SetInfoData (folded with WeaponIK.SetHandles in the binary)
     void SetInfoData(const LocalizedStringRef* titleLocKey, const LocalizedStringRef* descriptionLocKey) {
         _titleLocKey = titleLocKey ? *titleLocKey : LocalizedStringRef();

@@ -16,8 +16,6 @@ CRAB_REGISTER_SCRIPT(MMProgressBar, "MoreMountains.Tools.MMProgressBar")
 static ComponentRegistrar s_reg_ProgressBarWithText("World.ProgressBarWithText", &component_factory<MMProgressBar>);
 CRAB_REGISTER_SCRIPT(MMFloatingTextSpawner, "MoreMountains.Feedbacks.MMFloatingTextSpawner")
 CRAB_REGISTER_SCRIPT(MMFlash, "MoreMountains.Feedbacks.MMFlash")
-CRAB_DEFINE_COMPONENT(VirtualMouseUI, Component)
-CRAB_REGISTER_SCRIPT(VirtualMouseUI, "World.UI.VirtualMouseUI")
 CRAB_DEFINE_COMPONENT(KeyboardMouseCursor, Component)
 CRAB_REGISTER_SCRIPT(KeyboardMouseCursor, "World.UI.KeyboardMouseCursor")
 
@@ -103,33 +101,6 @@ bool ui_trigger_pressed(bool left) {
     }
     int i = left ? 0 : 1;
     return s_cur[i] && !s_prev[i];
-}
-
-// ------------------------------------------------------------------ VirtualMouseUI
-void VirtualMouseUI::load(LoadContext& ctx, const Node& d) {
-    static const Key kImage("_virtualMouseImage"), kRect("_virtualMouseRectTransform");
-    _virtualMouseImage = ctx.get<Image>(d[kImage]);
-    _virtualMouseRectTransform = ctx.get<RectTransform>(d[kRect]);
-}
-
-void VirtualMouseUI::awake() {
-    if (_virtualMouseImage) _virtualMouseImage->gameObject()->setActive(false);
-}
-
-bool VirtualMouseUI::IsOnCombatScreen() const { return IGuiManager::Instance && IGuiManager::Instance->IsOnCombatScreen(); }
-
-void VirtualMouseUI::update() {
-    Selectable* sel = EventSystem::get().selected();
-    bool show = !IsOnCombatScreen() && sel && sel->isActiveAndEnabled() && EventSystem::get().inputEnabled;
-    if (show != _isVirtualMouseActive) {
-        _isVirtualMouseActive = show;
-        if (_virtualMouseImage) _virtualMouseImage->gameObject()->setActive(show);
-    }
-    if (!show || !_virtualMouseRectTransform || !sel->transform()->isRectTransform()) return;
-    Rect r = static_cast<RectTransform*>(sel->transform())->worldRect();
-    Vec3 p = _virtualMouseRectTransform->position();
-    _virtualMouseRectTransform->setPosition(Vec3(r.center().x, r.center().y, p.z));
-    transform()->setAsLastSibling();
 }
 
 // ------------------------------------------------------------------ MMProgressBar

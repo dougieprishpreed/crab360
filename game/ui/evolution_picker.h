@@ -140,9 +140,14 @@ protected:
 // dots, specialisations, affinities; back: the fun fact)
 // World.UI.StubbornMpIcon: Stubborn's seal on a card (its rarity's look, the mutagen points it grants when the card is
 // taken).  C#-ok: OnPointerEnter, OnPointerExit (the mouse's hover shows the seal's tooltip)
-class StubbornMpIcon : public Component {
+class StubbornMpIcon : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(StubbornMpIcon)
 public:
+    // the pointer over the seal: its sound; the picker shows its tooltip (the points it grants)
+    void uiPointerEnter();
+    void uiPointerExit() { OnHoverEndedEvent.invoke(); }
+    Event2<const LocalizedStringRef*, const std::string*> OnHoverStartedEvent;
+    Event0 OnHoverEndedEvent;
     StubbornMpIcon() : _rarityUISwapper(0), Rarity(0), MpToGrant(0), _shouldShowStubbornSeal(false), _isAllowedToShowSeal(false) {}
     void load(LoadContext& ctx, const Node& d);
     bool IsAllowedToShowSeal() const { return _isAllowedToShowSeal; }
@@ -154,6 +159,8 @@ public:
     int Rarity, MpToGrant;
 private:
     RarityUISwapper* _rarityUISwapper;
+    LocalizedStringRef _titleLocKey, _descriptionLocKey;
+    AkEventRef _onHoverStartedSfx;
     bool _shouldShowStubbornSeal, _isAllowedToShowSeal;
 };
 
@@ -412,6 +419,8 @@ private:
     void OnCardChosen(EvolutionChoiceCardUI* card);
     void FinaliseCardChoice(EvolutionChoiceCardUI* card);
     void OnCardHovered(EvolutionChoiceCardUI* abilityCard);
+    void OnStubbornHoverStarted(const LocalizedStringRef* titleLocKey, const std::string* description);
+    void OnStubbornHoverEnded();
     void OnCardFinishedHovered(EvolutionChoiceCardUI* abilityCard);
     void OnAffinityStatUiFinishHover();
     bool RerollEvolutions();
@@ -526,7 +535,7 @@ private:
     Color _carcinisationScoreIncreaseColour;
     AffinityPointsSnapshot* m_futureAffinityPoints;      // C#: the clone UpdateFuturePotentialAffinityPoints hands out
     void UpdateFuturePotentialAffinityPoints(EvolutionChoiceCardUI* abilityCard);
-    bool _isShowingStubbornTooltip;     // PENDING genetics: the Stubborn genetic's tooltip
+    bool _isShowingStubbornTooltip;     // the Stubborn seal's tooltip shows instead of the card's
     ShortcutHint* _continueShortcutHint;
     ShortcutHint* _rerollShortcutHint;
     ShortcutHint* _upgradeShortcutHint;

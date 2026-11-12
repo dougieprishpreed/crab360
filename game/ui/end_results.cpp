@@ -4,6 +4,7 @@
 #include "end_results.h"
 #include "../meta/runtime_data.h"
 #include "world_gui.h"
+#include "tooltips.h"
 #include "evolution_picker.h"
 #include "../flow/game_flow.h"
 #include "../save/save_manager.h"
@@ -59,6 +60,14 @@ void ImportantDeathTipIcon::load(LoadContext& ctx, const Node& d) {
 
 void ImportantDeathTipIcon::onEnable() {
     if (_animator) _animator->play("DefaultState");
+}
+
+void ImportantDeathTipIcon::uiPointerEnter() {
+    if (_animator) _animator->play("Lit");        // LIT_ANIM_HASH
+}
+
+void ImportantDeathTipIcon::uiPointerExit() {
+    if (_animator) _animator->play("Unlit");      // UNLIT_ANIM_HASH
 }
 
 static std::string int_text(int v) {
@@ -364,15 +373,29 @@ CRAB_DEFINE_COMPONENT(DamageElementPortraitUI, Component)
 CRAB_REGISTER_SCRIPT(DamageElementPortraitUI, "World.UI.EndResultsScreen.DamageElementPortraitUI")
 
 void DamageElementPortraitUI::load(LoadContext& ctx, const Node& d) {
-    static const Key kImg("_portraitImage"), kTip("_tooltip"), kTitle("_tooltipTitleLocKey"), kDesc("_tooltipDescriptionLocKey");
+    static const Key kImg("_portraitImage"), kTip("_tooltip"), kTitle("_tooltipTitleLocKey"), kDesc("_tooltipDescriptionLocKey"),
+        kRect("_portraitRectTransform"), kPos("_tooltipPosition"), kPad("_tooltipPadding"), kSfx("_onHoverStartedSfx");
     _portraitImage = ctx.get<Image>(d[kImg]);
-    _tooltip = ctx.get<Component>(d[kTip]);
+    _tooltip = ctx.get<GenericTooltip>(d[kTip]);
+    _portraitRectTransform = ctx.get<RectTransform>(d[kRect]);
+    _tooltipPosition = d[kPos].asInt();
+    _tooltipPadding = d[kPad].asVec2();
+    _onHoverStartedSfx.load(d[kSfx]);
     _tooltipTitleLocKey.load(d[kTitle]);
     _tooltipDescriptionLocKey.load(d[kDesc]);
 }
 
 void DamageElementPortraitUI::HideTooltip() {
-    if (_tooltip) _tooltip->gameObject()->setActive(false);     // GenericTooltip.Hide
+    if (_tooltip) _tooltip->Hide();
+}
+
+// the predator's / prey's name and description by the portrait, with its sound
+void DamageElementPortraitUI::EXTERN_TryShowTooltip() {
+    if (_onHoverStartedSfx.valid()) _onHoverStartedSfx.post(gameObject());
+    TooltipManager* tm = TooltipManager::instance();
+    if (!tm || !_tooltip) return;
+    tm->SetTooltipAtBestPosition(_tooltip, _portraitRectTransform, _tooltipPosition, _tooltipPadding);
+    _tooltip->Show(&_tooltipTitleLocKey, &_tooltipDescriptionLocKey);
 }
 
 void DamageElementPortraitUI::ShowPortrait(Sprite* portrait, const LocalizedStringRef& tooltipTitle, const LocalizedStringRef& tooltipDescription) {

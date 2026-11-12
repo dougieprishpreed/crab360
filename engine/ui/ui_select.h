@@ -12,7 +12,8 @@ class Selectable;
 
 // Implement on any component (multiple inheritance) to receive UI events for its
 // GameObject - mirrors IPointerEnterHandler, ISelectHandler, ISubmitHandler, ...
-// Pointer enter/exit are sent when the gamepad selection moves onto/off the object.
+// Pointer enter/exit follow the hover: the game's virtual mouse while the stick drives it (EventSystem::pointerMode),
+// otherwise the gamepad selection moving onto/off the object.  Click: the virtual mouse's A, or a submit.
 class IUIEventHandler {
 public:
     virtual ~IUIEventHandler() {}
@@ -125,6 +126,9 @@ public:
     virtual bool onMove(int dx, int dy) { (void)dx; (void)dy; return false; }
     State currentState() const;
     void pressFlash() { m_pressTimer = 0.12f; }
+    // the pointer is over it (OnPointerEnter / OnPointerExit: highlighted)
+    void setPointerInside(bool inside) { m_pointerInside = inside; }
+    bool isPointerInside() const { return m_pointerInside; }
 
     Selectable* findSelectable(const Vec2& dir);
     Selectable* findOnUp();
@@ -134,6 +138,7 @@ public:
 private:
     void applyTransition(bool instant);
     bool m_interactable;
+    bool m_pointerInside;
     float m_pressTimer;
     Color m_curTint;
     int m_lastState;
@@ -241,6 +246,18 @@ public:
     UIEvent onCancel;
     // last activated selectable (debug / tests)
     std::string lastSubmitted;
+    // The game's virtual mouse (VirtualMouseUI): shown at a screen position (pixels, bottom-left origin).  While the
+    // stick drives it (pointerMoved; the d-pad goes back to the selection) the hover follows what it is over and A
+    // clicks there; the stick then no longer moves the selection.  ignore = the cursor's own objects.
+    void setPointer(bool active, const Vec2& screenPos, GameObject* ignore);
+    void pointerMoved() { if (m_pointerActive) m_pointerMode = true; }
+    bool pointerActive() const { return m_pointerActive; }
+    bool pointerMode() const { return m_pointerActive && m_pointerMode; }
+    const Vec2& pointerPosition() const { return m_pointerPos; }
+    // what the pointer (or, outside pointer mode, the selection) hovers
+    GameObject* hovered() const { return m_hover.get(); }
+    // the pad update() reads
+    const GamepadState& pad() const;
     void registerSelectable(Selectable* s);
     void unregisterSelectable(Selectable* s);
     const std::vector<Selectable*>& selectables() const { return m_all; }
@@ -257,6 +274,13 @@ private:
     void move(int dx, int dy);
     void submit();
     void cancel();
+    void setHover(GameObject* go, bool fromPointer);
+    void updatePointer(bool aDown, bool aUp);
+    Ref<GameObject> m_hover;
+    bool m_hoverIsPointer;
+    bool m_pointerActive, m_pointerMode;
+    Vec2 m_pointerPos;
+    Ref<GameObject> m_pointerIgnore, m_pointerPress;
     Ref<Selectable> m_selected;
     std::vector<Selectable*> m_all;
     float m_repeatTimer;

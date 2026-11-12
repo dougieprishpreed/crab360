@@ -30,7 +30,6 @@ CRAB_DEFINE_COMPONENT(TooltipManager, Component)
 CRAB_REGISTER_SCRIPT(TooltipManager, "World.UI.TooltipManager")
 
 // ======================================================================= InfoIconUI
-// C#-ok: OnPointerEnter, OnPointerExit (the mouse's hover: the sounds, then Show/HideInfoTooltip)
 void InfoIconUI::load(LoadContext& ctx, const Node& d) {
     static const Key kRect("_rectTransform"), kTitle("_titleLocKey"), kDesc("_descriptionLocKey"), kTooltip("_tooltip"), kPos("_tooltipPosition"),
         kPad("_tooltipPadding"), kStart("_onHoverStartedSfx"), kEnd("_onHoverEndedSfx"), kUseBg("_useImageWithBackground"), kImage("_image"),
@@ -83,6 +82,18 @@ void InfoIconUI::ShowInfoTooltip() {
 void InfoIconUI::HideInfoTooltip() {
     ChangeInfoIcon(HoverStatus_Normal);
     if (_tooltip) _tooltip->Hide();
+}
+
+// C#: OnPointerEnter
+void InfoIconUI::uiPointerEnter() {
+    if (_onHoverStartedSfx.valid()) _onHoverStartedSfx.post(gameObject());
+    ShowInfoTooltip();
+}
+
+// C#: OnPointerExit
+void InfoIconUI::uiPointerExit() {
+    if (_onHoverEndedSfx.valid()) _onHoverEndedSfx.post(gameObject());
+    HideInfoTooltip();
 }
 
 // ======================================================================= DisplayTooltipOnHover

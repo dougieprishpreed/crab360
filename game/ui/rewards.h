@@ -52,7 +52,7 @@ struct UnlockableReward {
 };
 
 // World.UI.Rewards.RewardIconUI
-class RewardIconUI : public Component {
+class RewardIconUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(RewardIconUI)
 public:
     RewardIconUI() : _frame(0), _icon(0), _mysteryIcon(0), _animator(0), _tooltip(0), _rectTransform(0) {}
@@ -65,7 +65,8 @@ public:
     void Hide();
     void HideTooltip();
     const ManagedRef& RewardInfo() const { return m_rewardInfo; }
-    // C#-ok: OnPointerEnter (the mouse's hover shows the reward's tooltip)
+    // the pointer over it: the reward's tooltip (a mystery while the mystery icon shows) above it
+    void uiPointerEnter();
 private:
     Image* _frame;
     std::map<int, ObjRef> _rewardCategoryToFrameMapping;

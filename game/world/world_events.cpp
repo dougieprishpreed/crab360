@@ -29,6 +29,8 @@ Event0 WorldEvents::BeforeMapSetupStarted;
 TriggerWhenReadyEvent WorldEvents::TriggerWhenGameReady;
 TriggerWhenReadyEvent WorldEvents::TriggerWhenPlayerExistsEvent;
 Event0 WorldEvents::GeneticsConfirmed;
+Event0 WorldEvents::PauseScreenOpened;
+Event0 WorldEvents::PauseScreenClosed;
 Event0 WorldEvents::GeneticsRequested;
 Event0 WorldEvents::SkippedGeneticsSplicing;
 Event1<PlayerCharacter*> WorldEvents::PlayerSpawned;

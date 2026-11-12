@@ -21,8 +21,11 @@
 //   nearenemy            debug: put the player 1.5 left of the nearest living enemy (remembered for "enemy")
 //   enemy                debug: print the remembered enemy's health, stun, charm, whether it is the courted ally, position
 //   quit                 end the run
+//   pointer X Y          debug: the virtual mouse at screen pixel X Y (bottom-left origin), driven as if by the stick
+//   hover                print the virtual mouse (shown, pointer mode, position) and what it hovers
 #include "../world/camera/cinemachine_impulse.h"
 #include "ui_script.h"
+#include "virtual_mouse.h"
 #include "genetics_ui.h"
 #include "../meta/tutorial.h"
 #include "../world/world_events.h"
@@ -341,6 +344,15 @@ bool ui_script_pre_frame(int frame) {
                 for (u32 k = 0; t && k < t->childCount(); ++k) stack.push_back(t->child(k)->gameObject());
             }
             CRAB_LOG("script[%d]: activate %s %d: %d objects\n", frame, c.args[0].c_str(), on ? 1 : 0, n);
+        } else if (c.cmd == "pointer" && c.args.size() >= 2) {
+            Vec2 at((float)atof(c.args[0].c_str()), (float)atof(c.args[1].c_str()));
+            if (VirtualMouseUI* vm = VirtualMouseUI::Instance()) vm->DebugMoveTo(at);
+            CRAB_LOG("script[%d]: pointer %.0f %.0f (%s)\n", frame, at.x, at.y, VirtualMouseUI::Instance() ? "moved" : "no virtual mouse");
+        } else if (c.cmd == "hover") {
+            EventSystem& es = EventSystem::get();
+            GameObject* h = es.hovered();
+            CRAB_LOG("script[%d]: hover shown %d mode %d at %.0f %.0f over '%s'\n", frame, (int)es.pointerActive(), (int)es.pointerMode(),
+                     es.pointerPosition().x, es.pointerPosition().y, h ? h->name().c_str() : "");
         } else if (c.cmd == "pos" && c.args.size() == 1) {
             // pos <GameObject name>: the world position of every object of that name (and the player's)
             std::vector<GameObject*> stack;

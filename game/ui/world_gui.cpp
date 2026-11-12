@@ -201,12 +201,14 @@ void WorldGuiManager::SetPauseScreen(bool state) {
     if (PauseScreen->activeInHierarchy() == state) CRAB_LOG("[WorldGuiManager] Tried setting Pause screen state to same state it already is\n");
     PauseScreen->setActive(state);
     if (state) {
+        WorldEvents::PauseScreenOpened.invoke();
         if (!IsShowingCharacterScreen() && !CodexManager::IsShowing()) WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened.invoke();
     } else {
         if (SettingsScreen) SettingsScreen->setActive(false);
+        WorldEvents::PauseScreenClosed.invoke();
         if (!IsShowingCharacterScreen() && !CodexManager::IsShowing()) WorldEvents::PauseAndCharacterAndCodexScreensClosed.invoke();
     }
-    // C#-ok: PauseScreenOpened, PauseScreenClosed (no listener in the ported game), EventSystem.sendNavigationEvents
+    // C#-ok: EventSystem.sendNavigationEvents (the port's EventSystem navigates whenever a screen has a selection)
 }
 
 // the character screen; opening it closes the pause and settings screens.  C#-ok: EventSystem.sendNavigationEvents (the

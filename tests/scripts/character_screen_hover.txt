@@ -1,0 +1,27 @@
+# Character screen with the gamepad cursor (crab360 <GameData> --headless --script tests/scripts/character_screen_hover.txt)
+# the stick cursor (pointer X Y, bottom-left pixels) over the screen shows what retail shows on hover: a stat row its
+# description, an evolution card its tooltip (the star greys the affinities it is not linked to), an affinity greys out
+# the evolutions not linked to it, the carcinisation meter its explanation and effects.
+70 tap A
+170 newrun
+400 xp 25
+800 tap A
+900 xp 40
+1300 tap A
+1410 tap BACK
+1460 pointer 480 536
+1470 hover
+1480 shot character_screen_hover_stat.png
+1490 pointer 98 572
+1500 hover
+1510 shot character_screen_hover_card.png
+1520 pointer 578 320
+1530 hover
+1540 shot character_screen_hover_affinity.png
+1550 pointer 817 200
+1560 hover
+1570 shot character_screen_hover_carcin.png
+1580 pointer 1010 92
+1590 hover
+1610 shot character_screen_hover_terrain.png
+1620 quit

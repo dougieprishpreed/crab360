@@ -12,18 +12,22 @@
 
 namespace crab {
 
+class GenericTooltip;
 class LocalizeStringEvent;
 class Animator;
 
 // World.UI.EndResultsScreen.EndScreenStatInfo
 // World.UI.EndResultsScreen.ImportantDeathTipIcon: the important death tip's bulb, unlit
 // C#-ok: OnPointerEnter, OnPointerExit (the mouse's hover lights it)
-class ImportantDeathTipIcon : public Component {
+class ImportantDeathTipIcon : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(ImportantDeathTipIcon)
 public:
     ImportantDeathTipIcon() : _animator(0) {}
     void load(LoadContext& ctx, const Node& d);
     void onEnable();
+    // the pointer over it lights it
+    void uiPointerEnter();
+    void uiPointerExit();
 private:
     Animator* _animator;
 };
@@ -56,10 +60,15 @@ private:
 // World.UI.EndResultsScreen.DamageElementPortraitUI: the predator's (what hurt the player most) or the prey's (the enemy
 // the player hurt most) portrait.  C#-ok: the tooltip (EXTERN_TryShowTooltip / EXTERN_TryHideTooltip, OnPointerEnter /
 // OnPointerExit: only the mouse hover shows it)
-class DamageElementPortraitUI : public Component {
+class DamageElementPortraitUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(DamageElementPortraitUI)
 public:
-    DamageElementPortraitUI() : _portraitImage(0), _tooltip(0) {}
+    DamageElementPortraitUI() : _portraitImage(0), _tooltip(0), _portraitRectTransform(0), _tooltipPosition(0) {}
+    // C#: OnPointerEnter / OnPointerExit (EXTERN_TryShowTooltip / EXTERN_TryHideTooltip)
+    void uiPointerEnter() { EXTERN_TryShowTooltip(); }
+    void uiPointerExit() { EXTERN_TryHideTooltip(); }
+    void EXTERN_TryShowTooltip();
+    void EXTERN_TryHideTooltip() { HideTooltip(); }
     void load(LoadContext& ctx, const Node& d);
     void onEnable() { HideTooltip(); }
     void onDisable() { HideTooltip(); }
@@ -68,8 +77,12 @@ public:
 private:
     void HideTooltip();
     Image* _portraitImage;
-    Component* _tooltip;
+    GenericTooltip* _tooltip;
+    RectTransform* _portraitRectTransform;
+    int _tooltipPosition;
+    Vec2 _tooltipPadding;
     LocalizedStringRef _tooltipTitleLocKey, _tooltipDescriptionLocKey;
+    AkEventRef _onHoverStartedSfx;
 };
 
 // World.UI.EndResultsScreen.EndResultsScreenUI

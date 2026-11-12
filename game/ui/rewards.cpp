@@ -158,6 +158,13 @@ void RewardIconUI::onDisable() {
 
 bool RewardIconUI::IsShowingMysteryIcon() const { return _mysteryIcon && _mysteryIcon->enabled(); }
 
+// C#: OnPointerEnter
+void RewardIconUI::uiPointerEnter() {
+    if (!_mysteryIcon || !m_rewardInfo.valid()) return;
+    UnlockableReward::PopulateTooltip(m_rewardInfo, _tooltip, _mysteryIcon->enabled());
+    if (TooltipManager* tm = TooltipManager::instance()) tm->SetTooltipAtBestPosition(_tooltip, _rectTransform, TooltipPosition_Above, Vec2(0, 0));
+}
+
 void RewardIconUI::Initialize(GenericTooltip* tooltip, const ManagedRef& rewardInfo, bool showMysteryIcon, bool playAnimation) {
     _tooltip = tooltip;
     m_rewardInfo = rewardInfo;

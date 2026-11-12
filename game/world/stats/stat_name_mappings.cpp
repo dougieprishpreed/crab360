@@ -39,6 +39,12 @@ bool StatNameMappings::TryGetFriendlyDisplayName(int stat, const LocalizedString
     return displayName != 0;
 }
 
+bool StatNameMappings::TryGetDescription(int stat, const LocalizedStringRef*& description) const {
+    std::map<int, StatMappingDataEntry>::const_iterator it = _statMappingData.find(stat);
+    description = it != _statMappingData.end() ? &it->second._statDescriptionLocKey : 0;
+    return description != 0;
+}
+
 bool StatNameMappings::TryGetSprite(int stat, ObjRef& sprite) const {
     std::map<int, StatMappingDataEntry>::const_iterator it = _statMappingData.find(stat);
     sprite = it != _statMappingData.end() ? it->second._statSprite : ObjRef();

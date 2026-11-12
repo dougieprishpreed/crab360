@@ -14,6 +14,7 @@ public:
     static StatNameMappings* Instance();
     void load(const Node& d);
     bool TryGetFriendlyDisplayName(int stat, const LocalizedStringRef*& displayName) const;
+    bool TryGetDescription(int stat, const LocalizedStringRef*& description) const;
     bool TryGetSprite(int stat, ObjRef& sprite) const;
     const LocalizedStringRef& GetStatChangeLocString(bool isAdding, bool isPercentage) const;
 private:

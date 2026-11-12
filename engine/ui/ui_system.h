@@ -39,6 +39,12 @@ public:
 
 inline UISystem& ui() { return UISystem::get(); }
 
+// GraphicRaycaster over the screen-space canvases: the topmost raycast target Graphic under a screen position (pixels,
+// bottom-left origin) whose canvas has a GraphicRaycaster, inside every Mask / RectMask2D above it and under no
+// CanvasGroup that stops raycasts (invisible graphics and faded groups still block, as in the game).  0 if none;
+// `ignore` (and its children) are skipped.
+GameObject* ui_raycast(const Vec2& screenPos, GameObject* ignore = 0);
+
 } // namespace crab
 
 #endif

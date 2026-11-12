@@ -11,8 +11,9 @@
 //   PlayerStatInfoUI           -> a stat's name, icon and value (coloured better / worse than the original)
 //   CarcinisationMeterUI       -> the carcinisation levels reached (and the one a card would reach)
 //
-// C#-ok: the pointer hover handlers and their tooltips (OnPointerEnter / OnPointerExit, the mouse; the console's
-// gamepad doesn't select these elements)
+// The pointer (the gamepad's virtual mouse) over an element shows its tooltip: a stat's description (and the terrain
+// adaptations' bonuses), an evolution's card, a genetic, the carcinisation level and its effects; an affinity greys
+// out the evolutions not linked to it, an evolution the affinities it isn't linked to.
 #ifndef CRAB_GAME_UI_CHARACTER_SCREEN_H
 #define CRAB_GAME_UI_CHARACTER_SCREEN_H
 
@@ -36,19 +37,30 @@ class GenericTooltip;
 class CanvasGroup;
 class Canvas;
 class PlayerCharacter;
+class CharmChanceTooltip;
 
 // World.UI.CharacterScreen.AffinityInfoUI
-class AffinityInfoUI : public Component {
+class AffinityInfoUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(AffinityInfoUI)
 public:
-    AffinityInfoUI() : _affinity(0), _textMeshPro(0), _greyscaleMaterialController(0) {}
+    AffinityInfoUI() : _affinity(0), _tooltipPosition(0), _textMeshPro(0), _onStartHoverFeedback(0), _onFinishedHoverFeedback(0), _greyscaleMaterialController(0) {}
     void load(LoadContext& ctx, const Node& d);
     int Affinity() const { return _affinity; }
     TextMeshProUGUI* TextMeshPro() const { return _textMeshPro; }
+    GreyscaleMaterialController* greyscaleMaterialController() const { return _greyscaleMaterialController; }
     void GreyOutAffinity(bool isSupported);
+    // the hover: its feedback, then OnStartHover / OnFinishedHover
+    void OnPointerEnter();
+    void OnPointerExit();
+    void uiPointerEnter() { OnPointerEnter(); }
+    void uiPointerExit() { OnPointerExit(); }
+    Event1<AffinityInfoUI*> OnStartHover, OnFinishedHover;
 private:
     int _affinity;
+    int _tooltipPosition;
+    Vec2 _tooltipPadding;
     TextMeshProUGUI* _textMeshPro;
+    MMFeedbacks *_onStartHoverFeedback, *_onFinishedHoverFeedback;
     GreyscaleMaterialController* _greyscaleMaterialController;
 };
 
@@ -88,14 +100,33 @@ private:
     GameObject* _lockedVisuals;
 };
 
-// World.UI.CharacterScreen.CarcinisationMeterUI
-class CarcinisationMeterUI : public Component {
+// World.UI.CharacterScreen.CarcinisationMeterUI: the levels reached; the pointer over it shows what carcinisation is
+// and the run's carcinisation effects (each in a tooltip rented while shown)
+class CarcinisationMeterUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(CarcinisationMeterUI)
 public:
+    CarcinisationMeterUI();
     void load(LoadContext& ctx, const Node& d);
+    void onEnable();
+    void onDisable();
     void RefreshSimulatedFutureVisuals(int futureLevel);
+    void OnPointerEnter();
+    void OnPointerExit();
+    void uiPointerEnter() { OnPointerEnter(); }
+    void uiPointerExit() { OnPointerExit(); }
 private:
+    void SetupEffectsTooltips();
+    void TrySetupEffectTooltip(GenericTooltip* tooltip, int effect);
+    RectTransform* _rectTransform;
     std::vector<CarcinisationLevelUI*> _carcinisationLevels;
+    std::string _carcinisationKeyword;
+    GenericTooltip* _carcinisationDescriptionTooltip;
+    int _tooltipPosition;
+    Vec2 _tooltipPadding;
+    Transform* _effectsParent1;
+    Transform* _effectsParent2;
+    GenericTooltip *_carcinisationIntroEffect1Tooltip, *_carcinisationIntroEffect2Tooltip, *_carcinisationAddedEffect1Tooltip,
+        *_carcinisationAddedEffect2Tooltip, *_carcinisationAddedEffect3Tooltip;
 };
 
 // World.UI.AbilityMiniCardUI
@@ -115,6 +146,7 @@ public:
     void GreyOutAbility(bool isGreyedOut);
     int EvolutionTooltipPosition() const { return _evolutionTooltipPosition; }
     const Vec2& EvolutionTooltipPadding() const { return _evolutionTooltipPadding; }
+    const Vec2& SpecializationTooltipPadding() const { return _specializationTooltipPadding; }
     // the hover and click (the selection's: the game's mouse pointer)
     void OnPointerEnter();
     void OnPointerExit();
@@ -138,6 +170,7 @@ private:
     GreyscaleMaterialController* _greyscaleMaterialController;
     int _evolutionTooltipPosition;
     Vec2 _evolutionTooltipPadding;
+    Vec2 _specializationTooltipPadding;
     MMFeedbacks *_onStartHoverFeedback, *_onFinishedHoverFeedback;
     int m_abilityId, m_specializationAbilityId;
     bool _isBanned, _isLocked;
@@ -147,7 +180,8 @@ private:
 class UnlockedEvolutionsHolderUI : public Component {
     CRAB_DECLARE_COMPONENT(UnlockedEvolutionsHolderUI)
 public:
-    UnlockedEvolutionsHolderUI() : _maxEvolutionsToShow(0), _abilityParentRoot(0), _evolutionAbilityTooltip(0), _specializationAbilityTooltip(0), _currentPage(0) {}
+    UnlockedEvolutionsHolderUI()
+        : _maxEvolutionsToShow(0), _abilityParentRoot(0), _evolutionAbilityTooltip(0), _specializationAbilityTooltip(0), _specialTooltip(0), _currentPage(0) {}
     void load(LoadContext& ctx, const Node& d);
     void awake();
     void onEnable() {
@@ -167,10 +201,17 @@ public:
         _currentPage = page;
         InitializeData();
     }
+    // a mini card's hover passed on (the character screen's affinity star follows it)
+    Event1<AbilityMiniCardUI*> OnHoverStartedEvent, OnHoverEndedEvent;
 private:
     void CleanupData();
-    // C#-ok: _specialTooltip (only rented on a mini card's mouse hover)
     void HideTooltip();
+    // the evolution's tooltip by the card (the side away from the screen's middle), its specialisation's and its charm
+    // chance's after it
+    void OnAbilityHoverStarted(AbilityMiniCardUI* abilityMiniCard);
+    void OnAbilityHoverEnded(AbilityMiniCardUI* abilityMiniCard);
+    void BindCard(AbilityMiniCardUI* card, bool bind);
+    CharmChanceTooltip* _specialTooltip;
     ObjRef _abilityMiniCardPrefab;
     int _maxEvolutionsToShow;
     std::vector<AbilityMiniCardUI*> _abilityMiniCards;
@@ -209,7 +250,7 @@ private:
 };
 
 // World.UI.CharacterScreen.PlayerStatInfoUI
-class PlayerStatInfoUI : public Component {
+class PlayerStatInfoUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(PlayerStatInfoUI)
 public:
     PlayerStatInfoUI();
@@ -219,6 +260,11 @@ public:
     int Stat() const { return _stat; }
     void SetStatType(int stat);
     void RefreshAssociatedStat();
+    int TooltipPosition() const { return _tooltipPosition; }
+    const Vec2& TooltipPadding() const { return _tooltipPadding; }
+    void uiPointerEnter() { OnHoverStartedEvent.invoke(this); }
+    void uiPointerExit() { OnHoverEndedEvent.invoke(this); }
+    Event1<PlayerStatInfoUI*> OnHoverStartedEvent, OnHoverEndedEvent;
 private:
     void RefreshStatValue();
     void OnStatChanged() { RefreshStatValue(); }
@@ -228,6 +274,8 @@ private:
     TextMeshProUGUI* _statValueTmp;
     Image* _image;
     Color _defaultColour, _betterColour, _worseColour;
+    int _tooltipPosition;
+    Vec2 _tooltipPadding;
     AStatValue* m_associatedStatValue;
     bool m_bound;
 };
@@ -236,14 +284,27 @@ private:
 class StatSectionDrawerUI : public Component {
     CRAB_DECLARE_COMPONENT(StatSectionDrawerUI)
 public:
-    StatSectionDrawerUI() : _statHolderParent(0), _tooltip(0), m_initialized(false) {}
+    StatSectionDrawerUI() : _statHolderParent(0), _tooltip(0), m_initialized(false), m_nextTerrainTooltip(-1), m_lastShownStat(0), m_waitingOn(0) {
+        for (int i = 0; i < 3; ++i) _additionalRentableTooltips[i] = 0;
+    }
     void load(LoadContext& ctx, const Node& d);
     void start();
-    // the stats' tooltip hidden (C#-ok: the additional rented tooltips: only rented on a stat's mouse hover)
-    void onEnable();
+    void onEnable() { HideTooltip(); }
+    void onDestroy();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
     const std::vector<int>& AssociatedStats() const { return _associatedStats; }
 private:
     void Init();
+    // a stat's name and description by its row; the terrain adaptation's sand, snow and water bonuses follow in rented
+    // tooltips, each once the one before has its place
+    void OnStatHoverStarted(PlayerStatInfoUI* statInfoUI);
+    void OnStatHoverEnded(PlayerStatInfoUI*) { HideTooltip(); }
+    void TryShowNextTerrainAdaptationTooltip(int tooltipIndexToUse, int lastShownStat);
+    void HideTooltip();
+    GenericTooltip* _additionalRentableTooltips[3];
+    int m_nextTerrainTooltip, m_lastShownStat;     // C#: TriggerWhenFinalisedPositioning's pending call
+    GenericTooltip* m_waitingOn;
     ObjRef _prefab;
     std::vector<PlayerStatInfoUI*> _playerStats;
     Transform* _statHolderParent;
@@ -252,17 +313,25 @@ private:
     bool m_initialized;
 };
 
-// World.UI.CharacterScreen.GeneticIconUI: a genetic of the run (its icon). C#-ok: OnPointerEnter / OnPointerExit (the
-// genetic's tooltip on mouse hover; the gamepad doesn't select it)
-class GeneticIconUI : public Component {
+// World.UI.CharacterScreen.GeneticIconUI: a genetic of the run (its icon); the pointer over it shows the genetic's
+// name and description
+class GeneticIconUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(GeneticIconUI)
 public:
-    GeneticIconUI() : _geneticImage(0), _genetic(-1) {}
+    GeneticIconUI() : _rectTransform(0), _geneticImage(0), _tooltip(0), _tooltipPosition(0), _genetic(-1) {}
     void load(LoadContext& ctx, const Node& d);
     void SetUpGenetic(int genetic);
     void Hide() { gameObject()->setActive(false); }
+    void uiPointerEnter() { OnPointerEnter(); }
+    void uiPointerExit() { OnPointerExit(); }
+    void OnPointerEnter();
+    void OnPointerExit();
 private:
+    RectTransform* _rectTransform;
     Image* _geneticImage;
+    GenericTooltip* _tooltip;
+    int _tooltipPosition;
+    Vec2 _tooltipPadding;
     int _genetic;          // Nullable<EGenetic> (-1 = none)
 };
 
@@ -283,6 +352,10 @@ private:
     void TryRefreshAffinityStar(int affinity, int points);
     void OnPlayerSpawnedOrSwapped(PlayerCharacter* player);
     void RefreshPlayerLevel();
+    void OnAffinityStartHover(AffinityInfoUI* affinityInfo);
+    void OnAffinityFinishHover(AffinityInfoUI* affinityInfo);
+    void OnAbilityCardStartHover(AbilityMiniCardUI* abilityMiniCard);
+    void OnAbilityCardFinishHover(AbilityMiniCardUI* abilityMiniCard);
     void OnEvolutionPanelPageChanged();
     Canvas* _canvas;
     CanvasGroup* _canvasGroup;

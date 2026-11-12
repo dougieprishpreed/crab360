@@ -139,26 +139,6 @@ private:
     float m_t, m_duration, m_alpha;
 };
 
-// World.UI.VirtualMouseUI: the game moves an on-screen pointer with the gamepad outside the combat screen.  The port
-// navigates the UI by selection (pointer enter/exit/click follow it), so the pointer sits on the selected element.
-// C#-ok: the stick's acceleration (_accelerationCurve, cursor speeds), NormalizedCursorAccelerationMultiplier,
-// VirtualMousePriorityTarget snapping, LastSetVirtualMousePos (the selection places the pointer)
-class VirtualMouseUI : public Component {
-    CRAB_DECLARE_COMPONENT(VirtualMouseUI)
-public:
-    VirtualMouseUI() : _virtualMouseImage(0), _virtualMouseRectTransform(0), _isVirtualMouseActive(false) {}
-    void load(LoadContext& ctx, const Node& d);
-    void awake();
-    void update();
-    int updateFlags() const { return WANT_UPDATE; }
-private:
-    // UpdateVisibility: shown off the combat screen (the gamepad is the only device)
-    bool IsOnCombatScreen() const;
-    Image* _virtualMouseImage;
-    RectTransform* _virtualMouseRectTransform;
-    bool _isVirtualMouseActive;
-};
-
 // World.UI.KeyboardMouseCursor (Preload): the software mouse cursor; no mouse on the console
 class KeyboardMouseCursor : public Component {
     CRAB_DECLARE_COMPONENT(KeyboardMouseCursor)

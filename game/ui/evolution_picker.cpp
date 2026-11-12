@@ -378,8 +378,22 @@ bool EvolutionChoiceCardUI::IsShowingFrontOfCard() const { return _frontCardRoot
 
 // ======================================================================= StubbornMpIcon
 void StubbornMpIcon::load(LoadContext& ctx, const Node& d) {
-    static const Key kSwapper("_rarityUISwapper");
+    static const Key kSwapper("_rarityUISwapper"), kTitle("_titleLocKey"), kDesc("_descriptionLocKey"), kSfx("_onHoverStartedSfx");
     _rarityUISwapper = ctx.get<RarityUISwapper>(d[kSwapper]);
+    _titleLocKey.load(d[kTitle]);
+    _descriptionLocKey.load(d[kDesc]);
+    _onHoverStartedSfx.load(d[kSfx]);
+}
+
+// C#: OnPointerEnter: the description's {Value} is the points it grants
+void StubbornMpIcon::uiPointerEnter() {
+    if (_onHoverStartedSfx.valid()) _onHoverStartedSfx.post(gameObject());
+    std::string description = loc().get(_descriptionLocKey);
+    char buf[16];
+    crab_snprintf(buf, sizeof(buf), "%d", MpToGrant);
+    size_t at = description.find("{Value}");
+    if (at != std::string::npos) description.replace(at, 7, buf);
+    OnHoverStartedEvent.invoke(&_titleLocKey, &description);
 }
 
 void StubbornMpIcon::SetIsAllowedToShowSeal(bool value) {
@@ -1648,6 +1662,12 @@ void EvolutionPickerUI::CreateEvolutionChoiceCards(const std::vector<EvolutionUp
         highestRarity = crab_max(highestRarity, evolutions[i].Rarity);
         card->OnClicked.add<EvolutionPickerUI, &EvolutionPickerUI::OnCardChosen>(this);
         StubbornMpIcon* icon = card->StubbornIcon();
+        if (icon) {
+            icon->OnHoverStartedEvent.remove<EvolutionPickerUI, &EvolutionPickerUI::OnStubbornHoverStarted>(this);
+            icon->OnHoverEndedEvent.remove<EvolutionPickerUI, &EvolutionPickerUI::OnStubbornHoverEnded>(this);
+            icon->OnHoverStartedEvent.add<EvolutionPickerUI, &EvolutionPickerUI::OnStubbornHoverStarted>(this);
+            icon->OnHoverEndedEvent.add<EvolutionPickerUI, &EvolutionPickerUI::OnStubbornHoverEnded>(this);
+        }
         int keptRarity = icon ? icon->Rarity : 0, keptMp = icon ? icon->MpToGrant : 0;
         card->Show(evolutions[i], isAmnesiac);
         if (isStubborn && (int)i == sealIndex && icon) {
@@ -1808,6 +1828,23 @@ void EvolutionPickerUI::DebugChooseCard(int index) {
 
 
 // the hovered (selected) card's keyword tooltips (and its charm chances), and the affinity points it would give
+// the seal's tooltip in the card's place while the pointer is on it
+void EvolutionPickerUI::OnStubbornHoverStarted(const LocalizedStringRef* titleLocKey, const std::string* description) {
+    _isShowingStubbornTooltip = true;
+    if (_abilityTooltipController && titleLocKey && description)
+        _abilityTooltipController->ShowTooltipsForAbilityMiniCard(_currentHoveredCardChoice.get(), *titleLocKey, *description);
+}
+
+// back to the hovered card's tooltips
+void EvolutionPickerUI::OnStubbornHoverEnded() {
+    _isShowingStubbornTooltip = false;
+    if (!_abilityTooltipController) return;
+    _abilityTooltipController->HideAllTooltips();
+    if (_affinityStatUiTooltip) _affinityStatUiTooltip->Hide();
+    if (_specializationAbilityUiTooltip) _specializationAbilityUiTooltip->Hide();
+    if (EvolutionChoiceCardUI* card = _currentHoveredCardChoice.get()) OnCardHovered(card);
+}
+
 void EvolutionPickerUI::OnCardHovered(EvolutionChoiceCardUI* abilityCard) {
     _currentHoveredCardChoice = abilityCard;
     if (!abilityCard || !abilityCard->IsRevealed() || _isShowingStubbornTooltip) return;
