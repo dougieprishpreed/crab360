@@ -827,11 +827,11 @@ bool RHI_Vk::makePipelines() {
     // indexed by ShaderId
     static const u32* const FS[SH_COUNT] = { SPV_sprite_frag, SPV_sprite_fill_frag, SPV_water_level_frag,
                                              SPV_greyscale_frag, SPV_sdf_text_frag, SPV_alpha_texture_frag,
-                                             SPV_color_frag, SPV_mirage_fade_frag };
+                                             SPV_color_frag, SPV_mirage_fade_frag, SPV_hologram_frag };
     static const size_t FS_BYTES[SH_COUNT] = { sizeof(SPV_sprite_frag), sizeof(SPV_sprite_fill_frag),
                                                sizeof(SPV_water_level_frag), sizeof(SPV_greyscale_frag),
                                                sizeof(SPV_sdf_text_frag), sizeof(SPV_alpha_texture_frag),
-                                               sizeof(SPV_color_frag), sizeof(SPV_mirage_fade_frag) };
+                                               sizeof(SPV_color_frag), sizeof(SPV_mirage_fade_frag), sizeof(SPV_hologram_frag) };
     for (int s = 0; s < SH_COUNT; ++s)
         for (int bm = 0; bm < BM_COUNT; ++bm) {
             m_pipelines[s][bm] = makePipeline(SPV_sprite_vert, sizeof(SPV_sprite_vert), FS[s], FS_BYTES[s],

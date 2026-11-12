@@ -20,6 +20,7 @@ enum ShaderId {
     SH_ALPHA_TEXTURE,   // A8 texture * vertex color (bitmap fonts)
     SH_COLOR,           // untextured
     SH_MIRAGE_FADE,     // aux: x = _Fade, y = _MaskStrength; dissolves by the sprite mask (setSpriteMask)
+    SH_HOLOGRAM,        // aux: x = distortion, y = unscaled time, z = hue phase, w = wave frequency; color = emission
     SH_COUNT
 };
 

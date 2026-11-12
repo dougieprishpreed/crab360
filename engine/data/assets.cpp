@@ -126,6 +126,7 @@ bool Material::init() {
     else if (strstr(s, "GUI/Text Shader")) shader = SH_ALPHA_TEXTURE;
     else if (strstr(s, "Premultiply")) blend = BM_PREMULTIPLIED;
     else if (strstr(s, "MirageFade")) shader = SH_MIRAGE_FADE;
+    else if (strstr(s, "Holographic")) shader = SH_HOLOGRAM;
     Node mt = findProp(d[kProps][kTex], "_MainTex");
     if (mt.valid()) mainTex = assets().load<Texture>(mt[kTexture]);
     if (shader == SH_GREYSCALE) effectAmount = getFloat("_EffectAmount", 1.0f);

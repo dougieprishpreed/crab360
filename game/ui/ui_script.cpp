@@ -323,6 +323,24 @@ bool ui_script_pre_frame(int frame) {
             WorldGuiManager* gui = WorldGuiManager::instance();
             bool ok = gui && gui->TryStartWinFlow(c.args.size() >= 1 && c.args[0] == "kills" ? RunEndReason_WonByKillingBoss : RunEndReason_WonBySurviving);
             CRAB_LOG("script[%d]: win %s\n", frame, ok ? "started" : "refused");
+        } else if (c.cmd == "activate" && c.args.size() >= 1) {
+            // activate <GameObject name> [0]: debug, every object of that name (in)active
+            bool on = c.args.size() < 2 || c.args[1] != "0";
+            std::vector<GameObject*> stack;
+            int n = 0;
+            for (u32 i = 0; i < world().rootCount(); ++i) stack.push_back(world().rootAt(i));
+            while (!stack.empty()) {
+                GameObject* go = stack.back();
+                stack.pop_back();
+                if (!go) continue;
+                if (go->name() == c.args[0]) {
+                    go->setActive(on);
+                    ++n;
+                }
+                Transform* t = go->transform();
+                for (u32 k = 0; t && k < t->childCount(); ++k) stack.push_back(t->child(k)->gameObject());
+            }
+            CRAB_LOG("script[%d]: activate %s %d: %d objects\n", frame, c.args[0].c_str(), on ? 1 : 0, n);
         } else if (c.cmd == "pos" && c.args.size() == 1) {
             // pos <GameObject name>: the world position of every object of that name (and the player's)
             std::vector<GameObject*> stack;
