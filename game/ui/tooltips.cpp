@@ -102,7 +102,8 @@ void TooltipManager::SetTooltipAtBestPosition(ATooltip* tooltip, RectTransform* 
     case TooltipPosition_Right: pivot = Vec2(0, 0.5f); offset = Vec2(w * 0.5f, 0); break;
     default: break;
     }
-    RectTransform* rt = tooltip->getComponent<RectTransform>();
+    Transform* tt = tooltip->transform();
+    RectTransform* rt = tt && tt->isRectTransform() ? static_cast<RectTransform*>(tt) : 0;
     if (!rt) return;
     rt->setPivot(pivot);
     Vec3 tooltipScale = rt->lossyScale();
@@ -110,6 +111,15 @@ void TooltipManager::SetTooltipAtBestPosition(ATooltip* tooltip, RectTransform* 
     // from the target's centre (its pivot may be anywhere) to its edge, then the padding
     rt->setPosition(Vec3(padding.x * tooltipScale.x + targetScale.x * (0.5f - target->pivot.x) * targetRect.w + offset.x + at.x,
                          padding.y * tooltipScale.y + targetScale.y * (0.5f - target->pivot.y) * targetRect.h + offset.y + at.y, 0));
+    // (Unity's position setter moves anchoredPosition too: the layout places a rect transform from it)
+    Transform* parent = rt->parent();
+    if (parent && parent->isRectTransform()) {
+        const Rect& pr = ui_current_rect(static_cast<RectTransform*>(parent));
+        Vec3 local = rt->localPosition();
+        float refx = pr.x + pr.w * lerpf(rt->anchorMin.x, rt->anchorMax.x, rt->pivot.x);
+        float refy = pr.y + pr.h * lerpf(rt->anchorMin.y, rt->anchorMax.y, rt->pivot.y);
+        rt->setAnchoredPosition(Vec2(local.x - refx, local.y - refy));
+    }
     ui_rebuild_layout(rt);
 }
 

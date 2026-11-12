@@ -2,6 +2,9 @@
 #include "main_menu.h"
 #include "rewards.h"
 #include "tooltips.h"
+#include "cosmetics_ui.h"
+#include "../meta/cosmetics.h"
+#include "../save/save_manager.h"
 #include "../meta/runtime_data.h"
 #include "../meta/difficulties.h"
 #include "../meta/tutorial.h"
@@ -67,7 +70,7 @@ void PressureBar::CleanupTooltips() {
 DifficultySelectorScreenUI::DifficultySelectorScreenUI()
     : _mainMenuScreenUI(0), _startButton(0), _startGamepadHint(0), _tutorialToggle(0), _unlockedTint(1, 1, 1, 1), _lockedTint(1, 1, 1, 1), _tooltip(0),
       _difficultyImage(0), _difficultyTitle(0), _difficultyTitleLocHandler(0), _difficultyDescription(0), _difficultyDescriptionLocHandler(0),
-      _decreaseDifficultyButton(0), _increaseDifficultyButton(0), _rewardRoot(0), _cosmeticsPanelUI(0), _cosmeticsButton(0), _cosmeticsNewContent(0),
+      _decreaseDifficultyButton(0), _increaseDifficultyButton(0), _rewardRoot(0), _cosmeticsPanelUI(0), m_cosmeticsStateBound(false), _cosmeticsButton(0), _cosmeticsNewContent(0),
       _selectedDifficulty(Difficulty_One), m_barsBound(false), m_enabledFrame(0) {}
 
 void DifficultySelectorScreenUI::load(LoadContext& ctx, const Node& d) {
@@ -102,7 +105,7 @@ void DifficultySelectorScreenUI::load(LoadContext& ctx, const Node& d) {
     _rewardRoot = ctx.gameObject(d[kRewardRoot]);
     for (Node::Iter it = d[kRewardIcons].iter(); it.valid(); it.next()) _rewardIconUis.push_back(ctx.get<RewardIconUI>(it.value()));
     for (Node::Iter it = d[kBars].iter(); it.valid(); it.next()) _pressureBars.push_back(ctx.get<PressureBar>(it.value()));
-    _cosmeticsPanelUI = ctx.get<Component>(d[kCosPanel]);
+    _cosmeticsPanelUI = ctx.get<CosmeticsPanelUI>(d[kCosPanel]);
     _cosmeticsButton = ctx.get<Button>(d[kCosButton]);
     _cosmeticsNewContent = ctx.get<Image>(d[kCosNew]);
     _cosmeticLoadingTitleLocKey.load(d[kCosTitle]);
@@ -130,6 +133,9 @@ void DifficultySelectorScreenUI::start() {
 }
 
 void DifficultySelectorScreenUI::onDestroy() {
+    if (m_cosmeticsStateBound)
+        CosmeticsRuntimeManager::OnCosmeticStateChanged.remove<DifficultySelectorScreenUI, &DifficultySelectorScreenUI::OnCosmeticsStateChanged>(this);
+    m_cosmeticsStateBound = false;
     if (!m_barsBound) return;
     for (u32 i = 0; i < _pressureBars.size(); ++i)
         if (_pressureBars[i]) _pressureBars[i]->OnClicked.remove<DifficultySelectorScreenUI, &DifficultySelectorScreenUI::OnPressureBarClicked>(this);
@@ -199,9 +205,40 @@ void DifficultySelectorScreenUI::SetDifficultyVisuals(int difficulty) {
     RefreshRewards();
 }
 
-// PENDING cosmetics: CosmeticsRuntimeManager (not ready: the button stays disabled until its state is known)
+// the button once the cosmetics are ready (disabled until their state is known)
 void DifficultySelectorScreenUI::TryRefreshCosmeticsButton() {
+    CosmeticsRuntimeManager* crm = CosmeticsRuntimeManager::instance();
+    if (!crm) return;
+    if (crm->IsReady()) {
+        RefreshCosmeticsButton(crm->State());
+        return;
+    }
+    if (!m_cosmeticsStateBound) {
+        CosmeticsRuntimeManager::OnCosmeticStateChanged.add<DifficultySelectorScreenUI, &DifficultySelectorScreenUI::OnCosmeticsStateChanged>(this);
+        m_cosmeticsStateBound = true;
+    }
     if (_cosmeticsButton) _cosmeticsButton->setEnabled(false);
+}
+
+void DifficultySelectorScreenUI::OnCosmeticsStateChanged(int cosmeticsState) {
+    CosmeticsRuntimeManager::OnCosmeticStateChanged.remove<DifficultySelectorScreenUI, &DifficultySelectorScreenUI::OnCosmeticsStateChanged>(this);
+    m_cosmeticsStateBound = false;
+    RefreshCosmeticsButton(cosmeticsState);
+}
+
+// hidden without an equippable cosmetic; usable once ready (its new-content badge then)
+void DifficultySelectorScreenUI::RefreshCosmeticsButton(int cosmeticsState) {
+    CosmeticsRuntimeManager* crm = CosmeticsRuntimeManager::instance();
+    if (!_cosmeticsButton || !crm) return;
+    if (crm->EquippableCosmetics().empty()) {
+        _cosmeticsButton->gameObject()->setActive(false);
+        return;
+    }
+    bool ready = cosmeticsState == CosmeticsRuntimeManager::State_Ready;
+    _cosmeticsButton->setEnabled(ready);
+    _cosmeticsButton->gameObject()->setActive(true);
+    bool newContent = ready && SaveManager::Instance().CurrentCoreSaveData.NewContentNotifications_.NewCosmeticsAvailable;
+    if (_cosmeticsNewContent) _cosmeticsNewContent->gameObject()->setActive(newContent);
 }
 
 // until the gameplay tutorial is completed every run plays it (from the step it got to); afterwards it can be switched
@@ -317,8 +354,17 @@ void DifficultySelectorScreenUI::BTN_StartHoverHoverEnded() {
     if (_tooltip) _tooltip->Hide();
 }
 
-// PENDING cosmetics: CosmeticsPanelUI (its rows)
-void DifficultySelectorScreenUI::BTN_ShowCosmeticsPanel() {}
+// the panel (its rows refreshed); the new-cosmetics badge seen
+void DifficultySelectorScreenUI::BTN_ShowCosmeticsPanel() {
+    if (!_cosmeticsPanelUI) return;
+    _cosmeticsPanelUI->Show();
+    if (_cosmeticsNewContent) _cosmeticsNewContent->gameObject()->setActive(false);
+    CoreSaveDataSnapshot& save = SaveManager::Instance().CurrentCoreSaveData;
+    if (save.NewContentNotifications_.NewCosmeticsAvailable) {
+        save.NewContentNotifications_.NewCosmeticsAvailable = false;
+        SaveManager::Instance().SaveIfNotInGameplay();
+    }
+}
 
 void DifficultySelectorScreenUI::OnClose() {
     _clickSfx.post(gameObject());

@@ -142,8 +142,10 @@ public:
     bool ForceProgressForTests(int unlockable) {
         TEntry* info = GetData(unlockable);
         if (!info) return false;
+        bool was = IsUnlocked(unlockable);
         GetOrCreateSavedData(unlockable).Progress = info->GetProgressNeeded();
         if (!IsUnlocked(unlockable)) m_unlockedForTests.insert(unlockable);
+        if (!was && IsUnlocked(unlockable)) OnUnlocked.invoke(unlockable);     // (as an unlock in play)
         return IsUnlocked(unlockable);
     }
     // ISaveDataUser

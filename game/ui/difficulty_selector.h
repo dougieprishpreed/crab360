@@ -91,6 +91,9 @@ private:
     };
     void SetDifficultyVisuals(int difficulty);
     void TryRefreshCosmeticsButton();
+    void RefreshCosmeticsButton(int cosmeticsState);
+    // (bound once: OnCosmeticStateChanged)
+    void OnCosmeticsStateChanged(int cosmeticsState);
     void SetTutorialToggle();
     void RefreshPressureBar();
     void RefreshRewards();
@@ -114,7 +117,8 @@ private:
     GameObject* _rewardRoot;
     std::vector<RewardIconUI*> _rewardIconUis;
     std::vector<PressureBar*> _pressureBars;
-    Component* _cosmeticsPanelUI;        // PENDING cosmetics: CosmeticsPanelUI
+    CosmeticsPanelUI* _cosmeticsPanelUI;
+    bool m_cosmeticsStateBound;
     Button* _cosmeticsButton;
     Image* _cosmeticsNewContent;
     LocalizedStringRef _cosmeticLoadingTitleLocKey, _cosmeticLoadingDescriptionLocKey;

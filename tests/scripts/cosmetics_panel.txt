@@ -1,0 +1,44 @@
+# Cosmetics panel (crab360 <GameData> --headless --script tests/scripts/cosmetics_panel.txt)
+# the cosmetics' achievements unlocked -> New Run -> the pressure selector's cosmetics (LT) -> a row's default look
+# and its cosmetics, one equipped (A) -> down the rows (their tooltips) -> a run.
+40 unlock achievement 320
+41 unlock achievement 321
+42 unlock achievement 322
+43 unlock achievement 323
+44 unlock achievement 324
+45 unlock achievement 325
+46 unlock achievement 326
+47 unlock achievement 942
+48 unlock achievement 948
+49 unlock achievement 900
+50 unlock achievement 918
+51 unlock achievement 901
+52 unlock achievement 1100
+60 reenable MainMenuScreen
+70 tap A
+170 tap A
+260 shot cosmetics_panel_01_selector.png
+265 log
+270 trigger 1 0
+275 trigger 0 0
+330 shot cosmetics_panel_02_panel.png
+335 log
+340 tap DOWN
+350 tap DOWN
+360 tap DOWN
+370 tap DOWN
+380 tap RIGHT
+420 shot cosmetics_panel_03_hover.png
+430 tap A
+470 shot cosmetics_panel_04_equipped.png
+480 tap DOWN
+490 tap DOWN
+500 tap DOWN
+520 shot cosmetics_panel_05_scrolled.png
+530 tap B
+560 tap X
+800 shot cosmetics_panel_06_run.png
+805 log
+810 evolve 184
+880 shot cosmetics_panel_07_horns.png
+900 quit
