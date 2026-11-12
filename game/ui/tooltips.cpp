@@ -8,6 +8,7 @@
 #include "../../engine/ui/ui_text.h"
 #include "../../engine/ui/ui_layout.h"
 #include "../../engine/ui/ui_system.h"
+#include "../../engine/scene/world.h"
 #include <math.h>
 
 namespace crab {
@@ -19,6 +20,144 @@ CRAB_DEFINE_COMPONENT(AbilityTooltipController, Component)
 CRAB_REGISTER_SCRIPT(GenericTooltip, "World.UI.GenericTooltip")
 CRAB_REGISTER_SCRIPT(CharmChanceTooltip, "World.UI.CharmChanceTooltip")
 CRAB_REGISTER_SCRIPT(AbilityTooltipController, "World.UI.EvolutionPicker.AbilityTooltipController")
+CRAB_DEFINE_COMPONENT(InfoIconUI, Component)
+CRAB_REGISTER_SCRIPT(InfoIconUI, "World.UI.InfoIconUI")
+CRAB_DEFINE_COMPONENT(TooltipManager, Component)
+CRAB_REGISTER_SCRIPT(TooltipManager, "World.UI.TooltipManager")
+
+// ======================================================================= InfoIconUI
+// C#-ok: OnPointerEnter, OnPointerExit (the mouse's hover: the sounds, then Show/HideInfoTooltip)
+void InfoIconUI::load(LoadContext& ctx, const Node& d) {
+    static const Key kRect("_rectTransform"), kTitle("_titleLocKey"), kDesc("_descriptionLocKey"), kTooltip("_tooltip"), kPos("_tooltipPosition"),
+        kPad("_tooltipPadding"), kStart("_onHoverStartedSfx"), kEnd("_onHoverEndedSfx"), kUseBg("_useImageWithBackground"), kImage("_image"),
+        kWith("_infoIconsWithBackgroundMappings"), kWithout("_infoIconsWithoutBackgroundMappings"), kK("m_keys"), kV("m_values");
+    _rectTransform = ctx.get<RectTransform>(d[kRect]);
+    _titleLocKey.load(d[kTitle]);
+    _descriptionLocKey.load(d[kDesc]);
+    _tooltip = ctx.get<GenericTooltip>(d[kTooltip]);
+    _tooltipPosition = d[kPos].asInt();
+    _tooltipPadding = d[kPad].asVec2();
+    _onHoverStartedSfx.load(d[kStart]);
+    _onHoverEndedSfx.load(d[kEnd]);
+    _useImageWithBackground = d[kUseBg].asBool();
+    _image = ctx.get<Image>(d[kImage]);
+    for (int m = 0; m < 2; ++m) {
+        Node map = d[m == 0 ? kWith : kWithout], keys = map[kK], vals = map[kV];
+        std::map<int, ObjRef>& dst = m == 0 ? _infoIconsWithBackgroundMappings : _infoIconsWithoutBackgroundMappings;
+        for (u32 i = 0; i < keys.size() && i < vals.size(); ++i) dst[keys.i32(i)] = vals.at(i).asRef();
+    }
+}
+
+void InfoIconUI::awake() { _isRented = _tooltip == 0; }
+
+void InfoIconUI::onEnable() {
+    ChangeInfoIcon(HoverStatus_Normal);
+    if (_tooltip) _tooltip->Hide();
+}
+
+void InfoIconUI::onDisable() {
+    if (!_tooltip) return;
+    if (!_isRented || !TooltipManager::exists()) _tooltip->Hide();
+    else TooltipManager::instance()->ReturnTooltip(_tooltip);
+}
+
+void InfoIconUI::ChangeInfoIcon(int hoverStatus) {
+    const std::map<int, ObjRef>& mappings = _useImageWithBackground ? _infoIconsWithBackgroundMappings : _infoIconsWithoutBackgroundMappings;
+    std::map<int, ObjRef>::const_iterator it = mappings.find(hoverStatus);
+    if (it != mappings.end() && _image) _image->setSprite(assets().load<Sprite>(it->second));
+}
+
+void InfoIconUI::ShowInfoTooltip() {
+    if (_isRented && TooltipManager::exists() && !_tooltip) _tooltip = TooltipManager::instance()->RentGenericTooltip(transform());
+    ChangeInfoIcon(HoverStatus_Hovered);
+    TooltipManager* manager = TooltipManager::instance();
+    if (!manager) return;
+    manager->SetTooltipAtBestPosition(_tooltip, _rectTransform, _tooltipPosition, _tooltipPadding);
+    if (_tooltip) _tooltip->Show(&_titleLocKey, &_descriptionLocKey);
+}
+
+void InfoIconUI::HideInfoTooltip() {
+    ChangeInfoIcon(HoverStatus_Normal);
+    if (_tooltip) _tooltip->Hide();
+}
+
+// ======================================================================= TooltipManager
+void TooltipManager::load(LoadContext& ctx, const Node& d) {
+    static const Key kGeneric("_genericTooltipPrefab"), kCharm("_charmChanceTooltipPrefab"), kParent("_availableTooltipsParent");
+    _genericTooltipPrefab = d[kGeneric].asRef();
+    _charmChanceTooltipPrefab = d[kCharm].asRef();
+    _availableTooltipsParent = ctx.get<Transform>(d[kParent]);
+}
+
+void TooltipManager::SetTooltipAtBestPosition(ATooltip* tooltip, RectTransform* target, int tooltipPosition, const Vec2& padding) {
+    if (!tooltip || !target) return;
+    Vec3 targetScale = target->lossyScale();
+    const Rect& targetRect = ui_current_rect(target);
+    float w = targetRect.w * targetScale.x, h = targetRect.h * targetScale.y;
+    Vec2 pivot, offset;
+    switch (tooltipPosition) {
+    case TooltipPosition_Above: pivot = Vec2(0.5f, 0); offset = Vec2(0, h * 0.5f); break;
+    case TooltipPosition_Below: pivot = Vec2(0.5f, 1); offset = Vec2(0, -h * 0.5f); break;
+    case TooltipPosition_Left: pivot = Vec2(1, 0.5f); offset = Vec2(-w * 0.5f, 0); break;
+    case TooltipPosition_Right: pivot = Vec2(0, 0.5f); offset = Vec2(w * 0.5f, 0); break;
+    default: break;
+    }
+    RectTransform* rt = tooltip->getComponent<RectTransform>();
+    if (!rt) return;
+    rt->setPivot(pivot);
+    Vec3 tooltipScale = rt->lossyScale();
+    Vec3 at = target->position();
+    // from the target's centre (its pivot may be anywhere) to its edge, then the padding
+    rt->setPosition(Vec3(padding.x * tooltipScale.x + targetScale.x * (0.5f - target->pivot.x) * targetRect.w + offset.x + at.x,
+                         padding.y * tooltipScale.y + targetScale.y * (0.5f - target->pivot.y) * targetRect.h + offset.y + at.y, 0));
+    ui_rebuild_layout(rt);
+}
+
+ATooltip* TooltipManager::DoRentTooltip(const ObjRef& prefab, const TypeInfo* type, Transform* parent) {
+    ATooltip* tooltip = 0;
+    for (u32 i = 0; i < _availableTooltips.size(); ++i) {
+        if (_availableTooltips[i].first != type || !_availableTooltips[i].second.valid()) continue;
+        tooltip = _availableTooltips[i].second.get();
+        _availableTooltips.erase(_availableTooltips.begin() + i);
+        tooltip->transform()->setParent(parent, false);
+        break;
+    }
+    if (!tooltip) {
+        GameObject* go = world().instantiate(prefab, parent);
+        tooltip = go ? static_cast<ATooltip*>(go->getComponent(type)) : 0;
+        if (!tooltip) return 0;
+    }
+    // undo the parent's scale
+    Vec3 s = parent ? parent->localScale() : Vec3(1, 1, 1);
+    float k = s.x != 0 ? 1.0f / s.x : 1.0f;
+    tooltip->transform()->setLocalScale(Vec3(k, k, k));
+    tooltip->Hide();
+    return tooltip;
+}
+
+GenericTooltip* TooltipManager::RentGenericTooltip(Transform* parent) {
+    return static_cast<GenericTooltip*>(DoRentTooltip(_genericTooltipPrefab, &GenericTooltip::s_type, parent));
+}
+
+CharmChanceTooltip* TooltipManager::RentCharmChanceTooltip(Transform* parent) {
+    return static_cast<CharmChanceTooltip*>(DoRentTooltip(_charmChanceTooltipPrefab, &CharmChanceTooltip::s_type, parent));
+}
+
+void TooltipManager::DoReturnTooltip(ATooltip* tooltip) {
+    tooltip->Hide();
+    _tooltipsNeedingToBeReturnedToPool.push_back(Ref<ATooltip>(tooltip));
+}
+
+// the returned tooltips go back to the pool's parent (C#: OnReturnedBackToSpawningPool clears a generic tooltip's texts)
+void TooltipManager::update() {
+    for (u32 i = 0; i < _tooltipsNeedingToBeReturnedToPool.size(); ++i) {
+        ATooltip* tooltip = _tooltipsNeedingToBeReturnedToPool[i].get();
+        if (!tooltip) continue;
+        _availableTooltips.push_back(std::make_pair(tooltip->typeInfo(), Ref<ATooltip>(tooltip)));
+        tooltip->transform()->setParent(_availableTooltipsParent, false);
+    }
+    _tooltipsNeedingToBeReturnedToPool.clear();
+}
 
 // ======================================================================= ATooltip
 void ATooltip::load(LoadContext& ctx, const Node& d) {

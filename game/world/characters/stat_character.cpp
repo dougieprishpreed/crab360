@@ -10,6 +10,9 @@
 #include "../biomes/weather.h"
 #include "../../helpers/animation_events.h"
 #include "../../feedbacks/mmf.h"
+#include "../../tde/temporary_damage_resistance.h"
+#include "../stats/world_stats.h"
+#include "../../ui/world_gui.h"
 #include <algorithm>
 
 namespace crab {
@@ -535,6 +538,14 @@ void StatCharacter::unbindStats() {
     s->WaterTerrainAdaptation.OnChanged.remove<StatCharacter, &StatCharacter::RecalculateMovementSpeed>(this);
 }
 
+void StatCharacter::UpdatePermanentDamageTypeResistance(DamageType* damageType, float resistancePercentage) {
+    DamageResistanceProcessor* p = CharacterHealth ? CharacterHealth->TargetDamageResistanceProcessor : 0;
+    if (!p) return;
+    DamageResistance* r = damageType ? p->FetchDamageResistanceOfType(damageType) : p->FetchGeneralDamageResistance();
+    if (!r) return;
+    r->DamageMultiplier = damageType ? 1.0f - resistancePercentage : crab_clamp(1.0f - resistancePercentage, 0.1f, 2.0f);
+}
+
 void StatCharacter::SetupInitialStats() {
     unbindStats();
     bindStats();
@@ -723,6 +734,8 @@ void PlayerCharacter::start() {
 }
 
 void PlayerCharacter::onDestroy() {
+    if (PlayerStats* s = Stats())
+        s->DamageReductionPercentage.OnChanged.remove<PlayerCharacter, &PlayerCharacter::OnGeneralPermanentResistanceChanged>(this);
     StatCharacter::onDestroy();
     if (s_instance.get() == this) s_instance.reset();
 }
@@ -732,7 +745,32 @@ bool PlayerCharacter::IsPlayerAlive() {
     return p && p->CharacterHealth && p->CharacterHealth->IsAlive() && !p->m_dead;
 }
 
-void PlayerCharacter::SetupInitialStats() { StatCharacter::SetupInitialStats(); }
+// the damage reduction stat sets the general resistance (through the difficulty's curve); the HUD shows the
+// temporary one's changes
+void PlayerCharacter::SetupInitialStats() {
+    StatCharacter::SetupInitialStats();
+    PlayerStats* s = Stats();
+    if (!s) return;
+    s->DamageReductionPercentage.OnChanged.remove<PlayerCharacter, &PlayerCharacter::OnGeneralPermanentResistanceChanged>(this);
+    s->DamageReductionPercentage.OnChanged.add<PlayerCharacter, &PlayerCharacter::OnGeneralPermanentResistanceChanged>(this);
+    DamageResistanceProcessor* p = CharacterHealth ? CharacterHealth->TargetDamageResistanceProcessor : 0;
+    if (p && p->TemporaryProcessor) {
+        p->TemporaryProcessor->OnTemporaryDamageResistanceChanged.remove<PlayerCharacter, &PlayerCharacter::OnTemporaryDamageResistanceChanged>(this);
+        p->TemporaryProcessor->OnTemporaryDamageResistanceChanged.add<PlayerCharacter, &PlayerCharacter::OnTemporaryDamageResistanceChanged>(this);
+    }
+}
+
+void PlayerCharacter::OnGeneralPermanentResistanceChanged() {
+    PlayerStats* s = Stats();
+    WorldStats* ws = WorldStats::Instance();
+    if (!s || !ws) return;
+    UpdatePermanentDamageTypeResistance(0, ws->PlayerDamageReductionStatToDamageReductionCurve.evaluate(s->DamageReductionPercentage.floatValue()));
+}
+
+// C#: WorldGuiManager.RefreshTemporaryDamageResistance (inlined)
+void PlayerCharacter::OnTemporaryDamageResistanceChanged(DamageType* damageType, float damageMultiplier) {
+    if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->RefreshTemporaryDamageResistance(damageType, damageMultiplier);
+}
 
 void PlayerCharacter::OnSizeChanged() {
     PlayerStats* s = Stats();

@@ -1,6 +1,6 @@
 # Project status
 
-_2026-11-08 (later). The port builds with xsdk + vulkan4xenon ([XSDK_PLAN.md](XSDK_PLAN.md)); the Microsoft XDK build is
+_2026-11-11. The port builds with xsdk + vulkan4xenon ([XSDK_PLAN.md](XSDK_PLAN.md)); the Microsoft XDK build is
 retired and frozen on the local `xdk` branch. Work happens on the Windows binary built from the same sources; the
 xSDK console build is checked before each commit. A platform-only console build (2469b34) booted on hardware. The
 next console build will be a gameplay candidate, staged once the audit shows the gameplay gaps closed._
@@ -11,9 +11,9 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 
 | Area | Share | Notes |
 |---|---|---|
-| gameplay | 69% | 8,775 reachable methods, 5,103 ported, 386 waived |
+| gameplay | 70% | 8,775 reachable methods, 5,237 ported, 394 waived |
 | engine | 28% | Low share by design: the port replaces Unity, BehaviorDesigner and Feel internals (waivers in `tools/dev/audit_waivers.txt`) |
-| ui | 26% | the in-run HUD, pause, popups, end results ported; tooltips, character screen, codex, menus left |
+| ui | 36% | the in-run UI is ported (HUD, pickers and tooltips, pause, character screen, end results); codex, genetics, challenges and menus left |
 | audio | 25% | |
 | meta | 9% | saves, unlocks, codex |
 
@@ -28,18 +28,14 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 | Player | stats, health/plating, eating + XP, evolution flow with affinities, specialisations and the apex level, charming and courting, burrowing |
 | Evolutions | all attack evolutions, all 7 ultimates, the passives' own behaviour (Cheek Pouch, Detachable Tail, Fungoid included) |
 | Enemies | BehaviorDesigner runtime + AI tasks, EnemyDirector spawning, melee/ranged/charge/deployable attacks, projectiles and splines, bosses (Aquaconda arenas terraformed, Krabken tentacles), burrow hunters, pooling, eating, facing and walking state, the crabbybara's moods, spiderfrog camouflage, Crabby Bramble walls |
-| Pickers | evolution picker (it pauses the game; keyword tooltips and affinity stats still placeholders), POI picker, specialisation picker, floating damage text |
-| HUD / screens | HudUIManager (progress bar boss indicators, boss bars, mutagen counter, thermometer), HUD ability slots with Xbox prompts, charm counter, temporary modifiers, WorldGuiManager as the game's IGuiManager, pause screen with the game's confirm popups, end results screen with the run's statistics (TrackRunData) |
+| Pickers | evolution picker (it pauses the game) with the game's card descriptions, keyword tooltips, affinity stats and carcinisation preview, each card's bans and unlocks; POI picker with keyword tooltips; specialisation picker with its tooltips; floating damage text |
+| HUD / screens | HudUIManager (progress bar boss indicators, boss bars, mutagen counter, thermometer), HUD ability slots with Xbox prompts, charm counter, temporary modifiers, WorldGuiManager as the game's IGuiManager, pause screen with the game's confirm popups, character screen (stats, affinity star, evolutions, carcinisation meter, the creature), end results screen with the run's statistics (TrackRunData), contextual death tips and the predator / prey portraits, POI and mushroom trackers, the temporary resistance mark, TooltipManager |
 | Saves | `crab360.sav` (settings + run records, little-endian + CRC-32), see `game/save/save_manager.h`; not yet the game's SaveManager data |
 
 ## Known gaps, in porting order
-1. **In-run UI (rest of package 3):** keyword tooltips (TooltipManager, GenericTooltip, KeywordMappingData,
-   AAbilityIdInformationEntry descriptions, AbilityTooltipController, AbilityMiniCardUI), the evolution picker's
-   affinity stats and placeholders, contextual death tips (ContextualDeathManager), the end screen's predator/prey
-   portraits and creature render, trackers (TargetTrackingManager), the character screen.
-2. **Meta:** the game's SaveManager and codex data, run IDs, genetics, challenges, difficulties, achievements,
+1. **Meta:** the game's SaveManager and codex data, run IDs, genetics, challenges, difficulties, achievements,
    tutorial, progress and codex screens, most of the main menu's options.
-3. **Sound:** terrain/weather ambience, POI sounds, boss music changer, the Deafening mushroom's mix.
+2. **Sound:** terrain/weather ambience, POI sounds, boss music changer, the Deafening mushroom's mix.
 
 Shaders the game compiled (biome weather, night, mirage fade) are rebuilt from their Vulkan programs: Unity keeps
 them as SMOL-V, `out/tools` has the decoder and SPIRV-Cross (built from their GitHub sources). The Xenos can't run

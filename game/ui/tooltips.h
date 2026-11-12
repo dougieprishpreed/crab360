@@ -5,11 +5,15 @@
 //   CharmChanceTooltip        -> the charm chances an evolution gives (CharmChance_SpecialTooltipProvider)
 //   TooltipHelpers            -> a keyword's tooltip: its replacement text as title, its explanation as text
 //   AbilityTooltipController  -> the evolution picker's tooltips: one per keyword of the card shown
+//   TooltipManager            -> places a tooltip beside a target; rents tooltips out of a pool
+//   InfoIconUI                -> an "i" icon whose tooltip shows on hover (a rented one when it has none)
 #ifndef CRAB_GAME_UI_TOOLTIPS_H
 #define CRAB_GAME_UI_TOOLTIPS_H
 
 #include "ui_common.h"
 #include "../../engine/ui/localization.h"
+#include "../../engine/audio/ak_components.h"
+#include <map>
 #include <string>
 #include <vector>
 
@@ -22,6 +26,7 @@ class ContentSizeFitter;
 class LayoutElement;
 class AAbilityChoiceCardUI;
 class EvolutionChoiceCardUI;
+class Image;
 
 // World.Evolutions.ASpecialTooltipProvider / CharmChance_SpecialTooltipProvider (the only kind)
 struct CharmChance_SpecialTooltipProvider {
@@ -93,6 +98,62 @@ public:
 private:
     LocalizeStringEvent* _basicEnemyCharmChanceLocKeyHandler;
     LocalizeStringEvent* _alphaEnemyCharmChanceLocKeyHandler;
+};
+
+// World.UI.ETooltipPosition
+enum ETooltipPosition { TooltipPosition_Above = 0, TooltipPosition_Below = 1, TooltipPosition_Left = 2, TooltipPosition_Right = 3 };
+
+// World.UI.TooltipManager
+class TooltipManager : public Singleton<TooltipManager> {
+    CRAB_DECLARE_COMPONENT(TooltipManager)
+public:
+    TooltipManager() : _availableTooltipsParent(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    // the tooltip's edge against the target's (above, below, left of or right of it) plus the padding
+    void SetTooltipAtBestPosition(ATooltip* tooltip, RectTransform* target, int tooltipPosition, const Vec2& padding);
+    GenericTooltip* RentGenericTooltip(Transform* parent);
+    CharmChanceTooltip* RentCharmChanceTooltip(Transform* parent);
+    // hidden now, back in the pool next frame; the caller's pointer is cleared
+    template <class T> void ReturnTooltip(T*& tooltip) {
+        if (tooltip) DoReturnTooltip(tooltip);
+        tooltip = 0;
+    }
+private:
+    ATooltip* DoRentTooltip(const ObjRef& prefab, const TypeInfo* type, Transform* parent);
+    void DoReturnTooltip(ATooltip* tooltip);
+    ObjRef _genericTooltipPrefab, _charmChanceTooltipPrefab;
+    Transform* _availableTooltipsParent;
+    std::vector<Ref<ATooltip> > _tooltipsNeedingToBeReturnedToPool;
+    std::vector<std::pair<const TypeInfo*, Ref<ATooltip> > > _availableTooltips;
+};
+
+// World.UI.InfoIconUI
+class InfoIconUI : public Component {
+    CRAB_DECLARE_COMPONENT(InfoIconUI)
+public:
+    enum EHoverStatus { HoverStatus_Normal = 0, HoverStatus_Hovered = 1 };
+    InfoIconUI() : _rectTransform(0), _tooltip(0), _tooltipPosition(0), _useImageWithBackground(false), _image(0), _isRented(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void onEnable();
+    void onDisable();
+    void ShowInfoTooltip();
+    void HideInfoTooltip();
+    // C#-ok: SetInfoData (unused: LeftHandTarget is never read)
+private:
+    void ChangeInfoIcon(int hoverStatus);
+    RectTransform* _rectTransform;
+    LocalizedStringRef _titleLocKey, _descriptionLocKey;
+    GenericTooltip* _tooltip;
+    int _tooltipPosition;
+    Vec2 _tooltipPadding;
+    AkEventRef _onHoverStartedSfx, _onHoverEndedSfx;
+    bool _useImageWithBackground;
+    Image* _image;
+    std::map<int, ObjRef> _infoIconsWithBackgroundMappings, _infoIconsWithoutBackgroundMappings;
+    bool _isRented;
 };
 
 // World.UI.TooltipHelpers

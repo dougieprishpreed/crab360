@@ -1,4 +1,5 @@
 #include "affinity_stats.h"
+#include "tooltips.h"
 #include "../world/world_events.h"
 #include "../world/evolutions/affinities.h"
 #include "../world/stats/world_stats.h"
@@ -11,6 +12,18 @@ namespace crab {
 
 CRAB_DEFINE_COMPONENT(AffinityStatUI, Component)
 CRAB_REGISTER_SCRIPT(AffinityStatUI, "World.UI.EvolutionPicker.AffinityStatUI")
+CRAB_DEFINE_COMPONENT(AffinityTitleUI, Component)
+CRAB_REGISTER_SCRIPT(AffinityTitleUI, "World.UI.EvolutionPicker.AffinityTitleUI")
+
+// ======================================================================= AffinityTitleUI
+void AffinityTitleUI::load(LoadContext& ctx, const Node& d) {
+    static const Key kTooltip("_tooltip");
+    _tooltip = ctx.get<GenericTooltip>(d[kTooltip]);
+}
+
+void AffinityTitleUI::onEnable() {
+    if (_tooltip) _tooltip->Hide();
+}
 
 AffinityStatUI::AffinityStatUI()
     : _affinity(0), _image(0), _text(0), _scoreIncreaseColour(1, 1, 1, 1), _scoreDecreaseColour(1, 1, 1, 1), _statLocHandler(0),

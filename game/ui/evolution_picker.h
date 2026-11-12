@@ -29,6 +29,8 @@ class SpecializationPickerUI;
 class AbilityTooltipController;
 class GenericTooltip;
 class TwitchPollCountdownUI;
+class AbilityMiniCardUI;
+class CarcinisationMeterUI;
 class AffinityPointsSnapshot;
 class PollChosenPercentageFeedbackUI;
 class SpecializationChoiceCardUI;
@@ -167,6 +169,17 @@ private:
     void SetLevelDots(int currentLevel, int maxLevel, int specializationLevelToShow, bool hasInfiniteUpgrades);
     void HideLevelDots();
     void OnButtonClicked() { OnPointerClick(0); }
+    // the evolutions this one bans and unlocks as mini cards (the front: at its next level; the back: at any level)
+    void UpdateBanOrUnlockList(std::vector<AbilityMiniCardUI*>& listToUpdate, const std::vector<int>* affectedEvolutions, Transform* associatedParent,
+                               bool isBan, bool isCurrentLevelOnly);
+    void CleanupBansAndUnlocks();
+    void DoCleanupAbilityList(std::vector<AbilityMiniCardUI*>& listToUpdate);
+    ObjRef _abilityMiniCardPrefab;
+    Transform *_currentLevelBansListRoot, *_currentLevelUnlocksListRoot, *_allBansAbilityRoot, *_allUnlocksAbilityRoot;
+    std::vector<AbilityMiniCardUI*> _currentLevelBansList, _currentLevelUnlocksList, _allBansList, _allUnlocksList;
+    TextMeshProUGUI *_noBansForCurrentLevelText, *_amnesiaForCurrentLevelBansText, *_noUnlocksForCurrentLevelText, *_amnesiaForCurrentLevelUnlocksText,
+        *_noBansForAnyLevelText, *_noUnlocksForAnyLevelText;
+    std::vector<int> _allViableBans;
     EvolutionUpgradeData m_upgradeData;
     bool m_isAmnesiac, m_grayOut;
     LocalizedStringRef _evolutionWithLevelFormattedLocKey;
@@ -265,9 +278,16 @@ public:
 private:
     void FinalizeChoice(SpecializationChoiceCardUI* specializationChoiceCardUI);
     void SetConnectorsAreUnlocked(const std::vector<VisualConnector*>& connectors, bool isUnlocked);
-    void OnCardHovered(SpecializationChoiceCardUI*) {}
-    void OnCardFinishedHovered(SpecializationChoiceCardUI*) {}
+    void OnCardHovered(SpecializationChoiceCardUI* abilityCard);
+    void OnCardFinishedHovered(SpecializationChoiceCardUI* abilityCard);
+    void HideAllTooltips();
+    bool DoSkipSpecialization();
     bool m_isShowing;
+    AbilityTooltipController* _abilityTooltipController;
+    CarcinisationMeterUI* _carcinisationMeterUI;
+    Color _carcinisationScoreIncreaseColour;
+    Ref<SpecializationChoiceCardUI> _currentHoveredCardChoice;
+    std::vector<std::string> _reusableKeywords;
     TwitchPollCountdownUI* _twitchPollCountdownUI;
     PollChosenPercentageFeedbackUI* _skipPollResultUI;
     EvolutionChoiceCardUI* _evolutionChoiceCardUI;
@@ -372,6 +392,7 @@ private:
     void FinaliseCardChoice(EvolutionChoiceCardUI* card);
     void OnCardHovered(EvolutionChoiceCardUI* abilityCard);
     void OnCardFinishedHovered(EvolutionChoiceCardUI* abilityCard);
+    void OnAffinityStatUiFinishHover();
     bool RerollEvolutions();
     bool UpgradeEvolutions();
     bool DoSkipEvolution();
@@ -477,6 +498,7 @@ private:
     TwitchPollCountdownUI* _twitchPollCountdownUI;
     PollChosenPercentageFeedbackUI *_rerollPollResultUI, *_upgradePollResultUI, *_skipPollResultUI;
     AbilityTooltipController* _abilityTooltipController;
+    CarcinisationMeterUI* _carcinisationMeterUI;
     GenericTooltip* _affinityStatUiTooltip;
     GenericTooltip* _specializationAbilityUiTooltip;
     std::vector<std::string> _reusableKeywords;

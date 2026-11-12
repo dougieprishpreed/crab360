@@ -12,6 +12,9 @@
 #include "../../engine/ui/ui_text.h"
 #include "../../engine/ui/ui_select.h"
 #include "../../engine/data/assets.h"
+#include "tooltips.h"
+#include "../world/evolutions/ability_descriptions.h"
+#include <algorithm>
 
 namespace crab {
 
@@ -101,7 +104,7 @@ void PoiChoiceCardUI::SetIsAbleToAfford(bool value) {
 
 // the choice's image, name and description; unrevealed choices stay hidden, unusable ones show their prerequisites
 void PoiChoiceCardUI::Show(APointOfInterestChoiceData* choiceData) {
-    // C#-ok: _stubbornMpIcon, _pollChosenPercentageFeedbackUI, TryExtractKeywordsFromString (PENDING genetics' Stubborn; Twitch; the keywords' tooltips: their tags are dropped)
+    // C#-ok: _stubbornMpIcon, _pollChosenPercentageFeedbackUI (PENDING genetics' Stubborn; Twitch)
     m_choiceData = choiceData;
     if (!choiceData) return;
     IsRevealed = choiceData->IsRevealed();
@@ -128,7 +131,12 @@ void PoiChoiceCardUI::Show(APointOfInterestChoiceData* choiceData) {
     if (_choiceImage) _choiceImage->setSprite(choiceData->ChoiceImage.isNull() ? 0 : assets().load<Sprite>(choiceData->ChoiceImage));
     if (_wipTmp) _wipTmp->setEnabled(!choiceData->IsIconFinal());
     if (_choiceNameLocHandler) _choiceNameLocHandler->setReference(choiceData->NameLocKey());
-    if (_choiceDescription) _choiceDescription->setText(ui_strip_placeholders(choiceData->Description()));
+    if (_choiceDescription) {
+        std::string inflated, error;
+        if (!KeywordInflator::TryExtractKeywordsFromString(choiceData->Description(), inflated, 0, error))
+            CRAB_LOG("[PoiChoiceCardUI] Unable to find keyword %s\n", error.c_str());
+        _choiceDescription->setText(inflated);
+    }
     if (_button) _button->setInteractable(IsUseable);
     gameObject()->setActive(true);
     play_feedback(_onShowFeedback);
@@ -159,13 +167,19 @@ void PoiChoiceCardUI::OnPointerClick(int button) {
 PoiChoicePickerUI::PoiChoicePickerUI()
     : _canvas(0), _poiNameLocHandler(0), _choiceCardParent(0), _daytimeBackground(0), _delayAfterReactingToChoiceBeforeReactingToMain(0),
       _delayBeforeHidingUi(0), _layoutGroup(0), _threeCardSpacing(0), _twoCardSpacing(0), _poiType(0), _revealedNumberOfCards(0), m_bound(false),
-      m_screenActive(false) {}
+      m_screenActive(false), _isShowingStubbornTooltip(false) {}
 
 void PoiChoicePickerUI::load(LoadContext& ctx, const Node& d) {
     static const Key kCanvas("_canvas"), kName("_poiNameLocHandler"), kBiomes("_biomeMappings"), kParent("_choiceCardParent"),
         kDay("_daytimeBackground"), kDelay("_delayAfterReactingToChoiceBeforeReactingToMain"), kHide("_delayBeforeHidingUi"),
         kShowE("_onShowEvent"), kHideE("_onHideEvent"), kLayout("_layoutGroup"), kThree("_threeCardSpacing"), kTwo("_twoCardSpacing");
     _canvas = ctx.get<Canvas>(d[kCanvas]);
+    {
+        static const Key kDefault("_defaultPoiPickerTooltips"), kTwo("_twoCardsPoiPickerTooltips");
+        Node def = d[kDefault], two = d[kTwo];
+        for (u32 i = 0; i < def.size(); ++i) _defaultPoiPickerTooltips.push_back(ctx.get<GenericTooltip>(def.at(i)));
+        for (u32 i = 0; i < two.size(); ++i) _twoCardsPoiPickerTooltips.push_back(ctx.get<GenericTooltip>(two.at(i)));
+    }
     _poiNameLocHandler = ctx.get<LocalizeStringEvent>(d[kName]);
     SerializedDict biomes;
     biomes.load(d[kBiomes]);
@@ -228,8 +242,9 @@ void PoiChoicePickerUI::UnbindCards() {
 
 // the POI's name and biomes, then a card per choice (revealed ones count, usable ones can be chosen)
 void PoiChoicePickerUI::Show(APointOfInterest* pointOfInterest, std::vector<APointOfInterestChoiceData*>* poiChoicesData) {
-    // C#-ok: IsUsingGenetic, TryGetAssociatedRuntimeLogicInstance, DetermineStubbornMpRarity, GetForRarity, PureRandom, GetNextInt, Instantiate, set_name, ToStringFast, Concat, HideAllTooltips, _uiDefaultInputActions, AchievementsRuntimeManager, _twitchControlModeAtStartOfShowing, IsConnected, TryStartPOIPoll, StartTrackingPoll, CleanupPoll (PENDING genetics' Stubborn; the prefab has a card per choice; the PC tooltips; the achievements; Twitch)
+    // C#-ok: IsUsingGenetic, TryGetAssociatedRuntimeLogicInstance, DetermineStubbornMpRarity, GetForRarity, PureRandom, GetNextInt, Instantiate, set_name, ToStringFast, Concat, _uiDefaultInputActions, AchievementsRuntimeManager, _twitchControlModeAtStartOfShowing, IsConnected, TryStartPOIPoll, StartTrackingPoll, CleanupPoll (PENDING genetics' Stubborn; the prefab has a card per choice; the achievements; Twitch)
     if (!pointOfInterest) return;
+    HideAllTooltips();
     int poi = pointOfInterest->PoiType();
     CRAB_LOG("[PoiChoicePickerUI] Showing POI %d\n", poi);
     DayAndNightCycleManager* dn = DayAndNightCycleManager::instance();
@@ -348,14 +363,72 @@ void PoiChoicePickerUI::OnPlayerWonOrLost() {
     Hide();
 }
 
+// the hovered (selected) card's keyword tooltips
 void PoiChoicePickerUI::OnCardHovered(PoiChoiceCardUI* poiChoice) {
-    // C#-ok: HideAllTooltips, ShowTooltipsForPoiChoice, _isShowingStubbornTooltip (PENDING the keywords' tooltips)
     _hoveredCard = poiChoice;
+    if (!poiChoice || !poiChoice->IsRevealed || _isShowingStubbornTooltip) return;
+    HideAllTooltips();
+    _reusableKeywords.clear();
+    APointOfInterestChoiceData* data = poiChoice->ChoiceData();
+    if (!data) return;
+    // C#-ok: PrepareForTooltipGeneration (no choice data class overrides it)
+    std::string inflated, error;
+    if (!KeywordInflator::TryExtractKeywordsFromString(data->GenerateDescription(), inflated, &_reusableKeywords, error))
+        CRAB_LOG("[PoiChoicePickerUI] Unable to find keyword %s\n", error.c_str());
+    ShowTooltipsForPoiChoice(poiChoice, &_reusableKeywords);
 }
 
 void PoiChoicePickerUI::OnCardFinishedHovered(PoiChoiceCardUI*) {
-    // C#-ok: HideAllTooltips (PENDING the keywords' tooltips)
     _hoveredCard.reset();
+    HideAllTooltips();
+}
+
+void PoiChoicePickerUI::HideAllTooltips() {
+    for (u32 i = 0; i < _defaultPoiPickerTooltips.size(); ++i)
+        if (_defaultPoiPickerTooltips[i]) _defaultPoiPickerTooltips[i]->Hide();
+    for (u32 i = 0; i < _twoCardsPoiPickerTooltips.size(); ++i)
+        if (_twoCardsPoiPickerTooltips[i]) _twoCardsPoiPickerTooltips[i]->Hide();
+}
+
+namespace {
+struct ByDistanceToHoveredCard {
+    const PoiChoicePickerUI* picker;
+    float hoveredY;
+    bool operator()(GenericTooltip* a, GenericTooltip* b) const {
+        return fabsf(hoveredY - a->transform()->position().y) < fabsf(hoveredY - b->transform()->position().y);
+    }
+};
+} // namespace
+
+int PoiChoicePickerUI::SortByDistanceToHoveredCard(GenericTooltip* a, GenericTooltip* b) const {
+    float y = _hoveredCard.valid() ? _hoveredCard->transform()->position().y : 0.0f;
+    float da = fabsf(y - a->transform()->position().y), db = fabsf(y - b->transform()->position().y);
+    return da < db ? -1 : da > db ? 1 : 0;
+}
+
+// as many tooltips as keywords, the ones nearest the hovered card
+void PoiChoicePickerUI::PrioritiseTooltips(int numKeywordsToShow) {
+    _poiPickerTooltipsToUse = _defaultPoiPickerTooltips;
+    _filteredReusablePoiPickerTooltips = _poiPickerTooltipsToUse;
+    for (int i = (int)_filteredReusablePoiPickerTooltips.size() - 1; i >= numKeywordsToShow; --i)
+        _filteredReusablePoiPickerTooltips.erase(_filteredReusablePoiPickerTooltips.begin() + i);
+    ByDistanceToHoveredCard less = { this, _hoveredCard.valid() ? _hoveredCard->transform()->position().y : 0.0f };
+    std::stable_sort(_filteredReusablePoiPickerTooltips.begin(), _filteredReusablePoiPickerTooltips.end(), less);
+}
+
+void PoiChoicePickerUI::ShowTooltipsForPoiChoice(PoiChoiceCardUI* poiChoice, const std::vector<std::string>* keywords) {
+    if (!poiChoice || !poiChoice->IsRevealed || !keywords || keywords->empty()) {
+        HideAllTooltips();
+        return;
+    }
+    int numKeywordsToShow = (int)keywords->size();
+    PrioritiseTooltips(numKeywordsToShow);
+    for (int i = 0; i < (int)_filteredReusablePoiPickerTooltips.size(); ++i) {
+        GenericTooltip* tooltip = _filteredReusablePoiPickerTooltips[i];
+        if (!tooltip) continue;
+        if (i < numKeywordsToShow) TooltipHelpers::ShowKeyword(tooltip, (*keywords)[i]);
+        else tooltip->Hide();
+    }
 }
 
 // the pad: the selected card is hovered (its button's submit chooses it)

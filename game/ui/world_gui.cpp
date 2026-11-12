@@ -1,5 +1,6 @@
 #include "world_gui.h"
 #include "evolution_picker.h"
+#include "hud.h"
 #include "../flow/game_flow.h"
 #include "../world/characters/stat_character.h"
 #include "../world/evolutions/evolution.h"
@@ -72,7 +73,7 @@ std::string fmt_int(const char* f, int a, int b = 0) {
 
 // ------------------------------------------------------------------ WorldGuiManager
 WorldGuiManager::WorldGuiManager()
-    : _minPlatingOpacity(0.1f), _maxPlating(0.9f), HUD(0), _remainingHealthText(0), _remainingProgressText(0), EvolutionPicker(0),
+    : _minPlatingOpacity(0.1f), _maxPlating(0.9f), HUD(0), _remainingHealthText(0), _temporaryGeneralDamageResistanceVisuals(0), _remainingProgressText(0), EvolutionPicker(0),
       _geneticsManagerUI(0), PoiChoicePickerUI(0), PauseScreen(0), CharacterScreen(0), SettingsScreen(0), _codexScreen(0), _rebindingPanel(0),
       _uiCanvasRoot(0), _mutagenRoot(0), _mutagenNumber(0), _minuteText(0), _secondText(0), _fpsCounter(0), _initialized(false),
       m_timeBound(false) {}
@@ -82,7 +83,9 @@ void WorldGuiManager::load(LoadContext& ctx, const Node& d) {
         kET("_remainingProgressText"), kEP("EvolutionPickerUI"), kGen("_geneticsManagerUI"), kPoi("PoiChoicePickerUI"),
         kPause("PauseScreen"), kChar("CharacterScreen"), kSet("SettingsScreen"), kCodex("_codexScreen"), kRebind("_rebindingPanel"),
         kRoot("_uiCanvasRoot"), kDeath("_deathScreenPrefab"), kWin("_winScreenPrefab"), kMut("_mutagenRoot"), kMutN("_mutagenNumber"),
-        kMin("_minuteText"), kSec("_secondText"), kFps("_fpsCounter"), kMinP("_minPlatingOpacity"), kMaxP("_maxPlating");
+        kMin("_minuteText"), kSec("_secondText"), kFps("_fpsCounter"), kMinP("_minPlatingOpacity"), kMaxP("_maxPlating"),
+        kTempRes("_temporaryGeneralDamageResistanceVisuals");
+    _temporaryGeneralDamageResistanceVisuals = ctx.get<TemporaryDamageResistanceVisual>(d[kTempRes]);
     _minPlatingOpacity = d[kMinP].asFloat(0.1f);
     _maxPlating = d[kMaxP].asFloat(0.9f);
     HUD = ctx.gameObject(d[kHud]);
@@ -181,6 +184,14 @@ void WorldGuiManager::SetPauseScreen(bool state) {
 
 // the character screen; opening it closes the pause and settings screens.  C#-ok: EventSystem.sendNavigationEvents (the
 // port's EventSystem navigates whenever a screen has a selection)
+void WorldGuiManager::RefreshTemporaryDamageResistance(DamageType* damageType, float damageMultiplier) {
+    TemporaryDamageResistanceVisual* visual = damageType ? 0 : _temporaryGeneralDamageResistanceVisuals;
+    if (!visual) return;
+    visual->SetDamageResistanceLevel(damageMultiplier < 1.0f   ? TemporaryDamageResistanceVisual::DamageResistance_Increased
+                                     : damageMultiplier > 1.0f ? TemporaryDamageResistanceVisual::DamageResistance_Decreased
+                                                               : TemporaryDamageResistanceVisual::DamageResistance_None);
+}
+
 void WorldGuiManager::SetCharacterScreen(bool state) {
     if (!CharacterScreen) return;
     if (CharacterScreen->activeInHierarchy() == state) CRAB_LOG("[WorldGuiManager] Tried setting Character screen state to same state it already is\n");

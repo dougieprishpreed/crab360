@@ -961,6 +961,22 @@ void DamageResistanceProcessor::awake() {
         gameObject()->getComponentsInChildren<DamageResistance>(DamageResistanceList, true);
 }
 
+DamageResistance* DamageResistanceProcessor::FetchGeneralDamageResistance() const {
+    for (u32 i = 0; i < PermanentDamageResistanceList.size(); ++i) {
+        DamageResistance* r = PermanentDamageResistanceList[i];
+        if (r && r->DamageTypeMode == DamageResistance::BaseDamage) return r;
+    }
+    return 0;
+}
+
+DamageResistance* DamageResistanceProcessor::FetchDamageResistanceOfType(DamageType* damageType) const {
+    for (u32 i = 0; i < PermanentDamageResistanceList.size(); ++i) {
+        DamageResistance* r = PermanentDamageResistanceList[i];
+        if (r && r->DamageTypeMode == DamageResistance::TypedDamageMode && r->TypeResistance == damageType) return r;
+    }
+    return 0;
+}
+
 bool DamageResistanceProcessor::CheckPreventKnockback(const std::vector<TypedDamage>* typed) const {
     if (!typed || typed->empty()) {
         for (u32 i = 0; i < DamageResistanceList.size(); ++i) {

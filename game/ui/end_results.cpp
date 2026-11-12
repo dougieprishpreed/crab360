@@ -18,6 +18,7 @@
 #include "../world/contextual_death.h"
 #include "../input/game_input.h"
 #include "../../engine/ui/ui_text.h"
+#include "../../engine/anim/animator.h"
 #include <math.h>
 
 namespace crab {
@@ -26,6 +27,18 @@ CRAB_DEFINE_COMPONENT(EndScreenStatInfo, Component)
 CRAB_REGISTER_SCRIPT(EndScreenStatInfo, "World.UI.EndResultsScreen.EndScreenStatInfo")
 CRAB_DEFINE_COMPONENT(EndResultsScreenUI, Component)
 CRAB_REGISTER_SCRIPT(EndResultsScreenUI, "World.UI.EndResultsScreen.EndResultsScreenUI")
+CRAB_DEFINE_COMPONENT(ImportantDeathTipIcon, Component)
+CRAB_REGISTER_SCRIPT(ImportantDeathTipIcon, "World.UI.EndResultsScreen.ImportantDeathTipIcon")
+
+// ======================================================================= ImportantDeathTipIcon
+void ImportantDeathTipIcon::load(LoadContext& ctx, const Node& d) {
+    static const Key kAnimator("_animator");
+    _animator = ctx.get<Animator>(d[kAnimator]);
+}
+
+void ImportantDeathTipIcon::onEnable() {
+    if (_animator) _animator->play("DefaultState");
+}
 
 static std::string int_text(int v) {
     char buf[16];

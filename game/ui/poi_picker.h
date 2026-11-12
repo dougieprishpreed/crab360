@@ -22,6 +22,7 @@ class TextMeshProUGUI;
 class GreyscaleMaterialController;
 class MMFeedbacks;
 class ShortcutHint;
+class GenericTooltip;
 
 class PoiChoiceCardUI : public Component {
     CRAB_DECLARE_COMPONENT(PoiChoiceCardUI)
@@ -109,6 +110,14 @@ private:
     int _revealedNumberOfCards;
     Ref<PoiChoiceCardUI> _hoveredCard;
     Ref<GameObject> m_lastSelected;
+    // the keyword tooltips beside the cards (the first ones, nearest the hovered card)
+    void HideAllTooltips();
+    void PrioritiseTooltips(int numKeywordsToShow);
+    void ShowTooltipsForPoiChoice(PoiChoiceCardUI* poiChoice, const std::vector<std::string>* keywords);
+    int SortByDistanceToHoveredCard(GenericTooltip* a, GenericTooltip* b) const;
+    std::vector<GenericTooltip*> _defaultPoiPickerTooltips, _twoCardsPoiPickerTooltips, _poiPickerTooltipsToUse, _filteredReusablePoiPickerTooltips;
+    std::vector<std::string> _reusableKeywords;
+    bool _isShowingStubbornTooltip;     // PENDING genetics: the Stubborn genetic's tooltip
     bool m_bound, m_screenActive;
 };
 

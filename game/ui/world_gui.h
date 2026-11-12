@@ -18,6 +18,8 @@ class PlayerCharacter;
 class PauseScreenUI;
 class EvolutionPickerUI;
 class EndResultsScreenUI;
+class TemporaryDamageResistanceVisual;
+class DamageType;
 
 // World.WorldGuiManager (the game's IGuiManager): the HUD's player bars and run timer, the pause, character and
 // codex screens, the death and win screens
@@ -47,6 +49,8 @@ public:
     void SetPauseScreen(bool state);
     void ClosePauseScreen() { SetPauseScreen(false); }
     void SetCharacterScreen(bool state);
+    // the HUD's general resistance mark: up (multiplier under 1), down (over 1) or none
+    void RefreshTemporaryDamageResistance(DamageType* damageType, float damageMultiplier);
     void CloseCharacterScreen() { SetCharacterScreen(false); }
     void HideEndResultsScreens();
     // IGuiManager
@@ -70,6 +74,7 @@ private:
     GameObject* HUD;
     std::vector<MMProgressBar*> HealthBars, PlatingBars, EvolutionProgressBars;     // the last: ProgressBarWithText
     TextMeshProUGUI* _remainingHealthText;
+    TemporaryDamageResistanceVisual* _temporaryGeneralDamageResistanceVisuals;
     TextMeshProUGUI* _remainingProgressText;
     EvolutionPickerUI* EvolutionPicker;
     Component* _geneticsManagerUI;

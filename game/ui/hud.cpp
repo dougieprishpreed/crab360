@@ -28,8 +28,26 @@ CRAB_DEFINE_COMPONENT(CharmedAlliesCountUI, Component)
 CRAB_REGISTER_SCRIPT(CharmedAlliesCountUI, "World.UI.HUD.CharmedAlliesCountUI")
 CRAB_DEFINE_COMPONENT(TemporaryModifierVisual, Component)
 CRAB_REGISTER_SCRIPT(TemporaryModifierVisual, "World.UI.HUD.TemporaryModifierVisual")
+CRAB_DEFINE_COMPONENT(TemporaryDamageResistanceVisual, Component)
+CRAB_REGISTER_SCRIPT(TemporaryDamageResistanceVisual, "World.UI.HUD.TemporaryDamageResistanceVisual")
 CRAB_DEFINE_COMPONENT(TemporaryModifierVisualsManager, Component)
 CRAB_REGISTER_SCRIPT(TemporaryModifierVisualsManager, "World.UI.HUD.TemporaryModifierVisualsManager")
+
+// ======================================================================= TemporaryDamageResistanceVisual
+void TemporaryDamageResistanceVisual::load(LoadContext& ctx, const Node& d) {
+    static const Key kUp("_increasedResistanceVisual"), kDown("_decreasedResistanceVisual"), kLevel("__damageResistanceLevel");
+    _increasedResistanceVisual = ctx.gameObject(d[kUp]);
+    _decreasedResistanceVisual = ctx.gameObject(d[kDown]);
+    _damageResistanceLevel = d[kLevel].asInt();
+}
+
+void TemporaryDamageResistanceVisual::Refresh() {
+    if (!_increasedResistanceVisual) return;
+    _increasedResistanceVisual->setActive(_damageResistanceLevel == DamageResistance_Increased);
+    if (!_decreasedResistanceVisual) return;
+    _decreasedResistanceVisual->setActive(_damageResistanceLevel == DamageResistance_Decreased);
+    gameObject()->setActive(_damageResistanceLevel != DamageResistance_None);
+}
 
 // WorldConsts.MAX_MINS_FOR_CURRENT_DEVELOPMENT: the whole 16 minutes are in the game
 static const int MAX_MINS_FOR_CURRENT_DEVELOPMENT = 16;

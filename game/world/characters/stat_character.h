@@ -207,6 +207,8 @@ public:
 
     virtual AEntityStats* EntityStats() = 0;
     virtual void SetupInitialStats();
+    // the permanent resistance to a damage type (0: to all damage, its multiplier kept within 0.1-2)
+    void UpdatePermanentDamageTypeResistance(DamageType* damageType, float resistancePercentage);
     virtual bool IsPlayerCharacter() const { return false; }
     virtual float Radius() const;
     virtual void RecalculateMovementSpeed() {}
@@ -334,6 +336,8 @@ public:
     bool IsPlayerCharacter() const { return true; }
     void SetupInitialStats();
     void OnSizeChanged();
+    void OnGeneralPermanentResistanceChanged();
+    void OnTemporaryDamageResistanceChanged(DamageType* damageType, float damageMultiplier);
     void RecalculateMovementSpeed();
     float CalculateBaseMovementSpeed() const;
     float CalculateScaleCompensationFactor() const;

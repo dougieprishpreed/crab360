@@ -11,6 +11,7 @@ namespace crab {
 
 class LocalizeStringEvent;
 class AffinityPointsSnapshot;
+class GenericTooltip;
 
 class AffinityStatUI : public Component {
     CRAB_DECLARE_COMPONENT(AffinityStatUI)
@@ -35,6 +36,18 @@ private:
     LocalizedStringRef _statNonDefaultFormattedLocKey, _statDefaultValueLocKey;
     Color _defaultTextColor;
     bool m_bound;
+};
+
+// World.UI.EvolutionPicker.AffinityTitleUI: an affinity's title; its keyword's tooltip on (mouse) hover
+// C#-ok: OnPointerEnter, OnPointerExit (the mouse's hover)
+class AffinityTitleUI : public Component {
+    CRAB_DECLARE_COMPONENT(AffinityTitleUI)
+public:
+    AffinityTitleUI() : _tooltip(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onEnable();
+private:
+    GenericTooltip* _tooltip;
 };
 
 } // namespace crab

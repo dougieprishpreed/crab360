@@ -10,6 +10,7 @@
 #include "../../meta/difficulties.h"
 #include "../../settings/game_settings.h"
 #include "../../../engine/physics2d/physics2d.h"
+#include "../target_cursor.h"
 #include <algorithm>
 
 namespace crab {
@@ -427,7 +428,7 @@ void EdibleMushroom::InteractWithPlayer() {
     return_to_spawning_pool(this);
 }
 
-// PENDING TargetTrackingManager (the HUD's trackers): with Snout, every mushroom out is tracked (RegisterTracking)
+// with Snout, every mushroom out is tracked
 void EdibleMushroom::RefreshMushroomTracking() {
     if (!PlayerCharacter::IsSpawned()) return;
     PlayerCharacter* p = PlayerCharacter::Instance();
@@ -436,9 +437,18 @@ void EdibleMushroom::RefreshMushroomTracking() {
     else UnregisterTracking();
 }
 
-void EdibleMushroom::RegisterTracking() { UnregisterTracking(); }
+void EdibleMushroom::RegisterTracking() {
+    UnregisterTracking();
+    if (TargetTrackingManager* m = TargetTrackingManager::instance()) _mushroomRegistrationId = m->RegisterMushroom(this);
+}
 
-void EdibleMushroom::UnregisterTracking() { _mushroomRegistrationId = 0; }
+void EdibleMushroom::UnregisterTracking() {
+    if (_mushroomRegistrationId == 0) return;
+    if (TargetTrackingManager* m = TargetTrackingManager::instance()) {
+        m->UnregisterMushroom(_mushroomRegistrationId);
+        _mushroomRegistrationId = 0;
+    }
+}
 
 APersistentMapElementData* EdibleMushroom::GenerateMapElementData() {
     return new EdibleMushroom_PersistentData(transform(), _variant, _hasBeenIdentified);

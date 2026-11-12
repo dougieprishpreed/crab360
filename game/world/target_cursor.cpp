@@ -1,6 +1,8 @@
 #include "target_cursor.h"
 #include "camera/combat_camera.h"
 #include "characters/stat_character.h"
+#include "pois/poi.h"
+#include "mushrooms/mushrooms.h"
 #include "../../engine/render/rhi.h"
 #include <float.h>
 
@@ -8,6 +10,53 @@ namespace crab {
 
 CRAB_DEFINE_COMPONENT(TargetCursor, Component)
 CRAB_REGISTER_SCRIPT(TargetCursor, "World.TargetCursor")
+CRAB_DEFINE_COMPONENT(TargetTrackingManager, Component)
+CRAB_REGISTER_SCRIPT(TargetTrackingManager, "World.TargetTrackingManager")
+
+// ======================================================================= TargetTrackingManager
+u32 TargetTrackingManager::_lastUsedPoiTrackerId = 0;
+u32 TargetTrackingManager::_lastUsedMushroomTrackerId = 0;
+
+void TargetTrackingManager::load(LoadContext&, const Node& d) {
+    static const Key kPoi("_poiTrackerPrefab"), kMushroom("_mushroomTrackerPrefab");
+    _poiTrackerPrefab = d[kPoi].asRef();
+    _mushroomTrackerPrefab = d[kMushroom].asRef();
+}
+
+u32 TargetTrackingManager::RegisterPointOfInterest(APointOfInterest* target) {
+    u32 id = ++_lastUsedPoiTrackerId;
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    TargetCursor* tracker = pool ? pool->GetInstance<TargetCursor>(_poiTrackerPrefab, 0) : 0;
+    if (tracker && target) {
+        tracker->SetTarget(target->transform());
+        _activePoiTrackers[id] = tracker;
+    }
+    return id;
+}
+
+u32 TargetTrackingManager::RegisterMushroom(EdibleMushroom* target) {
+    u32 id = ++_lastUsedMushroomTrackerId;
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    TargetCursor* tracker = pool ? pool->GetInstance<TargetCursor>(_mushroomTrackerPrefab, 0) : 0;
+    if (tracker && target) {
+        tracker->SetTarget(target->MushroomTrackerTarget());
+        _activeMushroomTrackers[id] = tracker;
+    }
+    return id;
+}
+
+void TargetTrackingManager::DoUnregister(std::map<u32, Ref<TargetCursor> >& trackers, u32 trackingId) {
+    std::map<u32, Ref<TargetCursor> >::iterator it = trackers.find(trackingId);
+    if (it == trackers.end()) {
+        CRAB_LOG("[TargetTrackingManager] Unable to find target cursor for ID %u. Did you try to unregister it twice?\n", trackingId);
+        return;
+    }
+    if (it->second.valid()) return_to_spawning_pool(it->second.get());
+    trackers.erase(it);
+}
+
+void TargetTrackingManager::UnregisterPointOfInterest(u32 trackingId) { DoUnregister(_activePoiTrackers, trackingId); }
+void TargetTrackingManager::UnregisterMushroom(u32 trackingId) { DoUnregister(_activeMushroomTrackers, trackingId); }
 
 static const float Y_PERCENTAGE_OFFSET_TO_PUSH_CENTER_UP_TO_AVOID_CLIPPING = 0.1f;
 static const float Y_PERCENTAGE_FROM_TOP_AND_BOTTOM_OF_SCREEN_ALLOWED_TO_AVOID_CLIPPING = 0.85f;

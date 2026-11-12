@@ -9,6 +9,7 @@
 #include "../world/characters/stat_character.h"
 #include "../world/evolutions/evolution_choice_helper.h"
 #include "../world/evolutions/ability_descriptions.h"
+#include "character_screen.h"
 #include "../world/combat/combat.h"
 #include "../world/combat/dashes.h"
 #include "../world/characters/enemies/enemies.h"
@@ -236,6 +237,28 @@ EvolutionChoiceCardUI::EvolutionChoiceCardUI()
 
 void EvolutionChoiceCardUI::load(LoadContext& ctx, const Node& d) {
     AAbilityChoiceCardUI::load(ctx, d);
+    {
+        static const Key kPrefab("_abilityMiniCardPrefab"), kCurBanRoot("_currentLevelBansListRoot"), kCurUnRoot("_currentLevelUnlocksListRoot"),
+            kAllBanRoot("_allBansAbilityRoot"), kAllUnRoot("_allUnlocksAbilityRoot"), kNoCurBan("_noBansForCurrentLevelText"),
+            kAmnBan("_amnesiaForCurrentLevelBansText"), kNoCurUn("_noUnlocksForCurrentLevelText"), kAmnUn("_amnesiaForCurrentLevelUnlocksText"),
+            kNoAllBan("_noBansForAnyLevelText"), kNoAllUn("_noUnlocksForAnyLevelText");
+        _abilityMiniCardPrefab = d[kPrefab].asRef();
+        _currentLevelBansListRoot = ctx.get<Transform>(d[kCurBanRoot]);
+        _currentLevelUnlocksListRoot = ctx.get<Transform>(d[kCurUnRoot]);
+        _allBansAbilityRoot = ctx.get<Transform>(d[kAllBanRoot]);
+        _allUnlocksAbilityRoot = ctx.get<Transform>(d[kAllUnRoot]);
+        _noBansForCurrentLevelText = ctx.get<TextMeshProUGUI>(d[kNoCurBan]);
+        _amnesiaForCurrentLevelBansText = ctx.get<TextMeshProUGUI>(d[kAmnBan]);
+        _noUnlocksForCurrentLevelText = ctx.get<TextMeshProUGUI>(d[kNoCurUn]);
+        _amnesiaForCurrentLevelUnlocksText = ctx.get<TextMeshProUGUI>(d[kAmnUn]);
+        _noBansForAnyLevelText = ctx.get<TextMeshProUGUI>(d[kNoAllBan]);
+        _noUnlocksForAnyLevelText = ctx.get<TextMeshProUGUI>(d[kNoAllUn]);
+        // the lists' sizes (C#: new AbilityMiniCardUI[4] / [8])
+        _currentLevelBansList.assign(4, (AbilityMiniCardUI*)0);
+        _currentLevelUnlocksList.assign(4, (AbilityMiniCardUI*)0);
+        _allBansList.assign(8, (AbilityMiniCardUI*)0);
+        _allUnlocksList.assign(8, (AbilityMiniCardUI*)0);
+    }
     static const Key kFmt("_evolutionWithLevelFormattedLocKey"), kFlip("_flipCard"), kFront("_frontCardRoot"), kImg("_frontCardEvolutionImage"),
         kAmn("_frontCardAmnesiaMysteryImage"), kBg("_frontCardRarityBackground"), kFrame("_frontCardFrameRarity"), kInfo("_frontCardInfoBoxRarity"),
         kInfoHov("_frontCardInfoBoxHoveredRarity"), kWip("_frontWipTmp"), kName("_frontCardEvolutionName"), kDesc("_evolutionDescription"),
@@ -291,9 +314,57 @@ void EvolutionChoiceCardUI::start() {
     }
 }
 
+// C#-ok: _miniCardEventBinder (the mini cards' mouse hover)
 void EvolutionChoiceCardUI::onDisable() {
-    // C#-ok: CleanupBansAndUnlocks, _miniCardEventBinder (PENDING the bans and unlocks lists)
+    CleanupBansAndUnlocks();
     HideLevelDots();
+}
+
+void EvolutionChoiceCardUI::DoCleanupAbilityList(std::vector<AbilityMiniCardUI*>& listToUpdate) {
+    for (u32 i = 0; i < listToUpdate.size(); ++i)
+        if (listToUpdate[i]) {
+            return_to_spawning_pool(listToUpdate[i]);
+            listToUpdate[i] = 0;
+        }
+}
+
+void EvolutionChoiceCardUI::CleanupBansAndUnlocks() {
+    if (!SpawningPoolManager::instance()) return;
+    DoCleanupAbilityList(_allBansList);
+    DoCleanupAbilityList(_allUnlocksList);
+    DoCleanupAbilityList(_currentLevelBansList);
+    DoCleanupAbilityList(_currentLevelUnlocksList);
+}
+
+// a mini card per affected evolution (as many as the list holds), greyed with the card; "none" when there are none
+void EvolutionChoiceCardUI::UpdateBanOrUnlockList(std::vector<AbilityMiniCardUI*>& listToUpdate, const std::vector<int>* affectedEvolutions,
+                                                  Transform* associatedParent, bool isBan, bool isCurrentLevelOnly) {
+    int count = affectedEvolutions ? (int)affectedEvolutions->size() : 0;
+    TextMeshProUGUI* none = isBan ? (isCurrentLevelOnly ? _noBansForCurrentLevelText : _noBansForAnyLevelText)
+                                  : (isCurrentLevelOnly ? _noUnlocksForCurrentLevelText : _noUnlocksForAnyLevelText);
+    if (none) none->gameObject()->setActive(count < 1 && !m_isAmnesiac);
+    if (count < 1 || m_isAmnesiac) {
+        DoCleanupAbilityList(listToUpdate);
+        return;
+    }
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    for (int i = 0; i < (int)listToUpdate.size(); ++i) {
+        AbilityMiniCardUI* card = listToUpdate[i];
+        if (i >= count) {
+            if (card) {
+                return_to_spawning_pool(card);
+                listToUpdate[i] = 0;
+            }
+            continue;
+        }
+        if (!card) {
+            card = pool ? pool->GetInstance<AbilityMiniCardUI>(_abilityMiniCardPrefab, associatedParent) : 0;
+            if (!card) break;
+            listToUpdate[i] = card;
+        }
+        card->SetAbility((*affectedEvolutions)[i], 0, isBan, false, false);
+        card->GreyOutAbility(m_grayOut);
+    }
 }
 
 bool EvolutionChoiceCardUI::IsShowingFrontOfCard() const { return _frontCardRoot && _frontCardRoot->activeSelf(); }
@@ -454,12 +525,12 @@ void EvolutionChoiceCardUI::PlayRevealAnimation(int rarity) {
 }
 
 void EvolutionChoiceCardUI::GreyOut(float greyOutTimeOverride) {
-    // C#-ok: _currentLevelBansList, _currentLevelUnlocksList, _allBansList, _allUnlocksList (PENDING the bans and unlocks lists)
     m_grayOut = true;
     AAbilityChoiceCardUI::GreyOut(greyOutTimeOverride);
     for (u32 i = 0; i < _levelDots.size(); ++i)
         if (_levelDots[i] && _levelDots[i]->greyscaleMaterialController())
             _levelDots[i]->greyscaleMaterialController()->TweenGreyScale(0.0f, 1.0f, greyOutTimeOverride >= 0 ? greyOutTimeOverride : _timeToChangeGreyscale);
+    RefreshBansAndUnlocks();     // the mini cards grey with the card
 }
 
 bool EvolutionChoiceCardUI::IsShowingFrontCard() const { return _frontCardRoot && _frontCardRoot->activeSelf(); }
@@ -471,8 +542,45 @@ void EvolutionChoiceCardUI::ShowFrontCard(bool isShowingFront) {
     RefreshBansAndUnlocks();
 }
 
-// PENDING the bans and unlocks lists (AbilityMiniCardUI): which evolutions this one bans / unlocks, at its new level and at any
-void EvolutionChoiceCardUI::RefreshBansAndUnlocks() {}
+// the evolutions gated by this one (by the level that unlocks them) and the ones it bans (but the blocked ones: PENDING
+// genetics, EvolutionChoiceHelper._blockedEvolutions is empty).  The front shows the next level's: the bans when it is
+// first taken; the back every level's
+void EvolutionChoiceCardUI::RefreshBansAndUnlocks() {
+    CleanupBansAndUnlocks();
+    int abilityId = m_upgradeData.EvolutionAbilityId;
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    const EvolutionAbilityIdInformationEntry* info = data ? data->TryGetEvolutionDataEntry(abilityId) : 0;
+    if (!info) {
+        CRAB_LOG("[EvolutionChoiceCardUI] EEvolutionAbilityId %d not yet supported\n", abilityId);
+        return;
+    }
+    std::map<int, std::vector<int> > unlocksByLevel;
+    std::vector<int> allUnlocks;
+    for (unsigned i = 0; i < k_numEvolutionAbilityIdNames; ++i) {
+        int id = k_evolutionAbilityIdNames[i].id;
+        const EvolutionAbilityIdInformationEntry* other = data->TryGetEvolutionDataEntry(id);
+        if (!other) continue;
+        int gatedLevel = 0;
+        if (!other->constraintData || !other->constraintData->IsGatedByAbility(abilityId, gatedLevel)) continue;
+        unlocksByLevel[gatedLevel].push_back(id);
+        if (std::find(allUnlocks.begin(), allUnlocks.end(), id) == allUnlocks.end()) allUnlocks.push_back(id);
+    }
+    PlayerCharacter* player = PlayerCharacter::Instance();
+    EvolutionHandler* eh = player ? player->evolutionHandler() : 0;
+    if (!eh) return;
+    int currentLevel = eh->GetCurrentEvolutionAbilityLevel(abilityId);
+    _allViableBans = info->banList;
+    if (_frontCardRoot && _frontCardRoot->activeSelf()) {
+        UpdateBanOrUnlockList(_currentLevelBansList, currentLevel == 0 ? &_allViableBans : 0, _currentLevelBansListRoot, true, true);
+        std::map<int, std::vector<int> >::const_iterator it = unlocksByLevel.find(currentLevel + 1);
+        UpdateBanOrUnlockList(_currentLevelUnlocksList, it != unlocksByLevel.end() ? &it->second : 0, _currentLevelUnlocksListRoot, false, true);
+    } else {
+        UpdateBanOrUnlockList(_allBansList, &_allViableBans, _allBansAbilityRoot, true, false);
+        UpdateBanOrUnlockList(_allUnlocksList, &allUnlocks, _allUnlocksAbilityRoot, false, false);
+    }
+    if (_amnesiaForCurrentLevelUnlocksText) _amnesiaForCurrentLevelUnlocksText->gameObject()->setActive(m_isAmnesiac);
+    if (_amnesiaForCurrentLevelBansText) _amnesiaForCurrentLevelBansText->gameObject()->setActive(m_isAmnesiac);
+}
 
 // pooled dots up to the evolution's max level (or the infinite icon), filled up to the current level, the specialisation's a star
 void EvolutionChoiceCardUI::SetLevelDots(int currentLevel, int maxLevel, int specializationLevelToShow, bool hasInfiniteUpgrades) {
@@ -652,7 +760,7 @@ void SpecializationChoiceCardUI::OnPointerClick(int button) {
 SpecializationPickerUI::SpecializationPickerUI()
     : m_isShowing(false), _twitchPollCountdownUI(0), _skipPollResultUI(0), _evolutionChoiceCardUI(0), _specializationChoiceCard_1(0), _specializationChoiceCard_2(0), _skipSpecializationsButton(0),
       _skipSpecialisationMpRoot(0), _skipSpecialisationMpValue(0), _carcinisationLevelText(0), _defaultCarcinisationTextColor(1, 1, 1, 1),
-      _evolutionAbilityId(0), _evolutionRarity(0) {}
+      _evolutionAbilityId(0), _evolutionRarity(0), _abilityTooltipController(0), _carcinisationMeterUI(0), _carcinisationScoreIncreaseColour(1, 1, 1, 1) {}
 
 void SpecializationPickerUI::load(LoadContext& ctx, const Node& d) {
     {
@@ -673,6 +781,10 @@ void SpecializationPickerUI::load(LoadContext& ctx, const Node& d) {
     load_component_list(ctx, d[kC2], _2ndOptionConnectors);
     _carcinisationLevelText = ctx.get<TextMeshProUGUI>(d[kCarc]);
     _onShowSfx.load(d[kSfx]);
+    static const Key kTips("_abilityTooltipController"), kMeter("_carcinisationMeterUI"), kInc("_carcinisationScoreIncreaseColour");
+    _abilityTooltipController = ctx.get<AbilityTooltipController>(d[kTips]);
+    _carcinisationMeterUI = ctx.get<CarcinisationMeterUI>(d[kMeter]);
+    _carcinisationScoreIncreaseColour = d[kInc].asColor(_carcinisationScoreIncreaseColour);
 }
 
 void SpecializationPickerUI::awake() {
@@ -681,7 +793,7 @@ void SpecializationPickerUI::awake() {
 
 // the evolution's card (greyed but for its specialisation star) and the two specialisations; skipping gives mutagen points
 void SpecializationPickerUI::Show(EvolutionHandler* evolutionHandler, const EvolutionUpgradeData& evolutionUpgradeData) {
-    // C#-ok: _twitchControlModeAtStartOfShowing, IsConnected, CleanupPoll, _carcinisationMeterUI (Twitch; PENDING the carcinisation meter)
+    // C#-ok: _twitchControlModeAtStartOfShowing, IsConnected, CleanupPoll (Twitch)
     Hide();
     _onShowSfx.post(gameObject());
     WorldStats* ws = WorldStats::Instance();
@@ -720,27 +832,98 @@ void SpecializationPickerUI::Show(EvolutionHandler* evolutionHandler, const Evol
         if (!cards[i]) continue;
         cards[i]->OnClicked.remove<SpecializationPickerUI, &SpecializationPickerUI::OnSpecializationClicked>(this);
         cards[i]->OnClicked.add<SpecializationPickerUI, &SpecializationPickerUI::OnSpecializationClicked>(this);
+        cards[i]->OnStartHover.remove<SpecializationPickerUI, &SpecializationPickerUI::OnCardHovered>(this);
+        cards[i]->OnStartHover.add<SpecializationPickerUI, &SpecializationPickerUI::OnCardHovered>(this);
+        cards[i]->OnFinishedHover.remove<SpecializationPickerUI, &SpecializationPickerUI::OnCardFinishedHovered>(this);
+        cards[i]->OnFinishedHover.add<SpecializationPickerUI, &SpecializationPickerUI::OnCardFinishedHovered>(this);
     }
     if (_specializationChoiceCard_1) SetConnectorsAreUnlocked(_1stOptionConnectors, _specializationChoiceCard_1->IsUnlocked());
     if (_specializationChoiceCard_2) SetConnectorsAreUnlocked(_2ndOptionConnectors, _specializationChoiceCard_2->IsUnlocked());
     gameObject()->setActive(true);
-    if (_carcinisationLevelText && ws) {
-        ui_set_text(_carcinisationLevelText, fmt_int("%d", ws->CarcinisationLevel));
-        _carcinisationLevelText->setColor(_defaultCarcinisationTextColor);
-    }
     if (_specializationChoiceCard_1) EventSystem::get().setSelectedGameObject(_specializationChoiceCard_1->gameObject());
 }
 
+// the hovered specialisation's keyword tooltips (and its charm chances); a carcinisation one previews the next level
+void SpecializationPickerUI::OnCardHovered(SpecializationChoiceCardUI* abilityCard) {
+    _currentHoveredCardChoice = abilityCard;
+    if (!abilityCard || !abilityCard->IsRevealed()) return;
+    int key = abilityCard->SpecializationAbilityId();
+    SpecializationAbilitiesData* data = SpecializationAbilitiesData::Instance();
+    const SpecializationAbilityIdInformationEntry* entry = data ? data->TryGetSpecializationDataEntry(key) : 0;
+    if (!entry) {
+        CRAB_LOG("[SpecializationPickerUI] ESpecializationAbilityId %d not yet supported\n", key);
+        return;
+    }
+    EvolutionHandler* handler = _currentAffectedPlayerEvolutionHandler.get();
+    AEvolutionAbility* ability = handler ? handler->TryGetEvolutionAbility(_evolutionAbilityId) : 0;
+    if (!ability) return;
+    PlayerCharacter* player = PlayerCharacter::Instance();
+    EvolutionHandler* playerHandler = player ? player->evolutionHandler() : 0;
+    if (!playerHandler) return;
+    int level = playerHandler->GetCurrentEvolutionAbilityLevel(_evolutionAbilityId), rarity = 0;
+    if (!handler->TryGetRarityForAbility(_evolutionAbilityId, rarity)) return;
+    float charmChanceMultiplier = 0;
+    bool hasSpecial = AbilityDescriptions::GenerateSpecialTooltipProvider(ability->EvolutionAbilityData(), ability->EvolutionAbilityDataClass(), rarity,
+                                                                          level, key, charmChanceMultiplier);
+    static const Key kSpecial("_specialTooltip"), kDesc("_descriptionLocKey");
+    if (!hasSpecial && entry->raw[kSpecial].asInt() != 0)
+        CRAB_LOG("[SpecializationPickerUI] Unable to generate ASpecialTooltipProvider for ability %d\n", key);
+    _reusableKeywords.clear();
+    LocalizedStringRef descriptionLocKey;
+    descriptionLocKey.load(entry->raw[kDesc]);
+    AbilityDescriptions::BuildFullDescription(descriptionLocKey, handler, ability->EvolutionAbilityData(), ability->EvolutionAbilityDataClass(),
+                                              _evolutionAbilityId, _evolutionRarity, &_reusableKeywords, false, 0);
+    if (!_abilityTooltipController) return;
+    CharmChance_SpecialTooltipProvider special(charmChanceMultiplier);
+    _abilityTooltipController->ShowTooltipsForAbility(abilityCard, abilityCard->IsRevealed(), &_reusableKeywords, hasSpecial ? &special : 0);
+    if (!entry->isCarcinisationAbility) return;
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return;
+    int futureLevel = ws->CarcinisationLevel + 1;
+    if (_carcinisationLevelText) {
+        _carcinisationLevelText->setText(fmt_int("%d", futureLevel));
+        _carcinisationLevelText->setColor(_carcinisationScoreIncreaseColour);
+    }
+    if (_carcinisationMeterUI) _carcinisationMeterUI->RefreshSimulatedFutureVisuals(futureLevel);
+}
+
+void SpecializationPickerUI::OnCardFinishedHovered(SpecializationChoiceCardUI*) {
+    _currentHoveredCardChoice.reset();
+    if (_abilityTooltipController) _abilityTooltipController->HideAllTooltips();
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return;
+    if (_carcinisationLevelText) {
+        _carcinisationLevelText->setText(fmt_int("%d", ws->CarcinisationLevel));
+        _carcinisationLevelText->setColor(_defaultCarcinisationTextColor);
+    }
+    if (_carcinisationMeterUI) _carcinisationMeterUI->RefreshSimulatedFutureVisuals(ws->CarcinisationLevel);
+}
+
+void SpecializationPickerUI::HideAllTooltips() {
+    if (_abilityTooltipController) _abilityTooltipController->HideAllTooltips();
+}
+
+// C#: the Twitch poll's skip (the same as the button)
+bool SpecializationPickerUI::DoSkipSpecialization() {
+    if (_skipSpecialisationMpRoot && _skipSpecialisationMpRoot->activeInHierarchy())
+        if (WorldStats* ws = WorldStats::Instance()) ws->AddMutagenPoints(ws->SpecialisationSkipMpBonus);
+    if (_specializationChoiceCard_1) OnSpecializationSkipped.invoke(_specializationChoiceCard_1->EvolutionAbilityId());
+    return true;
+}
+
 void SpecializationPickerUI::Hide() {
-    // C#-ok: _eventBinder, _currentHoveredCardChoice (the card events are unbound below; PENDING the hover tooltips)
-    // C#: CleanupPoll (C#-ok: the poll itself, Twitch)
+    // C#: _eventBinder.UnBind (the card events are unbound below), CleanupPoll (C#-ok: the poll itself, Twitch)
     if (_twitchPollCountdownUI) _twitchPollCountdownUI->Hide();
     if (_skipPollResultUI) _skipPollResultUI->Hide();
     m_isShowing = false;
     _currentAffectedPlayerEvolutionHandler.reset();
     SpecializationChoiceCardUI* cards[] = { _specializationChoiceCard_1, _specializationChoiceCard_2 };
-    for (u32 i = 0; i < 2; ++i)
-        if (cards[i]) cards[i]->OnClicked.remove<SpecializationPickerUI, &SpecializationPickerUI::OnSpecializationClicked>(this);
+    for (u32 i = 0; i < 2; ++i) {
+        if (!cards[i]) continue;
+        cards[i]->OnClicked.remove<SpecializationPickerUI, &SpecializationPickerUI::OnSpecializationClicked>(this);
+        cards[i]->OnStartHover.remove<SpecializationPickerUI, &SpecializationPickerUI::OnCardHovered>(this);
+        cards[i]->OnFinishedHover.remove<SpecializationPickerUI, &SpecializationPickerUI::OnCardFinishedHovered>(this);
+    }
     set_active(_skipSpecializationsButton, false);
     gameObject()->setActive(false);
 }
@@ -771,7 +954,7 @@ void SpecializationPickerUI::FinalizeChoice(SpecializationChoiceCardUI* speciali
 }
 
 void SpecializationPickerUI::BTN_SkipButtonPressed() {
-    // C#-ok: IsInForceChoiceTwitchMode, DoSkipSpecialization (Twitch; the same)
+    // C#-ok: IsInForceChoiceTwitchMode (Twitch)
     if (_skipSpecialisationMpRoot && _skipSpecialisationMpRoot->activeInHierarchy())
         if (WorldStats* ws = WorldStats::Instance()) ws->AddMutagenPoints(ws->SpecialisationSkipMpBonus);
     if (_specializationChoiceCard_1) OnSpecializationSkipped.invoke(_specializationChoiceCard_1->EvolutionAbilityId());
@@ -847,7 +1030,7 @@ static const float DEFAULT_HOLD_TIME = 0.4f;
 
 
 EvolutionPickerUI::EvolutionPickerUI()
-    : _carcinisationScoreIncreaseColour(1, 1, 1, 1), m_futureAffinityPoints(0), _twitchPollCountdownUI(0), _rerollPollResultUI(0), _upgradePollResultUI(0), _skipPollResultUI(0), _abilityTooltipController(0),
+    : _carcinisationScoreIncreaseColour(1, 1, 1, 1), m_futureAffinityPoints(0), _twitchPollCountdownUI(0), _rerollPollResultUI(0), _upgradePollResultUI(0), _skipPollResultUI(0), _abilityTooltipController(0), _carcinisationMeterUI(0),
       _affinityStatUiTooltip(0), _specializationAbilityUiTooltip(0), _isShowingStubbornTooltip(false),
       _evolutionPickerType(ApplyMode_AllowNormalEvolutions), _evolutionMode(EvolutionMode_Standard), _canvas(0), _evolutionCardParent(0),
       _daytimeBackground(0), _titleLocKeyHandler(0), _upgradeAndRerollAnimator(0), _numCardsStillToReveal(0), _forceRevealCardsCoroutine(0), _hasRevealedAnyCards(false),
@@ -876,6 +1059,8 @@ void EvolutionPickerUI::load(LoadContext& ctx, const Node& d) {
             kCarcInc("_carcinisationScoreIncreaseColour");
         _carcinisationScoreIncreaseColour = d[kCarcInc].asColor(_carcinisationScoreIncreaseColour);
         _abilityTooltipController = ctx.get<AbilityTooltipController>(d[kTips]);
+        static const Key kMeter("_carcinisationMeterUI");
+        _carcinisationMeterUI = ctx.get<CarcinisationMeterUI>(d[kMeter]);
         _affinityStatUiTooltip = ctx.get<GenericTooltip>(d[kAff]);
         _specializationAbilityUiTooltip = ctx.get<GenericTooltip>(d[kSpec]);
     }
@@ -1097,7 +1282,7 @@ void EvolutionPickerUI::ShowAsChosenEvolution(int evolutionMode, PlayerCharacter
 }
 
 void EvolutionPickerUI::DoShow(int evolutionMode, PlayerCharacter* player, std::vector<EvolutionUpgradeData>* evolutions, bool isLastEvolutions) {
-    // C#-ok: _reusableInfoStringBuilder, _affinityStatUis, _abilityTooltipController, _affinityStatUiTooltip, _specializationAbilityUiTooltip, _uiDefaultInputActions, _carcinisationMeterUI, RefreshSimulatedFutureVisuals, FuturePotentialAffinityPointsUpdated, AttackHudAbilityClicked, DashHudAbilityClicked, OnBeginDragUnlockedSlotEvent, OnDragUnlockedSlotEvent, OnEndDragUnlockedSlotEvent, OnClickedUnlockedSlotEvent, OnPointerEnter_HudAbilityUIEvent, OnPointerExit_HudAbilityUIEvent, OnDragAndDropped_HudAbilityUIEvent, BeforeCharacterScreenOpened (the PC tooltips, mouse drag & drop and input callbacks; PENDING affinities, the carcinisation meter)
+    // C#-ok: _reusableInfoStringBuilder, _affinityStatUis, _uiDefaultInputActions, FuturePotentialAffinityPointsUpdated, AttackHudAbilityClicked, DashHudAbilityClicked, OnBeginDragUnlockedSlotEvent, OnDragUnlockedSlotEvent, OnEndDragUnlockedSlotEvent, OnClickedUnlockedSlotEvent, OnPointerEnter_HudAbilityUIEvent, OnPointerExit_HudAbilityUIEvent, OnDragAndDropped_HudAbilityUIEvent, BeforeCharacterScreenOpened (the affinity panel binds itself; mouse drag & drop and input callbacks)
     if (_abilityTooltipController) _abilityTooltipController->HideAllTooltips();
     if (_affinityStatUiTooltip) _affinityStatUiTooltip->Hide();
     if (_specializationAbilityUiTooltip) _specializationAbilityUiTooltip->Hide();
@@ -1155,6 +1340,7 @@ void EvolutionPickerUI::DoShow(int evolutionMode, PlayerCharacter* player, std::
         ui_set_text(_carcinisationLevelText, fmt_number(ws->CarcinisationLevel));
         _carcinisationLevelText->setColor(_defaultCarcinisationTextColor);
     }
+    if (_carcinisationMeterUI && ws) _carcinisationMeterUI->RefreshSimulatedFutureVisuals(ws->CarcinisationLevel);
     if (!m_mutagenEventBound) {
         WorldEvents::NumMutagenPointsAvailableChanged.add<EvolutionPickerUI, &EvolutionPickerUI::OnNumMutagenPointsAvailableChanged>(this);
         m_mutagenEventBound = true;
@@ -1436,7 +1622,6 @@ void EvolutionPickerUI::ForceRevealCardsOfRarity(int rarityToReveal) {
 
 // reveals the showing cards of the rarity (legendary: the boss rarity too); the first reveal moves the music to its loop
 void EvolutionPickerUI::OnEvolutionScreenRarityTriggered(int rarityToReveal) {
-    // C#-ok: UpdateFuturePotentialAffinityPoints (PENDING affinities)
     if ((_hasRevealedAnyCards && _numCardsStillToReveal < 1) || ShouldInstantlyRevealCards()) return;
     bool revealedAny = false;
     for (u32 i = 0; i < _availableCards.size(); ++i) {
@@ -1450,6 +1635,7 @@ void EvolutionPickerUI::OnEvolutionScreenRarityTriggered(int rarityToReveal) {
         card->Reveal(false);
         --_numCardsStillToReveal;
         revealedAny = true;
+        if (_currentHoveredCardChoice.get() == card) UpdateFuturePotentialAffinityPoints(card);
         if (!_hasRevealedAnyCards) {
             _hasRevealedAnyCards = true;
             EnemyDirector* ed = EnemyDirector::instance();
@@ -1551,7 +1737,7 @@ void EvolutionPickerUI::DebugChooseCard(int index) {
 }
 
 
-// the hovered (selected) card's keyword tooltips (and its charm chances); PENDING UpdateFuturePotentialAffinityPoints (affinities)
+// the hovered (selected) card's keyword tooltips (and its charm chances), and the affinity points it would give
 void EvolutionPickerUI::OnCardHovered(EvolutionChoiceCardUI* abilityCard) {
     _currentHoveredCardChoice = abilityCard;
     if (!abilityCard || !abilityCard->IsRevealed() || _isShowingStubbornTooltip) return;
@@ -1621,7 +1807,7 @@ void EvolutionPickerUI::UpdateFuturePotentialAffinityPoints(EvolutionChoiceCardU
         _carcinisationLevelText->setText(fmt_int("%d", ws->CarcinisationLevel + 1));
         _carcinisationLevelText->setColor(_carcinisationScoreIncreaseColour);
     }
-    // PENDING CarcinisationMeterUI.RefreshSimulatedFutureVisuals
+    if (_carcinisationMeterUI) _carcinisationMeterUI->RefreshSimulatedFutureVisuals(ws->CarcinisationLevel + 1);
 }
 
 void EvolutionPickerUI::OnCardFinishedHovered(EvolutionChoiceCardUI* abilityCard) {
@@ -1634,7 +1820,7 @@ void EvolutionPickerUI::OnCardFinishedHovered(EvolutionChoiceCardUI* abilityCard
             _carcinisationLevelText->setText(fmt_int("%d", ws->CarcinisationLevel));
             _carcinisationLevelText->setColor(_defaultCarcinisationTextColor);
         }
-        // PENDING CarcinisationMeterUI.RefreshSimulatedFutureVisuals
+        if (_carcinisationMeterUI) _carcinisationMeterUI->RefreshSimulatedFutureVisuals(ws->CarcinisationLevel);
         if (!_isShowingChangeLoadoutState) WorldEvents::FuturePotentialAffinityPointsUpdated.invoke(0);
     }
 }
@@ -2017,24 +2203,73 @@ void EvolutionPickerUI::ToggleSecondaryStatsPopup(bool forceClose) {
     if (_secondaryStatsPopup) _secondaryStatsPopup->setActive(!_secondaryStatsPopup->activeInHierarchy() && !forceClose);
 }
 
-// an unlocked attack / dash of the loadout panel: the pad's equip buttons act on it
+// C#: OnAffinityStatUiFinishHover (C#-ok: OnAffinityStatUiStartHover, the affinity panel's mouse hover)
+void EvolutionPickerUI::OnAffinityStatUiFinishHover() {
+    if (_abilityTooltipController) _abilityTooltipController->HideAllTooltips();
+    if (_affinityStatUiTooltip) _affinityStatUiTooltip->Hide();
+    if (_specializationAbilityUiTooltip) _specializationAbilityUiTooltip->Hide();
+}
+
+// an unlocked attack / dash of the loadout panel: its description beside it (and its specialisation's beside that);
+// the pad's equip buttons act on it
 void EvolutionPickerUI::OnUnlockedAbilityStartHover(AUnlockedSlot* unlockedSlot) {
-    // C#-ok: BuildFullDescription, GenericTooltip.Show, SetTooltipAtBestPosition, _affinityStatUiTooltip, _specializationAbilityUiTooltip, _specializationAbilitiesData, _specializationAbilityIdDataMappings, OnAffinityStatUiFinishHover, HideAllTooltips, _abilityTooltipController (PENDING the tooltips)
-    if (!unlockedSlot) return;
-    int evolutionAbilityId = unlockedSlot->EvolutionAbilityId();
-    if (evolutionAbilityId == 0 || !PlayerCharacter::IsSpawned()) return;
+    int evolutionAbilityId = unlockedSlot ? unlockedSlot->EvolutionAbilityId() : 0;
+    if (evolutionAbilityId == 0 || !PlayerCharacter::IsSpawned()) {
+        OnAffinityStatUiFinishHover();
+        return;
+    }
     EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
-    if (!data || !data->TryGetEvolutionDataEntry(evolutionAbilityId)) return;
+    const EvolutionAbilityIdInformationEntry* info = data ? data->TryGetEvolutionDataEntry(evolutionAbilityId) : 0;
+    if (!info) {
+        OnAffinityStatUiFinishHover();
+        return;
+    }
     PlayerCharacter* player = _currentAffectedPlayerCharacter.get();
     EvolutionHandler* handler = player ? player->evolutionHandler() : 0;
     int rarity = 0;
-    if (!handler || !handler->TryGetEvolutionAbility(evolutionAbilityId) || !handler->TryGetRarityForAbility(evolutionAbilityId, rarity)) return;
+    AEvolutionAbility* ability = handler ? handler->TryGetEvolutionAbility(evolutionAbilityId) : 0;
+    if (!ability || !handler->TryGetRarityForAbility(evolutionAbilityId, rarity)) {
+        OnAffinityStatUiFinishHover();
+        return;
+    }
+    static const Key kTitle("_titleLocKey"), kDesc("_descriptionLocKey");
+    TooltipManager* manager = TooltipManager::instance();
+    LocalizedStringRef titleLocKey, descriptionLocKey;
+    titleLocKey.load(info->raw[kTitle]);
+    descriptionLocKey.load(info->raw[kDesc]);
+    std::string description = AbilityDescriptions::BuildFullDescription(descriptionLocKey, handler, ability->EvolutionAbilityData(),
+                                                                         ability->EvolutionAbilityDataClass(), evolutionAbilityId, rarity, 0, true, 0);
+    if (_affinityStatUiTooltip) {
+        _affinityStatUiTooltip->Show(&titleLocKey, description);
+        if (manager)
+            manager->SetTooltipAtBestPosition(_affinityStatUiTooltip, unlockedSlot->getComponent<RectTransform>(), TooltipPosition_Right, Vec2(0, 0));
+        const SpecializationAbilityIdInformationEntry* spec = 0;
+        if (ability->SpecializationAbilityId() != 0) {
+            SpecializationAbilitiesData* specs = SpecializationAbilitiesData::Instance();
+            spec = specs ? specs->TryGetSpecializationDataEntry(ability->SpecializationAbilityId()) : 0;
+        }
+        if (spec) {
+            LocalizedStringRef specTitle, specDescription;
+            specTitle.load(spec->raw[kTitle]);
+            specDescription.load(spec->raw[kDesc]);
+            std::string text = AbilityDescriptions::BuildFullDescription(specDescription, handler, ability->EvolutionAbilityData(),
+                                                                          ability->EvolutionAbilityDataClass(), evolutionAbilityId, rarity, 0, true, 0);
+            if (_specializationAbilityUiTooltip) {
+                _specializationAbilityUiTooltip->Show(&specTitle, text);
+                if (manager)
+                    manager->SetTooltipAtBestPosition(_specializationAbilityUiTooltip, _affinityStatUiTooltip->getComponent<RectTransform>(),
+                                                      TooltipPosition_Right, Vec2(0, 0));
+            }
+        } else if (_specializationAbilityUiTooltip) {
+            _specializationAbilityUiTooltip->Hide();
+        }
+    }
     if (GameInput::ActiveDevice() == GameDevice_Gamepad) _lastValidGamepadEquippableAbilitySelected = unlockedSlot;
 }
 
 void EvolutionPickerUI::OnUnlockedAbilityFinishedHover(AUnlockedSlot*) {
-    // C#-ok: HideAllTooltips, _abilityTooltipController, _affinityStatUiTooltip, _specializationAbilityUiTooltip (PENDING the tooltips)
     _lastValidGamepadEquippableAbilitySelected.reset();
+    OnAffinityStatUiFinishHover();
 }
 
 } // namespace crab

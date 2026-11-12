@@ -491,6 +491,9 @@ public:
     virtual float ProcessDamage(float damage, const std::vector<TypedDamage>& typed, bool damageApplied);
     virtual bool CheckPreventKnockback(const std::vector<TypedDamage>* typedDamages) const;
     virtual Vec3 ProcessKnockbackForce(const Vec3& knockback, const std::vector<TypedDamage>* typedDamages) const;
+    // the first permanent resistance to all damage / to a damage type
+    DamageResistance* FetchGeneralDamageResistance() const;
+    DamageResistance* FetchDamageResistanceOfType(DamageType* damageType) const;
     bool AutoFillDamageResistanceList;
     bool IgnoreDisabledResistances;
     std::vector<DamageResistance*> PermanentDamageResistanceList;

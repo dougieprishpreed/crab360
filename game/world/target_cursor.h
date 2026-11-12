@@ -4,6 +4,7 @@
 #define CRAB_TARGET_CURSOR_H
 
 #include "../core/spawning_pool.h"
+#include <map>
 
 namespace crab {
 
@@ -47,6 +48,25 @@ private:
     bool _isShowingDestinationCircle;
     Ref<Transform> _targetTransform;
     Vec3 _targetPosition;
+};
+
+class APointOfInterest;
+class EdibleMushroom;
+
+// World.TargetTrackingManager: a pooled tracker per registered POI / mushroom (with Snout), by registration ID
+class TargetTrackingManager : public Singleton<TargetTrackingManager> {
+    CRAB_DECLARE_COMPONENT(TargetTrackingManager)
+public:
+    void load(LoadContext& ctx, const Node& d);
+    u32 RegisterPointOfInterest(APointOfInterest* target);
+    void UnregisterPointOfInterest(u32 trackingId);
+    u32 RegisterMushroom(EdibleMushroom* target);
+    void UnregisterMushroom(u32 trackingId);
+private:
+    void DoUnregister(std::map<u32, Ref<TargetCursor> >& trackers, u32 trackingId);
+    static u32 _lastUsedPoiTrackerId, _lastUsedMushroomTrackerId;
+    std::map<u32, Ref<TargetCursor> > _activePoiTrackers, _activeMushroomTrackers;
+    ObjRef _poiTrackerPrefab, _mushroomTrackerPrefab;
 };
 
 } // namespace crab

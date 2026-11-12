@@ -12,8 +12,21 @@
 namespace crab {
 
 class LocalizeStringEvent;
+class Animator;
 
 // World.UI.EndResultsScreen.EndScreenStatInfo
+// World.UI.EndResultsScreen.ImportantDeathTipIcon: the important death tip's bulb, unlit
+// C#-ok: OnPointerEnter, OnPointerExit (the mouse's hover lights it)
+class ImportantDeathTipIcon : public Component {
+    CRAB_DECLARE_COMPONENT(ImportantDeathTipIcon)
+public:
+    ImportantDeathTipIcon() : _animator(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onEnable();
+private:
+    Animator* _animator;
+};
+
 class EndScreenStatInfo : public Component {
     CRAB_DECLARE_COMPONENT(EndScreenStatInfo)
 public:

@@ -1,0 +1,13 @@
+# Damage reduction and trackers (crab360 <GameData> --headless --script tests/scripts/armour.txt)
+# title -> new run -> a 20 damage hit without armour, Carapace 3 (DamageReductionPercentage), the same hit; Snout tracks mushrooms.
+70 tap A
+170 tap A
+520 log
+530 damage 20
+540 log
+560 evolve 1002 3 force
+570 damage 20
+580 log
+600 evolve 1502 1 force
+700 shot armour_01.png
+720 quit

@@ -25,6 +25,7 @@
 #include "../../../engine/physics2d/physics2d.h"
 #include "../../../engine/data/assets.h"
 #include <math.h>
+#include "../target_cursor.h"
 #include <algorithm>
 
 namespace crab {
@@ -645,12 +646,15 @@ void APointOfInterest::SetIsPlayingSFX(bool isPlaying) {
 void APointOfInterest::RegisterTracking() {
     // C#-ok: HidePoiTrackerIcons (a debug option)
     UnregisterTracking();
-    // PENDING TargetTrackingManager: the POI's tracker icon at the screen's edge (RegisterPointOfInterest)
+    if (TargetTrackingManager* m = TargetTrackingManager::instance()) _poiRegistrationId = m->RegisterPointOfInterest(this);
 }
 
 void APointOfInterest::UnregisterTracking() {
-    // PENDING TargetTrackingManager.UnregisterPointOfInterest
-    _poiRegistrationId = 0;
+    if (_poiRegistrationId == 0) return;
+    if (TargetTrackingManager* m = TargetTrackingManager::instance()) {
+        m->UnregisterPointOfInterest(_poiRegistrationId);
+        _poiRegistrationId = 0;
+    }
 }
 
 void APointOfInterest::OnReturnedBackToSpawningPool() {

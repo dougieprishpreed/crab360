@@ -186,6 +186,26 @@ private:
     bool m_worldBound;
 };
 
+// World.UI.HUD.TemporaryDamageResistanceVisual: the increased / decreased resistance marks
+class TemporaryDamageResistanceVisual : public Component {
+    CRAB_DECLARE_COMPONENT(TemporaryDamageResistanceVisual)
+public:
+    enum EDamageResistanceLevel { DamageResistance_None = 0, DamageResistance_Increased = 1, DamageResistance_Decreased = 2 };
+    TemporaryDamageResistanceVisual() : _increasedResistanceVisual(0), _decreasedResistanceVisual(0), _damageResistanceLevel(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void awake() { Refresh(); }
+    int DamageResistanceLevel() const { return _damageResistanceLevel; }
+    void SetDamageResistanceLevel(int value) {
+        _damageResistanceLevel = value;
+        Refresh();
+    }
+private:
+    void Refresh();
+    GameObject* _increasedResistanceVisual;
+    GameObject* _decreasedResistanceVisual;
+    int _damageResistanceLevel;
+};
+
 } // namespace crab
 
 #endif
