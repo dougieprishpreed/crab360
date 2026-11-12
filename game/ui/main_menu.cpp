@@ -6,6 +6,7 @@
 #include "tooltips.h"
 #include "shortcut_hint.h"
 #include "settings_panel.h"
+#include "rebinding_ui.h"
 #include "../flow/game_flow.h"
 #include "../save/save_manager.h"
 #include "../meta/challenges.h"
@@ -79,7 +80,7 @@ void MainMenuScreenUI::load(LoadContext& ctx, const Node& d) {
 
 // "press any button" unless it was already pressed this session; the PC-only buttons hidden.  C#-ok: Application.version,
 // DoomsdayClock (a remote config countdown; the console build is always playable), Config.IsConferenceModeEnabled,
-// RebindPanelUI.Init (keyboard rebinding), LocalizationSettings.SelectedLocaleChanged / RefreshMainMenuButtons (the PC's
+// LocalizationSettings.SelectedLocaleChanged / RefreshMainMenuButtons (the PC's
 // localised link buttons), BugReportManager, TwitchManager, Resources.UnloadUnusedAssets, MemoryProfiler
 void MainMenuScreenUI::awake() {
     if (_settingsPanel) _settingsPanel->gameObject()->setActive(false);
@@ -109,6 +110,9 @@ void MainMenuScreenUI::awake() {
     // C#: Awake binds the codex's close request
     if (_codexManager) _codexManager->OnCloseRequested.add<MainMenuScreenUI, &MainMenuScreenUI::TransitionToMainMenu>(this);
     SaveManager::Instance().ApplyVolumes();
+    // C#: the rebinding panel's saved binding overrides
+    if (_settingsPanel)
+        if (RebindPanelUI* rebind = dynamic_cast<RebindPanelUI*>(_settingsPanel->RebindPanelUI())) rebind->Init();
 }
 
 // the screen's shortcuts; New Run only while it is playable; the challenges and codex once unlocked (a badge for what is

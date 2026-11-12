@@ -29,6 +29,7 @@ enum SaveTag {
     // ContextualDeathTipsSaveDataSnapshot: { DeathTip, NumTimesShown, LastRunIdShown } per tip
     TAG_DEATH_TIPS    = SAVE_TAG('C', 'D', 'T', 'S'),
     TAG_PREFS         = SAVE_TAG('P', 'R', 'E', 'F'),
+    TAG_STRING_PREFS  = SAVE_TAG('P', 'R', 'F', 'S'),
     // version 1 (the port's earlier counters): read into the core snapshot
     TAG_V1_PLAY_TIME    = SAVE_TAG('T', 'P', 'T', 'S'),
     TAG_V1_NUM_RUNS     = SAVE_TAG('N', 'T', 'R', ' '),
@@ -136,6 +137,17 @@ void SaveManager::Serialize(std::vector<u8>& out) const {
         store_le32(&prefBytes[p + 4 + it->first.size()], (u32)it->second);
     }
     put_raw(body, TAG_PREFS, prefBytes.empty() ? 0 : &prefBytes[0], (u32)prefBytes.size());
+    // string prefs: (key length, key, value length, value) each
+    std::vector<u8> strBytes;
+    for (std::map<std::string, std::string>::const_iterator it = Settings.StringPrefs.begin(); it != Settings.StringPrefs.end(); ++it) {
+        size_t p = strBytes.size();
+        strBytes.resize(p + 8 + it->first.size() + it->second.size());
+        store_le32(&strBytes[p], (u32)it->first.size());
+        if (!it->first.empty()) memcpy(&strBytes[p + 4], it->first.data(), it->first.size());
+        store_le32(&strBytes[p + 4 + it->first.size()], (u32)it->second.size());
+        if (!it->second.empty()) memcpy(&strBytes[p + 8 + it->first.size()], it->second.data(), it->second.size());
+    }
+    put_raw(body, TAG_STRING_PREFS, strBytes.empty() ? 0 : &strBytes[0], (u32)strBytes.size());
 
     out.resize(HEADER_SIZE + body.size());
     out[0] = 'C'; out[1] = 'R'; out[2] = 'B'; out[3] = 'S';
@@ -181,6 +193,16 @@ bool SaveManager::Deserialize(const u8* data, u32 size) {
                     Settings.Language.clear();
                     break;
                 }
+            }
+            continue;
+        case TAG_STRING_PREFS:
+            for (u32 i = 0; i + 8 <= n;) {
+                u32 keyLen = load_le32(v + i);
+                if (keyLen > 256 || keyLen > n - i - 8) break;
+                u32 valLen = load_le32(v + i + 4 + keyLen);
+                if (valLen > 256 || valLen > n - i - 8 - keyLen) break;
+                Settings.StringPrefs[std::string((const char*)v + i + 4, keyLen)] = std::string((const char*)v + i + 8 + keyLen, valLen);
+                i += 8 + keyLen + valLen;
             }
             continue;
         case TAG_PREFS:

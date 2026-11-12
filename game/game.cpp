@@ -1,3 +1,4 @@
+#include "input/game_input.h"
 #include "game.h"
 #include "../engine/scene/world.h"
 #include "../engine/render/renderer2d.h"
@@ -92,6 +93,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         if (script && !ui_script_pre_frame(frame)) break;
         g_mainStage = "input";
         input().update();
+        GameInput::UpdateRebinding();
         if (platform_system_ui_active()) dt = 0;   // Xbox guide open: freeze the game
         g_mainStage = "world tick";
         world().tick(dt);

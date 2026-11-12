@@ -162,8 +162,6 @@ void SettingsPanel::onEnable() {
     if (_fullscreenDropdown && _fullscreenDropdown->transform()->parent()) _fullscreenDropdown->transform()->parent()->gameObject()->setActive(false);
     static const char* const pcOnly[] = { "Gamepad", "Twitch", "DataCompliance" };
     for (u32 i = 0; i < CRAB_ARRAY_COUNT(pcOnly); ++i) ui_set_active(gameObject(), pcOnly[i], false);
-    // PENDING the input rebinding panel (World.UI.Rebinding): its button stays hidden until it is ported
-    ui_set_active(gameObject(), "RebindKeysButton", false);
     PanelShortcuts::Register(this);
     m_registered = true;
     EventSystem::get().pushModalRoot(transform());

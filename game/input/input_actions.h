@@ -17,12 +17,25 @@ enum PadControl {
     PC_COUNT
 };
 
+class InputActionMap;
+
 class InputAction {
 public:
-    InputAction() : m_value(0), m_prevValue(0) {}
+    InputAction() : map(0), fallbackControl(0), m_value(0), m_prevValue(0) {}
     std::string name;
-    std::vector<int> controls;
+    std::vector<int> controls;                 // the gamepad controls of the effective paths
     std::vector<std::string> bindingPaths;     // every binding (composites, keyboard...) in InputAction.bindings order
+    std::vector<std::string> bindingIds;
+    // InputActionRebindingExtensions: a binding's override path ("" unbinds it) while hasOverride
+    std::vector<std::string> overridePaths;
+    std::vector<u8> hasOverride;
+    InputActionMap* map;
+    int fallbackControl;                       // UI Cancel / Submit (wildcard bindings in the asset)
+    u32 bindingCount() const { return (u32)bindingPaths.size(); }
+    const std::string& effectivePath(u32 i) const { return i < hasOverride.size() && hasOverride[i] ? overridePaths[i] : bindingPaths[i]; }
+    void ApplyBindingOverride(u32 bindingIndex, const std::string& path);
+    void RemoveBindingOverride(u32 bindingIndex);
+    void rebuildControls();
     bool isPressed() const { return m_value > 0.5f; }           // held
     bool wasPressedThisFrame() const { return m_value > 0.5f && m_prevValue <= 0.5f; }
     bool wasReleasedThisFrame() const { return m_value <= 0.5f && m_prevValue > 0.5f; }

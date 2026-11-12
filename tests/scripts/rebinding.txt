@@ -1,0 +1,54 @@
+# Input rebinding (crab360 <GameData> --headless --script tests/scripts/rebinding.txt)
+# main menu -> Settings -> Accessibility -> Rebind: the gamepad column (keyboard hidden); the first entry pressed and
+# rebound to Y, then to X (Interact loses X: empty); Cancel asks before discarding, the discard puts RT back.
+60 tap A
+160 tap DOWN
+175 tap A
+230 tap RB
+260 tap RB
+300 tap DOWN
+310 tap DOWN
+320 tap DOWN
+330 tap DOWN
+340 tap DOWN
+350 tap DOWN
+360 tap DOWN
+370 log
+380 tap A
+430 shot rebinding_01_panel.png
+435 log
+440 tap A
+470 shot rebinding_02_listening.png
+490 tap Y
+520 shot rebinding_03_rebound_y.png
+525 log
+540 tap A
+570 tap X
+600 log
+610 tap DOWN
+620 tap DOWN
+630 tap DOWN
+640 tap DOWN
+660 shot rebinding_04_interact_empty.png
+665 log
+670 tap DOWN
+680 tap DOWN
+690 tap DOWN
+700 tap DOWN
+710 tap DOWN
+720 tap DOWN
+730 log
+740 tap LEFT
+750 tap LEFT
+760 tap LEFT
+770 log
+780 tap A
+830 shot rebinding_05_cancel_question.png
+835 log
+840 tap A
+900 shot rebinding_06_closed.png
+905 log
+910 tap A
+960 shot rebinding_07_reopened.png
+965 log
+980 quit

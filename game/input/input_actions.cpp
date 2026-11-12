@@ -77,6 +77,30 @@ void InputAction::update(const GamepadState& pad) {
     }
 }
 
+// the controls from the effective paths (an override replaces its binding's)
+void InputAction::rebuildControls() {
+    controls.clear();
+    for (u32 i = 0; i < bindingPaths.size(); ++i) {
+        int c = parse_control(effectivePath(i).c_str());
+        if (c != PC_NONE) controls.push_back(c);
+    }
+    if (controls.empty() && fallbackControl != PC_NONE) controls.push_back(fallbackControl);
+}
+
+void InputAction::ApplyBindingOverride(u32 bindingIndex, const std::string& path) {
+    if (bindingIndex >= bindingPaths.size()) return;
+    overridePaths[bindingIndex] = path;
+    hasOverride[bindingIndex] = 1;
+    rebuildControls();
+}
+
+void InputAction::RemoveBindingOverride(u32 bindingIndex) {
+    if (bindingIndex >= bindingPaths.size()) return;
+    overridePaths[bindingIndex].clear();
+    hasOverride[bindingIndex] = 0;
+    rebuildControls();
+}
+
 InputAction* InputActionMap::find(const char* n) {
     for (u32 i = 0; i < actions.size(); ++i)
         if (actions[i].name == n) return &actions[i];
@@ -105,7 +129,12 @@ void InputSystem::loadAsset(const Node& d, const char* assetName) {
         }
         for (Node::Iter bi = m[kBindings].iter(); bi.valid(); bi.next()) {
             Node b = bi.value();
-            if (InputAction* a = map.find(b[kAction].asString())) a->bindingPaths.push_back(b[kPath].asString());
+            if (InputAction* a = map.find(b[kAction].asString())) {
+                a->bindingPaths.push_back(b[kPath].asString());
+                a->bindingIds.push_back(b[kId].asString());
+                a->overridePaths.push_back(std::string());
+                a->hasOverride.push_back(0);
+            }
             int c = parse_control(b[kPath].asString());
             if (c == PC_NONE) continue;
             const char* actionName = b[kAction].asString();
@@ -130,9 +159,14 @@ void InputSystem::init() {
     }
     // UI "Cancel" uses a wildcard binding in the asset; map it to B explicitly
     InputAction* cancel = action("UI", "Cancel");
-    if (cancel && cancel->controls.empty()) cancel->controls.push_back(PC_B);
+    if (cancel && cancel->controls.empty()) cancel->fallbackControl = PC_B;
     InputAction* submit = action("UI", "Submit");
-    if (submit && submit->controls.empty()) submit->controls.push_back(PC_A);
+    if (submit && submit->controls.empty()) submit->fallbackControl = PC_A;
+    for (u32 m = 0; m < m_maps.size(); ++m)
+        for (u32 a = 0; a < m_maps[m].actions.size(); ++a) {
+            m_maps[m].actions[a].map = &m_maps[m];
+            m_maps[m].actions[a].rebuildControls();
+        }
     CRAB_LOG("input: %u action maps\n", (u32)m_maps.size());
 }
 

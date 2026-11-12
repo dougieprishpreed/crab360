@@ -26,6 +26,7 @@ struct SettingsSaveData {
     float MasterVolume, SfxVolume, MusicVolume;
     std::string Language;
     std::map<std::string, int> Prefs;       // C#: BetterPrefs int/enum keys (the equipped cosmetics...)
+    std::map<std::string, std::string> StringPrefs;   // BetterPrefs strings (the binding overrides)
     SettingsSaveData() : MasterVolume(1), SfxVolume(1), MusicVolume(1) {}
 };
 
@@ -83,6 +84,13 @@ public:
     }
     void SetPrefInt(const std::string& key, int value) { Settings.Prefs[key] = value; }
     bool HasPref(const std::string& key) const { return Settings.Prefs.find(key) != Settings.Prefs.end(); }
+    // C#: BetterPrefs.HasKey / GetString / SetString for string prefs
+    bool HasStringPref(const std::string& key) const { return Settings.StringPrefs.find(key) != Settings.StringPrefs.end(); }
+    std::string GetPrefString(const std::string& key, const std::string& defaultValue) const {
+        std::map<std::string, std::string>::const_iterator it = Settings.StringPrefs.find(key);
+        return it == Settings.StringPrefs.end() ? defaultValue : it->second;
+    }
+    void SetPrefString(const std::string& key, const std::string& value) { Settings.StringPrefs[key] = value; }
     // C#: BetterPrefs.GetBool / SetBool, GetFloat / SetFloat (a float pref keeps its bits in the int)
     bool GetPrefBool(const std::string& key, bool defaultValue) const { return GetPrefInt(key, defaultValue ? 1 : 0) != 0; }
     void SetPrefBool(const std::string& key, bool value) { SetPrefInt(key, value ? 1 : 0); }

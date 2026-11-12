@@ -1,4 +1,8 @@
 #include "game_input.h"
+#include <ctype.h>
+#include "../../engine/scene/world.h"
+#include "../../engine/ui/ui_select.h"
+#include "../save/save_manager.h"
 #include "input_actions.h"
 #include "../world/stats/world_stats.h"
 #include "../world/world_events.h"
@@ -109,7 +113,275 @@ static InputAction* find_action(const char* actionName, bool isGameplayAction) {
 const char* GameInput::GetBindingPath(const char* actionName, int bindingIndex, bool isGameplayAction) {
     InputAction* a = find_action(actionName, isGameplayAction);
     if (!a || bindingIndex < 0 || bindingIndex >= (int)a->bindingPaths.size()) return "";
-    return a->bindingPaths[bindingIndex].c_str();
+    return a->effectivePath((u32)bindingIndex).c_str();
+}
+
+// ---------------------------------------------------------------- rebinding
+Event0 GameInput::OnRebindComplete;
+Event2<InputAction*, int> GameInput::OnRebindCancelled;
+Event2<InputAction*, int> GameInput::OnDuplicateRemoved;
+
+static const char EMPTY_BINDING[] = "Empty";
+
+// RequestedRebindings: an action's binding paths waiting to be saved (unset = not requested)
+struct RequestedRebinding {
+    InputAction* action;
+    std::vector<std::string> paths;
+    std::vector<u8> set;
+};
+static std::vector<RequestedRebinding> s_requestedRebindings;
+
+static RequestedRebinding& requested_for(InputAction* a) {
+    for (u32 i = 0; i < s_requestedRebindings.size(); ++i)
+        if (s_requestedRebindings[i].action == a) return s_requestedRebindings[i];
+    RequestedRebinding r;
+    r.action = a;
+    r.paths.resize(a->bindingCount());
+    r.set.resize(a->bindingCount(), 0);
+    s_requestedRebindings.push_back(r);
+    return s_requestedRebindings.back();
+}
+
+// "EIC.Prefs.Bindings.{map}.{action}.{index}"
+static std::string binding_pref_key(InputAction* a, u32 bindingIndex) {
+    char idx[16];
+    snprintf(idx, sizeof(idx), "%u", bindingIndex);
+    return std::string("EIC.Prefs.Bindings.") + (a->map ? a->map->name : std::string()) + "." + a->name + "." + idx;
+}
+
+// the interactive rebinding operation in progress
+struct RebindingOperation {
+    InputAction* action;
+    int bindingIndex;
+    bool preventCritical;
+    u32 startFrame;
+    GamepadState prev;
+};
+static RebindingOperation* s_rebind = 0;
+
+bool GameInput::HasAnyOverridesToApply() { return !s_requestedRebindings.empty(); }
+
+bool GameInput::IsRebinding() { return s_rebind != 0; }
+
+void GameInput::StartRebind(const char* actionName, int bindingIndex, bool isGameplayAction, bool shouldPreventCrtiticalUiNavigationBindings) {
+    InputAction* a = find_action(actionName, isGameplayAction);
+    if (!a || bindingIndex < 0 || bindingIndex >= (int)a->bindingCount()) {
+        CRAB_LOG("Couldn't find action '%s' or binding %d\n", actionName ? actionName : "", bindingIndex);
+        return;
+    }
+    DoRebind(a, bindingIndex, shouldPreventCrtiticalUiNavigationBindings);
+}
+
+// C#-ok: InputAction.Disable while rebinding; the UI takes no input meanwhile either (the press that completes the
+// rebind would otherwise also move or submit the selection)
+void GameInput::DoRebind(InputAction* actionToRebind, int bindingIndex, bool shouldPreventCriticallUiNavigationBindings) {
+    if (!actionToRebind || bindingIndex < 0) return;
+    if (!s_rebind) s_rebind = new RebindingOperation();
+    s_rebind->action = actionToRebind;
+    s_rebind->bindingIndex = bindingIndex;
+    s_rebind->preventCritical = shouldPreventCriticallUiNavigationBindings;
+    s_rebind->startFrame = Time::frameCount;
+    s_rebind->prev = input().pad();
+    EventSystem::get().inputEnabled = false;
+}
+
+// the gamepad controls a rebind can pick up (InputControl paths), checked in this order
+struct RebindCandidate { u32 button; int trigger; int stickAxis; float stickSign; const char* path; };
+static const RebindCandidate kRebindCandidates[] = {
+    { PAD_A, 0, 0, 0, "<Gamepad>/buttonSouth" }, { PAD_B, 0, 0, 0, "<Gamepad>/buttonEast" },
+    { PAD_X, 0, 0, 0, "<Gamepad>/buttonWest" }, { PAD_Y, 0, 0, 0, "<Gamepad>/buttonNorth" },
+    { PAD_LB, 0, 0, 0, "<Gamepad>/leftShoulder" }, { PAD_RB, 0, 0, 0, "<Gamepad>/rightShoulder" },
+    { 0, 1, 0, 0, "<Gamepad>/leftTrigger" }, { 0, 2, 0, 0, "<Gamepad>/rightTrigger" },
+    { PAD_BACK, 0, 0, 0, "<Gamepad>/select" }, { PAD_START, 0, 0, 0, "<Gamepad>/start" },
+    { PAD_LS, 0, 0, 0, "<Gamepad>/leftStickPress" }, { PAD_RS, 0, 0, 0, "<Gamepad>/rightStickPress" },
+    { PAD_UP, 0, 0, 0, "<Gamepad>/dpad/up" }, { PAD_DOWN, 0, 0, 0, "<Gamepad>/dpad/down" },
+    { PAD_LEFT, 0, 0, 0, "<Gamepad>/dpad/left" }, { PAD_RIGHT, 0, 0, 0, "<Gamepad>/dpad/right" },
+    { 0, 0, 1, 1, "<Gamepad>/leftStick/right" }, { 0, 0, 1, -1, "<Gamepad>/leftStick/left" },
+    { 0, 0, 2, 1, "<Gamepad>/leftStick/up" }, { 0, 0, 2, -1, "<Gamepad>/leftStick/down" },
+    { 0, 0, 3, 1, "<Gamepad>/rightStick/right" }, { 0, 0, 3, -1, "<Gamepad>/rightStick/left" },
+    { 0, 0, 4, 1, "<Gamepad>/rightStick/up" }, { 0, 0, 4, -1, "<Gamepad>/rightStick/down" },
+};
+
+static bool candidate_down(const RebindCandidate& c, const GamepadState& p) {
+    if (c.button) return (p.buttons & c.button) != 0;
+    if (c.trigger) return (c.trigger == 1 ? p.lt : p.rt) > 0.5f;
+    float v = c.stickAxis == 1 ? p.lx : c.stickAxis == 2 ? p.ly : c.stickAxis == 3 ? p.rx : p.ry;
+    return v * c.stickSign > 0.5f;
+}
+
+// the operation's potential match (an excluded control cancels it), completion and cancellation
+void GameInput::UpdateRebinding() {
+    if (!s_rebind) return;
+    const GamepadState& pad = input().pad();
+    const char* matched = 0;
+    if (Time::frameCount != s_rebind->startFrame) {
+        for (u32 i = 0; i < CRAB_ARRAY_COUNT(kRebindCandidates) && !matched; ++i)
+            if (candidate_down(kRebindCandidates[i], pad) && !candidate_down(kRebindCandidates[i], s_rebind->prev)) matched = kRebindCandidates[i].path;
+    }
+    s_rebind->prev = pad;
+    if (!matched) return;
+    InputAction* action = s_rebind->action;
+    int bindingIndex = s_rebind->bindingIndex;
+    bool cancel = IsExcluded(matched, s_rebind->preventCritical);
+    delete s_rebind;
+    s_rebind = 0;
+    EventSystem::get().inputEnabled = true;
+    EventSystem::get().suppressSubmit = true;
+    if (cancel) {
+        OnRebindCancelled.invoke(action, bindingIndex);
+        return;
+    }
+    action->ApplyBindingOverride((u32)bindingIndex, matched);
+    CheckDuplicateBindings(action, bindingIndex);
+    StoreRebinding(action, bindingIndex);
+    OnRebindComplete.invoke();
+}
+
+// the ExcludedBindingsHolder's key paths (the critical UI navigation ones only when asked)
+static void load_excluded(std::vector<std::string>& excluded, std::vector<std::string>& critical) {
+    static const Key kEx("_excludedKeyPaths"), kCrit("_criticalUiNavigationExcludedKeyPaths");
+    for (u32 fi = 0; fi < assets().fileCount(); ++fi) {
+        const char* fname = assets().fileName(fi);
+        if (strncmp(fname, "sharedassets", 12) != 0 && strncmp(fname, "resources", 9) != 0) continue;
+        CobFile* f = assets().file(fi);
+        for (u32 i = 0; f && i < f->objectCount(); ++i) {
+            if (strcmp(f->objectAt(i).script, "World.UI.Rebinding.ExcludedBindingsHolder") != 0 &&
+                strcmp(f->objectAt(i).script, "ExcludedBindingsHolder") != 0)
+                continue;
+            for (Node::Iter it = f->objectAt(i).root[kEx].iter(); it.valid(); it.next()) excluded.push_back(it.value().asString());
+            for (Node::Iter it = f->objectAt(i).root[kCrit].iter(); it.valid(); it.next()) critical.push_back(it.value().asString());
+            return;
+        }
+    }
+}
+
+static bool contains_ignore_case(const std::string& s, const std::string& sub) {
+    if (sub.empty()) return true;
+    for (size_t i = 0; i + sub.size() <= s.size(); ++i) {
+        size_t k = 0;
+        while (k < sub.size() && tolower((unsigned char)s[i + k]) == tolower((unsigned char)sub[k])) ++k;
+        if (k == sub.size()) return true;
+    }
+    return false;
+}
+
+bool GameInput::IsExcluded(const std::string& path, bool shouldPreventCrtiticalUiNavigationBindings) {
+    static std::vector<std::string> excluded, critical;
+    static bool loaded = false;
+    if (!loaded) {
+        loaded = true;
+        load_excluded(excluded, critical);
+    }
+    for (u32 i = 0; i < excluded.size(); ++i)
+        if (contains_ignore_case(path, excluded[i])) return true;
+    if (!shouldPreventCrtiticalUiNavigationBindings) return false;
+    for (u32 i = 0; i < critical.size(); ++i)
+        if (contains_ignore_case(path, critical[i])) return true;
+    return false;
+}
+
+// a trigger's path in the Gamepad layout (whichever device it came from)
+std::string GameInput::CheckForOverridePath(const std::string& path) {
+    if (path.empty()) return path;
+    if (contains_ignore_case(path, "rightTrigger")) return "<Gamepad>/rightTrigger";
+    if (contains_ignore_case(path, "leftTrigger")) return "<Gamepad>/leftTrigger";
+    return path;
+}
+
+void GameInput::StoreRebinding(InputAction* action, int bindingIndex) {
+    if (!action || bindingIndex < 0 || bindingIndex >= (int)action->bindingCount()) return;
+    RequestedRebinding& r = requested_for(action);
+    std::string overridePath = action->hasOverride[bindingIndex] ? action->overridePaths[bindingIndex] : std::string();
+    std::string b = CheckForOverridePath(overridePath);
+    if (overridePath != b) CRAB_LOG("[GameInput] safety path override: %s -> %s\n", overridePath.c_str(), b.c_str());
+    r.paths[bindingIndex] = b;
+    r.set[bindingIndex] = action->hasOverride[bindingIndex];
+}
+
+// another binding of the map on the same path loses it ("Empty" until saved)
+void GameInput::CheckDuplicateBindings(InputAction* action, int bindingIndex) {
+    if (!action || !action->map) return;
+    const std::string path = action->effectivePath((u32)bindingIndex);
+    const std::string& id = action->bindingIds[bindingIndex];
+    InputActionMap* map = action->map;
+    for (u32 a = 0; a < map->actions.size(); ++a) {
+        InputAction* other = &map->actions[a];
+        for (u32 i = 0; i < other->bindingCount(); ++i) {
+            if (other->bindingIds[i] == id) continue;
+            const std::string& p = other->effectivePath(i);
+            if (p.empty() || p.find_first_not_of(" \t") == std::string::npos) continue;
+            if (p != path) continue;
+            RequestedRebinding& r = requested_for(other);
+            r.paths[i] = EMPTY_BINDING;
+            r.set[i] = 1;
+            OnDuplicateRemoved.invoke(other, (int)i);
+        }
+    }
+}
+
+void GameInput::SaveBindingOverrides() {
+    SaveManager& prefs = SaveManager::Instance();
+    for (u32 k = 0; k < s_requestedRebindings.size(); ++k) {
+        RequestedRebinding& r = s_requestedRebindings[k];
+        for (u32 i = 0; i < r.paths.size(); ++i) {
+            const std::string value = r.set[i] ? r.paths[i] : std::string();
+            prefs.SetPrefString(binding_pref_key(r.action, i), value);
+            if (value == EMPTY_BINDING) r.action->ApplyBindingOverride(i, std::string());
+        }
+    }
+    s_requestedRebindings.clear();
+    prefs.SaveSettings();
+}
+
+void GameInput::LoadBindingOverride(const char* actionName, bool isGameplayAction) {
+    InputAction* a = find_action(actionName, isGameplayAction);
+    if (!a) return;
+    SaveManager& prefs = SaveManager::Instance();
+    for (u32 i = 0; i < a->bindingCount(); ++i) {
+        std::string key = binding_pref_key(a, i);
+        if (!prefs.HasStringPref(key)) continue;
+        std::string value = prefs.GetPrefString(key, std::string());
+        if (value.find_first_not_of(" \t") == std::string::npos) continue;
+        if (value == EMPTY_BINDING) value.clear();
+        a->ApplyBindingOverride(i, value);
+    }
+}
+
+void GameInput::ResetBinding(const char* actionName, int bindingIndex, bool isGameplayAction) {
+    InputAction* a = find_action(actionName, isGameplayAction);
+    if (!a || bindingIndex < 0 || bindingIndex >= (int)a->bindingCount()) {
+        CRAB_LOG("Could not find action '%s' or binding %d\n", actionName ? actionName : "", bindingIndex);
+        return;
+    }
+    a->RemoveBindingOverride((u32)bindingIndex);
+    StoreRebinding(a, bindingIndex);
+    OnRebindComplete.invoke();
+}
+
+// the requested actions back to their saved overrides
+void GameInput::DiscardRebindings() {
+    SaveManager& prefs = SaveManager::Instance();
+    for (u32 k = 0; k < s_requestedRebindings.size(); ++k) {
+        InputAction* a = s_requestedRebindings[k].action;
+        for (u32 i = 0; i < a->bindingCount(); ++i) {
+            std::string key = binding_pref_key(a, i);
+            std::string value = prefs.HasStringPref(key) ? prefs.GetPrefString(key, std::string()) : std::string();
+            if (value.find_first_not_of(" \t") != std::string::npos) {
+                if (value == EMPTY_BINDING) value.clear();
+                a->ApplyBindingOverride(i, value);
+            } else {
+                a->RemoveBindingOverride(i);
+            }
+        }
+    }
+    s_requestedRebindings.clear();
+}
+
+bool GameInput::HasAnyEmptyKeys() {
+    for (u32 k = 0; k < s_requestedRebindings.size(); ++k)
+        for (u32 i = 0; i < s_requestedRebindings[k].paths.size(); ++i)
+            if (s_requestedRebindings[k].set[i] && s_requestedRebindings[k].paths[i] == EMPTY_BINDING) return true;
+    return false;
 }
 
 // InputBinding.ToDisplayString for the gamepad: the short control names Unity shows for an Xbox pad

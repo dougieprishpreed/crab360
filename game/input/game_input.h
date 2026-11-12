@@ -1,6 +1,6 @@
-// World.UI.GameInput (subset): which device drives the game and how an action's binding is displayed (button
-// prompt sprites from the GameInputSpriteMappingHolder).  The 360 build only has the Xbox gamepad, so the
-// active device never changes and rebinding isn't offered.
+// World.UI.GameInput (subset): which device drives the game, how an action's binding is displayed (button prompt
+// sprites from the GameInputSpriteMappingHolder) and the gamepad rebinding (binding overrides kept in the prefs).
+// The 360 build only has the Xbox gamepad, so the active device never changes.
 #ifndef CRAB_GAME_INPUT_H
 #define CRAB_GAME_INPUT_H
 
@@ -8,6 +8,8 @@
 #include <string>
 
 namespace crab {
+
+class InputAction;
 
 enum EGameDevice { GameDevice_KeyboardAndMouse = 0, GameDevice_Gamepad = 1 };
 enum EGamepadType { GamepadType_None = 0, GamepadType_Xbox = 1, GamepadType_PlayStation = 2 };
@@ -23,6 +25,27 @@ struct GameInput {
     // where the player aims (normalized), set by the cursor of the active device
     static Vec3 CurrentAimDirection;
     static void RequestUpdateAimingDirection(int device, const Vec3& aimPositionNormalized);
+
+    // rebinding: an interactive rebind listens for the next gamepad control pressed (an excluded one cancels it); the
+    // new paths wait in RequestedRebindings ("Empty" for a binding a duplicate took) until saved or discarded
+    static Event0 OnRebindComplete;
+    static Event2<InputAction*, int> OnRebindCancelled;
+    static Event2<InputAction*, int> OnDuplicateRemoved;
+    static bool HasAnyOverridesToApply();
+    static void StartRebind(const char* actionName, int bindingIndex, bool isGameplayAction, bool shouldPreventCrtiticalUiNavigationBindings);
+    static bool IsRebinding();
+    static void UpdateRebinding();       // once a frame after the input update
+    static void SaveBindingOverrides();
+    static void LoadBindingOverride(const char* actionName, bool isGameplayAction);
+    static void ResetBinding(const char* actionName, int bindingIndex, bool isGameplayAction);
+    static void DiscardRebindings();
+    static bool HasAnyEmptyKeys();
+private:
+    static void DoRebind(InputAction* actionToRebind, int bindingIndex, bool shouldPreventCriticallUiNavigationBindings);
+    static bool IsExcluded(const std::string& path, bool shouldPreventCrtiticalUiNavigationBindings);
+    static std::string CheckForOverridePath(const std::string& path);
+    static void StoreRebinding(InputAction* action, int bindingIndex);
+    static void CheckDuplicateBindings(InputAction* action, int bindingIndex);
 };
 
 // InputActionReference.m_ActionId -> the action's name (over the game's InputActionAssets)
