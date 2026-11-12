@@ -283,6 +283,14 @@ public:
     // from the player
     float ModifyPreHit(float originalDamage, float currentDamage, GameObject* instigator);
     float CheckIfPlayerIsAttackingWithSpecialModifiers(float originalDamage, float currentDamage, GameObject* instigator);
+    // the pre-hit registration of CheckIfPlayerIsAttackingWithSpecialModifiers (an alpha under the Challenger genetic)
+    struct AlphaPreHit : IPreHitModifier {
+        BasicEnemyCharacter* owner;
+        AlphaPreHit() : owner(0) {}
+        float ModifyPreHit(float originalDamage, float currentDamage, GameObject* instigator) {
+            return owner ? owner->CheckIfPlayerIsAttackingWithSpecialModifiers(originalDamage, currentDamage, instigator) : currentDamage;
+        }
+    } m_alphaPreHit;
     // C#: AEnemyCharacter.DoAddStatus, AEnemyCharacter.DoRemoveStatus (the passive charm offer opens and closes)
     void onStatusAdded(int s);
     void onStatusRemoved(int s);

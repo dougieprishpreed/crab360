@@ -1,3 +1,7 @@
+#include "../../engine/ui/ui_layout.h"
+#include "../save/save_manager.h"
+#include "../meta/genetics.h"
+#include "evolution_picker.h"
 #include "poi_picker.h"
 #include "shortcut_hint.h"
 #include "world_gui.h"
@@ -53,7 +57,7 @@ static void set_loc_variable(LocalizeStringEvent* e, const char* name, const std
 
 // ======================================================================= PoiChoiceCardUI
 PoiChoiceCardUI::PoiChoiceCardUI()
-    : IsRevealed(false), IsUseable(false), _dataContainerRoot(0), _useableChoiceCardRoot(0), _choiceImage(0), _choiceNameLocHandler(0),
+    : IsRevealed(false), IsUseable(false), _stubbornMpIcon(0), _dataContainerRoot(0), _useableChoiceCardRoot(0), _choiceImage(0), _choiceNameLocHandler(0),
       _choiceDescription(0), _wipTmp(0), _shortcutHint(0), _unusableChoiceCardRoot(0), _prerequisitesDescriptionLocHandler(0),
       _greyscaleMaterialController(0), _mutagenCostRoot(0), _mutagenCostText(0), _onShowFeedback(0), _onStartHoverFeedback(0),
       _onFinishedHoverFeedback(0), _onChosenFeedback(0), _hideAfterChosenFeedback(0), m_choiceData(0), _button(0), _isAbleToAfford(false),
@@ -73,6 +77,8 @@ void PoiChoiceCardUI::load(LoadContext& ctx, const Node& d) {
     _wipTmp = ctx.get<TextMeshProUGUI>(d[kWip]);
     _shortcutHint = ctx.get<ShortcutHint>(d[kHint]);
     _unusableChoiceCardRoot = ctx.gameObject(d[kUnuse]);
+    static const Key kStubborn("_stubbornMpIcon");
+    _stubbornMpIcon = ctx.get<StubbornMpIcon>(d[kStubborn]);
     _prerequisitesDescriptionLocHandler = ctx.get<LocalizeStringEvent>(d[kPre]);
     _greyscaleMaterialController = ctx.get<GreyscaleMaterialController>(d[kGs]);
     _mutagenCostRoot = ctx.gameObject(d[kCostRoot]);
@@ -104,8 +110,9 @@ void PoiChoiceCardUI::SetIsAbleToAfford(bool value) {
 
 // the choice's image, name and description; unrevealed choices stay hidden, unusable ones show their prerequisites
 void PoiChoiceCardUI::Show(APointOfInterestChoiceData* choiceData) {
-    // C#-ok: _stubbornMpIcon, _pollChosenPercentageFeedbackUI (PENDING genetics' Stubborn; Twitch)
+    // C#-ok: _pollChosenPercentageFeedbackUI (Twitch)
     m_choiceData = choiceData;
+    if (_stubbornMpIcon) _stubbornMpIcon->HideSeal();
     if (!choiceData) return;
     IsRevealed = choiceData->IsRevealed();
     if (!IsRevealed) {
@@ -280,7 +287,20 @@ void PoiChoicePickerUI::Show(APointOfInterest* pointOfInterest, std::vector<APoi
         card->OnFinishedHover.add<PoiChoicePickerUI, &PoiChoicePickerUI::OnCardFinishedHovered>(this);
         card->OnClicked.add<PoiChoicePickerUI, &PoiChoicePickerUI::OnCardChosen>(this);
     }
-    // C#-ok: set_spacing (the layout group isn't ported: the prefab's spacing stays)
+    if (_layoutGroup && _layoutGroup->typeInfo()->isA(&HorizontalOrVerticalLayoutGroup::s_type))
+        static_cast<HorizontalOrVerticalLayoutGroup*>(_layoutGroup)->spacing = _revealedNumberOfCards > 2 ? _threeCardSpacing : _twoCardSpacing;
+    // the Stubborn genetic's seal (its mutagen) on a random usable card.  C#-ok: the seal's hover tooltip (the pointer's)
+    if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Stubborn) && !_useableCards.empty()) {
+        PoiChoiceCardUI* card = _useableCards[Random::range(0, (int)_useableCards.size())];     // ChanceHelpers.PureRandom
+        GeneticsRuntimeManager* grm = GeneticsRuntimeManager::instance();
+        Stubborn_GeneticRuntimeLogic* stubborn = grm ? grm->TryGetAssociatedRuntimeLogicInstance<Stubborn_GeneticRuntimeLogic>(Genetic_Stubborn) : 0;
+        if (stubborn && card && card->StubbornIcon()) {
+            int mp = 0;
+            int rarity = stubborn->DetermineStubbornMpRarity(mp);
+            card->StubbornIcon()->SetSeal(rarity, mp);
+            card->StubbornIcon()->SetIsAllowedToShowSeal(true);
+        }
+    }
     if (!_useableCards.empty()) EventSystem::get().setSelectedGameObject(_useableCards[0]->gameObject());
     WorldEvents::PoiScreenShown.invoke();
 }
@@ -295,12 +315,17 @@ class PoiChoicePickerUI::CoChooseCard : public Coroutine<PoiChoicePickerUI> {
 public:
     CoChooseCard(PoiChoicePickerUI* p, PoiChoiceCardUI* chosenCard) : Coroutine<PoiChoicePickerUI>(p, true), m_chosen(chosenCard), m_choice(0) {}
     bool resume(PoiChoicePickerUI* p) {
-        // C#-ok: MarkPoiChosen, CurrentCodexSaveData, IsUsingGenetic, ApplyStubbornMpBonus, MarkStubbornNotChosen, Record, TriggerPoiUsed, PoisEncountered (PENDING the codex, genetics' Stubborn, the POIs encountered save stat; analytics)
+        // C#-ok: Record (analytics)
         PoiChoiceCardUI* chosen = m_chosen.get();
         switch (state) {
         case 0:
             if (!chosen) return false;
             m_choice = chosen->ChoiceData();
+            // the codex's chosen POI choice; the Stubborn seal's mutagen when the chosen card had it; the POI used
+            if (m_choice) SaveManager::Instance().CurrentCodexSaveData.MarkPoiChosen(p->_poiType, m_choice->ChoiceShortNameForTelemetry());
+            if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Stubborn) && chosen->StubbornIcon())
+                chosen->StubbornIcon()->TryApplyStubbornBonus();
+            SaveManager::Instance().CurrentCoreSaveData.PoisEncountered.TriggerPoiUsed(p->_poiType);
             for (u32 i = 0; i < p->_availableCards.size(); ++i)
                 if (p->_availableCards[i] != chosen && p->_availableCards[i]->gameObject()->activeSelf()) p->_availableCards[i]->IsUseable = false;
             chosen->IsUseable = false;

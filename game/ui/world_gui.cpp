@@ -1,3 +1,4 @@
+#include "../meta/run_id_tracker.h"
 #include "world_gui.h"
 #include "../world/track_run_data.h"
 #include "../meta/runtime_data.h"
@@ -271,12 +272,13 @@ bool WorldGuiManager::IsShowingProgressScreen() const {
     return p && p->gameObject()->activeInHierarchy();
 }
 
-// C#-ok: RunIDTracker.MarkRunEnded (analytics)
 void WorldGuiManager::RestartWorld() {
     RuntimeDataManager* rdm = RuntimeDataManager::instance();
     if (!rdm) return;
     rdm->GenerateNewRunSeed();
     TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
+    TimeManager* tm = TimeManager::instance();
+    if (tm && tm->GameIsRunning) RunIDTracker::MarkRunEnded(RunEndReason_Restarted);
     WorldEvents::GameplayEnded.invoke();
     WorldEvents::BeforeLevelRestarted.invoke();
     GameFlowController::GotoPlayGameScene();       // C#: SceneManager.LoadScene(the active scene)
@@ -290,7 +292,6 @@ void WorldGuiManager::ShowDeathScreen() {
     if (EndResultsScreenUI* s = _deathScreen.get()) s->Show(0);
 }
 
-// C#-ok: RunIDTracker.MarkRunEnded (analytics)
 bool WorldGuiManager::TryStartWinFlow(int winReason) {
     if (!PlayerCharacter::IsSpawned()) return false;
     PlayerCharacter* p = PlayerCharacter::Instance();
@@ -298,6 +299,7 @@ bool WorldGuiManager::TryStartWinFlow(int winReason) {
     TimeManager* tm = TimeManager::instance();
     if (!tm || !tm->GameIsRunning) return false;
     WorldEvents::PlayerWon.invoke(winReason);
+    RunIDTracker::MarkRunEnded(winReason);
     ShowWinScreen(winReason);
     return true;
 }
@@ -565,6 +567,7 @@ void PauseScreenUI::ConfirmEndEndless() {
 void PauseScreenUI::ConfirmQuit() {
     TryClearSaveScum();
     SaveCurrentCreature();
+    RunIDTracker::OnQuitGameplayScene();
     WorldEvents::GameplayEnded.invoke();
     GameFlowController::GotoMainMenuScene();
 }

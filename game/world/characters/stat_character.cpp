@@ -1,3 +1,5 @@
+#include "../../meta/run_id_tracker.h"
+#include "../../meta/genetics.h"
 #include "stat_character.h"
 #include "../world_events.h"
 #include "../mapgen/map_generator.h"
@@ -614,9 +616,13 @@ float StatCharacter::Radius() const {
     return _physicalCollider->worldRadius();
 }
 
+// C#: PlayerCharacter's override: the Bullseye genetic makes the player's (non-custom) damage the higher of the two
 float StatCharacter::CalculateDamageValue(EICCharacterAttack* owningAttack, int type, int damageMode, const ICustomDamageValue* custom) {
     AEntityStats* s = EntityStats();
     if (!s) return 0;
+    if (type != AttackDamage_Custom && this == PlayerCharacter::Instance() && GeneticsRuntimeManager::exists() &&
+        GeneticsRuntimeManager::IsUsingGenetic(Genetic_Bullseye))
+        type = AttackDamage_Higher;
     float base = 0;
     switch (type) {
     case AttackDamage_Physical: base = s->BasePhysicalDamage.value(); break;
@@ -879,6 +885,7 @@ void PlayerCharacter::OnDeath() {
     }
     // (the port's fallback in case the "Death" state's exit event doesn't come)
     world().invoke(static_cast<StatCharacter*>(this), &StatCharacter::FinishDeathAnimation, 1.5f);
+    RunIDTracker::MarkRunEnded(RunEndReason_Died);
     WorldEvents::PlayerLost.invoke(RunEndReason_Died);
 }
 

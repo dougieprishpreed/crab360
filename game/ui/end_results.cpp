@@ -1,3 +1,4 @@
+#include "../meta/run_id_tracker.h"
 #include "end_results.h"
 #include "../meta/runtime_data.h"
 #include "world_gui.h"
@@ -167,7 +168,9 @@ void EndResultsScreenUI::Show(int winReason) {
     m_winReason = winReason;
     _highestDamageInstigator = GetHighestDamageInstigator(_highestDamageReceived);
     SaveManager& save = SaveManager::Instance();
-    CoreSaveDataSnapshot baseSnapshot = save.LastKnownCoreSavedData;
+    // C#: RunIDTracker.CoreSaveDataSnapshotAtStartOfRun
+    CoreSaveDataSnapshot baseSnapshot = RunIDTracker::HasCoreSaveDataSnapshotAtStartOfRun ? RunIDTracker::CoreSaveDataSnapshotAtStartOfRun
+                                                                                           : save.LastKnownCoreSavedData;
     _progressionFromRun = save.GenerateProgressionSnapshot(baseSnapshot);
     // the run's creature kept for the codex's last runs
     if (PlayerCharacter::IsSpawned())

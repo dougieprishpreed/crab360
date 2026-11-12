@@ -1,3 +1,4 @@
+#include "../../meta/run_id_tracker.h"
 #include "map_generator.h"
 #include "../../tde/tde.h"
 #include "../characters/stat_character.h"
@@ -227,6 +228,7 @@ void MapGenerator::OnBeforeLevelRestarted() { WorldEvents::TriggerWhenGameReady.
 // port: no spawner reports initial preparation (ASpawner), so the game is ready as soon as the map exists
 void MapGenerator::CheckCanStartMap() {
     if (WorldEvents::TriggerWhenGameReady.IsReady()) return;
+    RunIDTracker::MarkNewRunStarted();
     WorldEvents::TriggerWhenGameReady.MarkReady();
 }
 
@@ -1271,7 +1273,7 @@ void MapGenerator::InitializeEnemiesInRegion(Region* region) {
     m_reusableEnemyRankWeights.clear();
     for (u32 i = 0; i < ranks.size(); ++i) {
         m_reusableEnemyRanks.push_back(ranks.keys.i32(i));
-        m_reusableEnemyRankWeights.push_back(ranks.values.f32(i));
+        m_reusableEnemyRankWeights.push_back(ranks.values.f32(i) * tm->EnemyRankSpawnWeightScale(ranks.keys.i32(i)));
     }
     // the archetypes this region has terrain for (PENDING TutorialManager: during the gameplay tutorial's first
     // minutes only the archetypes allowed during the initial tutorial)

@@ -1,3 +1,5 @@
+#include "ai/ai_detection.h"
+#include "../save/save_manager.h"
 #include "contextual_death.h"
 #include "world_events.h"
 #include "characters/stat_character.h"
@@ -189,7 +191,10 @@ void AContextualDeathManager::DetermineCauseOfDeath() {
     if (instigator) {
         if (IAttackableEntity* entity = try_get_attackable(instigator)) {
             m_whoKilledThePlayer = entity;
-            // PENDING the meta package: CodexSaveDataSnapshot.MarkKilledByEnemy for an AI's archetype and rank
+            // the codex: killed by this enemy (an AI's archetype and shiny state)
+            AIDetectionController* ai = dynamic_cast<AIDetectionController*>(entity);
+            if (ai && ai->EnemyArchetype() != 0)
+                SaveManager::Instance().CurrentCodexSaveData.MarkKilledByEnemy(ai->EnemyArchetype(), ai->ShinyState());
         }
     }
     m_hasLastDamageAttackTip = health->LastDamageContextualTip >= 0;

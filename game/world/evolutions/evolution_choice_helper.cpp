@@ -316,11 +316,12 @@ bool EvolutionChoiceHelper::CalculateSpecialEvolutionAbilityAppearChances(Evolut
                                                                                     specialWeightedChanceToAppear);
 }
 
-// (the genetics that change the choices, Independent (1) and the legendary-only one (10), are not ported)
+// the Simple genetic leaves out the choices just rerolled away; the Chosen one favours the legendary-only evolutions
 void EvolutionChoiceHelper::CreateEvolutionChoices(EvolutionHandler* evolutionHandler, std::vector<EvolutionUpgradeData>& evolutionChoices,
                                                    int desiredNumber, int evolutionApplyMode, const std::vector<int>* dispreferredEvolutionChoices,
                                                    int evolutionFlag) {
-    // C#-ok: AllEvolutionIds, get_NumEvolutionsUnlocked, GetChanceOfUpgradeBasedOnNumUpgrades, _banListCache, IsUsingGenetic (the data's entries; UnlockedAbilities; inlined; s_banListCache; PENDING genetics)
+    // C#-ok: AllEvolutionIds, get_NumEvolutionsUnlocked, GetChanceOfUpgradeBasedOnNumUpgrades, _banListCache (the data's entries; UnlockedAbilities; inlined; s_banListCache)
+    bool skipDispreferred = GeneticsRuntimeManager::IsUsingGenetic(Genetic_Simple) && dispreferredEvolutionChoices && !dispreferredEvolutionChoices->empty();
     evolutionChoices.clear();
     EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
     WorldStats* ws = WorldStats::Instance();
@@ -337,6 +338,7 @@ void EvolutionChoiceHelper::CreateEvolutionChoices(EvolutionHandler* evolutionHa
         int id = it->first;
         const EvolutionAbilityIdInformationEntry& info = it->second;
         if (!IsAllowedEvolution(evolutionHandler, id, s_banListCache, evolutionApplyMode, evolutionFlag)) continue;
+        if (skipDispreferred && contains(dispreferredEvolutionChoices, id)) continue;
         float weight = CalculateEvolutionAppearWeighting(evolutionHandler, id, dispreferredEvolutionChoices);
         if (weight <= 0) continue;
         if (info.shadowBanOnReroll && contains(dispreferredEvolutionChoices, id)) continue;

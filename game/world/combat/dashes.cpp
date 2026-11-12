@@ -1,3 +1,4 @@
+#include "../../meta/genetics.h"
 #include "dashes.h"
 #include "../characters/stat_character.h"
 #include "../characters/enemies/enemies.h"
@@ -481,7 +482,11 @@ void PlayerDashManager::load(LoadContext& ctx, const Node& d) {
 
 void PlayerDashManager::Initialization() {
     CharacterDashManager::Initialization();
-    // PENDING genetics: a run with the no-dash genetic (14) starts with the dash unequipped
+    // the Minimalist genetic: no dash
+    if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Minimalist)) {
+        UnequipDash();
+        return;
+    }
     if (_startingDashAbilityId != DashAbility_None) EquipDashById(_startingDashAbilityId);
 }
 
@@ -1179,8 +1184,13 @@ void LeapDashCharacterAbility::ApplyDamage(IAttackableEntity*, Health* enemyHeal
     PlayerStats* ps = PlayerStats::Instance();
     PlayerCharacter* player = PlayerCharacter::Instance();
     if (!ps || !player) return;
-    // PENDING genetics: the Bullseye genetic uses the higher of physical and ability damage
-    float base = player->ApplyGeneralDamageModifier(ps->BasePhysicalDamage.value());
+    // the Bullseye genetic: the higher of physical and ability damage
+    float raw = ps->BasePhysicalDamage.value();
+    if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Bullseye)) {
+        float ability = ps->BaseAbilityDamage.value();
+        if (ability > raw) raw = ability;
+    }
+    float base = player->ApplyGeneralDamageModifier(raw);
     StatCharacter* sc = m_statCharacter.get();
     CharacterAttackManager* am = sc ? sc->AttackManager() : 0;
     if (!sc || !am) return;

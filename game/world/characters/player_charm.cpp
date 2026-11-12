@@ -1,3 +1,4 @@
+#include "../../meta/genetics.h"
 #include "player_charm.h"
 #include "passive_charm.h"
 #include "stat_character.h"
@@ -197,7 +198,6 @@ void PlayerCharmController::ApplyStatChanges(AIDetectionController* enemy) {
     if (!enemy) return;
     AiCharmEnhancementStats* bonus = enemy->CharmEnhancementStats();
     if (!bonus || bonus->_statsIncreaseInfos.empty() || !_playerCharacter) return;
-    // C#-ok: IsUsingGenetic (PENDING genetics' Opportunistic: doubles the gains)
     std::string builder;
     std::vector<StatChangedResult>& changes = _enemyStatChanges[enemy];
     changes.clear();
@@ -206,6 +206,11 @@ void PlayerCharmController::ApplyStatChanges(AIDetectionController* enemy) {
         if (i > 0) builder += '\n';
         StatIncreaseInfo info = bonus->_statsIncreaseInfos[i];
         if (enemy->IsAlpha()) info = info * _alphaCharmStatGainMultiplier;
+        // the Opportunistic genetic doubles the gains
+        if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Opportunistic)) {
+            info.DeltaFlatValue += info.DeltaFlatValue;
+            info.DeltaPercentageValue += info.DeltaPercentageValue;
+        }
         changes.push_back(info.ApplyToStats(entityStats, &builder));
     }
     CRAB_LOG("charm: %s lends %u stat changes\n", enemy->gameObject()->name().c_str(), (u32)changes.size());

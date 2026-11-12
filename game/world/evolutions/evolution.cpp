@@ -527,6 +527,10 @@ bool EvolutionAbilityIdInformationEntry::TryGetSpecializations(int& level, int& 
         return false;
     }
     level = specializationLevel;
+    if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Expert)) {
+        int earlier = specializationLevel - 1;
+        level = earlier < 2 ? 1 : earlier;
+    }
     specialization1Out = specialization1;
     specialization2Out = specialization2;
     return true;
@@ -1017,7 +1021,7 @@ void EvolutionHandler::IncreaseApexScoreFromAbility(const EvolutionAbilityIdInfo
 // each of the evolution's levels: a level at the chosen rarity (raised to the evolution's minimum), the evolution's
 // affinity points and apex rank increase, and a level of the creature (shouldIncreaseLevel)
 void EvolutionHandler::ApplyEvolution(const EvolutionUpgradeData& upgradeData, bool shouldIncreaseLevel) {
-    // C#-ok: MarkEvolutionChosenFor1stTimeInRun, MarkAffinityPointChosen, CurrentCodexSaveData, _abilityRarityMappings, obj, TryGetApexScoreForAffinity, _unlockedAbilities (PENDING the codex; the ability keeps its rarity; apex_increase_for; m_unlocked)
+    // C#-ok: _abilityRarityMappings, obj, TryGetApexScoreForAffinity, _unlockedAbilities (the ability keeps its rarity; apex_increase_for; m_unlocked)
     int evolutionAbilityId = upgradeData.EvolutionAbilityId;
     if (evolutionAbilityId == 0 || !EvolutionChoiceHelper::IsAllowedEvolution(this, evolutionAbilityId, ApplyMode_AllowAll, 0)) {
         CRAB_LOG("[EvolutionHandler] Evolution %d not allowed on %s\n", evolutionAbilityId, gameObject()->name().c_str());
@@ -1039,12 +1043,21 @@ void EvolutionHandler::ApplyEvolution(const EvolutionUpgradeData& upgradeData, b
         CRAB_LOG("[EvolutionHandler] Tried applying too low a rarity (%d) to the Evolution %d (min %d)\n", rarity, evolutionAbilityId, entry->MinRarity());
         rarity = entry->MinRarity();
     }
-    if (std::find(m_unlocked.begin(), m_unlocked.end(), ability) == m_unlocked.end()) m_unlocked.push_back(ability);
+    // the codex: the evolution chosen (the first time in the run), each level's affinity points
+    CodexSaveDataSnapshot& codex = SaveManager::Instance().CurrentCodexSaveData;
+    if (std::find(m_unlocked.begin(), m_unlocked.end(), ability) == m_unlocked.end()) {
+        m_unlocked.push_back(ability);
+        codex.MarkEvolutionChosenFor1stTimeInRun(evolutionAbilityId);
+    }
     WorldStats* ws = WorldStats::Instance();
     for (int i = 0; i < upgradeData.NumLevels; ++i) {
         ability->AddLevel(rarity);
         CRAB_LOG("[EvolutionHandler] Evolved %s for %d to level %d\n", gameObject()->name().c_str(), evolutionAbilityId, ability->CurrentLevel());
-        if (ws) ws->CurrentAffinityPoints()->AddAffinityScore(entry);
+        if (ws) {
+            ws->CurrentAffinityPoints()->AddAffinityScore(entry);
+            codex.MarkAffinityPointChosen(entry->primaryLinkedAffinity1);
+            codex.MarkAffinityPointChosen(entry->primaryLinkedAffinity2);
+        }
         EvolutionApexLevel += apex_increase_for(entry);
         if (shouldIncreaseLevel) IncreasePlayerEvolutionLevel();
         OnEvolutionAbilityGained.invoke(this, evolutionAbilityId, ability->CurrentLevel());
@@ -1054,7 +1067,7 @@ void EvolutionHandler::ApplyEvolution(const EvolutionUpgradeData& upgradeData, b
 // a specialisation offered by the evolution at its specialisation level: the ability takes it, its hidden affinities
 // get their points
 void EvolutionHandler::ApplySpecialization(int evolutionAbilityId, int specializationId) {
-    // C#-ok: BannedSpecialisations, MarkSpecializationChosenFor1stTimeInRun, CurrentCodexSaveData, SaveManager.get_Instance() (RemoteConfig; PENDING the codex)
+    // C#-ok: BannedSpecialisations (RemoteConfig)
     AEvolutionAbility* ability = TryGetEvolutionAbility(evolutionAbilityId);
     EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
     const EvolutionAbilityIdInformationEntry* entry = ability && data ? data->TryGetEvolutionDataEntry(evolutionAbilityId) : 0;
@@ -1067,6 +1080,7 @@ void EvolutionHandler::ApplySpecialization(int evolutionAbilityId, int specializ
         CRAB_LOG("[EvolutionHandler] Specialization %d is not one of evolution %d\n", specializationId, evolutionAbilityId);
         return;
     }
+    if (specializationId != 0) SaveManager::Instance().CurrentCodexSaveData.MarkSpecializationChosenFor1stTimeInRun(specializationId);
     if (!HasSpecialization(specializationId)) m_specializations.push_back(specializationId);
     ability->SetSpecialization(specializationId);
     SpecializationAbilitiesData* specData = SpecializationAbilitiesData::Instance();

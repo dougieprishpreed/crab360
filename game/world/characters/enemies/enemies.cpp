@@ -1,3 +1,6 @@
+#include "../../mapgen/seeds.h"
+#include "../../../save/save_manager.h"
+#include "../../../meta/genetics.h"
 #include "../../ai/nav_mesh_helper.h"
 #include "enemies.h"
 #include "../../../../engine/ui/localization.h"
@@ -663,9 +666,15 @@ void BasicEnemyCharacter::Initialization() {
     if (CharacterHealth) {
         CharacterHealth->OnDeath.add<BasicEnemyCharacter, &BasicEnemyCharacter::onHealthDeath>(this);
         CharacterHealth->OnTookHit.add<BasicEnemyCharacter, &BasicEnemyCharacter::onTookHit>(this);
-        // C#-ok: IsUsingGenetic (PENDING genetics: an alpha also registers CheckIfPlayerIsAttackingWithSpecialModifiers
-        // under genetic 6)
         std::vector<IPreHitModifier*>& preHit = CharacterHealth->OnPreHit;
+        // the Challenger genetic: the player's hits on a (non-boss) alpha take AdditionalDamageToAlphas
+        AIDetectionController* ai = _aiDetectionController;
+        if (ai && !ai->IsBossOrBabyBoss() && ai->IsAlpha() && GeneticsRuntimeManager::exists() &&
+            GeneticsRuntimeManager::IsUsingGenetic(Genetic_Challenger)) {
+            m_alphaPreHit.owner = this;
+            IPreHitModifier* alphaPreHit = &m_alphaPreHit;
+            if (std::find(preHit.begin(), preHit.end(), alphaPreHit) == preHit.end()) preHit.push_back(alphaPreHit);
+        }
         if (std::find(preHit.begin(), preHit.end(), static_cast<IPreHitModifier*>(this)) == preHit.end()) preHit.push_back(this);
     }
     if (GridCellTrackable() && !m_regionBound) {
@@ -1886,6 +1895,7 @@ void EnemyDirector::TriggerBossTimeout() {
         BossEntity* b = _currentActiveBosses[i].get();
         if (!b) continue;
         if (PlayerCharacter::Instance() && b->GetAIDetectionController()) b->GetAIDetectionController()->ForgetAboutCharacter(PlayerCharacter::Instance());
+        SaveManager::Instance().CurrentCoreSaveData.BossesDefeated.TriggerBossTimedOut(b->BossArchetype());
         WorldEvents::BossSurvived.invoke(b);
         if (!ShouldTriggerWinOnTimeout() && b->isActiveAndEnabled()) b->ReduceBossVisibility();
         ClearBossBindings(b);
@@ -1897,6 +1907,7 @@ void EnemyDirector::TriggerBossTimeout() {
     _currentActiveBosses.clear();
     WorldEvents::BossFightEnded.invoke(&_currentFightBosses, BossFight_BossesSurvived, _bossFightIndex);
     _currentFightBosses.clear();
+    SaveManager::Instance().CurrentCodexSaveData.MarkSurvivedARegularBossEncounter();
     if (ShouldTriggerWinOnTimeout()) TryTriggerWin(RunEndReason_WonBySurviving);
 }
 
@@ -1905,6 +1916,8 @@ void EnemyDirector::MarkBossDead(BossEntity* boss) {
     if (BasicEnemyCharacter* e = boss->StatCharacter()) {
         e->OnDeathAnimComplete.add<EnemyDirector, &EnemyDirector::BossDefeatedAnimationFinished>(this);
         m_bossDeathBindings.push_back(Ref<StatCharacter>(e));
+        SaveManager::Instance().CurrentCoreSaveData.BossesDefeated.TriggerBossKilled(boss->BossArchetype(),
+                                                                                    (float)round_half_even(Time::time - BossSpawnedTime));
     }
     for (u32 i = 0; i < _currentActiveBosses.size(); ++i) {
         BossEntity* b = _currentActiveBosses[i].get();
@@ -1914,6 +1927,7 @@ void EnemyDirector::MarkBossDead(BossEntity* boss) {
     _triggerRealBossState = TriggerBoss_BossKilled;
     // PENDING boss music: BossMusicChanger.PlayDeathMusicState
     DestroyBramble();
+    SaveManager::Instance().CurrentCodexSaveData.MarkKilledARegularBossEncounter();
 }
 
 // a dead boss's death animation ended: it leaves the fight; the last one drops the boss fruit and ends the fight
@@ -1970,11 +1984,12 @@ void EnemyDirector::OnBossFightEnded(const std::vector<BossSpawnInfo>* currentFi
 
 // The boss fruit drops near the position (a wider ring if there's no room, the player's spot as a last resort).
 void EnemyDirector::DropBossFruit(const Vec2& position) {
-    // (Genetic 15 never drops the fruit: genetics are not ported)
     if (ForcePreventDroppingBossFruit) {
         CRAB_LOG("EnemyDirector: prevented from dropping the boss fruit\n");
         return;
     }
+    // the Independent genetic: no boss fruit
+    if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Independent)) return;
     Vec2 drop;
     if (!FoodSpawningHelpers::TryCalculateDropPoint(position, Vec2(_bossFruitDropRadius, _bossFruitDropRadius), drop, false) &&
         !FoodSpawningHelpers::TryCalculateDropPoint(position, Vec2(_bossFruitDropRadius * 2.0f, _bossFruitDropRadius * 5.0f), drop, false)) {

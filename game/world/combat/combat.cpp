@@ -7,6 +7,7 @@
 #include "../stats/world_stats.h"
 #include "../time/time_manager.h"
 #include "../../meta/challenges.h"
+#include "../../meta/genetics.h"
 #include "../../../engine/render/renderer2d.h"
 #include "../../../engine/physics2d/physics2d.h"
 #include "../../audio/audio_manager.h"
@@ -35,9 +36,7 @@ static StatCharacter* stat_char(Character* c) {
     return c && c->typeInfo()->isA(&StatCharacter::s_type) ? static_cast<StatCharacter*>(c) : 0;
 }
 
-// GeneticsManager.IsUsingGenetic: run genetics are not ported, every run is a Standard one
-static bool run_uses_genetic(int genetic) { (void)genetic; return false; }
-enum { Genetic_Bullseye = 5 };
+static bool run_uses_genetic(int genetic) { return GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(genetic); }
 
 float AttackCooldownData::NormalizedCooldownTime() const {
     if (IsPaused) return _frozenNormalizedTime;

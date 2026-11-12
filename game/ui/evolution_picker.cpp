@@ -1,3 +1,5 @@
+#include "../save/save_manager.h"
+#include "../meta/runtime_data.h"
 #include "evolution_picker.h"
 #include "../meta/genetics.h"
 #include <algorithm>
@@ -1237,8 +1239,13 @@ bool EvolutionPickerUI::IsAllowingRerolls() const {
     return h && h->IsAllowingRerolls;
 }
 
-// PENDING genetics: a genetic (EGenetic 8) allows skipping level ups
-bool EvolutionPickerUI::ShouldAllowSkipping() const { return false; }
+// the Patient genetic (either of the run's genetics) allows skipping level ups
+bool EvolutionPickerUI::ShouldAllowSkipping() const {
+    if (!GeneticsRuntimeManager::exists()) return false;
+    const RunData& run = RuntimeDataManager::Run();
+    if (run.Genetic_1 == Genetic_Patient) return true;
+    return run.Genetic_2.hasValue && run.Genetic_2.value == Genetic_Patient;
+}
 
 // Odd Mutations: the regular level ups to an odd level offer what they offer, without reroll or upgrade
 bool EvolutionPickerUI::IsOddMutation() const {
@@ -1968,7 +1975,8 @@ void EvolutionPickerUI::ShowSpecializationPicker() {
 }
 
 void EvolutionPickerUI::OnSpecializationChosen(int evolutionAbilityId, int specializationAbilityId) {
-    // C#-ok: Record, SpecializationsPicked, TriggerSpecializationsPicked (analytics; PENDING the specialisations picked save stat)
+    // C#-ok: Record (analytics)
+    SaveManager::Instance().CurrentCoreSaveData.SpecializationsPicked.TriggerSpecializationsPicked(specializationAbilityId);
     CRAB_LOG("[EvolutionPickerUI] Specialization Chosen: %d\n", specializationAbilityId);
     WorldEvents::PlayerChoseSpecializationUI.invoke(evolutionAbilityId, specializationAbilityId);
     ConfirmClosePicker();
@@ -2000,12 +2008,17 @@ void EvolutionPickerUI::SetCurrentAttackOrDashPanelState(int value) {
     set_active(_continueButton, showContinue);
 }
 
-// the unlocked attacks (or ultimates) in the panel's slots (PENDING genetics: one of them shows an invalid first slot)
+// the unlocked attacks (or ultimates) in the panel's slots (the Minimalist genetic's first slot shows as invalid)
 void EvolutionPickerUI::SetupAttackSlots() {
-    // C#-ok: IsUsingGenetic, OnStartHover, OnFinishedHover, _generalEventBinder (PENDING genetics; the PC hover tooltips)
+    // C#-ok: OnStartHover, OnFinishedHover, _generalEventBinder (the PC hover tooltips)
     bool includeUltimateAttackSlots = _currentAttackOrDashPanelState == Panel_ShowUltimateAttack;
     std::vector<UnlockedAttackSlot*>& slots = includeUltimateAttackSlots ? _ultimateSlots : _attackSlots;
     u32 used = 0;
+    if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Minimalist) && !slots.empty() && slots[0]) {
+        slots[0]->SetAsInvalidEvolution();
+        slots[0]->SetShow(true);
+        used = 1;
+    }
     PlayerCharacter* player = _currentAffectedPlayerCharacter.get();
     EvolutionHandler* h = player ? player->evolutionHandler() : 0;
     CharacterAttackManager* am = player ? player->AttackManager() : 0;
@@ -2025,8 +2038,13 @@ void EvolutionPickerUI::SetupAttackSlots() {
 }
 
 void EvolutionPickerUI::SetupDashSlots() {
-    // C#-ok: IsUsingGenetic, OnStartHover, OnFinishedHover, _generalEventBinder, TryGetEvolutionDashAbility (PENDING genetics; the PC hover tooltips; the handler's ability)
+    // C#-ok: OnStartHover, OnFinishedHover, _generalEventBinder, TryGetEvolutionDashAbility (the PC hover tooltips; the handler's ability)
     u32 used = 0;
+    if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Minimalist) && !_dashSlots.empty() && _dashSlots[0]) {
+        _dashSlots[0]->SetAsInvalidEvolution();
+        _dashSlots[0]->SetShow(true);
+        used = 1;
+    }
     PlayerCharacter* player = _currentAffectedPlayerCharacter.get();
     EvolutionHandler* h = player ? player->evolutionHandler() : 0;
     PlayerDashManager* dm = player && player->DashManager() && player->DashManager()->typeInfo()->isA(&PlayerDashManager::s_type)

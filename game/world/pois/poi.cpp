@@ -1,3 +1,4 @@
+#include "../../meta/genetics.h"
 #include "poi.h"
 #include "../world_events.h"
 #include "../stats/world_stats.h"
@@ -237,7 +238,6 @@ void IncreaseStat_PoiChoiceData::AccountForSize(std::vector<StatIncreaseInfo>& s
 }
 
 void IncreaseStat_PoiChoiceData::DoApply() {
-    // C#-ok: IsUsingGenetic (PENDING genetics' Opportunistic: doubles the deltas)
     PlayerStats* entityStats = PlayerStats::Instance();
     std::vector<StatIncreaseInfo> stats(_statsToAffect.begin(), _statsToAffect.end());
     if (_applyMode == ApplyToAll) {
@@ -253,9 +253,16 @@ void IncreaseStat_PoiChoiceData::DoApply() {
         return;
     }
     AccountForSize(stats);
+    // the Opportunistic genetic doubles the deltas
+    bool opportunistic = GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Opportunistic);
     std::string builder;
     for (u32 i = 0; i < stats.size(); ++i) {
-        stats[i].ApplyToStats(entityStats, &builder);
+        StatIncreaseInfo info = stats[i];
+        if (opportunistic) {
+            info.DeltaPercentageValue += info.DeltaPercentageValue;
+            info.DeltaFlatValue += info.DeltaFlatValue;
+        }
+        info.ApplyToStats(entityStats, &builder);
         builder += '\n';
     }
     PlayerCharacter* player = PlayerCharacter::Instance();
@@ -403,7 +410,8 @@ void SpawnCharmedAlly_PoiChoiceData::DoApply() {
     std::vector<std::pair<int, float> > ranks;
     SerializedDict rankWeights;
     rankWeights.load(tm->GetCurrentEnemyRankSpawnWeights());
-    for (u32 i = 0; i < rankWeights.size(); ++i) ranks.push_back(std::make_pair(rankWeights.keys.i32(i), rankWeights.values.f32(i)));
+    for (u32 i = 0; i < rankWeights.size(); ++i)
+        ranks.push_back(std::make_pair(rankWeights.keys.i32(i), rankWeights.values.f32(i) * tm->EnemyRankSpawnWeightScale(rankWeights.keys.i32(i))));
     int rank = pick_from_weights(ranks, rnd);
     // above, below, left or right of the player
     PlayerCharacter* p = PlayerCharacter::Instance();

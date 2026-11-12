@@ -24,9 +24,12 @@ class MMFeedbacks;
 class ShortcutHint;
 class GenericTooltip;
 
+class StubbornMpIcon;
+
 class PoiChoiceCardUI : public Component {
     CRAB_DECLARE_COMPONENT(PoiChoiceCardUI)
 public:
+    StubbornMpIcon* StubbornIcon() const { return _stubbornMpIcon; }
     PoiChoiceCardUI();
     void load(LoadContext& ctx, const Node& d);
     void awake();
@@ -46,6 +49,7 @@ public:
     MMFeedbacks* OnChosenFeedback() const { return _onChosenFeedback; }
     Event1<PoiChoiceCardUI*> OnStartHover, OnFinishedHover, OnClicked;
 private:
+    StubbornMpIcon* _stubbornMpIcon;
     Transform* _dataContainerRoot;
     GameObject* _useableChoiceCardRoot;
     Image* _choiceImage;

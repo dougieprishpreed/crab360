@@ -77,6 +77,8 @@ public:
     MinMaxInt GetCurrentNumEnemiesToSpawnPerRegion() const;
     Node GetCurrentEnemyTypeSpawnWeights() const;           // EEnemyArchetype -> weight
     Node GetCurrentEnemyRankSpawnWeights() const;           // EEnemyRank -> weight
+    // the weight's scale for a rank (the Challenger genetic's alphas; see RecalculateCurrentMoment)
+    float EnemyRankSpawnWeightScale(int rank) const;
     Node GetCurrentFoodRarityDropWeights() const;           // FloatRarityMapping
     MinMaxInt GetCurrentMaxFoodAtOneTimePerSpawner() const;
     MinMaxInt GetCurrentMaxLifetimeFoodPerSpawner() const;

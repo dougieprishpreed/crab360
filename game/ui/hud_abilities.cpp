@@ -1,3 +1,4 @@
+#include "../meta/genetics.h"
 #include "hud_abilities.h"
 #include "evolution_picker.h"
 #include "../helpers/material_helpers.h"
@@ -289,12 +290,13 @@ void HudAbilityManager::OnPlayerSpawned() {
     RefreshAllCurrentEquippedAbilities();
 }
 
-// the ultimate slot shows with an ultimate equipped or offered; the attack slots hide in the challenge without them.
-// PENDING genetics (GeneticsRuntimeManager.IsUsingGenetic(14) shows every attack slot)
+// the ultimate slot shows with an ultimate equipped or offered (always with the Minimalist genetic); the attack slots
+// hide in the challenge without them
 bool HudAbilityManager::ShouldShowSlot(AHudAbilityUI* hudAbility) const {
     bool isAttack = hudAbility->typeInfo()->isA(&HudAttackAbilityUI::s_type);
     if (!isAttack) return true;
     if (ChallengeRuntimeManager::IsInChallenge(Challenge_NoAttackSlots)) return false;
+    if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Minimalist)) return true;
     if (static_cast<HudAttackAbilityUI*>(hudAbility)->AttackSlot() != AttackSlot_Ultimate) return true;
     return hudAbility->IsUsable() || _isShowingUltimate;
 }

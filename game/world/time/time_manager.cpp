@@ -1,3 +1,5 @@
+#include "../../meta/genetics.h"
+#include <map>
 #include "time_manager.h"
 #include "../../tde/tde.h"
 #include "../events/run_events.h"
@@ -15,6 +17,14 @@
 #include <limits.h>
 
 namespace crab {
+
+// the alpha weight's scale of a rank spawn rates override (by its data), kept for the session
+static float& alpha_rank_scale(const void* rates) {
+    static std::map<const void*, float> scales;
+    std::map<const void*, float>::iterator it = scales.find(rates);
+    if (it == scales.end()) it = scales.insert(std::make_pair(rates, 1.0f)).first;
+    return it->second;
+}
 
 CRAB_DEFINE_COMPONENT(TimeManager, Component)
 CRAB_DEFINE_COMPONENT(DayAndNightCycleManager, Component)
@@ -237,7 +247,21 @@ void TimeManager::RecalculateCurrentMoment(int timePassed, bool force) {
             }
         }
     }
-    // PENDING genetics: GeneticsRuntimeManager.IsUsingGenetic(6) scales the alpha rank weight by EnemyAlphasAppearingMultiplier
+    // the Challenger genetic scales the alpha rank's weight by EnemyAlphasAppearingMultiplier.  C#: it multiplies the
+    // spawn rates override's own dictionary (an asset), so the scale compounds at each recalculation for the session
+    if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Challenger)) {
+        Node rates = GetCurrentEnemyRankSpawnWeights();
+        SerializedDict d;
+        d.load(rates);
+        bool hasAlpha = false;
+        for (u32 i = 0; i < d.size(); ++i)
+            if (d.keys.i32(i) == EnemyRank_Alpha) hasAlpha = true;
+        WorldStats* ws = WorldStats::Instance();
+        if (hasAlpha && ws) {
+            float& scale = alpha_rank_scale(rates.ptr());
+            scale *= ws->EnemyAlphasAppearingMultiplier;
+        }
+    }
     static const Key kCurve("_damageTextIntensityModifierCurve");
     Node dti = m_currentSnapshot.get("DamageTextIntensityModifier");
     if (dti.valid() && dti[kCurve].valid()) {
@@ -315,6 +339,11 @@ Node TimeManager::GetCurrentEnemyTypeSpawnWeights() const {
 Node TimeManager::GetCurrentEnemyRankSpawnWeights() const {
     static const Key k("_weightedEnemyRankSpawnRates");
     return m_currentSnapshot.get("EnemyRankSpawnRates")[k];
+}
+
+float TimeManager::EnemyRankSpawnWeightScale(int rank) const {
+    if (rank != EnemyRank_Alpha) return 1.0f;
+    return alpha_rank_scale(GetCurrentEnemyRankSpawnWeights().ptr());
 }
 
 Node TimeManager::GetCurrentFoodRarityDropWeights() const {

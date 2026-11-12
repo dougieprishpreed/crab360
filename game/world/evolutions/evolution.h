@@ -119,8 +119,8 @@ struct EvolutionAbilityIdInformationEntry {
     Node raw;
     // C#: get_MaxNumUpgrades
     int MaxNumUpgrades() const { return isInfinitelyUpgradeable ? 0x7fffff9b : maxNumUpgrades; }
-    // the level the specialisations are offered at and the two of them (-1 / 0 without).  PENDING genetics: one of them
-    // (EGenetic 13) offers them a level earlier
+    // the level the specialisations are offered at and the two of them (-1 / 0 without); the Expert genetic offers them a
+    // level earlier (never before level 1)
     bool TryGetSpecializations(int& level, int& specialization1Out, int& specialization2Out) const;
     // C#: DoesPassConstraints
     bool DoesPassConstraints(EvolutionHandler* evolutionHandler) const;
