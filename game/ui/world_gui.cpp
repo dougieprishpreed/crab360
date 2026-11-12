@@ -5,6 +5,7 @@
 #include "evolution_picker.h"
 #include "hud.h"
 #include "codex_ui.h"
+#include "progress_screen.h"
 #include "tooltips.h"
 #include "../meta/challenges.h"
 #include "../flow/game_flow.h"
@@ -88,7 +89,7 @@ void WorldGuiManager::load(LoadContext& ctx, const Node& d) {
     static const Key kHud("HUD"), kHB("HealthBars"), kHT("_remainingHealthText"), kPB("PlatingBars"), kEB("EvolutionProgressBars"),
         kET("_remainingProgressText"), kEP("EvolutionPickerUI"), kGen("_geneticsManagerUI"), kPoi("PoiChoicePickerUI"),
         kPause("PauseScreen"), kChar("CharacterScreen"), kSet("SettingsScreen"), kCodex("_codexScreen"), kRebind("_rebindingPanel"),
-        kRoot("_uiCanvasRoot"), kDeath("_deathScreenPrefab"), kWin("_winScreenPrefab"), kMut("_mutagenRoot"), kMutN("_mutagenNumber"),
+        kRoot("_uiCanvasRoot"), kDeath("_deathScreenPrefab"), kWin("_winScreenPrefab"), kProgressPrefab("_progressScreenUIPrefab"), kMut("_mutagenRoot"), kMutN("_mutagenNumber"),
         kMin("_minuteText"), kSec("_secondText"), kFps("_fpsCounter"), kMinP("_minPlatingOpacity"), kMaxP("_maxPlating"),
         kTempRes("_temporaryGeneralDamageResistanceVisuals");
     _temporaryGeneralDamageResistanceVisuals = ctx.get<TemporaryDamageResistanceVisual>(d[kTempRes]);
@@ -110,6 +111,7 @@ void WorldGuiManager::load(LoadContext& ctx, const Node& d) {
     _rebindingPanel = ctx.gameObject(d[kRebind]);
     _uiCanvasRoot = ctx.transform(d[kRoot]);
     _deathScreenPrefab = d[kDeath].asRef();
+    _progressScreenUIPrefab = d[kProgressPrefab].asRef();
     _winScreenPrefab = d[kWin].asRef();
     _mutagenRoot = ctx.gameObject(d[kMut]);
     _mutagenNumber = ctx.get<TextMeshProUGUI>(d[kMutN]);
@@ -251,7 +253,33 @@ void WorldGuiManager::SetCodexScreen(bool state) {
 void WorldGuiManager::HideEndResultsScreens() {
     if (EndResultsScreenUI* s = _deathScreen.get()) s->Hide();
     if (EndResultsScreenUI* s = _winScreen.get()) s->Hide();
-    // C#-ok: _progressScreenUI (PENDING the progress screen)
+    if (ProgressScreenUI* p = _progressScreenUI.get()) p->Hide();
+}
+
+// the results give way to the progress screen (made the first time)
+void WorldGuiManager::ShowProgressScreen(const ProgressUnlockedSnapshotComparison& progressSnapshot) {
+    HideEndResultsScreens();
+    if (!_progressScreenUI.valid()) {
+        GameObject* go = _progressScreenUIPrefab.isNull() ? 0 : world().instantiate(_progressScreenUIPrefab, _uiCanvasRoot);
+        _progressScreenUI = go ? go->getComponent<ProgressScreenUI>() : 0;
+    }
+    if (ProgressScreenUI* p = _progressScreenUI.get()) p->Show(progressSnapshot);
+}
+
+bool WorldGuiManager::IsShowingProgressScreen() const {
+    ProgressScreenUI* p = _progressScreenUI.get();
+    return p && p->gameObject()->activeInHierarchy();
+}
+
+// C#-ok: RunIDTracker.MarkRunEnded (analytics)
+void WorldGuiManager::RestartWorld() {
+    RuntimeDataManager* rdm = RuntimeDataManager::instance();
+    if (!rdm) return;
+    rdm->GenerateNewRunSeed();
+    TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
+    WorldEvents::GameplayEnded.invoke();
+    WorldEvents::BeforeLevelRestarted.invoke();
+    GameFlowController::GotoPlayGameScene();       // C#: SceneManager.LoadScene(the active scene)
 }
 
 void WorldGuiManager::ShowDeathScreen() {
@@ -520,10 +548,7 @@ void PauseScreenUI::SaveCurrentCreature() {
 void PauseScreenUI::ConfirmRestart() {
     TryClearSaveScum();
     SaveCurrentCreature();
-    TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
-    WorldEvents::GameplayEnded.invoke();
-    WorldEvents::BeforeLevelRestarted.invoke();
-    GameFlowController::TriggerPlayAgainFlow();
+    if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->RestartWorld();
 }
 
 // the run ends as a win (ERunEndReason.EndedEndless)

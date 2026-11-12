@@ -1,4 +1,5 @@
 #include "game_flow.h"
+#include "../meta/runtime_data.h"
 #include "../save/save_manager.h"
 
 namespace crab {
@@ -50,6 +51,11 @@ void GameFlowController::ProgressWithStartupFlow(bool allowSkippingLoginScreen) 
     (void)allowSkippingLoginScreen;
     if (!LanguageChosen) GotoScene(SCENE_LANGUAGE);
     else GotoMainMenuScene();
+}
+
+void GameFlowController::TriggerPlayAgainFlow() {
+    MainMenuStateOverrideRequest = RuntimeDataManager::Run().Challenge == 0 ? 3 : 1;
+    GotoMainMenuScene();
 }
 
 void GameFlowController::GotoMainMenuScene() { GotoScene(SCENE_MAINMENU); }

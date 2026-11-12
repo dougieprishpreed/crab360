@@ -18,6 +18,8 @@
 #include "../world/mapgen/map_generator.h"
 #include "../world/contextual_death.h"
 #include "../input/game_input.h"
+#include "../input/input_actions.h"
+#include "shortcut_hint.h"
 #include "../../engine/ui/ui_text.h"
 #include "../../engine/anim/animator.h"
 #include <math.h>
@@ -62,7 +64,8 @@ void EndScreenStatInfo::SetValue(const std::string& value, bool isNewBestResult)
 
 // ======================================================================= EndResultsScreenUI
 EndResultsScreenUI::EndResultsScreenUI()
-    : _levelSelector(0), _isDeathScreen(false), _mainContentRoot(0), _consumedByLocHandler(0), _contextualDeathTipText(0), _importantCDTIcon(0), _winInfoLocHandler(0),
+    : _showProgressRunShortcutHint(0), _mainMenuShortcutHint(0), _restartShortcutHint(0), m_continueHeld(0), m_mainMenuHeld(0), m_continuePerformed(false),
+      m_mainMenuPerformed(false), _levelSelector(0), _isDeathScreen(false), _mainContentRoot(0), _consumedByLocHandler(0), _contextualDeathTipText(0), _importantCDTIcon(0), _winInfoLocHandler(0),
       _mostDamagedByPortrait(0), _mostDamagedEnemyPortrait(0), _playerVisualRenderer(0), _challengeNameStatInfo(0), _difficultyStatInfo(0),
       _levelStatInfo(0), _timeStatInfo(0), _mutagenPointsStatInfo(0), _killsStatInfo(0), _overallDamageTakenStatInfo(0), _overallDamageDealtStatInfo(0),
       _poisFoundStatInfo(0), _showProgressButton(0), _mainMenuButton(0), _restartButton(0), _captureGifButton(0), _captureGifSpecificRoot(0),
@@ -135,6 +138,10 @@ void EndResultsScreenUI::load(LoadContext& ctx, const Node& d) {
     _showProgressButton = ctx.get<Button>(d[kProg]);
     _mainMenuButton = ctx.get<Button>(d[kMenu]);
     _restartButton = ctx.get<Button>(d[kRestart]);
+    static const Key kProgHint("_showProgressRunShortcutHint"), kMenuHint("_mainMenuShortcutHint"), kRestartHint("_restartShortcutHint");
+    _showProgressRunShortcutHint = ctx.get<ShortcutHint>(d[kProgHint]);
+    _mainMenuShortcutHint = ctx.get<ShortcutHint>(d[kMenuHint]);
+    _restartShortcutHint = ctx.get<ShortcutHint>(d[kRestartHint]);
     _captureGifButton = ctx.get<Button>(d[kGif]);
     _captureGifSpecificRoot = ctx.gameObject(d[kGifRoot]);
     _endlessButton = ctx.get<Button>(d[kEndless]);
@@ -175,10 +182,12 @@ void EndResultsScreenUI::Show(int winReason) {
     gameObject()->setActive(true);
     if (!_isDeathScreen) SetupWinSpecificInfo(false);
     else SetupDeathSpecificInfo();
-    // no progress to show (PENDING the meta package's unlocks): the main menu and retry buttons
-    ui_show(_showProgressButton, false);
-    ui_show(_mainMenuButton, true);
-    ui_show(_restartButton, true);
+    // progress to show (outside exploration mode): continue to it; otherwise the main menu and retry
+    bool exploration = DifficultiesRuntimeManager::IsInExplorationMode();
+    bool showProgress = _progressionFromRun.HasAnyShowableProgression() && !exploration;
+    ui_show(_showProgressButton, showProgress);
+    ui_show(_mainMenuButton, !showProgress);
+    ui_show(_restartButton, !showProgress);
     if (WorldGuiManager* gui = WorldGuiManager::instance()) {
         if (EvolutionPickerUI* picker = gui->evolutionPickerUI())
             if (picker->IsShowing()) picker->Hide();
@@ -433,21 +442,58 @@ bool EndResultsScreenUI::onMessage(const char* fn, const Node& param) {
     if (!strcmp(fn, "BTN_ReplayButtonClicked")) BTN_ReplayButtonClicked();
     else if (!strcmp(fn, "BTN_EndlessButtonClicked")) BTN_EndlessButtonClicked();
     else if (!strcmp(fn, "BTN_MainMenuButtonClicked")) OnMainMenu();
+    else if (!strcmp(fn, "BTN_ShowProgressButtonClick")) {
+        if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->ShowProgressScreen(_progressionFromRun);
+    }
     else return Component::onMessage(fn, param);
     return true;
 }
 
-// the gamepad shortcuts on the buttons: X retry, B main menu
+// EndScreenShortcuts: Continue (hold X: the progress, else retry) and Main Menu (hold B)
 void EndResultsScreenUI::update() {
     if (!m_shown || Time::frameCount == m_shownFrame) return;
-    if (ui_pad_pressed(PAD_B)) OnMainMenu();
-    else if (ui_pad_pressed(PAD_X)) BTN_ReplayButtonClicked();
+    InputCallbackContext cont = input_hold_context(input().action("EndScreenShortcuts", "Continue"), m_continueHeld, m_continuePerformed);
+    InputCallbackContext menu = input_hold_context(input().action("EndScreenShortcuts", "Main Menu"), m_mainMenuHeld, m_mainMenuPerformed);
+    if (cont.started || cont.performed || cont.canceled) OnContinue(cont);
+    if (menu.started || menu.performed || menu.canceled) OnMainMenuShortcut(menu);
 }
 
+// C#-ok: _finalBossTeaserPanel (the PC demo's teaser)
+void EndResultsScreenUI::OnContinue(const InputCallbackContext& context) {
+    bool progress = _showProgressButton && _showProgressButton->gameObject()->activeInHierarchy();
+    bool restart = _restartButton && _restartButton->gameObject()->activeInHierarchy();
+    if (!progress && !restart) return;
+    ShortcutHint* hint = progress ? _showProgressRunShortcutHint : _restartShortcutHint;
+    if (!hint || !hint->isActiveAndEnabled()) return;
+    if (context.started) hint->ShortcutStarted();
+    if (context.performed) {
+        hint->ShortcutCompleted();
+        if (progress) {
+            if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->ShowProgressScreen(_progressionFromRun);
+        } else {
+            BTN_ReplayButtonClicked();
+        }
+    }
+    if (context.canceled) hint->ShortcutCancelled();
+}
+
+void EndResultsScreenUI::OnMainMenuShortcut(const InputCallbackContext& context) {
+    if (!_mainMenuButton || !_mainMenuButton->isActiveAndEnabled() || !_mainMenuShortcutHint || !_mainMenuShortcutHint->isActiveAndEnabled()) return;
+    if (context.started) _mainMenuShortcutHint->ShortcutStarted();
+    if (context.performed) {
+        _mainMenuShortcutHint->ShortcutCompleted();
+        OnMainMenu();
+    }
+    if (context.canceled) _mainMenuShortcutHint->ShortcutCancelled();
+}
+
+// a death restarts the run; a win goes back for another (the pressure selector, or the challenges)
 void EndResultsScreenUI::BTN_ReplayButtonClicked() {
-    TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
+    if (_isDeathScreen) {
+        if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->RestartWorld();
+        return;
+    }
     WorldEvents::GameplayEnded.invoke();
-    WorldEvents::BeforeLevelRestarted.invoke();
     GameFlowController::TriggerPlayAgainFlow();
 }
 

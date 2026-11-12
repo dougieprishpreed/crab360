@@ -1,32 +1,35 @@
 # Codex my creations (crab360 <GameData> --headless --script tests/scripts/codex_creations.txt)
-# a run with a few evolutions ends in death -> results -> main menu (the run's creature kept) -> Codex -> My stats ->
+# a run with a few evolutions ends in death -> results (hold X) -> progress (hold B) -> main menu (the run's creature kept) -> Codex -> My stats ->
 # My creations: the last run's creature with its evolutions' body parts -> made a favourite -> back to the contents.
-# (the run starts straight from the script, so the menu comes back on its "press any button" screen)
 50 newrun
 120 evolve 130 1 force
 125 evolve 183
 200 shot codex_creations_00_run.png
 210 kill
 480 shot codex_creations_01_results.png
-700 tap B
-900 unlock codex
-910 reenable MainMenuScreen
-960 tap A
-1050 shot codex_creations_02_menu.png
-1060 tap DOWN
-1080 log
-1090 tap A
-1250 tap A
-1310 tap DOWN
-1325 tap DOWN
-1390 shot codex_creations_03_creations.png
-1395 log
-1400 tap RIGHT
-1430 log
-1440 tap A
-1490 shot codex_creations_04_favourite.png
-1495 log
-1500 tap B
-1590 shot codex_creations_05_contents.png
+700 pad X
+726 pad
+850 shot codex_creations_01b_progress.png
+855 log
+870 pad B
+896 pad
+1100 unlock codex
+1110 reenable MainMenuScreen
+1250 shot codex_creations_02_menu.png
+1260 tap DOWN
+1280 log
+1290 tap A
+1450 tap A
+1510 tap DOWN
+1525 tap DOWN
+1590 shot codex_creations_03_creations.png
 1595 log
-1630 quit
+1600 tap RIGHT
+1630 log
+1640 tap A
+1690 shot codex_creations_04_favourite.png
+1695 log
+1700 tap B
+1790 shot codex_creations_05_contents.png
+1795 log
+1830 quit

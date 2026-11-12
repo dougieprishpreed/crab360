@@ -1,6 +1,6 @@
 # ALPHA run loop walkthrough (crab360 <GameData> --headless --script tests/scripts/alpha_run_loop.txt)
-# title -> menu -> settings (volume, language) -> new run -> level up -> evolution picker -> pause/resume
-# -> damage -> death -> results screen -> main menu -> second run.  Screenshots go to the working directory.
+# title -> menu -> settings (volume, language) -> new run (pressure selector) -> level up -> evolution picker (a new attack: continue) -> pause/resume
+# -> damage -> death -> results screen (hold X) -> progress screen (hold B) -> main menu -> second run.  Screenshots go to the working directory.
 60 shot 01_title.png
 70 tap A
 160 shot 02_menu.png
@@ -17,37 +17,46 @@
 330 tap B
 370 tap UP
 390 tap A
-400 log
-520 stick 1 0
-580 stick 0 0
-600 floattext 12
-610 shot 05_gameplay_hud.png
-620 xp 25
-650 shot 06_evolution_picker.png
-660 tap UP
-680 shot 07_picker_second_card.png
-890 tap A
-900 log
-920 shot 08_after_choice.png
-930 tap START
-960 shot 09_pause.png
-970 log
-980 tap B
-1000 log
-1010 shot 10_resumed.png
-1020 tap START
-1040 tap A
-1050 log
-1060 damage 20
-1075 shot 11_damaged.png
-1080 kill
-1350 shot 12_death_results.png
-1355 log
-1360 tap LEFT
-1375 tap A
-1500 shot 13_back_to_menu.png
-1505 log
-1520 tap A
-1700 shot 14_second_run.png
-1705 log
-1710 quit
+480 shot 05_pressure_selector.png
+485 log
+490 newrun
+770 stick 1 0
+830 stick 0 0
+850 floattext 12
+860 shot 05b_gameplay_hud.png
+870 xp 25
+900 shot 06_evolution_picker.png
+910 tap UP
+930 shot 07_picker_second_card.png
+1140 tap A
+1150 log
+1170 shot 08_after_choice.png
+1175 tap A
+1260 tap START
+1290 shot 09_pause.png
+1300 log
+1310 tap B
+1330 log
+1340 shot 10_resumed.png
+1350 tap START
+1370 tap A
+1380 log
+1390 damage 20
+1405 shot 11_damaged.png
+1410 kill
+1680 shot 12_death_results.png
+1685 log
+1690 pad X
+1716 pad
+1860 shot 12b_progress.png
+1865 log
+1870 pad B
+1896 pad
+2040 shot 13_back_to_menu.png
+2045 log
+2060 tap A
+2150 shot 13b_pressure_selector.png
+2160 newrun
+2420 shot 14_second_run.png
+2425 log
+2430 quit

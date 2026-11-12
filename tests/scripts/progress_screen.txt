@@ -1,0 +1,25 @@
+# Progress screen (crab360 <GameData> --headless --script tests/scripts/progress_screen.txt)
+# a won run at pressure 1 -> results -> hold X: the progress screen (codex unlocked, pressure 2 unlocked, the genetics'
+# progress) page by page (hold X) -> the last page's home (hold B): the main menu.
+60 tap A
+150 newrun
+260 win
+520 shot progress_screen_01_results.png
+525 log
+530 pad X
+556 pad
+700 shot progress_screen_02_codex.png
+705 log
+710 pad X
+736 pad
+880 shot progress_screen_03_pressure.png
+885 log
+890 pad X
+916 pad
+1060 shot progress_screen_04_genetics.png
+1065 log
+1070 pad B
+1096 pad
+1240 shot progress_screen_05_main_menu.png
+1245 log
+1280 quit

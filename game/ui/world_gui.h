@@ -19,6 +19,8 @@ class PlayerCharacter;
 class PauseScreenUI;
 class CodexManager;
 class DisplayTooltipOnHover;
+class ProgressScreenUI;
+class ProgressUnlockedSnapshotComparison;
 class EvolutionPickerUI;
 class EndResultsScreenUI;
 class TemporaryDamageResistanceVisual;
@@ -59,6 +61,11 @@ public:
     void SetCodexScreen(bool state);
     bool onMessage(const char* fn, const Node& param);
     void HideEndResultsScreens();
+    // the end screen's progress, one page at a time
+    void ShowProgressScreen(const ProgressUnlockedSnapshotComparison& progressSnapshot);
+    bool IsShowingProgressScreen() const;
+    // a new run of the same kind (a new seed), the gameplay scene loaded again
+    void RestartWorld();
     // IGuiManager
     void ShowDeathScreen();
     void UpdateHealthBar(float currentHealth, float minHealth, float maxHealth, const std::string& playerID);
@@ -92,8 +99,9 @@ private:
     CodexManager* _codexScreen;
     GameObject* _rebindingPanel;
     Transform* _uiCanvasRoot;
-    ObjRef _deathScreenPrefab, _winScreenPrefab;
+    ObjRef _deathScreenPrefab, _winScreenPrefab, _progressScreenUIPrefab;
     Ref<EndResultsScreenUI> _deathScreen, _winScreen;
+    Ref<ProgressScreenUI> _progressScreenUI;
     GameObject* _mutagenRoot;
     TextMeshProUGUI* _mutagenNumber;
     TextMeshProUGUI* _minuteText;

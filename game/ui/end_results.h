@@ -76,6 +76,8 @@ public:
     void BTN_EndlessButtonClicked();
     void OnMainMenu();
 private:
+    void OnContinue(const struct InputCallbackContext& context);
+    void OnMainMenuShortcut(const struct InputCallbackContext& context);
     void FinaliseScreenReady();
     void SetupStats();
     void SetupDeathSpecificInfo();
@@ -118,6 +120,9 @@ private:
     Button* _showProgressButton;
     Button* _mainMenuButton;
     Button* _restartButton;
+    class ShortcutHint *_showProgressRunShortcutHint, *_mainMenuShortcutHint, *_restartShortcutHint;
+    float m_continueHeld, m_mainMenuHeld;
+    bool m_continuePerformed, m_mainMenuPerformed;
     Button* _captureGifButton;
     GameObject* _captureGifSpecificRoot;
     Button* _endlessButton;

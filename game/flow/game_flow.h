@@ -21,7 +21,8 @@ public:
     static void GotoPlayGameScene();
     static void GoToCreditsScene();
     static void StartGame() { GotoPlayGameScene(); }
-    static void TriggerPlayAgainFlow() { GotoPlayGameScene(); }
+    // another run of the same kind: the main menu on the pressure selector (a challenge: the challenges)
+    static void TriggerPlayAgainFlow();
     static void QuitGame();
     static bool IsChangingScenes() { return s_pending >= 0; }
     static int CurrentScene() { return s_current; }
