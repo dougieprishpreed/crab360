@@ -24,6 +24,13 @@ struct Settings {
     static void SetFlashingFeedback(bool value);
     static float AdditionalNightBrightness() { return s_additionalNightBrightness; }
     static void SetAdditionalNightBrightness(float value);
+    static bool PreventCursornisation() { return s_preventCursornisation; }
+    static void SetPreventCursornisation(bool value);
+    // C#: SendingTelemetry (analytics consent; the console has no analytics)
+    static bool SendingTelemetry() { return false; }
+    // the static constructor: the values from the prefs (the save data's settings), each written back and announced
+    static void LoadFromPrefs();
+    static Event1<bool> OnPreventCursornisationChanged;
 
     static Event1<int> OnShimmerAndHallucinogenicIntensityChanged;
     static Event1<bool> OnScreenshakeChanged;
@@ -38,6 +45,7 @@ private:
     static int s_popupTextLevel;
     static bool s_flashingFeedback;
     static float s_additionalNightBrightness;
+    static bool s_preventCursornisation;
 };
 
 } // namespace crab

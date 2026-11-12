@@ -17,6 +17,7 @@
 #include "../meta/progress_comparison.h"
 #include "../core/csharp.h"
 #include <set>
+#include <string.h>
 
 namespace crab {
 
@@ -81,6 +82,23 @@ public:
         return it == Settings.Prefs.end() ? defaultValue : it->second;
     }
     void SetPrefInt(const std::string& key, int value) { Settings.Prefs[key] = value; }
+    bool HasPref(const std::string& key) const { return Settings.Prefs.find(key) != Settings.Prefs.end(); }
+    // C#: BetterPrefs.GetBool / SetBool, GetFloat / SetFloat (a float pref keeps its bits in the int)
+    bool GetPrefBool(const std::string& key, bool defaultValue) const { return GetPrefInt(key, defaultValue ? 1 : 0) != 0; }
+    void SetPrefBool(const std::string& key, bool value) { SetPrefInt(key, value ? 1 : 0); }
+    float GetPrefFloat(const std::string& key, float defaultValue) const {
+        std::map<std::string, int>::const_iterator it = Settings.Prefs.find(key);
+        if (it == Settings.Prefs.end()) return defaultValue;
+        float f;
+        int bits = it->second;
+        memcpy(&f, &bits, 4);
+        return f;
+    }
+    void SetPrefFloat(const std::string& key, float value) {
+        int bits;
+        memcpy(&bits, &value, 4);
+        SetPrefInt(key, bits);
+    }
 
     SettingsSaveData Settings;
     CoreSaveDataSnapshot CurrentCoreSaveData;

@@ -6,6 +6,13 @@
 
 namespace crab {
 
+// UnityEngine.Application.targetFrameRate and QualitySettings.vSyncCount: the main loop caps its rate to the target
+// while vSyncCount is 0 (-1 = unlimited); presentation waits for the display's vertical blank either way
+struct Application {
+    static int targetFrameRate;
+    static int vSyncCount;
+};
+
 struct Time {
     static float deltaTime;          // scaled
     static float unscaledDeltaTime;

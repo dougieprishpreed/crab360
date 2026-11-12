@@ -140,6 +140,14 @@ double platform_time() {
     return (double)(t.tv_sec - g_t0.tv_sec) + (double)(t.tv_nsec - g_t0.tv_nsec) * 1e-9;
 }
 
+void platform_sleep(double seconds) {
+    if (seconds <= 0) return;
+    timespec ts;
+    ts.tv_sec = (time_t)seconds;
+    ts.tv_nsec = (long)((seconds - (double)ts.tv_sec) * 1e9);
+    nanosleep(&ts, 0);
+}
+
 void platform_present() { rhi_vk_present(rhi()); }
 
 const GamepadState& platform_pad(int index) { return g_pads[index & 3]; }

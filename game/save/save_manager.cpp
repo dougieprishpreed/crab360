@@ -1,4 +1,6 @@
 #include "save_manager.h"
+#include "../settings/game_settings.h"
+#include "../settings/fps_manager.h"
 #include "../meta/runtime_data.h"
 #include "../../engine/core/file.h"
 #include "../../engine/audio/audio.h"
@@ -386,6 +388,8 @@ void SaveManager::ApplyVolumes() const {
 
 void SaveManager::ApplySettings() const {
     ApplyVolumes();
+    crab::Settings::LoadFromPrefs();
+    FpsManager::LoadFromPrefs();
     Localization& l = loc();
     if (!Settings.Language.empty() && l.locale() != Settings.Language) {
         bool known = false;

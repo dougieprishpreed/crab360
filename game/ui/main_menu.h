@@ -59,7 +59,6 @@ public:
     void Challenges_TransitionToNextPage();
     void Challenges_TransitionToPreviousPage();
     // the settings panel closed (the selection goes back to its button)
-    void OnSettingsClosed();
     // C#-ok: OnSelectedLocaleChanged, RefreshMainMenuButtons, RefreshPatchNotesUpdate, BTN_OpenPatchNotes,
     // GeneratePatchNotesPreferenceId, BTN_QuitPressed, OnQuitConfirmed, BTN_OpenRoadmapPressed, BTN_OpenSteamPagePressed,
     // BTN_OpenEpicPagePressed, BTN_OpenStovePagePressed, BTN_JoinDiscordPressed, BTN_JoinQQPressed, BTN_ReportFeedbackPressed,

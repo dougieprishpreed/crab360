@@ -1,0 +1,30 @@
+# Settings from the pause screen (crab360 <GameData> --headless --script tests/scripts/settings_in_run.txt)
+# a run -> START (pause) -> Settings: the language can't change in a run (its tooltip says so); the frame rate page;
+# B back to the pause screen (its Settings button selected), B resumes.
+60 tap A
+150 newrun
+450 tap START
+490 tap DOWN
+500 tap DOWN
+510 tap DOWN
+520 log
+530 tap A
+580 shot settings_in_run_01_audio.png
+585 log
+590 tap DOWN
+600 tap DOWN
+610 tap DOWN
+620 tap DOWN
+630 log
+640 tap A
+680 shot settings_in_run_02_language_locked.png
+685 log
+690 tap RB
+730 shot settings_in_run_03_gameplay.png
+735 log
+740 tap B
+780 shot settings_in_run_04_pause.png
+785 log
+790 tap B
+830 log
+840 quit

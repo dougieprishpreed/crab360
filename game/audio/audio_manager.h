@@ -33,6 +33,8 @@ public:
     void MarkEnteredEndScreen();
     void MarkEnteredProgressScreen();
     void OnApplicationFocus(bool hasFocus);
+    // C#: EvolutionPickerRevealVolume (the settings panel's slider)
+    void SetEvolutionPickerRevealVolume(float v) { _userMixEvolutionPickerReveal.set(v); }
     void SetIsEnemyAlphaRtpcOnGameObject(GameObject* go, bool isAlpha) { _enemyAlphaRtpc.set(isAlpha ? 1.0f : 0.0f, go); }
 private:
     typedef const AkStateRef* State;          // AK.Wwise.State field (0 = null)

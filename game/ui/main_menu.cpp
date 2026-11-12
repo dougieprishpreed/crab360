@@ -1,10 +1,11 @@
-// Main menu (level6): MainMenuScreenUI (main_menu.h) and a reduced settings panel (volumes + language).
+// Main menu (level6): MainMenuScreenUI (main_menu.h); the settings panel is settings_panel.h.
 #include "main_menu.h"
 #include "difficulty_selector.h"
 #include "challenges_ui.h"
 #include "codex_ui.h"
 #include "tooltips.h"
 #include "shortcut_hint.h"
+#include "settings_panel.h"
 #include "../flow/game_flow.h"
 #include "../save/save_manager.h"
 #include "../meta/challenges.h"
@@ -16,49 +17,8 @@
 
 namespace crab {
 
-class MainMenuScreenUI;
-
-// World.UI.SettingsPanel (volume sliders + language only)
-class SettingsPanel : public Component {
-    CRAB_DECLARE_COMPONENT(SettingsPanel)
-public:
-    SettingsPanel() : _globalVolumeSlider(0), _sfxVolumeSlider(0), _musicVolumeSlider(0), m_owner(0), m_openFrame(0), m_hooked(false) {}
-    static float* VolumeRef(int i);    // global, sfx, music (0..1) in the save data
-    void load(LoadContext& ctx, const Node& d);
-    void Open(MainMenuScreenUI* owner);
-    void Close();
-    bool IsOpen() const { return gameObject()->activeSelf(); }
-    void update();
-    int updateFlags() const { return WANT_UPDATE; }
-    void onVolumeChanged(float);
-    void onClose() { Close(); }
-    static void ApplyVolumes();
-private:
-    Slider* _globalVolumeSlider;
-    Slider* _sfxVolumeSlider;
-    Slider* _musicVolumeSlider;
-    MainMenuScreenUI* m_owner;
-    u32 m_openFrame;
-    bool m_hooked;
-    SettingsSaveData m_openedWith;
-};
-
-// World.UI.LanguageDropdown: left/right cycles the locale (replaces the TMP_Dropdown popup)
-class LanguageDropdown : public Component, public IUIEventHandler {
-    CRAB_DECLARE_COMPONENT(LanguageDropdown)
-public:
-    void onEnable() { refresh(); }
-    bool uiMove(int dx, int dy);
-    void uiSubmit() { uiMove(1, 0); }
-    void refresh();
-};
-
 CRAB_DEFINE_COMPONENT(MainMenuScreenUI, Component)
-CRAB_DEFINE_COMPONENT(SettingsPanel, Component)
-CRAB_DEFINE_COMPONENT(LanguageDropdown, Component)
 CRAB_REGISTER_SCRIPT(MainMenuScreenUI, "World.UI.MainMenuScreen.MainMenuScreenUI")
-CRAB_REGISTER_SCRIPT(SettingsPanel, "World.UI.SettingsPanel")
-CRAB_REGISTER_SCRIPT(LanguageDropdown, "World.UI.LanguageDropdown")
 
 bool MainMenuScreenUI::ShouldShowWelcomeWaitingScreen = true;
 
@@ -129,15 +89,10 @@ void MainMenuScreenUI::awake() {
     if (_doomsdayClock) _doomsdayClock->gameObject()->setActive(false);
     for (u32 i = 0; i < m_pcOnly.size(); ++i) m_pcOnly[i]->setActive(false);
     GameObject* root = gameObject();
-    ui_set_active(root, "BottomRight", false);
+    // the bottom right keeps Credits (its links, patch notes and version are PC only)
+    ui_set_active(root, "PatchNotesAndVersion", false);
+    ui_set_active(root, "ConferenceMode", false);
     if (_startRunButton) ui_close_gaps(_startRunButton->transform()->parent()->gameObject(), m_column);
-    // the language "dropdown" becomes a left/right selector
-    GameObject* lang = _settingsPanel ? ui_find(_settingsPanel, "DropdownLanguage") : 0;
-    if (lang && !lang->getComponent<Selectable>()) {
-        Selectable* s = lang->addComponent<Selectable>();
-        s->targetGraphic = lang->getComponent<Image>();
-        s->transition = Selectable::T_COLOR;
-    }
     if (!ShouldShowWelcomeWaitingScreen) {
         if (_animator) _animator->play("Ready");
         _isWaitingOnInitialInteraction = false;
@@ -153,7 +108,7 @@ void MainMenuScreenUI::awake() {
     }
     // C#: Awake binds the codex's close request
     if (_codexManager) _codexManager->OnCloseRequested.add<MainMenuScreenUI, &MainMenuScreenUI::TransitionToMainMenu>(this);
-    SettingsPanel::ApplyVolumes();
+    SaveManager::Instance().ApplyVolumes();
 }
 
 // the screen's shortcuts; New Run only while it is playable; the challenges and codex once unlocked (a badge for what is
@@ -249,7 +204,7 @@ void MainMenuScreenUI::BTN_CodexPressed() {
 }
 
 void MainMenuScreenUI::BTN_SettingsPressed() {
-    if (_settingsPanel) _settingsPanel->Open(this);
+    if (_settingsPanel) _settingsPanel->gameObject()->setActive(true);
 }
 
 void MainMenuScreenUI::BTN_CreditsPressed() { GameFlowController::GoToCreditsScene(); }
@@ -350,86 +305,5 @@ void MainMenuScreenUI::Challenges_TransitionToPreviousPage() {
     if (_menuAnimator) _menuAnimator->setBool("Challenges_IsOnPageOne", true);
 }
 
-void MainMenuScreenUI::OnSettingsClosed() {
-    if (_settingsButton) EventSystem::get().setSelectedGameObject(_settingsButton->gameObject());
-}
-
-// ------------------------------------------------------------------ SettingsPanel
-void SettingsPanel::load(LoadContext& ctx, const Node& d) {
-    static const Key kG("_globalVolumeSlider"), kS("_sfxVolumeSlider"), kM("_musicVolumeSlider");
-    _globalVolumeSlider = ctx.get<Slider>(d[kG]);
-    _sfxVolumeSlider = ctx.get<Slider>(d[kS]);
-    _musicVolumeSlider = ctx.get<Slider>(d[kM]);
-    Slider* s[3] = { _globalVolumeSlider, _sfxVolumeSlider, _musicVolumeSlider };
-    for (int i = 0; i < 3; ++i) if (s[i]) s[i]->onValueChanged.addValue(this, &SettingsPanel::onVolumeChanged);
-}
-
-void SettingsPanel::Open(MainMenuScreenUI* owner) {
-    m_owner = owner;
-    m_openFrame = Time::frameCount;
-    GameObject* go = gameObject();
-    if (!m_hooked) { m_hooked = true; ui_on_click(ui_button(ui_find(go, "CloseButton")), this, &SettingsPanel::onClose); }
-    ui_show(go, true);
-    // console subset: audio volumes + language
-    static const char* hidden[] = { "Tabs", "GameplaySettings", "AccessibilitySettings", "WindowModeDropdown", "EvolutionPickerReveal",
-                                    "NavigationButtons", "Tooltips", "InputRebinding", "Template" };
-    for (u32 i = 0; i < CRAB_ARRAY_COUNT(hidden); ++i) ui_set_active(go, hidden[i], false);
-    ui_set_active(go, "AudiovisualSettings", true);
-    Slider* s[3] = { _globalVolumeSlider, _sfxVolumeSlider, _musicVolumeSlider };
-    for (int i = 0; i < 3; ++i) if (s[i]) s[i]->setValue(s[i]->minValue + *VolumeRef(i) * (s[i]->maxValue - s[i]->minValue), false);
-    m_openedWith = SaveManager::Instance().Settings;
-    if (_globalVolumeSlider) EventSystem::get().setSelectedGameObject(_globalVolumeSlider->gameObject());
-    ScreenManagement::SetPausableScreenShown(this, true);    // IPauseOnShowingUIScreen
-}
-
-void SettingsPanel::Close() {
-    ui_show(gameObject(), false);
-    ScreenManagement::SetPausableScreenShown(this, false);
-    // persist the settings when they changed (GameSettings.Settings.Save)
-    SaveManager& save = SaveManager::Instance();
-    save.Settings.Language = loc().locale();
-    const SettingsSaveData& a = save.Settings;
-    const SettingsSaveData& b = m_openedWith;
-    if (a.MasterVolume != b.MasterVolume || a.SfxVolume != b.SfxVolume || a.MusicVolume != b.MusicVolume || a.Language != b.Language)
-        save.SaveSettings();
-    if (m_owner) m_owner->OnSettingsClosed();
-}
-
-void SettingsPanel::update() {
-    if (Time::frameCount != m_openFrame && ui_pad_pressed(PAD_B | PAD_START)) Close();
-}
-
-void SettingsPanel::onVolumeChanged(float) {
-    Slider* s[3] = { _globalVolumeSlider, _sfxVolumeSlider, _musicVolumeSlider };
-    for (int i = 0; i < 3; ++i) if (s[i]) *VolumeRef(i) = clamp01(s[i]->normalizedValue());
-    ApplyVolumes();
-}
-
-float* SettingsPanel::VolumeRef(int i) {
-    SettingsSaveData& st = SaveManager::Instance().Settings;
-    return i == 0 ? &st.MasterVolume : i == 1 ? &st.SfxVolume : &st.MusicVolume;
-}
-
-void SettingsPanel::ApplyVolumes() { SaveManager::Instance().ApplyVolumes(); }
-
-// ------------------------------------------------------------------ LanguageDropdown
-void LanguageDropdown::refresh() {
-    Localization& l = loc();
-    for (u32 i = 0; i < l.localeCount(); ++i)
-        if (l.locale() == l.localeCode(i)) ui_set_text(ui_find(gameObject(), "Label"), l.localeName(i));
-}
-
-bool LanguageDropdown::uiMove(int dx, int dy) {
-    (void)dy;
-    if (!dx) return false;
-    Localization& l = loc();
-    int n = (int)l.localeCount(), cur = 0;
-    if (n <= 0) return true;
-    for (int i = 0; i < n; ++i) if (l.locale() == l.localeCode(i)) cur = i;
-    cur = (cur + (dx > 0 ? 1 : n - 1)) % n;
-    l.setLocale(l.localeCode(cur));
-    refresh();
-    return true;
-}
 
 } // namespace crab

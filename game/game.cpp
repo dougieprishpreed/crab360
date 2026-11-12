@@ -109,6 +109,12 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         }
         g_mainStage = "present";
         platform_present();
+        // Application.targetFrameRate without vSync (fixed-step test runs go flat out)
+        if (frames < 0 && Application::vSyncCount == 0 && Application::targetFrameRate > 0) {
+            double frameTime = 1.0 / (double)Application::targetFrameRate;
+            double wait = (now + frameTime) - platform_time();
+            if (wait > 0.0005) platform_sleep(wait);
+        }
     }
     audio_backend_shutdown();
     audio::shutdown();

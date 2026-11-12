@@ -82,7 +82,7 @@ void AudioManager::start() {
     _userMixGlobal.set(st.MasterVolume);
     _userMixSFX.set(st.SfxVolume);
     _userMixMusic.set(st.MusicVolume);
-    _userMixEvolutionPickerReveal.set(1.0f);     // EvolutionPickerReveal pref (not in the console settings)
+    _userMixEvolutionPickerReveal.set(SaveManager::Instance().GetPrefFloat("EvolutionPickerReveal", 1.0f));
     WorldEvents::GameplayEnded.add<AudioManager, &AudioManager::OnGameplayEnded>(this);
     WorldEvents::BeforeMapSetupStarted.add<AudioManager, &AudioManager::ResetGameplayMusic>(this);
     WorldEvents::PlayerLost.add<AudioManager, &AudioManager::OnPlayerDied>(this);

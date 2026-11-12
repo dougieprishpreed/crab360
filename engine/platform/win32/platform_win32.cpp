@@ -217,6 +217,10 @@ double platform_time() {
     return (double)(now.QuadPart - g_t0.QuadPart) / (double)g_freq.QuadPart;
 }
 
+void platform_sleep(double seconds) {
+    if (seconds > 0) Sleep((DWORD)(seconds * 1000.0));
+}
+
 void platform_present() {
     if (!g_nullRhi) rhi_vk_present(rhi());
 }

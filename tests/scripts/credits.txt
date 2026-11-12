@@ -1,0 +1,26 @@
+# Credits (crab360 <GameData> --headless --script tests/scripts/credits.txt)
+# main menu -> Credits (bottom right): the credits scroll by themselves, faster while RT is held, held still with A;
+# B goes back to the main menu.
+60 tap A
+160 log
+170 tap DOWN
+180 tap DOWN
+190 tap DOWN
+200 tap RIGHT
+210 log
+220 tap A
+420 shot credits_01_start.png
+425 log
+600 shot credits_02_scrolling.png
+605 log
+610 trigger 1 1
+800 trigger 1 0
+805 shot credits_03_boosted.png
+810 log
+820 pad A
+900 pad
+905 log
+910 tap B
+1100 shot credits_04_menu.png
+1105 log
+1120 quit

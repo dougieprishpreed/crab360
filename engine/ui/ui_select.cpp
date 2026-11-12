@@ -210,6 +210,7 @@ static Vec2 rect_center(Selectable* s) {
 
 static bool navigable(Selectable* s, bool forceAuto) {
     if (!s->isActiveAndEnabled() || !(s->isInteractable() || s->pointerNavigable)) return false;
+    if (!EventSystem::get().inModalScope(s)) return false;
     if (s->navigation.mode == Navigation::NONE && !forceAuto) return false;
     // must be visible on screen for screen-space canvases
     Canvas* c = s->gameObject()->getComponentInParent<Canvas>();
@@ -366,10 +367,11 @@ bool Slider::onMove(int dx, int dy) {
     return true;
 }
 
+// Slider / Scrollbar UpdateVisuals: anchors from zero to one, the axis ones from the value
 static void set_axis_anchors(RectTransform* r, int axis, float mn, float mx) {
     if (!r) return;
-    if (axis == 0) { r->anchorMin.x = mn; r->anchorMax.x = mx; }
-    else { r->anchorMin.y = mn; r->anchorMax.y = mx; }
+    if (axis == 0) { r->anchorMin = Vec2(mn, 0); r->anchorMax = Vec2(mx, 1); }
+    else { r->anchorMin = Vec2(0, mn); r->anchorMax = Vec2(1, mx); }
 }
 
 void Slider::lateUpdate() {
@@ -507,6 +509,31 @@ EventSystem::EventSystem()
     : inputEnabled(true), padOverride(0), forceAutoNavigation(true), autoSelect(true), injectMoveX(0), injectMoveY(0), injectSubmit(false),
       injectCancel(false), suppressSubmit(false), m_repeatTimer(0), m_lastDir(-1), m_prevButtons(0) {}
 
+void EventSystem::pushModalRoot(Transform* root) {
+    if (!root) return;
+    popModalRoot(root);
+    m_modalRoots.push_back(Ref<Transform>(root));
+}
+
+void EventSystem::popModalRoot(Transform* root) {
+    for (u32 i = 0; i < m_modalRoots.size();) {
+        if (!m_modalRoots[i].valid() || m_modalRoots[i].get() == root) m_modalRoots.erase(m_modalRoots.begin() + i);
+        else ++i;
+    }
+}
+
+Transform* EventSystem::modalRoot() const {
+    for (int i = (int)m_modalRoots.size() - 1; i >= 0; --i)
+        if (Transform* t = m_modalRoots[i].get())
+            if (t->gameObject()->activeInHierarchy()) return t;
+    return 0;
+}
+
+bool EventSystem::inModalScope(const Selectable* s) const {
+    Transform* root = modalRoot();
+    return !root || s->transform() == root || s->transform()->isChildOf(root);
+}
+
 void EventSystem::registerSelectable(Selectable* s) {
     for (u32 i = 0; i < m_all.size(); ++i)
         if (m_all[i] == s) return;
@@ -518,19 +545,42 @@ void EventSystem::unregisterSelectable(Selectable* s) {
         if (m_all[i] == s) { m_all.erase(m_all.begin() + i); return; }
 }
 
+// the pointer moving from one object to another (EventSystems' HandlePointerExitAndEnter): exits from the old object
+// up to the first ancestor the two share, enters from the new one up to it
+static void pointer_exit_and_enter(GameObject* oldGo, GameObject* newGo) {
+    Transform* common = 0;
+    if (oldGo && newGo) {
+        for (Transform* a = oldGo->transform(); a && !common; a = a->parent())
+            for (Transform* b = newGo->transform(); b; b = b->parent())
+                if (a == b) { common = a; break; }
+    }
+    if (oldGo) {
+        std::vector<Ref<GameObject> > exits;
+        for (Transform* t = oldGo->transform(); t && t != common; t = t->parent()) exits.push_back(t->gameObject());
+        for (u32 i = 0; i < exits.size(); ++i) if (exits[i].valid()) ui_dispatch(exits[i].get(), UIEV_EXIT);
+    }
+    if (newGo) {
+        std::vector<Ref<GameObject> > enters;
+        for (Transform* t = newGo->transform(); t && t != common; t = t->parent()) enters.push_back(t->gameObject());
+        for (u32 i = 0; i < enters.size(); ++i) if (enters[i].valid()) ui_dispatch(enters[i].get(), UIEV_ENTER);
+    }
+}
+
 void EventSystem::setSelected(Selectable* s) {
     Selectable* old = m_selected.get();
     if (old == s) return;
     m_selected = s;
+    Ref<GameObject> oldGo = old ? old->gameObject() : 0;
     if (old) {
         old->onDeselect();
         ui_dispatch(old->gameObject(), UIEV_DESELECT);
-        ui_dispatch(old->gameObject(), UIEV_EXIT);
     }
     if (s) {
         s->onSelect();
         ui_dispatch(s->gameObject(), UIEV_SELECT);
-        ui_dispatch(s->gameObject(), UIEV_ENTER);
+    }
+    pointer_exit_and_enter(oldGo.get(), s && m_selected.get() == s ? s->gameObject() : 0);
+    if (s && m_selected.get() == s) {
         // keep it visible inside scroll views
         for (Transform* t = s->transform()->parent(); t; t = t->parent()) {
             ScrollRect* sr = t->gameObject()->getComponent<ScrollRect>();

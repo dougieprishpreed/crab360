@@ -245,7 +245,14 @@ public:
     void unregisterSelectable(Selectable* s);
     const std::vector<Selectable*>& selectables() const { return m_all; }
     void pickDefault();
+    // a screen covering the others (a panel over a menu: the game's raycast blockers stop the pointer reaching what is
+    // behind): while one is pushed only selectables below the latest one are navigable or picked by default
+    void pushModalRoot(Transform* root);
+    void popModalRoot(Transform* root);
+    Transform* modalRoot() const;
+    bool inModalScope(const Selectable* s) const;
 private:
+    std::vector<Ref<Transform> > m_modalRoots;
     EventSystem();
     void move(int dx, int dy);
     void submit();

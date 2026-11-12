@@ -100,6 +100,8 @@ protected:
 class MMF_Player;
 // MMF_FlickerOnDamage.HiddenTintColour (null: DEFAULT_HIDDEN_TINT_COLOUR) and ResetColour, on the player's flicker
 // feedback; false without one
+// MMF_FlickerOnDamage.FeedbackTypeAuthorized (the flashing feedback setting)
+void mmf_flicker_set_authorized(bool authorized);
 bool mmf_flicker_set_hidden_tint(MMF_Player* player, const Color* colour);
 
 class MMF_Player : public MMFeedbacks {

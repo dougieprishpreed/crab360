@@ -3,6 +3,8 @@
 
 namespace crab {
 
+int Application::targetFrameRate = -1;
+int Application::vSyncCount = 0;
 float Time::deltaTime = 0;
 float Time::unscaledDeltaTime = 0;
 float Time::time = 0;

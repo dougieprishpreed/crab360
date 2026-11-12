@@ -33,6 +33,7 @@ bool platform_init(const PlatformConfig& cfg);
 void platform_shutdown();
 bool platform_pump();                       // process events; false = quit requested
 double platform_time();                     // seconds
+void platform_sleep(double seconds);        // the calling thread gives up the CPU for about this long
 void platform_present();
 const GamepadState& platform_pad(int index);
 void platform_set_vibration(int index, float low, float high);

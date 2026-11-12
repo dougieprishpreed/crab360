@@ -1,0 +1,52 @@
+# Settings panel (crab360 <GameData> --headless --script tests/scripts/settings_panel.txt)
+# main menu -> Settings: the audio page (a volume lowered), the language dropdown open (English kept); RB the gameplay page (the frame
+# rate dropdown open, 30 picked); RB the accessibility page (the hallucinogenic intensity dropdown open, Low picked);
+# LB back; B closes (the selection back on the Settings button).
+60 tap A
+160 tap DOWN
+175 tap A
+230 shot settings_panel_01_audio.png
+235 log
+240 tap LEFT
+260 log
+270 tap DOWN
+280 tap DOWN
+290 tap DOWN
+300 tap DOWN
+310 log
+320 tap A
+360 shot settings_panel_02_language_open.png
+365 log
+370 tap A
+400 log
+410 tap RB
+450 shot settings_panel_03_gameplay.png
+455 log
+460 tap A
+500 shot settings_panel_04_fps_open.png
+505 log
+510 tap UP
+525 tap A
+560 shot settings_panel_05_fps_30.png
+565 log
+570 tap RB
+610 shot settings_panel_06_accessibility.png
+615 log
+620 tap DOWN
+630 tap DOWN
+640 tap DOWN
+650 log
+660 tap A
+700 shot settings_panel_07_hallucinogenic_open.png
+705 log
+710 tap UP
+725 tap A
+760 shot settings_panel_08_low.png
+765 log
+770 tap LB
+800 shot settings_panel_09_back_gameplay.png
+805 log
+810 tap B
+850 shot settings_panel_10_closed.png
+855 log
+870 quit

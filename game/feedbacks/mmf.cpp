@@ -314,8 +314,11 @@ public:
         for (u32 i = 0; i < steps.size(); ++i) frames += steps[i].frames;
         return frames * 0.1f;
     }
+    // C#: FeedbackTypeAuthorized (static: the flashing feedback setting)
+    static bool FeedbackTypeAuthorized;
     // C#: Flicker (the coroutine)
     void customPlay(const Vec3&, float) {
+        if (!FeedbackTypeAuthorized) return;
         stepIndex = 0;
         timeLeft = steps.empty() ? 0 : steps[0].frames * 0.1f;
         if (!steps.empty()) tintAll(steps[0].c);
@@ -339,6 +342,9 @@ public:
     void customStop() { ResetColour(); }
 };
 CRAB_REGISTER_MMF(MMF_FlickerOnDamage, "MMF_FlickerOnDamage")
+bool MMF_FlickerOnDamage::FeedbackTypeAuthorized = true;
+
+void mmf_flicker_set_authorized(bool authorized) { MMF_FlickerOnDamage::FeedbackTypeAuthorized = authorized; }
 
 bool mmf_flicker_set_hidden_tint(MMF_Player* player, const Color* colour) {
     MMF_FlickerOnDamage* f = player ? player->GetFeedbackOfType<MMF_FlickerOnDamage>() : 0;
