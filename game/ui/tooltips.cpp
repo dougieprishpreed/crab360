@@ -22,6 +22,10 @@ CRAB_REGISTER_SCRIPT(CharmChanceTooltip, "World.UI.CharmChanceTooltip")
 CRAB_REGISTER_SCRIPT(AbilityTooltipController, "World.UI.EvolutionPicker.AbilityTooltipController")
 CRAB_DEFINE_COMPONENT(InfoIconUI, Component)
 CRAB_REGISTER_SCRIPT(InfoIconUI, "World.UI.InfoIconUI")
+CRAB_DEFINE_COMPONENT(DisplayTooltipOnHover, Component)
+CRAB_REGISTER_SCRIPT(DisplayTooltipOnHover, "World.UI.DisplayTooltipOnHover")
+CRAB_DEFINE_COMPONENT(ReactToHoverUI, Component)
+CRAB_REGISTER_SCRIPT(ReactToHoverUI, "World.UI.ReactToHoverUI")
 CRAB_DEFINE_COMPONENT(TooltipManager, Component)
 CRAB_REGISTER_SCRIPT(TooltipManager, "World.UI.TooltipManager")
 
@@ -79,6 +83,60 @@ void InfoIconUI::ShowInfoTooltip() {
 void InfoIconUI::HideInfoTooltip() {
     ChangeInfoIcon(HoverStatus_Normal);
     if (_tooltip) _tooltip->Hide();
+}
+
+// ======================================================================= DisplayTooltipOnHover
+void DisplayTooltipOnHover::load(LoadContext& ctx, const Node& d) {
+    static const Key kTooltip("_tooltip"), kTitle("_titleLocKey"), kDesc("_descriptionLocKey"), kTarget("_targetRect"), kPos("_tooltipPosition"),
+        kPad("_padding"), kParent("_parent");
+    _tooltip = ctx.get<GenericTooltip>(d[kTooltip]);
+    _titleLocKey.load(d[kTitle]);
+    _descriptionLocKey.load(d[kDesc]);
+    _targetRect = ctx.get<RectTransform>(d[kTarget]);
+    _tooltipPosition = d[kPos].asInt();
+    _padding = d[kPad].asVec2();
+    _parent = ctx.get<Transform>(d[kParent]);
+}
+
+void DisplayTooltipOnHover::awake() {
+    _isRented = _tooltip == 0;
+    if (!_targetRect && transform()->isRectTransform()) _targetRect = static_cast<RectTransform*>(transform());
+}
+
+void DisplayTooltipOnHover::onDisable() {
+    if (!_tooltip) return;
+    if (!_isRented || !TooltipManager::exists()) _tooltip->Hide();
+    else TooltipManager::instance()->ReturnTooltip(_tooltip);
+}
+
+void DisplayTooltipOnHover::OnPointerEnter() {
+    if (_isRented && TooltipManager::exists() && !_tooltip) _tooltip = TooltipManager::instance()->RentGenericTooltip(_parent ? _parent : transform());
+    if (!_tooltip) return;
+    _tooltip->Show(&_titleLocKey, &_descriptionLocKey);
+    if (TooltipManager* manager = TooltipManager::instance()) manager->SetTooltipAtBestPosition(_tooltip, _targetRect, _tooltipPosition, _padding);
+}
+
+void DisplayTooltipOnHover::OnPointerExit() {
+    if (_tooltip) _tooltip->Hide();
+}
+
+// ======================================================================= ReactToHoverUI
+void ReactToHoverUI::load(LoadContext& ctx, const Node& d) {
+    static const Key kStart("_onHoverStarted"), kStartSfx("_onHoverStartedSfx"), kEnd("_onHoverEnded"), kEndSfx("_onHoverEndedSfx");
+    _onHoverStarted.load(ctx, d[kStart]);
+    _onHoverStartedSfx.load(d[kStartSfx]);
+    _onHoverEnded.load(ctx, d[kEnd]);
+    _onHoverEndedSfx.load(d[kEndSfx]);
+}
+
+void ReactToHoverUI::OnPointerEnter() {
+    if (_onHoverStartedSfx.valid()) _onHoverStartedSfx.post(gameObject());
+    _onHoverStarted.invoke();
+}
+
+void ReactToHoverUI::OnPointerExit() {
+    if (_onHoverEndedSfx.valid()) _onHoverEndedSfx.post(gameObject());
+    _onHoverEnded.invoke();
 }
 
 // ======================================================================= TooltipManager

@@ -213,6 +213,8 @@ public:
     void load(LoadContext& ctx, const Node& d);
     // C#: GenerateBestEndlessTimeLocKey (the localized string with its ExtinctionLevel and MinsIntoRun variables set)
     std::string GenerateBestEndlessTimeText(int extinctionLevel, int minsIntoRun) const;
+    // its format (ExtinctionLevel, MinsIntoRun variables)
+    const LocalizedStringRef& BestEndlessTimeLocKey() const { return _bestEndlessTimeLocKey; }
     // the highest beaten pressure's next one (pressure 1 before any win)
     int HighestUnlockedRegularDifficulty() const;
     NullableInt HighestBeatenDifficulty() const;

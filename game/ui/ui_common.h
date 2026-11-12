@@ -31,6 +31,8 @@ template <class T> void ui_on_click(Button* b, T* obj, void (T::*fn)()) { if (b)
 Button* ui_button(GameObject* go);
 // True on the frame a gamepad button went down (any of mask), read from the active input pad
 bool ui_pad_pressed(u32 mask);
+// a trigger pulled past half this frame (LT: 0, RT: 1): the UI's LeftTrigger / RightTrigger actions
+bool ui_trigger_pressed(int trigger);
 // a trigger pulled past halfway this frame (left or right)
 bool ui_trigger_pressed(bool left);
 // Buttons at fixed positions in a column: moves the active RectTransform children of 'column' into the top

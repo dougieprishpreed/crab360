@@ -1,4 +1,5 @@
 #include "rewards.h"
+#include "../meta/cosmetics.h"
 #include "../meta/achievements.h"
 #include "../meta/genetics.h"
 #include "../meta/evolution_runtime.h"
@@ -20,26 +21,45 @@ CRAB_DEFINE_COMPONENT(AchievementToast, Component)
 CRAB_REGISTER_SCRIPT(AchievementToast, "World.UI.Rewards.AchievementToast")
 
 // ======================================================================= UnlockableReward
+// a reward's int field (a made one's ids: CosmeticReward(cosmetic, evolution), the others' one id)
+static int reward_int(const ManagedRef& reward, const char* field) {
+    if (!reward.synthetic) return reward.data[Key(field)].asInt();
+    return !strcmp(reward.cls, "CosmeticReward") && !strcmp(field, "_evolutionAbilityId") ? reward.ids[1] : reward.ids[0];
+}
+
+// C#: CosmeticReward's cosmetic data and its linked evolution
+static const CosmeticDataLinkedEvolution* cosmetic_reward_link(const ManagedRef& reward, const CosmeticData** cosmeticData) {
+    CosmeticsRuntimeManager* crm = CosmeticsRuntimeManager::instance();
+    const CosmeticData* data = crm ? crm->GetCosmeticDataMappings().GetCosmeticData(reward_int(reward, "_cosmetic")) : 0;
+    if (cosmeticData) *cosmeticData = data;
+    const CosmeticDataLinkedEvolution* link = 0;
+    if (data) data->TryGetLinkedEvolutionData(reward_int(reward, "_evolutionAbilityId"), link);
+    return link;
+}
+
 Sprite* UnlockableReward::RewardImage(const ManagedRef& reward) {
-    static const Key kEvo("_evolutionAbilityId"), kSpec("_specializationAbilityId"), kGenetic("_genetic"), kSprite("_sprite");
+    static const Key kSprite("_sprite");
     const char* c = reward.cls;
     if (!strcmp(c, "EvolutionReward")) {
         EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
-        const EvolutionAbilityIdInformationEntry* e = data ? data->TryGetEvolutionDataEntry(reward.data[kEvo].asInt()) : 0;
+        const EvolutionAbilityIdInformationEntry* e = data ? data->TryGetEvolutionDataEntry(reward_int(reward, "_evolutionAbilityId")) : 0;
         return e ? assets().load<Sprite>(e->icon) : 0;
     }
     if (!strcmp(c, "SpecialisationReward")) {
         SpecializationAbilitiesData* data = SpecializationAbilitiesData::Instance();
-        const SpecializationAbilityIdInformationEntry* e = data ? data->TryGetSpecializationDataEntry(reward.data[kSpec].asInt()) : 0;
+        const SpecializationAbilityIdInformationEntry* e = data ? data->TryGetSpecializationDataEntry(reward_int(reward, "_specializationAbilityId")) : 0;
         return e ? assets().load<Sprite>(e->icon) : 0;
     }
     if (!strcmp(c, "GeneticReward")) {
         GeneticsRuntimeManager* g = GeneticsRuntimeManager::instance();
-        GeneticUnlockableInfoEntry* e = g ? g->GetData(reward.data[kGenetic].asInt()) : 0;
+        GeneticUnlockableInfoEntry* e = g ? g->GetData(reward_int(reward, "_genetic")) : 0;
         return e ? assets().load<Sprite>(e->_icon) : 0;
     }
     if (!strcmp(c, "BigFeatureModeReward")) return assets().load<Sprite>(reward.data[kSprite].asRef());
-    // PENDING cosmetics: CosmeticReward's image (CosmeticsRuntimeManager's linked evolution icon)
+    if (!strcmp(c, "CosmeticReward")) {
+        const CosmeticDataLinkedEvolution* link = cosmetic_reward_link(reward, 0);
+        return link ? assets().load<Sprite>(link->_icon) : 0;
+    }
     return 0;
 }
 
@@ -51,7 +71,7 @@ void UnlockableReward::PopulateTooltip(const ManagedRef& reward, GenericTooltip*
     const char* c = reward.cls;
     EvolutionRuntimeManager* erm = EvolutionRuntimeManager::instance();
     if (!strcmp(c, "EvolutionReward")) {
-        int id = reward.data[kEvo].asInt();
+        int id = reward_int(reward, "_evolutionAbilityId");
         EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
         const EvolutionAbilityIdInformationEntry* e = data ? data->TryGetEvolutionDataEntry(id) : 0;
         if (!e) return;
@@ -68,7 +88,7 @@ void UnlockableReward::PopulateTooltip(const ManagedRef& reward, GenericTooltip*
         return;
     }
     if (!strcmp(c, "SpecialisationReward")) {
-        int id = reward.data[kSpec].asInt();
+        int id = reward_int(reward, "_specializationAbilityId");
         SpecializationAbilitiesData* data = SpecializationAbilitiesData::Instance();
         const SpecializationAbilityIdInformationEntry* e = data ? data->TryGetSpecializationDataEntry(id) : 0;
         if (!e) return;
@@ -87,7 +107,7 @@ void UnlockableReward::PopulateTooltip(const ManagedRef& reward, GenericTooltip*
     }
     if (!strcmp(c, "GeneticReward")) {
         GeneticsRuntimeManager* g = GeneticsRuntimeManager::instance();
-        GeneticUnlockableInfoEntry* e = g ? g->GetData(reward.data[kGenetic].asInt()) : 0;
+        GeneticUnlockableInfoEntry* e = g ? g->GetData(reward_int(reward, "_genetic")) : 0;
         if (!e) return;
         if (isAMystery) tooltip->Show(&g->NewGeneticRewardTitle(), &e->_titleLocKey);
         else tooltip->Show(&e->_titleLocKey, &e->_descriptionLocKey);
@@ -100,7 +120,14 @@ void UnlockableReward::PopulateTooltip(const ManagedRef& reward, GenericTooltip*
         tooltip->Show(&title, &desc);
         return;
     }
-    // PENDING cosmetics: CosmeticReward's tooltip (CosmeticsRuntimeManager's cosmetic data)
+    if (!strcmp(c, "CosmeticReward")) {
+        const CosmeticData* data = 0;
+        const CosmeticDataLinkedEvolution* link = cosmetic_reward_link(reward, &data);
+        CosmeticsRuntimeManager* crm = CosmeticsRuntimeManager::instance();
+        if (!link || !data || !crm) return;
+        if (isAMystery) tooltip->Show(&crm->NewCosmeticRewardTitle(), &link->_titleLocKey);
+        else tooltip->Show(&link->_titleLocKey, &data->_descriptionLocKey);
+    }
 }
 
 int UnlockableReward::Category(const ManagedRef& reward) {

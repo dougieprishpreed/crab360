@@ -799,6 +799,18 @@ void Animator::step(float dt) {
     m_inUpdate = false;
 }
 
+// Animator.WriteDefaultValues: every bound property back to its default
+void Animator::writeDefaultValues() {
+    if (!m_bound) return;
+    for (u32 i = 0; i < m_props.size(); ++i) {
+        Prop* p = m_props[i];
+        p->touched = false;
+        for (int k = 0; k < 4; ++k) p->val[k] = p->def[k];
+        p->refVal = p->defRef;
+    }
+    applyProps(true);
+}
+
 void Animator::evaluate() {
     for (u32 i = 0; i < m_props.size(); ++i) {
         Prop* p = m_props[i];
@@ -887,7 +899,11 @@ void Animator::evaluate() {
             }
         }
     }
-    // apply
+    applyProps(writeDefaults);
+}
+
+// the evaluated values onto the hierarchy (the untouched ones' defaults when the state writes defaults)
+void Animator::applyProps(bool writeDefaults) {
     for (u32 i = 0; i < m_props.size(); ++i) {
         Prop* p = m_props[i];
         if (!p->touched && (!writeDefaults || !p->hasDefault)) continue;

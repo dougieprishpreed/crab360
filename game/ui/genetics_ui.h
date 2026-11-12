@@ -70,9 +70,9 @@ public:
     bool IsUnlocked() const { return _isUnlocked; }
     bool IsHiddenInCurrentBuild() const { return _isHiddenInCurrentBuild; }
     bool IsBlocked() const { return _isBlocked; }
-    void SetGenetic(int genetic);
+    virtual void SetGenetic(int genetic);
     void Hide();
-    void OnPointerClick();
+    virtual void OnPointerClick();
     void OnPointerEnter();
     void OnPointerExit();
     void HighestDifficultyBeatenHoverStarted();
@@ -80,7 +80,7 @@ public:
     void SetDarwinChoiceHighlight(bool isSelected);
     Event1<SelectableGeneticBoxUI*> OnClicked, OnHoverStarted, OnHoverFinished;
     Image* DarwinChoiceHighlightImage() const { return _darwinChoiceHighlightImage; }
-private:
+protected:
     void RefreshHiddenAndLockedStates();
     Button* _geneticButton;
     Image *_geneticImage, *_lockedImage, *_blockedImage, *_hiddenInCurrentBuildImage;

@@ -1,0 +1,53 @@
+# Codex (crab360 <GameData> --headless --script tests/scripts/codex_screen.txt)
+# codex unlocked, a few genetics and achievements unlocked -> main menu -> Codex -> the contents (sections hovered) ->
+# Genetics (a genetic hovered, one clicked) -> Achievements (RB): the categories, a category's list, an entry ->
+# home (B) back to the categories -> home to the contents -> home closes the codex.
+50 unlock codex
+51 unlock genetic 2
+52 unlock genetic 3
+53 unlock achievement 1
+54 unlock achievement 320
+60 reenable MainMenuScreen
+70 tap A
+160 tap DOWN
+200 log
+210 shot codex_screen_01_menu.png
+220 tap A
+400 shot codex_screen_02_contents.png
+405 log
+410 tap DOWN
+425 tap DOWN
+440 tap DOWN
+470 shot codex_screen_03_contents_genetics.png
+475 log
+480 tap A
+580 shot codex_screen_04_genetics.png
+585 log
+590 tap RIGHT
+620 shot codex_screen_05_genetic_hovered.png
+625 log
+630 tap A
+680 shot codex_screen_06_genetic_clicked.png
+685 log
+690 tap RB
+780 shot codex_screen_07_achievements.png
+785 log
+790 tap DOWN
+820 shot codex_screen_08_category_hovered.png
+825 log
+830 tap A
+900 shot codex_screen_09_category_list.png
+905 log
+910 tap DOWN
+940 shot codex_screen_10_entry.png
+945 log
+950 tap B
+1020 shot codex_screen_11_categories_again.png
+1025 log
+1030 tap B
+1110 shot codex_screen_12_contents_again.png
+1115 log
+1120 tap B
+1220 shot codex_screen_13_closed.png
+1225 log
+1260 quit

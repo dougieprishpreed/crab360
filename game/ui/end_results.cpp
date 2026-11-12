@@ -155,14 +155,16 @@ void EndResultsScreenUI::Hide() {
 
 // the screen comes up over the run: what the run changed in the save (then saved), the stats, the death or win details,
 // the buttons the run allows.  C#-ok: the final boss teaser, the Steam GIF capture and QR codes (PENDING the progress
-// screen; PC only), PlayerCharacter.DisablePlayerOnEndScreen, EvolutionHandler.RecordCurrentCreatureInSaveData (PENDING
-// the codex's creations)
+// screen; PC only), PlayerCharacter.DisablePlayerOnEndScreen
 void EndResultsScreenUI::Show(int winReason) {
     m_winReason = winReason;
     _highestDamageInstigator = GetHighestDamageInstigator(_highestDamageReceived);
     SaveManager& save = SaveManager::Instance();
     CoreSaveDataSnapshot baseSnapshot = save.LastKnownCoreSavedData;
     _progressionFromRun = save.GenerateProgressionSnapshot(baseSnapshot);
+    // the run's creature kept for the codex's last runs
+    if (PlayerCharacter::IsSpawned())
+        if (EvolutionHandler* eh = PlayerCharacter::Instance()->evolutionHandler()) eh->RecordCurrentCreatureInSaveData();
     save.MarkReachedNewSplicingOpportunity();
     save.Save();
     ui_show(_captureGifSpecificRoot, false);

@@ -222,12 +222,12 @@ static bool picker_shows_next_level(bool isHidingDeltas) {
            !isHidingDeltas;
 }
 
-static int ability_level(EvolutionHandler* evolutionHandler, int evolutionAbilityId) {
+static int ability_level(IEvolutionHandler* evolutionHandler, int evolutionAbilityId) {
     return evolutionHandler ? evolutionHandler->GetCurrentEvolutionAbilityLevel(evolutionAbilityId) : 0;
 }
 
 // C#: TryGetIndexedArrayValue<T>: a level array's value at the level shown (clamped to the array), or the value itself
-static bool indexed_value(const AbilityDataVar& var, const Node& raw, EvolutionHandler* evolutionHandler, int evolutionAbilityId, int levelOffset,
+static bool indexed_value(const AbilityDataVar& var, const Node& raw, IEvolutionHandler* evolutionHandler, int evolutionAbilityId, int levelOffset,
                           bool isHidingDeltas, Node& value, int& index) {
     index = -1;
     if (!var.isArray) {
@@ -259,7 +259,7 @@ static Node rarity_entry(const Node& mapping, int rarity) {
 }
 
 // C#: TryGetSpecialMethod: the data classes' Generate...ValueText(evolutionHandler, level, rarity) methods
-static bool try_special_method(EvolutionHandler* evolutionHandler, const Node& data, const char* dataClass, const std::string& query,
+static bool try_special_method(IEvolutionHandler* evolutionHandler, const Node& data, const char* dataClass, const std::string& query,
                                int evolutionAbilityId, int levelOffset, bool isHidingDeltas, std::string& textToAdd) {
     enum { None, Extremophile, StrengthPlayer, StrengthAlly } which = None;
     if (dataClass && strstr(dataClass, "Extremophile_EvoAbilityData") && query == "GenerateLevelInfoValueText") which = Extremophile;
@@ -286,7 +286,7 @@ static bool try_special_method(EvolutionHandler* evolutionHandler, const Node& d
 }
 
 // C#: ExtractVariableFromQuery: a special method's text, else the property's value at the level and rarity shown
-static void extract_variable(EvolutionHandler* evolutionHandler, const Node& data, const char* dataClass, int evolutionAbilityId, int rarity,
+static void extract_variable(IEvolutionHandler* evolutionHandler, const Node& data, const char* dataClass, int evolutionAbilityId, int rarity,
                              const std::string& query, std::string& out, int levelOffset, bool isHidingDeltas) {
     std::string special;
     if (try_special_method(evolutionHandler, data, dataClass, query, evolutionAbilityId, levelOffset, isHidingDeltas, special)) {
@@ -347,7 +347,7 @@ static const char* const k_affinityNames[] = { "None", "Predator", "Prey", "Tric
 
 // C#: InflateVariablesFromString: {Affinity.<name>}, {<property>_DELTA} ("old -> new" on the evolution picker),
 // {POISONOUS_MUSHROOMS_BONUS_DAMAGE} and {<property>}
-static std::string inflate_variables(EvolutionHandler* evolutionHandler, const std::string& rawString, const Node& data, const char* dataClass,
+static std::string inflate_variables(IEvolutionHandler* evolutionHandler, const std::string& rawString, const Node& data, const char* dataClass,
                                      int evolutionAbilityId, int rarity, bool isHidingDeltas, int levelOffset) {
     std::string out;
     if (!data.valid()) return out;
@@ -429,7 +429,7 @@ bool AbilityDescriptions::GenerateSpecialTooltipProvider(const Node& abilityData
     return true;
 }
 
-std::string AbilityDescriptions::BuildFullDescription(const LocalizedStringRef& descriptionLocKey, EvolutionHandler* evolutionHandler,
+std::string AbilityDescriptions::BuildFullDescription(const LocalizedStringRef& descriptionLocKey, IEvolutionHandler* evolutionHandler,
                                                       const Node& abilityData, const char* abilityDataClass, int evolutionAbilityId, int rarity,
                                                       std::vector<std::string>* keywords, bool isHidingDeltas, int levelOffset) {
     std::string inflated, error;

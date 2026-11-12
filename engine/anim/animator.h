@@ -110,6 +110,9 @@ public:
     // Re-resolve property bindings (call after changing the animated hierarchy)
     void rebind();
     void resetToDefaultState();
+    // Animator.WriteDefaultValues: the bound properties back to their defaults
+    void writeDefaultValues();
+    const ObjRef& controllerRef() const { return m_ctrlRef; }
 
     static void updateAll(float dt);
     void debugDump() const;    // log layers, states, clips and binding stats    // called once per frame by the World animation hook
@@ -144,6 +147,7 @@ private:
     void enterState(int li, int state, float ntime);
     void fireState(int li, int state, int kind);
     void evaluate();
+    void applyProps(bool writeDefaults);
     void fireEvents(AnimationClip* c, float prevT, float curT, bool loop);
     const AnimStateMachine& smOf(int li) const { return m_ctrl->sms[m_layers[li].sm]; }
 

@@ -28,6 +28,7 @@ class LocalizeStringEvent;
 class UILineRenderer;
 class GreyscaleMaterialController;
 class RarityUISwapper;
+class MMFeedbacks;
 class LevelDotUI;
 class AffinityPointsSnapshot;
 class AStatValue;
@@ -98,7 +99,7 @@ private:
 };
 
 // World.UI.AbilityMiniCardUI
-class AbilityMiniCardUI : public Component {
+class AbilityMiniCardUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(AbilityMiniCardUI)
 public:
     AbilityMiniCardUI();
@@ -112,6 +113,16 @@ public:
     void SetAbility(int abilityId, int specializationAbilityId, bool showBan = false, bool showLevelDots = false, bool showRarity = false);
     void ClearAbility();
     void GreyOutAbility(bool isGreyedOut);
+    int EvolutionTooltipPosition() const { return _evolutionTooltipPosition; }
+    const Vec2& EvolutionTooltipPadding() const { return _evolutionTooltipPadding; }
+    // the hover and click (the selection's: the game's mouse pointer)
+    void OnPointerEnter();
+    void OnPointerExit();
+    void OnPointerClick() { OnClickedEvent.invoke(this); }
+    void uiPointerEnter() { OnPointerEnter(); }
+    void uiPointerExit() { OnPointerExit(); }
+    void uiPointerClick() { OnPointerClick(); }
+    Event1<AbilityMiniCardUI*> OnHoverStartedEvent, OnHoverEndedEvent, OnClickedEvent;
 private:
     void SetLevelDots(int currentLevel, int maxLevel, int specializationLevelToShow, bool hasInfiniteUpgrades);
     void HideLevelDots();
@@ -125,6 +136,9 @@ private:
     TextMeshProUGUI* _infinitelyUpgradeableCurrentLevelText;
     RarityUISwapper* _rarityUISwapper;
     GreyscaleMaterialController* _greyscaleMaterialController;
+    int _evolutionTooltipPosition;
+    Vec2 _evolutionTooltipPadding;
+    MMFeedbacks *_onStartHoverFeedback, *_onFinishedHoverFeedback;
     int m_abilityId, m_specializationAbilityId;
     bool _isBanned, _isLocked;
 };

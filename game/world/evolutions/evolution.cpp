@@ -16,6 +16,8 @@
 #include "../../meta/tutorial.h"
 #include "../../meta/cosmetics.h"
 #include "../stats/world_stats.h"
+#include "affinities.h"
+#include "../../../engine/platform/platform.h"
 #include <set>
 #include <algorithm>
 #include <string>
@@ -64,6 +66,11 @@ struct AbilityEvolutionLevel_Constraint : AConstraint {
         EvolutionHandler* h = handler_of(c);
         return compare_op(op, (float)(h ? h->GetCurrentEvolutionAbilityLevel(id) : 0), (float)level);
     }
+    bool PassesConstraintForVisual(IVisualStatCharacter* v) const {
+        if (v && v->VisualStatCharacter()) return PassesConstraint(v->VisualStatCharacter());
+        IEvolutionHandler* h = v ? v->VisualEvolutionHandler() : 0;
+        return compare_op(op, (float)(h ? h->GetCurrentEvolutionAbilityLevel(id) : 0), (float)level);
+    }
     bool IsGatedByAbility(int a, int& gated) const { if (a != id) return false; gated = level; return true; }
 };
 
@@ -75,6 +82,13 @@ struct AbilityEvolutionRarity_Constraint : AConstraint {
         if (!a || a->CurrentLevel() <= 0) return false;
         return compare_op(op, (float)a->CurrentRarity(), (float)rarity);
     }
+    bool PassesConstraintForVisual(IVisualStatCharacter* v) const {
+        if (v && v->VisualStatCharacter()) return PassesConstraint(v->VisualStatCharacter());
+        IEvolutionHandler* h = v ? v->VisualEvolutionHandler() : 0;
+        int r = 0;
+        if (!h || h->GetCurrentEvolutionAbilityLevel(id) <= 0 || !h->TryGetRarityForAbility(id, r)) return false;
+        return compare_op(op, (float)r, (float)rarity);
+    }
 };
 
 struct PlayerEvolutionLevel_Constraint : AConstraint {
@@ -82,6 +96,11 @@ struct PlayerEvolutionLevel_Constraint : AConstraint {
     bool PassesConstraint(StatCharacter* c) const {
         EvolutionHandler* h = handler_of(c);
         return compare_op(op, (float)(h ? h->EvolutionLevel : 0), (float)level);
+    }
+    bool PassesConstraintForVisual(IVisualStatCharacter* v) const {
+        if (v && v->VisualStatCharacter()) return PassesConstraint(v->VisualStatCharacter());
+        IEvolutionHandler* h = v ? v->VisualEvolutionHandler() : 0;
+        return compare_op(op, (float)(h ? h->CurrentEvolutionLevel() : 0), (float)level);
     }
 };
 
@@ -103,6 +122,7 @@ struct Not_Constraint : AConstraint {
     AConstraint* inner;
     ~Not_Constraint() { delete inner; }
     bool PassesConstraint(StatCharacter* c) const { return inner ? !inner->PassesConstraint(c) : true; }
+    bool PassesConstraintForVisual(IVisualStatCharacter* v) const { return inner ? !inner->PassesConstraintForVisual(v) : true; }
     // (as the game: not gated when the inner one is)
     bool TryGetGatedByAchievement(int& achievement) const { return inner ? !inner->TryGetGatedByAchievement(achievement) : false; }
 };
@@ -114,6 +134,14 @@ struct List_Constraint : AConstraint {
     bool PassesConstraint(StatCharacter* c) const {
         for (u32 i = 0; i < list.size(); ++i) {
             bool p = list[i]->PassesConstraint(c);
+            if (isOr && p) return true;
+            if (!isOr && !p) return false;
+        }
+        return !isOr || list.empty();
+    }
+    bool PassesConstraintForVisual(IVisualStatCharacter* v) const {
+        for (u32 i = 0; i < list.size(); ++i) {
+            bool p = list[i]->PassesConstraintForVisual(v);
             if (isOr && p) return true;
             if (!isOr && !p) return false;
         }
@@ -133,6 +161,7 @@ struct List_Constraint : AConstraint {
 struct CheckConstraint_Constraint : AConstraint {
     ConstraintData* data;
     bool PassesConstraint(StatCharacter* c) const { return data ? data->PassesConstraints(c) : true; }
+    bool PassesConstraintForVisual(IVisualStatCharacter* v) const { return data ? data->PassesConstraintsForVisual(v) : true; }
     bool IsGatedByAbility(int a, int& g) const { return data ? data->IsGatedByAbility(a, g) : false; }
 };
 
@@ -201,6 +230,11 @@ struct HasSpecialization_Constraint : AConstraint {
         EvolutionHandler* h = handler_of(c);
         return h && h->HasSpecialization(_specializationAbilityId);
     }
+    bool PassesConstraintForVisual(IVisualStatCharacter* v) const {
+        if (v && v->VisualStatCharacter()) return PassesConstraint(v->VisualStatCharacter());
+        IEvolutionHandler* h = v ? v->VisualEvolutionHandler() : 0;
+        return h && h->HasSpecialization(_specializationAbilityId);
+    }
 };
 
 // the run's string fact equals the value
@@ -210,6 +244,11 @@ struct FactDB_Constraint : AConstraint {
         WorldStats* ws = WorldStats::Instance();
         if (!c || !ws) return false;
         return ws->factDB()->GetStringFact(_key, "") == _value;
+    }
+    bool PassesConstraintForVisual(IVisualStatCharacter* v) const {
+        if (v && v->VisualStatCharacter()) return PassesConstraint(v->VisualStatCharacter());
+        FactDB* db = v ? v->VisualFactDB() : 0;
+        return db && db->GetStringFact(_key, "") == _value;
     }
 };
 
@@ -221,6 +260,12 @@ struct HasEquippedCosmeticForEvolution_Constraint : AConstraint {
         CosmeticsRuntimeManager* crm = CosmeticsRuntimeManager::instance();
         if (!c || !ws || !crm) return false;
         return crm->GetCosmeticEquippedToEvolutionInFactDb(*ws->factDB(), _evolutionAbilityId) == _cosmetic;
+    }
+    bool PassesConstraintForVisual(IVisualStatCharacter* v) const {
+        if (v && v->VisualStatCharacter()) return PassesConstraint(v->VisualStatCharacter());
+        FactDB* db = v ? v->VisualFactDB() : 0;
+        CosmeticsRuntimeManager* crm = CosmeticsRuntimeManager::instance();
+        return db && crm && crm->GetCosmeticEquippedToEvolutionInFactDb(*db, _evolutionAbilityId) == _cosmetic;
     }
 };
 
@@ -373,6 +418,11 @@ void ConstraintData::load(const Node& d) {
 
 bool ConstraintData::PassesConstraints(StatCharacter* c) const {
     for (u32 i = 0; i < m_constraints.size(); ++i) if (!m_constraints[i]->PassesConstraint(c)) return false;
+    return true;
+}
+
+bool ConstraintData::PassesConstraintsForVisual(IVisualStatCharacter* owner) const {
+    for (u32 i = 0; i < m_constraints.size(); ++i) if (!m_constraints[i]->PassesConstraintForVisual(owner)) return false;
     return true;
 }
 
@@ -1345,6 +1395,16 @@ void ActivateOnPlayerConstraint::CheckActivationState(StatCharacter* owningChara
     if (gameObject()->activeSelf() != active) gameObject()->setActive(active);
 }
 
+// C#: the IVisualStatCharacter owner without a character (a kept creature: no status to hide shielded parts under)
+void ActivateOnPlayerConstraint::CheckActivationState(IVisualStatCharacter* owningCharacter) {
+    if (owningCharacter && owningCharacter->VisualStatCharacter()) {
+        CheckActivationState(owningCharacter->VisualStatCharacter());
+        return;
+    }
+    bool active = _constraintData ? _constraintData->PassesConstraintsForVisual(owningCharacter) : true;
+    if (gameObject()->activeSelf() != active) gameObject()->setActive(active);
+}
+
 void ActivateOnPlayerConstraint::CheckActivationStateOnShielded(StatCharacter* owningCharacter) {
     if (_shouldDisableVisualsOnShieldedStatusAdded) CheckActivationState(owningCharacter);
 }
@@ -1421,6 +1481,13 @@ void VisualController::CheckActivationState(StatCharacter* owningPlayer) {
         if (_additionalConstraints[i]) _additionalConstraints[i]->CheckActivationState(owningPlayer);
 }
 
+void VisualController::CheckActivationState(IVisualStatCharacter* owner) {
+    for (u32 i = 0; i < _knownConstraints.size(); ++i)
+        if (_knownConstraints[i]) _knownConstraints[i]->CheckActivationState(owner);
+    for (u32 i = 0; i < _additionalConstraints.size(); ++i)
+        if (_additionalConstraints[i]) _additionalConstraints[i]->CheckActivationState(owner);
+}
+
 // the known parts that hide under the shield, and every additional part, look again
 void VisualController::CheckActivationStateOnShielded(StatCharacter* owningPlayer) {
     for (u32 i = 0; i < _knownConstraints.size(); ++i)
@@ -1433,6 +1500,62 @@ void VisualController::CheckActivationStateOnShielded(StatCharacter* owningPlaye
 void VisualController::OnStatusAdded(int status) {
     // C#: OnStatusRemoved
     if (status == Status_Shielded) CheckActivationStateOnShielded(_owningCharacter.get());
+}
+
+// a random UID (C#: Guid.NewGuid().ToString())
+static std::string new_creature_uid(int runId) {
+    static u32 s_state = 0;
+    if (!s_state) s_state = (u32)(platform_time() * 1000.0) ^ 0x9e3779b9u;
+    s_state ^= (u32)runId * 2654435761u;
+    char buf[40];
+    u32 v[4];
+    for (int i = 0; i < 4; ++i) {
+        s_state = s_state * 1664525u + 1013904223u;
+        v[i] = s_state;
+    }
+    crab_snprintf(buf, sizeof(buf), "%08x-%04x-%04x-%04x-%04x%08x", v[0], v[1] >> 16, (v[1] & 0x0fffu) | 0x4000u, (v[2] >> 16 & 0x3fffu) | 0x8000u,
+                  v[2] & 0xffffu, v[3]);
+    return buf;
+}
+
+// C#-ok: PlayerStats (the codex's creatures never read them in the port: the share card is a PC feature)
+SaveableCreature SaveableCreature::GenerateSavableCreature(int runId, const FactDB& factDB, const EvolutionHandler& evolutionHandler,
+                                                           const AffinityPointsSnapshot& affinityPointsSnapshot) {
+    SaveableCreature c;
+    c.UID = new_creature_uid(runId);
+    c.RunId = runId;
+    for (FactDB::IntFacts::const_iterator it = factDB.GetIntFacts().begin(); it != factDB.GetIntFacts().end(); ++it)
+        c.IntFacts.push_back(std::make_pair(it->first, it->second));
+    for (FactDB::StringFacts::const_iterator it = factDB.GetStringFacts().begin(); it != factDB.GetStringFacts().end(); ++it)
+        c.StringFacts.push_back(std::make_pair(it->first, it->second));
+    std::vector<EvolutionUpgradeData> upgrades;
+    evolutionHandler.GenerateEvolutionUpgrades(upgrades);
+    for (u32 i = 0; i < upgrades.size(); ++i) {
+        SaveableCreature::Evolution e;
+        e.EvolutionAbilityId = upgrades[i].EvolutionAbilityId;
+        e.Rarity = upgrades[i].Rarity;
+        e.NumLevels = upgrades[i].NumLevels;
+        c.Evolutions.push_back(e);
+    }
+    c.Specialisations = evolutionHandler.Specializations();
+    // C#: AffinityPointsSnapshot.GenerateSerializableValues (every pickable affinity's score)
+    const std::vector<int>* lists[2] = { &AffinityMappings::PrimaryPickableAffinities(), &AffinityMappings::HiddenPickableAffinities() };
+    for (int l = 0; l < 2; ++l)
+        for (u32 i = 0; i < lists[l]->size(); ++i) {
+            int affinity = (*lists[l])[i];
+            if (affinity != 0) c.AffinityPoints.push_back(std::make_pair(affinity, affinityPointsSnapshot.GetAffinityScore(affinity)));
+        }
+    return c;
+}
+
+// C#-ok: RunIDTracker.RunIDLifetime (SaveManager Core.NumTotalRuns)
+void EvolutionHandler::RecordCurrentCreatureInSaveData() {
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws) return;
+    SaveManager& save = SaveManager::Instance();
+    SaveableCreature creature = SaveableCreature::GenerateSavableCreature(save.CurrentCoreSaveData.NumTotalRuns, *ws->factDB(), *this,
+                                                                          *ws->CurrentAffinityPoints());
+    save.CurrentLastRunsCreatureCreationsSaveData.ForceAdd(creature, true, true);
 }
 
 // PlayerCharacter.EvolutionLevel (defined here: needs the EvolutionHandler)

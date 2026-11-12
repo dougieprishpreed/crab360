@@ -141,7 +141,11 @@ public:
     void onDisable();
     void ShowInfoTooltip();
     void HideInfoTooltip();
-    // C#-ok: SetInfoData (unused: LeftHandTarget is never read)
+    // the tooltip's texts (a null title: none).  C#: SetInfoData (folded with WeaponIK.SetHandles in the binary)
+    void SetInfoData(const LocalizedStringRef* titleLocKey, const LocalizedStringRef* descriptionLocKey) {
+        _titleLocKey = titleLocKey ? *titleLocKey : LocalizedStringRef();
+        _descriptionLocKey = descriptionLocKey ? *descriptionLocKey : LocalizedStringRef();
+    }
 private:
     void ChangeInfoIcon(int hoverStatus);
     RectTransform* _rectTransform;
@@ -154,6 +158,42 @@ private:
     Image* _image;
     std::map<int, ObjRef> _infoIconsWithBackgroundMappings, _infoIconsWithoutBackgroundMappings;
     bool _isRented;
+};
+
+// World.UI.DisplayTooltipOnHover: a tooltip (rented when none is set) at the target while hovered
+class DisplayTooltipOnHover : public Component, public IUIEventHandler {
+    CRAB_DECLARE_COMPONENT(DisplayTooltipOnHover)
+public:
+    DisplayTooltipOnHover() : _tooltip(0), _targetRect(0), _tooltipPosition(0), _parent(0), _isRented(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void onDisable();
+    void OnPointerEnter();
+    void OnPointerExit();
+    void uiPointerEnter() { OnPointerEnter(); }
+    void uiPointerExit() { OnPointerExit(); }
+private:
+    GenericTooltip* _tooltip;
+    LocalizedStringRef _titleLocKey, _descriptionLocKey;
+    RectTransform* _targetRect;
+    int _tooltipPosition;
+    Vec2 _padding;
+    Transform* _parent;
+    bool _isRented;
+};
+
+// World.UI.ReactToHoverUI: events (and sounds) on hover start and end
+class ReactToHoverUI : public Component, public IUIEventHandler {
+    CRAB_DECLARE_COMPONENT(ReactToHoverUI)
+public:
+    void load(LoadContext& ctx, const Node& d);
+    void OnPointerEnter();
+    void OnPointerExit();
+    void uiPointerEnter() { OnPointerEnter(); }
+    void uiPointerExit() { OnPointerExit(); }
+private:
+    UnityEvent _onHoverStarted, _onHoverEnded;
+    AkEventRef _onHoverStartedSfx, _onHoverEndedSfx;
 };
 
 // World.UI.TooltipHelpers

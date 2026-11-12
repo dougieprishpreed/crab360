@@ -1,8 +1,12 @@
 #include "world_gui.h"
 #include "../world/track_run_data.h"
+#include "../meta/runtime_data.h"
 #include "genetics_ui.h"
 #include "evolution_picker.h"
 #include "hud.h"
+#include "codex_ui.h"
+#include "tooltips.h"
+#include "../meta/challenges.h"
 #include "../flow/game_flow.h"
 #include "../world/characters/stat_character.h"
 #include "../world/evolutions/evolution.h"
@@ -102,7 +106,7 @@ void WorldGuiManager::load(LoadContext& ctx, const Node& d) {
     PauseScreen = ctx.gameObject(d[kPause]);
     CharacterScreen = ctx.gameObject(d[kChar]);
     SettingsScreen = ctx.gameObject(d[kSet]);
-    _codexScreen = ctx.get<Component>(d[kCodex]);
+    _codexScreen = ctx.get<CodexManager>(d[kCodex]);
     _rebindingPanel = ctx.gameObject(d[kRebind]);
     _uiCanvasRoot = ctx.transform(d[kRoot]);
     _deathScreenPrefab = d[kDeath].asRef();
@@ -118,11 +122,9 @@ void WorldGuiManager::continueAwake() {
     IGuiManager::Instance = this;
     Initialization();
     ui_install_feedback_hooks();
-    // PENDING CodexManager and the input rebinding panel hide themselves once ported (GeneticsManagerUI does in its
-    // Awake); the settings screen starts hidden.  Start hides the pause and character screens (SetPauseScreen /
-    // SetCharacterScreen)
+    // CodexManager hides itself in its Awake (GeneticsManagerUI too), the input rebinding panel once ported; the settings
+    // screen starts hidden.  Start hides the pause and character screens (SetPauseScreen / SetCharacterScreen)
     ui_show(SettingsScreen, false);
-    ui_show(_codexScreen, false);
     ui_show(_rebindingPanel, false);
 }
 
@@ -170,7 +172,18 @@ void WorldGuiManager::OnGeneticsRequested() {
 bool WorldGuiManager::IsOnCombatScreen() const { return ScreenManagement::ActiveScreenCount() == 0 && Time::timeScale > 0; }
 
 // C#-ok: CodexManager.IsShowing (PENDING the codex)
-bool WorldGuiManager::IsPauseOrCharacterScreenOrCodexOpen() const { return IsShowingPauseScreen() || IsShowingCharacterScreen(); }
+bool WorldGuiManager::IsPauseOrCharacterScreenOrCodexOpen() const {
+    return IsShowingPauseScreen() || IsShowingCharacterScreen() || CodexManager::IsShowing();
+}
+bool WorldGuiManager::IsShowingCodex() const { return CodexManager::IsShowing(); }
+
+// the pause screen's codex button
+bool WorldGuiManager::onMessage(const char* fn, const Node& param) {
+    static const Key kArgs("m_Arguments"), kBool("m_BoolArgument");
+    if (!strcmp(fn, "SetCodexScreen")) SetCodexScreen(param[kArgs][kBool].asBool());
+    else return Component::onMessage(fn, param);
+    return true;
+}
 
 bool WorldGuiManager::IsShowingDeathScreen() const { return _deathScreen.valid() && _deathScreen->gameObject()->activeInHierarchy(); }
 bool WorldGuiManager::IsShowingWinScreen() const { return _winScreen.valid() && _winScreen->gameObject()->activeInHierarchy(); }
@@ -184,10 +197,10 @@ void WorldGuiManager::SetPauseScreen(bool state) {
     if (PauseScreen->activeInHierarchy() == state) CRAB_LOG("[WorldGuiManager] Tried setting Pause screen state to same state it already is\n");
     PauseScreen->setActive(state);
     if (state) {
-        if (!IsShowingCharacterScreen()) WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened.invoke();
+        if (!IsShowingCharacterScreen() && !CodexManager::IsShowing()) WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened.invoke();
     } else {
         if (SettingsScreen) SettingsScreen->setActive(false);
-        if (!IsShowingCharacterScreen()) WorldEvents::PauseAndCharacterAndCodexScreensClosed.invoke();
+        if (!IsShowingCharacterScreen() && !CodexManager::IsShowing()) WorldEvents::PauseAndCharacterAndCodexScreensClosed.invoke();
     }
     // C#-ok: PauseScreenOpened, PauseScreenClosed (no listener in the ported game), EventSystem.sendNavigationEvents
 }
@@ -209,12 +222,29 @@ void WorldGuiManager::SetCharacterScreen(bool state) {
     CharacterScreen->setActive(state);
     if (state) {
         WorldEvents::CharacterScreenOpened.invoke();
-        if (!IsShowingPauseScreen()) WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened.invoke();
+        if (!IsShowingPauseScreen() && !CodexManager::IsShowing()) WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened.invoke();
         if (PauseScreen) PauseScreen->setActive(false);
         if (SettingsScreen) SettingsScreen->setActive(false);
     } else {
         WorldEvents::CharacterScreenClosed.invoke();
-        if (!IsShowingPauseScreen()) WorldEvents::PauseAndCharacterAndCodexScreensClosed.invoke();
+        if (!IsShowingPauseScreen() && !CodexManager::IsShowing()) WorldEvents::PauseAndCharacterAndCodexScreensClosed.invoke();
+    }
+}
+
+// the codex over the run (paused); opening it closes the pause and settings screens.  C#-ok: EventSystem.sendNavigationEvents
+void WorldGuiManager::SetCodexScreen(bool state) {
+    if (CodexManager::IsShowing() == state) CRAB_LOG("[WorldGuiManager] Tried setting Codex screen state to same state it already is\n");
+    if (!_codexScreen) return;
+    if (state) {
+        _codexScreen->ShowInGameplayScene();
+        WorldEvents::CodexScreenOpened.invoke();
+        if (!IsShowingPauseScreen() && !IsShowingCharacterScreen()) WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened.invoke();
+        if (PauseScreen) PauseScreen->setActive(false);
+        if (SettingsScreen) SettingsScreen->setActive(false);
+    } else {
+        _codexScreen->HideInGameplayScene();
+        WorldEvents::CodexScreenClosed.invoke();
+        if (!IsShowingPauseScreen() && !IsShowingCharacterScreen()) WorldEvents::PauseAndCharacterAndCodexScreensClosed.invoke();
     }
 }
 
@@ -348,6 +378,9 @@ void PauseScreenUI::load(LoadContext& ctx, const Node& d) {
     _titleTwoLocHandler = ctx.get<LocalizeStringEvent>(d[kT2L]);
     _extinctionLocKey.load(d[kExt]);
     _cameraButton = ctx.get<Button>(d[kCam]);
+    static const Key kNotUnlocked("_codexNotUnlockedTooltip"), kNotInAmnesia("_codexNotAvailableInAmnesiaTooltip");
+    _codexNotUnlockedTooltip = ctx.get<DisplayTooltipOnHover>(d[kNotUnlocked]);
+    _codexNotAvailableInAmnesiaTooltip = ctx.get<DisplayTooltipOnHover>(d[kNotInAmnesia]);
 }
 
 // C#-ok: GameInput.BugReportStarted, BugReportSnapshot.OnBugReportCreated (PC bug reporting)
@@ -375,8 +408,12 @@ void PauseScreenUI::onEnable() {
     ui_show(_quitRunButton, !endless);
     ui_show(_endEndlessButton, endless);
     ui_show(_cameraButton, false);
-    // PENDING the codex (SaveManager.CurrentCoreSaveData.HasUnlockedCodex, not in Amnesia): not ported, never offered
-    if (_codexButton) _codexButton->setInteractable(false);
+    // the codex once unlocked, never in Amnesia (a tooltip says why)
+    bool amnesia = ChallengeRuntimeManager::IsInChallenge(Challenge_Amnesia);
+    bool codexUnlocked = SaveManager::Instance().CurrentCoreSaveData.HasUnlockedCodex;
+    if (_codexButton) _codexButton->setInteractable(codexUnlocked && !amnesia);
+    if (_codexNotUnlockedTooltip) _codexNotUnlockedTooltip->setEnabled(!codexUnlocked && !amnesia);
+    if (_codexNotAvailableInAmnesiaTooltip) _codexNotAvailableInAmnesiaTooltip->setEnabled(amnesia);
     UpdateMutagenPoints();
     if (_canvas) _canvas->setEnabled(true);
     if (_contentCanvasGroup) _contentCanvasGroup->alpha = 1.0f;
@@ -460,7 +497,29 @@ void PauseScreenUI::BTN_EndEndless() {
 }
 
 // WorldGuiManager.RestartWorld. PENDING TryClearSaveScum / SaveCurrentCreature (the meta package's save data)
+// a restarted or quit pressure run stops being save scummed
+void PauseScreenUI::TryClearSaveScum() {
+    TrackRunData* t = TrackRunData::instance();
+    if (!t || RuntimeDataManager::IsInChallengeRun() || !t->IsSaveScumRun()) return;
+    if (RuntimeDataManager::Run().Challenge != 0) return;
+    SaveManager& save = SaveManager::Instance();
+    save.LastKnownCoreSavedData.PreviousPressureRunSeed.clear();
+    save.LastKnownCoreSavedData.SaveScumActive = false;
+    save.CurrentCoreSaveData.PreviousPressureRunSeed.clear();
+    save.CurrentCoreSaveData.SaveScumActive = false;
+    save.SaveLastKnownToDisk();
+}
+
+// the run's creature kept for the codex (then saved)
+void PauseScreenUI::SaveCurrentCreature() {
+    if (PlayerCharacter::IsSpawned())
+        if (EvolutionHandler* eh = PlayerCharacter::Instance()->evolutionHandler()) eh->RecordCurrentCreatureInSaveData();
+    SaveManager::Instance().Save();
+}
+
 void PauseScreenUI::ConfirmRestart() {
+    TryClearSaveScum();
+    SaveCurrentCreature();
     TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
     WorldEvents::GameplayEnded.invoke();
     WorldEvents::BeforeLevelRestarted.invoke();
@@ -479,6 +538,8 @@ void PauseScreenUI::ConfirmEndEndless() {
 }
 
 void PauseScreenUI::ConfirmQuit() {
+    TryClearSaveScum();
+    SaveCurrentCreature();
     WorldEvents::GameplayEnded.invoke();
     GameFlowController::GotoMainMenuScene();
 }

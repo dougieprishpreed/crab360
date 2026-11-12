@@ -70,6 +70,8 @@ Event1<int> WorldEvents::PlayerLost;
 Event1<int> WorldEvents::PlayerWon;
 Event0 WorldEvents::GameplayEnded;
 Event0 WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened;
+Event0 WorldEvents::CodexScreenOpened;
+Event0 WorldEvents::CodexScreenClosed;
 Event0 WorldEvents::PauseAndCharacterAndCodexScreensClosed;
 Event1<int> WorldEvents::OnGameDeviceChanged;
 Event1<AIDetectionController*> WorldEvents::EnemyStartedTargettingPlayer;

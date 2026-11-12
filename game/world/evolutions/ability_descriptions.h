@@ -21,6 +21,7 @@
 namespace crab {
 
 class EvolutionHandler;
+class IEvolutionHandler;
 struct EvolutionAbilityIdInformationEntry;
 
 // a data class's property the descriptions name.  kind: 'A' AttackDamageDataRarityMappings, 'F' FloatDataRarityMappings,
@@ -88,7 +89,7 @@ struct KeywordInflator {
 // World.Evolutions.AAbilityIdInformationEntry (the description part)
 struct AbilityDescriptions {
     // the description at the ability's level (+ levelOffset) and rarity; keywords (if given) collects the keywords
-    static std::string BuildFullDescription(const LocalizedStringRef& descriptionLocKey, EvolutionHandler* evolutionHandler,
+    static std::string BuildFullDescription(const LocalizedStringRef& descriptionLocKey, IEvolutionHandler* evolutionHandler,
                                             const Node& abilityData, const char* abilityDataClass, int evolutionAbilityId, int rarity,
                                             std::vector<std::string>* keywords, bool isHidingDeltas = true, int levelOffset = 0);
     // AEvolutionAbilityData.GenerateSpecialTooltipProvider: the charm chance multiplier the evolution's tooltip shows (the

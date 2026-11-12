@@ -90,7 +90,7 @@ private:
     GameObject* _quitPopupRoot;
     SettingsPanel* _settingsPanel;
     ChallengesSelectionScreenUI* _challengesSelectionScreenUI;
-    Component* _codexManager;                    // PENDING codex: CodexManager
+    CodexManager* _codexManager;
     AkEventRef _codexOpeningSfxEvent;
     DifficultySelectorScreenUI* _difficultySelectorScreenUI;
     AkEventRef _hidePressAnyButtonScreenSfx, _transitionMainMenuToCodexSfx, _transitionCodexToMainMenuSfx, _transitionMainMenuToChallengesSfx,

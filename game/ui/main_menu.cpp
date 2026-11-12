@@ -2,6 +2,7 @@
 #include "main_menu.h"
 #include "difficulty_selector.h"
 #include "challenges_ui.h"
+#include "codex_ui.h"
 #include "tooltips.h"
 #include "shortcut_hint.h"
 #include "../flow/game_flow.h"
@@ -101,7 +102,7 @@ void MainMenuScreenUI::load(LoadContext& ctx, const Node& d) {
     _quitPopupRoot = ctx.gameObject(d[kQuitPopup]);
     _settingsPanel = ctx.get<SettingsPanel>(d[kPanel]);
     _challengesSelectionScreenUI = ctx.get<ChallengesSelectionScreenUI>(d[kChallengesScreen]);
-    _codexManager = ctx.get<Component>(d[kCodexManager]);
+    _codexManager = ctx.get<CodexManager>(d[kCodexManager]);
     _codexOpeningSfxEvent.load(d[kCodexSfx]);
     _difficultySelectorScreenUI = ctx.get<DifficultySelectorScreenUI>(d[kSelector]);
     _hidePressAnyButtonScreenSfx.load(d[kHideSfx]);
@@ -150,7 +151,8 @@ void MainMenuScreenUI::awake() {
         _menuAnimatorStateChangedEventReceiver->OnStateEnterEvent.add<MainMenuScreenUI, &MainMenuScreenUI::OnMenuAnimatorStateEnterEvent>(this);
         m_receiverBound = true;
     }
-    // PENDING codex: _codexManager.OnCloseRequested -> TransitionToMainMenu
+    // C#: Awake binds the codex's close request
+    if (_codexManager) _codexManager->OnCloseRequested.add<MainMenuScreenUI, &MainMenuScreenUI::TransitionToMainMenu>(this);
     SettingsPanel::ApplyVolumes();
 }
 
@@ -170,7 +172,7 @@ void MainMenuScreenUI::onEnable() {
     if (_challengesButton) _challengesButton->setInteractable(challengesUnlocked);
     const CoreSaveDataSnapshot& save = SaveManager::Instance().CurrentCoreSaveData;
     if (_challengesNewContent) _challengesNewContent->gameObject()->setActive(challengesUnlocked && save.NewContentNotifications_.ChallengesMainMenu);
-    bool codexUnlocked = save.HasUnlockedCodex;          // C#: CodexManager.IsCodexUnlocked
+    bool codexUnlocked = CodexManager::IsCodexUnlocked();
     if (_codexButton) _codexButton->setInteractable(codexUnlocked);
     if (_codexNewContent) _codexNewContent->gameObject()->setActive(codexUnlocked && save.NewContentNotifications_.CodexMainMenu);
     int request = GameFlowController::MainMenuStateOverrideRequest;
@@ -188,6 +190,7 @@ void MainMenuScreenUI::onDestroy() {
     if (m_receiverBound && _menuAnimatorStateChangedEventReceiver)
         _menuAnimatorStateChangedEventReceiver->OnStateEnterEvent.remove<MainMenuScreenUI, &MainMenuScreenUI::OnMenuAnimatorStateEnterEvent>(this);
     m_receiverBound = false;
+    if (_codexManager) _codexManager->OnCloseRequested.remove<MainMenuScreenUI, &MainMenuScreenUI::TransitionToMainMenu>(this);
 }
 
 bool MainMenuScreenUI::onMessage(const char* fn, const Node& param) {
@@ -306,16 +309,11 @@ void MainMenuScreenUI::TransitionToChallenges(bool isInstant) {
     if (isInstant && _menuAnimator) _menuAnimator->play("Challenges_Idle");
 }
 
-// PENDING codex: CodexManager.DoShowSection(0), its _isGameplayScene
+// the codex on its contents (its new-content badge seen)
 void MainMenuScreenUI::TransitionToCodex(bool isInstant) {
     if (!isInstant && _currentState == MainMenuState_MainMenu && _transitionMainMenuToCodexSfx.valid()) _transitionMainMenuToCodexSfx.post(gameObject());
     if (!_codexManager) return;
-    _codexManager->gameObject()->setActive(true);
-    CoreSaveDataSnapshot& save = SaveManager::Instance().CurrentCoreSaveData;
-    if (save.NewContentNotifications_.CodexMainMenu) {
-        save.NewContentNotifications_.CodexMainMenu = false;
-        SaveManager::Instance().SaveIfNotInGameplay();
-    }
+    _codexManager->PrepareToShow();
     TransitionToMenuState(MainMenuState_Codex);
     if (isInstant) {
         if (_menuAnimator) _menuAnimator->play("Codex_Idle");

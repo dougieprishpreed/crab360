@@ -240,16 +240,17 @@ void SortingGroup::load(LoadContext& ctx, const Node& d) {
 
 // ---------------------------------------------------------------- Camera
 Camera::Camera()
-    : orthographicSize(5), orthographic(true), depth(0), nearClipPlane(0.3f), farClipPlane(1000), cullingMask(0xFFFFFFFF), clearFlags(2),
+    : orthographicSize(5), orthographic(true), fieldOfView(60), depth(0), nearClipPlane(0.3f), farClipPlane(1000), cullingMask(0xFFFFFFFF), clearFlags(2),
       rendersToTexture(false), targetHandle(INVALID_TEX), viewport(0, 0, 1, 1) {}
 
 void Camera::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
     static const Key kSize("orthographic size"), kOrtho("orthographic"), kDepth("m_Depth"), kMask("m_CullingMask"),
         kBits("m_Bits"), kBg("m_BackGroundColor"), kClear("m_ClearFlags"), kTarget("m_TargetTexture"), kVP("m_NormalizedViewPortRect"),
-        kNear("near clip plane"), kFar("far clip plane");
+        kNear("near clip plane"), kFar("far clip plane"), kFov("field of view");
     orthographicSize = d[kSize].asFloat(5);
     orthographic = d[kOrtho].asBool(true);
+    fieldOfView = d[kFov].asFloat(60);
     depth = d[kDepth].asFloat();
     nearClipPlane = d[kNear].asFloat(0.3f);
     farClipPlane = d[kFar].asFloat(1000);
@@ -268,6 +269,22 @@ Mat4 Camera::viewProj(float aspect) const {
     Vec3 p = transform()->position();
     float h = orthographicSize, w = h * aspect;
     return Mat4::ortho(p.x - w, p.x + w, p.y - h, p.y + h, -1000.0f, 1000.0f);
+}
+
+// a perspective camera (looking down +z: the cameras that render a model into the UI, like the codex's enemy) seen
+// at the depth of what it draws: the sprite shader is 2D (it drops z), and a model's parts share one plane
+Mat4 Camera::viewProjAtDepth(float aspect, float subjectZ) const {
+    if (orthographic) return viewProj(aspect);
+    Vec3 p = transform()->position();
+    float dist = subjectZ - p.z;
+    if (dist < nearClipPlane) dist = nearClipPlane;
+    float h = dist * tanf(crab_min(fieldOfView, 170.0f) * 0.5f * 3.14159265f / 180.0f), w = h * aspect;
+    return Mat4::ortho(p.x - w, p.x + w, p.y - h, p.y + h, -1000.0f, 1000.0f);
+}
+
+float Camera::cullHalfHeight() const {
+    if (orthographic) return orthographicSize;
+    return farClipPlane * tanf(crab_min(fieldOfView, 170.0f) * 0.5f * 3.14159265f / 180.0f);
 }
 
 Vec2 Camera::screenToWorld(const Vec2& s, int sw, int sh) const {
@@ -378,11 +395,19 @@ void RenderSystem::drawCamera(Camera* cam, float aspect) {
     m_current = cam;
     Mat4 vp = cam->viewProj(aspect);
     Vec3 cp = cam->transform()->position();
-    float hh = cam->orthographicSize * 1.1f, hw = hh * aspect;
+    float hh = cam->cullHalfHeight() * 1.1f, hw = hh * aspect;
+    // a perspective camera sees what lies between its clip planes, as wide as its view is at that depth
+    float tanHalf = cam->orthographic ? 0.0f : tanf(crab_min(cam->fieldOfView, 170.0f) * 0.5f * 3.14159265f / 180.0f) * 1.1f;
     items.clear();
     for (u32 i = 0; i < m_renderers.size(); ++i) {
         Renderer* r = m_renderers[i];
         if (!(cam->cullingMask & (1u << r->gameObject()->layer()))) continue;
+        if (!cam->orthographic) {
+            float d = r->transform()->position().z - cp.z;
+            if (d < cam->nearClipPlane || d > cam->farClipPlane) continue;
+            hh = d * tanHalf;
+            hw = hh * aspect;
+        }
         Vec2 mn, mx;
         if (r->getBounds(mn, mx)) {
             if (mx.x < cp.x - hw || mn.x > cp.x + hw || mx.y < cp.y - hh || mn.y > cp.y + hh) continue;
@@ -393,6 +418,7 @@ void RenderSystem::drawCamera(Camera* cam, float aspect) {
         items.push_back(it);
     }
     std::sort(items.begin(), items.end(), key_less);
+    if (!cam->orthographic && !items.empty()) vp = cam->viewProjAtDepth(aspect, items[0].r->transform()->position().z);
     b.begin(vp);
     for (u32 i = 0; i < items.size(); ++i) items[i].r->draw(b);
     b.end();

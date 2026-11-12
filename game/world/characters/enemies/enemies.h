@@ -36,6 +36,9 @@ enum EEnemyRank { EnemyRank_Basic = 0, EnemyRank_Alpha = 2 };
 enum EEnemyShinyState { Shiny_Regular = 0, Shiny_Shiny = 1 };
 // EEnemyArchetype values the code names
 enum { EnemyArchetype_Mimic = 60, EnemyArchetype_Mimic_Mid = 61, EnemyArchetype_Mimic_Late = 62 };
+// EEnemyArchetypeExt.IsBoss
+inline bool IsBossArchetype(int archetype) { return archetype >= 1000 && archetype < 2000; }
+
 // EEnemyArchetypeExt.IsAllowedToSpawnDuringInitialTutorial: the tutorial's first archetypes
 inline bool IsAllowedToSpawnDuringInitialTutorial(int archetype) {
     return archetype == 1 || archetype == 2 || archetype == 20 || archetype == 21;
@@ -58,6 +61,8 @@ public:
     // the enemy's portrait (the end screen's predator and prey)
     ObjRef PortraitIcon() const;
     bool IsHiddenInCodex() const;
+    // the codex's facts about it
+    LocalizedStringRef EnemyDetailsLocKey() const;
 private:
     Node m_data;
 };

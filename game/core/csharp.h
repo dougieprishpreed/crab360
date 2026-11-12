@@ -370,8 +370,19 @@ struct ManagedRef {
     const char* cls;     // C# class name without namespace ("" if null)
     const char* ns;
     Node data;
-    ManagedRef() : cls(""), ns("") {}
-    bool valid() const { return data.valid(); }
+    // an object made in code (C#: new EvolutionReward(id)): its int fields in declaration order, no serialized data
+    bool synthetic;
+    int ids[2];
+    ManagedRef() : cls(""), ns(""), synthetic(false) { ids[0] = ids[1] = 0; }
+    bool valid() const { return synthetic || data.valid(); }
+    static ManagedRef Make(const char* cls, int id0, int id1 = 0) {
+        ManagedRef r;
+        r.cls = cls;
+        r.synthetic = true;
+        r.ids[0] = id0;
+        r.ids[1] = id1;
+        return r;
+    }
 };
 ManagedRef resolve_managed_ref(const Node& objectRoot, const Node& field);
 

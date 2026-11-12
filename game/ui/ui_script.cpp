@@ -339,6 +339,14 @@ bool ui_script_pre_frame(int frame) {
                 TextMeshProUGUI* tmp = go->getComponent<TextMeshProUGUI>();
                 CRAB_LOG("script[%d]: uiinfo %s #%u active %d rect (%.1f %.1f %.1f %.1f) text '%s' enabled %d\n", frame, c.args[0].c_str(), i,
                          go->activeInHierarchy() ? 1 : 0, r.x, r.y, r.w, r.h, tmp ? tmp->text().c_str() : "-", tmp ? (tmp->enabled() ? 1 : 0) : -1);
+                if (Selectable* s = go->getComponent<Selectable>()) {
+                    Rect w = t->isRectTransform() ? static_cast<RectTransform*>(t)->worldRect() : Rect();
+                    Selectable* down = s->findOnDown();
+                    Selectable* up = s->findOnUp();
+                    CRAB_LOG("script[%d]:   selectable mode %d interactable %d world (%.1f %.1f %.1f %.1f) down '%s' up '%s'\n", frame, s->navigation.mode,
+                             s->isInteractable() ? 1 : 0, w.x, w.y, w.w, w.h, down ? down->gameObject()->name().c_str() : "",
+                             up ? up->gameObject()->name().c_str() : "");
+                }
             }
         } else if (c.cmd == "reenable" && c.args.size() == 1) {
             // reenable <GameObject name>: off and on again (a screen re-reads the save as it opens)
@@ -352,6 +360,27 @@ bool ui_script_pre_frame(int frame) {
             // unlock challenges: the main menu's challenges page (a regular win above pressure 1 opens it)
             SaveManager::Instance().CurrentCoreSaveData.HasUnlockedChallenges = true;
             CRAB_LOG("script[%d]: unlock challenges\n", frame);
+        } else if (c.cmd == "unlock" && c.args.size() == 1 && c.args[0] == "codex") {
+            // unlock codex: the main menu's and the pause screen's codex (the first run's end opens it)
+            SaveManager::Instance().CurrentCoreSaveData.HasUnlockedCodex = true;
+            SaveManager::Instance().CurrentCoreSaveData.NewContentNotifications_.CodexMainMenu = true;
+            CRAB_LOG("script[%d]: unlock codex\n", frame);
+        } else if (c.cmd == "pickedevolution" && c.args.size() >= 1) {
+            // pickedevolution <id> [times]: the codex has the evolution picked (revealed in the codex)
+            int id = atoi(c.args[0].c_str());
+            int times = c.args.size() > 1 ? atoi(c.args[1].c_str()) : 1;
+            CodexSaveDataSnapshot& codex = SaveManager::Instance().CurrentCodexSaveData;
+            for (int k = 0; k < times; ++k) codex.MarkEvolutionChosenFor1stTimeInRun(id);
+            CRAB_LOG("script[%d]: pickedevolution %d x%d: revealed %d\n", frame, id, times, (int)codex.ShouldShowAsRevealedInCodex(id));
+        } else if (c.cmd == "seenenemy" && c.args.size() >= 1) {
+            // seenenemy <archetype> [shiny] [kills]: the codex has seen (and hunted) the enemy
+            int archetype = atoi(c.args[0].c_str());
+            int shiny = c.args.size() > 1 ? atoi(c.args[1].c_str()) : 0;
+            int kills = c.args.size() > 2 ? atoi(c.args[2].c_str()) : 0;
+            CodexSaveDataSnapshot& codex = SaveManager::Instance().CurrentCodexSaveData;
+            codex.MarkEnemySeen(archetype, shiny);
+            for (int k = 0; k < kills; ++k) codex.MarkKilledEnemy(archetype, shiny);
+            CRAB_LOG("script[%d]: seenenemy %d shiny %d kills %d\n", frame, archetype, shiny, kills);
         } else if (c.cmd == "beaten" && c.args.size() == 1) {
             // beaten <difficulty>: the highest pressure level beaten
             if (DifficultiesRuntimeManager* drm = DifficultiesRuntimeManager::instance()) drm->SetHighestBeatenDifficulty(NullableInt(atoi(c.args[0].c_str())));

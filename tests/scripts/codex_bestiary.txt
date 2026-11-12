@@ -1,0 +1,36 @@
+# Codex bestiary (crab360 <GameData> --headless --script tests/scripts/codex_bestiary.txt)
+# codex unlocked, a few enemies seen (one also shiny, some hunted) -> main menu -> Codex -> Bestiary: the first enemy's
+# page (model idle), the next one, a shiny one (RT / LT switch its model), an unseen one -> home closes back to the
+# contents.
+50 unlock codex
+51 seenenemy 1 0 12
+52 seenenemy 1 1 2
+53 seenenemy 4 0 3
+54 seenenemy 20 0 0
+60 reenable MainMenuScreen
+70 tap A
+160 tap DOWN
+220 tap A
+400 tap DOWN
+440 tap A
+560 shot codex_bestiary_01_first.png
+565 log
+570 tap DOWN
+620 shot codex_bestiary_02_second.png
+625 log
+630 tap UP
+660 trigger 0 1
+664 trigger 0 0
+700 shot codex_bestiary_03_regular.png
+710 trigger 1 0
+714 trigger 0 0
+750 shot codex_bestiary_04_shiny_again.png
+760 tap DOWN
+770 tap DOWN
+780 tap DOWN
+820 shot codex_bestiary_05_unseen.png
+825 log
+830 tap B
+920 shot codex_bestiary_06_contents.png
+925 log
+960 quit

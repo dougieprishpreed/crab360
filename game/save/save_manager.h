@@ -52,6 +52,8 @@ public:
     // storage, so tests that load scenes directly never write saves)
     void Save();
     void SaveIfNotInGameplay();
+    // C#: SaveToDisk(LastKnownCoreSavedData, ...): the snapshots as last written, written again (no user prepares them)
+    void SaveLastKnownToDisk() { WriteToDisk(); }
     void MarkRunStarted();
     void MarkReachedNewSplicingOpportunity() { DoSetHasReachedNewSplicingOpportunity(true, false); }
     void LockSplicingSeed();

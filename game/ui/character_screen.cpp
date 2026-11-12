@@ -11,6 +11,7 @@
 #include "../world/stats/stat_name_mappings.h"
 #include "../world/characters/stat_character.h"
 #include "../helpers/material_helpers.h"
+#include "../feedbacks/mmf.h"
 #include "../core/spawning_pool.h"
 #include "../input/input_actions.h"
 #include "../../engine/ui/ui.h"
@@ -166,7 +167,8 @@ void CarcinisationMeterUI::RefreshSimulatedFutureVisuals(int futureLevel) {
 // ======================================================================= AbilityMiniCardUI
 AbilityMiniCardUI::AbilityMiniCardUI()
     : _abilityImage(0), _banImage(0), _lockedImage(0), _levelDotsRoot(0), _infinitelyUpgradeableParent(0), _infinitelyUpgradeableCurrentLevelText(0),
-      _rarityUISwapper(0), _greyscaleMaterialController(0), m_abilityId(0), m_specializationAbilityId(0), _isBanned(false), _isLocked(false) {
+      _rarityUISwapper(0), _greyscaleMaterialController(0), _evolutionTooltipPosition(0), _onStartHoverFeedback(0), _onFinishedHoverFeedback(0), m_abilityId(0),
+      m_specializationAbilityId(0), _isBanned(false), _isLocked(false) {
     for (int i = 0; i < 5; ++i) _levelDots[i] = 0;
 }
 
@@ -183,10 +185,26 @@ void AbilityMiniCardUI::load(LoadContext& ctx, const Node& d) {
     _infinitelyUpgradeableCurrentLevelText = ctx.get<TextMeshProUGUI>(d[kInfT]);
     _rarityUISwapper = ctx.get<RarityUISwapper>(d[kRar]);
     _greyscaleMaterialController = ctx.get<GreyscaleMaterialController>(d[kGrey]);
-    // C#-ok: _frameBackground, the tooltip positions and the hover feedbacks (the mouse hover)
+    static const Key kPos("_evolutionTooltipPosition"), kPad("_evolutionTooltipPadding"), kStart("_onStartHoverFeedback"),
+        kFinished("_onFinishedHoverFeedback");
+    _evolutionTooltipPosition = d[kPos].asInt();
+    _evolutionTooltipPadding = d[kPad].asVec2();
+    _onStartHoverFeedback = ctx.get<MMFeedbacks>(d[kStart]);
+    _onFinishedHoverFeedback = ctx.get<MMFeedbacks>(d[kFinished]);
+    // C#-ok: _frameBackground (never read), _specializationTooltipPositionFromEvolutionTooltip / _specializationTooltipPadding
+    // (the character screen positions its specialisation tooltip itself)
 }
 
-// C#-ok: _onFinishedHoverFeedback, OnHoverEndedEvent (the mouse hover)
+void AbilityMiniCardUI::OnPointerEnter() {
+    if (_onStartHoverFeedback) _onStartHoverFeedback->PlayFeedbacks();
+    OnHoverStartedEvent.invoke(this);
+}
+
+void AbilityMiniCardUI::OnPointerExit() {
+    if (_onFinishedHoverFeedback) _onFinishedHoverFeedback->PlayFeedbacks();
+    OnHoverEndedEvent.invoke(this);
+}
+
 void AbilityMiniCardUI::onEnable() { GreyOutAbility(false); }
 
 void AbilityMiniCardUI::onDisable() { HideLevelDots(); }

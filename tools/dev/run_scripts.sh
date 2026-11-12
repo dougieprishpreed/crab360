@@ -8,6 +8,7 @@ FAILED=0
 for s in tests/scripts/${1:-*}.txt; do
     name=$(basename "$s" .txt)
     OUT=out/win/scripts/$name
+    rm -rf "$OUT/shots" "$OUT/save"      # every run starts from a fresh save
     mkdir -p "$OUT/shots" "$OUT/save"
     "$EXE" out/GameData --headless --script "$s" --shot-dir "$OUT/shots" --save-dir "$OUT/save" > "$OUT/log.txt" 2>&1
     RC=$?

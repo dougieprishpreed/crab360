@@ -17,6 +17,8 @@ class EICCharacterAttack;
 class CharacterDashManager;
 class PlayerCharacter;
 class PauseScreenUI;
+class CodexManager;
+class DisplayTooltipOnHover;
 class EvolutionPickerUI;
 class EndResultsScreenUI;
 class TemporaryDamageResistanceVisual;
@@ -37,6 +39,7 @@ public:
     // C#: get_IsOnCombatScreen (no UI screen open and the game not paused)
     bool IsOnCombatScreen() const;
     bool IsPauseOrCharacterScreenOrCodexOpen() const;
+    bool IsShowingCodex() const;
     bool IsEndScreenOpen() const;
     bool IsShowingEvolutionPickerScreen() const;
     bool IsShowingSpecializationPickerUI() const;
@@ -53,6 +56,8 @@ public:
     // the HUD's general resistance mark: up (multiplier under 1), down (over 1) or none
     void RefreshTemporaryDamageResistance(DamageType* damageType, float damageMultiplier);
     void CloseCharacterScreen() { SetCharacterScreen(false); }
+    void SetCodexScreen(bool state);
+    bool onMessage(const char* fn, const Node& param);
     void HideEndResultsScreens();
     // IGuiManager
     void ShowDeathScreen();
@@ -84,7 +89,7 @@ private:
     GameObject* PauseScreen;
     GameObject* CharacterScreen;
     GameObject* SettingsScreen;
-    Component* _codexScreen;
+    CodexManager* _codexScreen;
     GameObject* _rebindingPanel;
     Transform* _uiCanvasRoot;
     ObjRef _deathScreenPrefab, _winScreenPrefab;
@@ -104,7 +109,8 @@ class PauseScreenUI : public Component, public IPanelShortcutsActions {
 public:
     PauseScreenUI()
         : _canvas(0), _contentCanvasGroup(0), _settingsPanel(0), _reportFeedbackButton(0), _codexButton(0), _quitRunButton(0), _endEndlessButton(0),
-          _titleTwoRoot(0), _mutagenNumber(0), _titleOneLocHandler(0), _titleTwoLocHandler(0), _cameraButton(0), m_bound(false) {}
+          _titleTwoRoot(0), _mutagenNumber(0), _titleOneLocHandler(0), _titleTwoLocHandler(0), _cameraButton(0), _codexNotUnlockedTooltip(0),
+          _codexNotAvailableInAmnesiaTooltip(0), m_bound(false) {}
     void load(LoadContext& ctx, const Node& d);
     void start();
     void onDestroy();
@@ -126,6 +132,8 @@ private:
     void ConfirmRestart();
     void ConfirmEndEndless();
     void ConfirmQuit();
+    void TryClearSaveScum();
+    void SaveCurrentCreature();
     Canvas* _canvas;
     CanvasGroup* _contentCanvasGroup;
     Component* _settingsPanel;
@@ -141,6 +149,7 @@ private:
     LocalizeStringEvent* _titleOneLocHandler;
     LocalizeStringEvent* _titleTwoLocHandler;
     Button* _cameraButton;
+    DisplayTooltipOnHover *_codexNotUnlockedTooltip, *_codexNotAvailableInAmnesiaTooltip;
     bool m_bound;
 };
 

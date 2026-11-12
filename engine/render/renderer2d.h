@@ -122,6 +122,7 @@ public:
     void onDisable();
     float orthographicSize;
     bool orthographic;
+    float fieldOfView;          // vertical, degrees (a perspective camera)
     float depth;
     float nearClipPlane, farClipPlane;
     u32 cullingMask;
@@ -132,6 +133,10 @@ public:
     TexHandle targetHandle;    // a temporary target in place of the asset's (RenderTexture.GetTemporary: its size)
     Rect viewport;     // normalized
     Mat4 viewProj(float aspect) const;
+    // a perspective camera's projection at the depth of what it draws (an orthographic one's viewProj)
+    Mat4 viewProjAtDepth(float aspect, float subjectZ) const;
+    // half the height it sees at the far plane (orthographic: its size), for culling
+    float cullHalfHeight() const;
     Vec2 screenToWorld(const Vec2& screenPx, int sw, int sh) const;
     Vec2 worldToScreen(const Vec2& world, int sw, int sh) const;
     static Camera* main();

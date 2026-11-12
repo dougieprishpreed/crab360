@@ -345,6 +345,9 @@ struct SaveableCreature {
     std::vector<std::pair<int, int> > AffinityPoints;       // (affinity, points)
     std::vector<std::pair<int, float> > PlayerStats;        // (EStat, value): the stats the codex shows
     SaveableCreature() : RunId(0) {}
+    // C#: GenerateSavableCreature: the run's creature (a new UID; its facts, evolutions, specialisations, affinities)
+    static SaveableCreature GenerateSavableCreature(int runId, const class FactDB& factDB, const class EvolutionHandler& evolutionHandler,
+                                                    const class AffinityPointsSnapshot& affinityPointsSnapshot);
 };
 // SaveSystem.ACreatureCreationsSaveDataSnapshot
 struct ACreatureCreationsSaveDataSnapshot : ASaveDataSnapshot {

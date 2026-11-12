@@ -76,6 +76,20 @@ bool ui_pad_pressed(u32 mask) {
     return (s_cur & ~s_prev & mask) != 0;
 }
 
+bool ui_trigger_pressed(int trigger) {
+    static u32 s_frame = 0xffffffffu;
+    static float s_cur[2] = { 0, 0 }, s_prev[2] = { 0, 0 };
+    if (s_frame != Time::frameCount) {
+        s_frame = Time::frameCount;
+        s_prev[0] = s_cur[0];
+        s_prev[1] = s_cur[1];
+        s_cur[0] = input().pad().lt;
+        s_cur[1] = input().pad().rt;
+    }
+    int i = trigger ? 1 : 0;
+    return s_cur[i] > 0.5f && s_prev[i] <= 0.5f;
+}
+
 bool ui_trigger_pressed(bool left) {
     static u32 s_frame = 0xffffffffu;
     static bool s_cur[2] = { false, false }, s_prev[2] = { false, false };

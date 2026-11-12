@@ -1,0 +1,31 @@
+# Codex my stats (crab360 <GameData> --headless --script tests/scripts/codex_mystats.txt)
+# codex unlocked, some evolutions picked and enemies hunted -> main menu -> Codex -> My stats: general (RT: pressure 2
+# and the next challenge), evolutions (hovered: its subsection), back to the contents.
+50 unlock codex
+51 unlock challenges
+52 pickedevolution 130 3
+53 pickedevolution 131 1
+54 pickedevolution 183 2
+55 seenenemy 1 0 12
+56 seenenemy 4 0 3
+60 reenable MainMenuScreen
+70 tap A
+160 tap DOWN
+185 tap DOWN
+220 tap A
+400 tap A
+500 shot codex_mystats_01_general.png
+505 log
+510 trigger 0 1
+514 trigger 0 0
+550 shot codex_mystats_02_next.png
+560 tap DOWN
+620 shot codex_mystats_03_evolutions.png
+625 log
+630 tap DOWN
+680 shot codex_mystats_04_third.png
+685 log
+690 tap B
+780 shot codex_mystats_05_contents.png
+785 log
+820 quit

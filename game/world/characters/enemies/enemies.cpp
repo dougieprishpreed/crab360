@@ -1124,6 +1124,13 @@ bool EnemyLoadout::IsHiddenInCodex() const {
     return m_data[kHidden].asBool();
 }
 
+LocalizedStringRef EnemyLoadout::EnemyDetailsLocKey() const {
+    static const Key kDetails("_enemyDetailsLocKey");
+    LocalizedStringRef r;
+    r.load(m_data[kDetails]);
+    return r;
+}
+
 LocalizedStringRef EnemyLoadout::PlayerFacingNameLocKey() const {
     static const Key kName("_playerFacingNameLocKey");
     LocalizedStringRef r;

@@ -1,0 +1,25 @@
+# Codex in a run (crab360 <GameData> --headless --script tests/scripts/codex_in_run.txt)
+# codex unlocked -> title -> a run -> pause -> Codex (the run stays paused; back, no home) -> My stats -> RB to the
+# Bestiary -> B back to the contents -> B closes the codex: back in the run, unpaused.
+50 unlock codex
+60 tap A
+150 newrun
+300 tap START
+340 shot codex_in_run_01_pause.png
+350 tap DOWN
+365 tap DOWN
+380 log
+390 tap A
+480 shot codex_in_run_02_codex.png
+485 log
+490 tap A
+560 tap RB
+600 shot codex_in_run_03_bestiary.png
+605 log
+610 tap B
+680 shot codex_in_run_04_contents.png
+685 log
+690 tap B
+780 shot codex_in_run_05_closed.png
+785 log
+820 quit

@@ -41,10 +41,25 @@ struct EEvolutionAbilityIdExt {
 };
 
 // ------------------------------------------------------------------ constraints
+class IEvolutionHandler;
+class FactDB;
+
+// World.Characters.IVisualStatCharacter (the part the visuals' constraints read): a live character, or a creature the
+// codex keeps (no character: its saved evolutions and facts)
+class IVisualStatCharacter {
+public:
+    virtual ~IVisualStatCharacter() {}
+    virtual StatCharacter* VisualStatCharacter() { return 0; }
+    virtual IEvolutionHandler* VisualEvolutionHandler() = 0;
+    virtual FactDB* VisualFactDB() = 0;
+};
+
 class AConstraint {
 public:
     virtual ~AConstraint() {}
     virtual bool PassesConstraint(StatCharacter* character) const = 0;
+    // the same constraint for a visual owner (the ones that read evolutions and facts read the owner's)
+    virtual bool PassesConstraintForVisual(IVisualStatCharacter* owner) const { return PassesConstraint(owner ? owner->VisualStatCharacter() : 0); }
     virtual bool IsGatedByAbility(int abilityId, int& gatedLevel) const { (void)abilityId; (void)gatedLevel; return false; }
     virtual bool TryGetGatedByAchievement(int& achievement) const { achievement = 0; return false; }
     // the item of a HasPurchasedItem_Constraint (0 for the others)
@@ -60,6 +75,7 @@ public:
     void load(const Node& d);
     bool HasConstraints() const { return !m_constraints.empty(); }
     bool PassesConstraints(StatCharacter* character) const;
+    bool PassesConstraintsForVisual(IVisualStatCharacter* owner) const;
     bool IsGatedByAbility(int abilityId, int& gatedLevel) const;
     // C#: AAbilityIdInformationEntry.IsGatedByAchievements: the achievements the constraints are gated by
     bool IsGatedByAchievements(std::vector<int>& gatingAchievements) const;
@@ -238,7 +254,49 @@ struct EvolutionUpgradeData {
     EvolutionUpgradeData() : EvolutionAbilityId(0), Rarity(0), NumLevels(1), IsUpgrade(false) {}
 };
 
-class EvolutionHandler : public CharacterAbility {
+// World.Evolutions.IEvolutionHandler (the part the descriptions read): an evolution's level
+class IEvolutionHandler {
+public:
+    virtual ~IEvolutionHandler() {}
+    virtual int GetCurrentEvolutionAbilityLevel(int id) const = 0;
+    virtual bool TryGetRarityForAbility(int abilityId, int& rarity) const = 0;
+    virtual bool HasSpecialization(int specializationId) const = 0;
+    // C#: get_EvolutionLevel
+    virtual int CurrentEvolutionLevel() const = 0;
+};
+
+// World.Evolutions.SimulatedEvolutionHandler: evolutions at chosen levels without a character (the codex's pages)
+class SimulatedEvolutionHandler : public IEvolutionHandler {
+public:
+    SimulatedEvolutionHandler() : EvolutionLevel(0) {}
+    void ResetToInitialState() {
+        m_currentEvolutions.clear();
+        m_currentSpecializations.clear();
+    }
+    void ApplyEvolution(const EvolutionUpgradeData& evolutionUpgradeData) { m_currentEvolutions[evolutionUpgradeData.EvolutionAbilityId] = evolutionUpgradeData; }
+    void ApplySpecialization(int evolutionAbilityId, int specializationAbilityId) { m_currentSpecializations[evolutionAbilityId] = specializationAbilityId; }
+    int GetCurrentEvolutionAbilityLevel(int id) const {
+        std::map<int, EvolutionUpgradeData>::const_iterator it = m_currentEvolutions.find(id);
+        return it == m_currentEvolutions.end() ? 0 : it->second.NumLevels;
+    }
+    bool TryGetRarityForAbility(int abilityId, int& rarity) const {
+        std::map<int, EvolutionUpgradeData>::const_iterator it = m_currentEvolutions.find(abilityId);
+        rarity = it == m_currentEvolutions.end() ? 0 : it->second.Rarity;
+        return it != m_currentEvolutions.end();
+    }
+    bool HasSpecialization(int specializationId) const {
+        for (std::map<int, int>::const_iterator it = m_currentSpecializations.begin(); it != m_currentSpecializations.end(); ++it)
+            if (it->second == specializationId) return true;
+        return false;
+    }
+    int CurrentEvolutionLevel() const { return EvolutionLevel; }
+    int EvolutionLevel;
+private:
+    std::map<int, EvolutionUpgradeData> m_currentEvolutions;
+    std::map<int, int> m_currentSpecializations;      // evolution -> its specialisation
+};
+
+class EvolutionHandler : public CharacterAbility, public IEvolutionHandler {
     CRAB_DECLARE_COMPONENT(EvolutionHandler)
 public:
     EvolutionHandler();
@@ -252,6 +310,10 @@ public:
     void UpdateProgressBarToSpecificAmount(float normalizedProgress, bool animate);
     int updateFlags() const { return WANT_UPDATE; }
 
+    int CurrentEvolutionLevel() const { return EvolutionLevel; }
+    const std::vector<int>& Specializations() const { return m_specializations; }
+    // the run's creature kept for the codex's last runs (and saved by the caller)
+    void RecordCurrentCreatureInSaveData();
     void AddEvolutionPoints(float points, bool applyGlobalTimeMultiplier);
     bool DoAddEvolutionPoints(float points);
     bool TryStartEvolution(int applyMode);
@@ -425,6 +487,8 @@ public:
     void load(LoadContext& ctx, const Node& d);
     // shown while its constraints pass and, for parts hidden under a shield, while the owner isn't shielded
     void CheckActivationState(StatCharacter* owningCharacter);
+    // C#: CheckActivationState(IVisualStatCharacter) for an owner without a character (no shield)
+    void CheckActivationState(IVisualStatCharacter* owningCharacter);
     void CheckActivationStateOnShielded(StatCharacter* owningCharacter);
     ConstraintData* _constraintData;
     bool _shouldDisableVisualsOnShieldedStatusAdded;
@@ -443,6 +507,8 @@ public:
     void onDestroy();
     void RefreshVisuals();
     Animator* animator() const { return _animator; }
+    // the parts for an owner without a character (the codex's kept creatures)
+    void CheckActivationState(IVisualStatCharacter* owner);
     bool _isRealGameplayVisuals;
 private:
     void CheckActivationState(StatCharacter* owningPlayer);

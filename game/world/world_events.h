@@ -111,6 +111,7 @@ struct WorldEvents {
     static Event0 GameplayEnded;
     // WorldGuiManager: pause (or character / codex) screen opened; all of them closed
     static Event0 EitherPauseOrCharacterOrCodexScreenOpened;
+    static Event0 CodexScreenOpened, CodexScreenClosed;
     // WorldGuiManager.SetCharacterScreen
     static Event0 BeforeCharacterScreenOpened;
     static Event0 CharacterScreenOpened;
