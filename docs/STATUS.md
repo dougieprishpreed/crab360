@@ -1,9 +1,9 @@
 # Project status
 
-_2026-11-11. The port builds with xsdk + vulkan4xenon ([XSDK_PLAN.md](XSDK_PLAN.md)); the Microsoft XDK build is
+_2026-11-12. The port builds with xsdk + vulkan4xenon ([XSDK_PLAN.md](XSDK_PLAN.md)); the Microsoft XDK build is
 retired and frozen on the local `xdk` branch. Work happens on the Windows binary built from the same sources; the
-xSDK console build is checked before each commit. A platform-only console build (2469b34) booted on hardware. The
-next console build will be a gameplay candidate, staged once the audit shows the gameplay gaps closed._
+xSDK console build is checked before each commit. A platform-only console build (2469b34) booted on hardware. With
+the meta package in, the next console build is the alpha release candidate._
 
 ## Coverage
 From `py -3 tools/dev/audit.py out/GameData ../crab360-re/re` ([AUDIT.md](AUDIT.md)): the share of reachable game
@@ -11,18 +11,20 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 
 | Area | Share | Notes |
 |---|---|---|
-| gameplay | 70% | 8,775 reachable methods, 5,237 ported, 394 waived |
+| gameplay | 76% | 8,775 reachable methods, 5,736 ported, 391 waived; most of the rest is engine work the port does its own way (nav mesh building, localization, events, priority updates) |
 | engine | 28% | Low share by design: the port replaces Unity, BehaviorDesigner and Feel internals (waivers in `tools/dev/audit_waivers.txt`) |
-| ui | 36% | the in-run UI is ported (HUD, pickers and tooltips, pause, character screen, end results); codex, genetics, challenges and menus left |
-| audio | 25% | |
-| meta | 9% | saves, unlocks, codex |
+| ui | 71% | all screens; what's left is PC-only (login, virtual mouse, intro splash) and mouse hover tooltips |
+| audio | 36% | |
+| meta | 79% | saves, codex, genetics, challenges, pressures, achievements, cosmetics, tutorial; Steam sinks and Lycanthrope (not in the game's genetics) left out |
 
 ## What works (Windows binary)
 | Area | State |
 |---|---|
 | Converter (`tools/crabconv`) | objects (COB), textures, sprites, animation clips/controllers, localization (14 locales), Wwise audio → Ogg + event table, BehaviorDesigner trees |
 | Engine | COB data, asset DB, scene graph/prefabs/lifecycle, Ref<T>, 2D renderer + Unity sort order on one Vulkan renderer (Windows and console), URP-style full-screen passes and camera render targets, physics2d, particles, Animator, tilemaps + RuleTiles, uGUI + TextMeshPro + localization, audio mixer + interactive music, nav grid + NavMeshAgent |
-| Game flow | boot → title → main menu (volumes, language) → run → evolution picker → pause → death/results → main menu / retry |
+| Game flow | boot → title → main menu → pressure / genetics / challenge selection → run (tutorial run too) → evolution picker → pause → death/results → progress screen → main menu / retry / endless |
+| Meta | the game's save data (core, codex, settings, rebinding), run IDs and save scumming, genetics, challenges, pressures, achievements and their unlocks, cosmetics, the codex (bestiary, evolutions, creations, my stats), settings panel, gamepad rebinding, credits, endless mode with its extinction levels |
+| Music | gameplay intensity per boss fight, the countdown-to-boss music whose user cues start the countdown and the boss, boss fight music by boss group, picker music and its reveal cues, endless music |
 | Map | generation from the run seed, regions, terrain and water, food, trees, burrows, the 12 points of interest and the POI picker, mushrooms (seeded secret effects, all 14 effect logics) |
 | Weather and night | rain, heatwaves and snowstorms with the game's biome weather pass (rebuilt from its compiled shader), raindrops and sizzles, mirages; night's tint and darkness closing in on the player, the night eyes |
 | Player | stats, health/plating, eating + XP, evolution flow with affinities, specialisations and the apex level, charming and courting, burrowing |
@@ -30,12 +32,11 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 | Enemies | BehaviorDesigner runtime + AI tasks, EnemyDirector spawning, melee/ranged/charge/deployable attacks, projectiles and splines, bosses (Aquaconda arenas terraformed, Krabken tentacles), burrow hunters, pooling, eating, facing and walking state, the crabbybara's moods, spiderfrog camouflage, Crabby Bramble walls |
 | Pickers | evolution picker (it pauses the game) with the game's card descriptions, keyword tooltips, affinity stats and carcinisation preview, each card's bans and unlocks; POI picker with keyword tooltips; specialisation picker with its tooltips; floating damage text |
 | HUD / screens | HudUIManager (progress bar boss indicators, boss bars, mutagen counter, thermometer), HUD ability slots with Xbox prompts, charm counter, temporary modifiers, WorldGuiManager as the game's IGuiManager, pause screen with the game's confirm popups, character screen (stats, affinity star, evolutions, carcinisation meter, the creature), end results screen with the run's statistics (TrackRunData), contextual death tips and the predator / prey portraits, POI and mushroom trackers, the temporary resistance mark, TooltipManager |
-| Saves | `crab360.sav` (settings + run records, little-endian + CRC-32), see `game/save/save_manager.h`; not yet the game's SaveManager data |
+| Saves | `crab360.sav`: the game's SaveManager data (little-endian + CRC-32), see `game/save/save_manager.h` |
 
 ## Known gaps, in porting order
-1. **Meta:** the game's SaveManager and codex data, run IDs, genetics, challenges, difficulties, achievements,
-   tutorial, progress and codex screens, most of the main menu's options.
-2. **Sound:** terrain/weather ambience, POI sounds, boss music changer, the Deafening mushroom's mix.
+1. **Sound:** terrain/weather ambience, POI sounds, the Deafening mushroom's mix, the enemy priority mix.
+2. **Mouse-only UI:** hover tooltips the gamepad never reaches (genetic icons, the locked Endless button).
 
 Shaders the game compiled (biome weather, night, mirage fade) are rebuilt from their Vulkan programs: Unity keeps
 them as SMOL-V, `out/tools` has the decoder and SPIRV-Cross (built from their GitHub sources). The Xenos can't run

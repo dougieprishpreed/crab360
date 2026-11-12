@@ -1685,8 +1685,8 @@ void MapGenerator::InitializeMapElementsInRegion(Region* r) {
 
 std::set<int> MapGenerator::BannedPOIs;
 
+// InitializePoisInRegion leaves banned POIs out
 void MapGenerator::AddBannedPoi(int bannedPoi) {
-    // PENDING POI spawning: the banned POIs are skipped by InitializePoisInRegion, PoiMappings re-weighting
     BannedPOIs.insert(bannedPoi);
     CRAB_LOG("[MapGenerator] Banned POI %d\n", bannedPoi);
 }
@@ -1707,20 +1707,40 @@ void MapGenerator::InitializePoisInRegion(Region* r) {
         m_poiPityTimerSpawnChanceBuff = pityIncrease + m_poiPityTimerSpawnChanceBuff;
         return;
     }
-    // PENDING POIs: PoiMappingData (validity, banned POIs, biome depth checks, the weights scaled by how much of the
-    // region their terrains cover, CreatePointOfInterest); the type pick and the placement below follow the game
+    // each POI the time bracket allows (a valid mapping, terrain in this region, not banned): its weight scaled by how
+    // much of the region its terrains cover (and how many of them are here), kept between 1 and the bracket's weight
     SerializedDict rates;
     rates.load(tm->GetCurrentPointOfInterestTypeSpawnWeights());
     SerializedDict maps;
     maps.load(m_poiMappings[kMappings]);
     std::vector<int> ids;
     std::vector<float> weights;
+    float regionCells = (float)((r->cells.h + 1) * (r->cells.w + 1));
     for (u32 i = 0; i < rates.size(); ++i) {
-        Node mapping = maps.findInt(rates.keys.i32(i));
-        if (!mapping.valid() || mapping[kPrefab].asRef().isNull() || !IsSupportedTerrainType(mapping[kTerr])) continue;
+        int poi = rates.keys.i32(i);
+        Node mapping = maps.findInt(poi);
+        if (!mapping.valid() || mapping[kPrefab].asRef().isNull()) {
+            CRAB_LOG("[MapGenerator] Unable to find valid PoiMappingData defined for %d\n", poi);
+            continue;
+        }
         float w = rates.values.f32(i);
-        if (!(w > 0.0f)) continue;
-        ids.push_back(rates.keys.i32(i));
+        Node supported = mapping[kTerr];
+        if (!IsSupportedTerrainType(supported) || w == 0.0f || BannedPOIs.count(poi)) continue;
+        if (supported.size()) {
+            int covered = 0, present = 0;
+            for (u32 q = 0; q < supported.size(); ++q) {
+                std::map<int, std::vector<GridCellId> >::const_iterator it = m_reusableTerrainTypesInRegion.find(supported.i32(q));
+                int n = it == m_reusableTerrainTypesInRegion.end() ? 0 : (int)it->second.size();
+                if (n < 1) continue;
+                covered += n;
+                ++present;
+            }
+            float coverage = (float)covered / regionCells;
+            if (present != (int)supported.size()) coverage *= (float)present / (float)supported.size();
+            float scaled = coverage * w;
+            w = scaled < 1.0f ? 1.0f : (scaled <= w ? scaled : w);
+        }
+        ids.push_back(poi);
         weights.push_back(w);
     }
     if (ids.empty() || m_reusableCells.empty()) return;
@@ -1732,15 +1752,22 @@ void MapGenerator::InitializePoisInRegion(Region* r) {
     Node mapping = maps.findInt(ids[picked]);
     ObjRef prefab = mapping[kPrefab].asRef();
     Node terrains = mapping[kTerr];
+    static const Key kReqMin("_requireMinDepth"), kMin("_minDepth"), kReqMax("_requireMaxDepth"), kMax("_maxDepth");
+    bool requireMin = mapping[kReqMin].asBool(), requireMax = mapping[kReqMax].asBool();
+    int minDepth = mapping[kMin].asInt(), maxDepth = mapping[kMax].asInt();
     float radius = AMapElement::PrefabRadiusOfSpaceToNextObjectNeeded(prefab);
     for (u32 i = 0; i < m_reusableCells.size(); ++i) {
         GridCellId c = m_reusableCells[i];
         int terrain = GetTerrainTypeAtGridCell(c);
-        bool canSpawn = false;
+        // PoiMappingData.CanSpawnInTerrainType (no terrains listed: any)
+        bool canSpawn = terrains.size() == 0;
         for (u32 q = 0; q < terrains.size() && !canSpawn; ++q) canSpawn = terrains.i32(q) == terrain;
         if (!canSpawn) continue;
         if (!IsFarEnoughAwayFromOtherSpawnedElementsInRegion(c, m_reusableSpawnedElements, radius)) continue;
         if (!IsSurroundedByCorrectTerrainTypes(c, radius)) continue;
+        // PoiMappingData.CanSpawnInTerrainDepth: how far the cell is from another biome
+        int depth = (requireMin || requireMax) ? GetNumTilesToDifferentBiome(c) : 0;
+        if ((requireMin && depth < minDepth) || (requireMax && maxDepth < depth)) continue;
         AMapElement* poi = SpawnMapElementInstance(prefab, GetWorldPosFromGridCellId(c, false), m_poiParent);
         if (!poi) continue;
         r->AssociateMapElementToRegion(poi);

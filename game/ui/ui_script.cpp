@@ -622,6 +622,19 @@ bool ui_script_pre_frame(int frame) {
                 p->transform()->setPosition2(mg->GetWorldPosFromRegionId(to));
                 CRAB_LOG("script[%d]: warp to region %d %d\n", frame, to.X, to.Y);
             }
+        } else if (c.cmd == "pois") {
+            // pois: the active points of interest by type ("type xN")
+            std::vector<APointOfInterest*> pois;
+            world().findObjectsOfType<APointOfInterest>(pois);
+            std::map<int, int> counts;
+            for (u32 i = 0; i < pois.size(); ++i) ++counts[pois[i]->PoiType()];
+            std::string line;
+            for (std::map<int, int>::iterator it = counts.begin(); it != counts.end(); ++it) {
+                char buf[32];
+                snprintf(buf, sizeof(buf), " %d x%d", it->first, it->second);
+                line += buf;
+            }
+            CRAB_LOG("script[%d]: pois%s\n", frame, line.c_str());
         } else if (c.cmd == "region" && p) {
             // region [RX RY]: the region's state, its elements (and their kept state) and the data it keeps while unloaded
             MapGenerator* mg = MapGenerator::instance();

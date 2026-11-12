@@ -1,4 +1,5 @@
 #include "world_stats.h"
+#include "../../meta/achievements.h"
 #include "../world_events.h"
 #include "../time/time_manager.h"
 
@@ -167,10 +168,14 @@ void WorldStats::load(const Node& d) {
 #undef I
 #undef C
 
+// clamped to 0..10; reaching levels 4, 7 and 10 counts for achievements
 void WorldStats::SetCarcinisationLevel(int v) {
+    v = v < 0 ? 0 : (v > 10 ? 10 : v);
     if (v == CarcinisationLevel) return;
     CarcinisationLevel = v;
-    // (the level 4 / 7 / 10 achievements are not ported)
+    int achievement = v == 4 ? 300 : (v == 7 ? 301 : (v == 10 ? 908 : 0));
+    if (achievement)
+        if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) arm->AddProgress(achievement, 1, false);
     WorldEvents::CarcinisationLevelChanged.invoke(v);
 }
 
