@@ -1,4 +1,6 @@
 #include "character_screen.h"
+#include "../meta/runtime_data.h"
+#include "../meta/genetics.h"
 #include "../world/evolutions/evolution_choice_helper.h"
 #include "evolution_picker.h"
 #include "tooltips.h"
@@ -586,7 +588,7 @@ void StatSectionDrawerUI::Init() {
 
 // ======================================================================= CharacterScreenUI
 CharacterScreenUI::CharacterScreenUI()
-    : _canvas(0), _canvasGroup(0), _playerLevelLocHandler(0), _affinityStarDrawer(0), _unlockedEvolutionsHolderUI(0), _genticsRoot(0),
+    : _canvas(0), _canvasGroup(0), _playerLevelLocHandler(0), _affinityStarDrawer(0), _unlockedEvolutionsHolderUI(0), _genticsRoot(0), _firstGeneticUI(0), _secondGeneticUI(0),
       _carcinisationLevelText(0), _evolutionPanelUI(0), _currentHoveredAffinity(0), _fullEvolutionsPanelUI(0), _isAffinityStarDirty(false), m_bound(false),
       m_pageBound(false), m_screenActive(false) {}
 
@@ -601,6 +603,9 @@ void CharacterScreenUI::load(LoadContext& ctx, const Node& d) {
     _affinityStarDrawer = ctx.get<AffinityStarDrawer>(d[kStar]);
     _unlockedEvolutionsHolderUI = ctx.get<UnlockedEvolutionsHolderUI>(d[kHolder]);
     _genticsRoot = ctx.gameObject(d[kGen]);
+    static const Key kFirst("_firstGeneticUI"), kSecond("_secondGeneticUI");
+    _firstGeneticUI = ctx.get<GeneticIconUI>(d[kFirst]);
+    _secondGeneticUI = ctx.get<GeneticIconUI>(d[kSecond]);
     _carcinisationLevelText = ctx.get<TextMeshProUGUI>(d[kCarc]);
     _evolutionPanelUI = ctx.get<EvolutionsPanelUI>(d[kPanel]);
     _fullEvolutionsPanelUI = ctx.get<EvolutionsPanelUI>(d[kFull]);
@@ -617,8 +622,42 @@ void CharacterScreenUI::start() {
     WorldEvents::AffinityPointChanged.add<CharacterScreenUI, &CharacterScreenUI::TryRefreshAffinityStar>(this);
     WorldEvents::PlayerSwapped.add<CharacterScreenUI, &CharacterScreenUI::OnPlayerSpawnedOrSwapped>(this);
     m_bound = true;
-    // PENDING the meta package: SetGenetics (GeneticsRuntimeManager, the run's genetics); the genetics stay hidden
-    if (_genticsRoot) _genticsRoot->setActive(false);
+    SetGenetics();
+}
+
+// the run's genetics, once more than one genetic is unlocked (C#-ok: Config.ShowGenetics on, conference mode off)
+void CharacterScreenUI::SetGenetics() {
+    GeneticsRuntimeManager* grm = GeneticsRuntimeManager::instance();
+    std::vector<int> unlocked;
+    int numUnlocked = grm ? grm->GetUnlockedGenetics(unlocked) : 0;
+    if (numUnlocked < 2) {
+        if (_genticsRoot) _genticsRoot->setActive(false);
+        return;
+    }
+    if (_genticsRoot) _genticsRoot->setActive(true);
+    const RunData& run = RuntimeDataManager::Run();
+    if (_firstGeneticUI) _firstGeneticUI->SetUpGenetic(run.Genetic_1);
+    if (!_secondGeneticUI) return;
+    if (run.Genetic_2.hasValue) _secondGeneticUI->SetUpGenetic(run.Genetic_2.value);
+    else _secondGeneticUI->Hide();
+}
+
+// ======================================================================= GeneticIconUI
+CRAB_DEFINE_COMPONENT(GeneticIconUI, Component)
+CRAB_REGISTER_SCRIPT(GeneticIconUI, "World.UI.CharacterScreen.GeneticIconUI")
+
+void GeneticIconUI::load(LoadContext& ctx, const Node& d) {
+    static const Key kImg("_geneticImage");
+    _geneticImage = ctx.get<Image>(d[kImg]);
+}
+
+void GeneticIconUI::SetUpGenetic(int genetic) {
+    _genetic = genetic;
+    GeneticsRuntimeManager* grm = GeneticsRuntimeManager::instance();
+    GeneticUnlockableInfoEntry* data = grm ? grm->GetData(genetic) : 0;
+    if (!data || !_geneticImage) return;
+    _geneticImage->setSprite(assets().load<Sprite>(data->_icon));
+    gameObject()->setActive(true);
 }
 
 void CharacterScreenUI::onDestroy() {

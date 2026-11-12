@@ -448,6 +448,7 @@ public:
     int DetermineWhichBossWillSpawn(const std::vector<int>& possibleList);
     void BanBossByItsGroup(int boss);
     void ClearBannedBossesOnEndless() { _bannedBossGroups.clear(); }
+    int NumBannedBossGroups() const { return (int)_bannedBossGroups.size(); }
     // which random-boss moments of the run also spawn the boss's baby (one, or two by chance)
     void DetermineWhichBossWillSpawnOffspring(const std::vector<EventMomentData>& moments);
     bool IsBossMomentToSpawnOffspringIn(const SpawnRandomBoss_Event* moment) const;

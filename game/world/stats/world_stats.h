@@ -92,7 +92,7 @@ public:
     std::vector<float> _endlessLevelFoodDropAmountMultiplier;     // per endless level (the last one beyond)
     // per endless level (the last one beyond): applied by TimeManager.RestartTimer
     std::vector<float> _timeProgressMultiplierWhenHittingEndlessLevels, _entityStatProgressMultiplierWhenHittingEndlessLevels;
-    // PENDING Tracker_EvoAbility raises it: food dropped by enemies the player tracked
+    // Tracker_EvoAbility raises it: food dropped by enemies the player tracked
     float TrackedEnemiesFoodDropMultiplier;
     // Spur (Marking) raises it: PlayerCharmController's charm chance on tracked enemies
     float TrackedEnemiesCharmMultiplier;
@@ -132,7 +132,7 @@ public:
     bool SpawnMultipleBossesOnLastRegularBossFight, SpawnOffSpringWithBosses;
     float ChanceToSpawn2OffSpringInRun;
     float WildBossLootDropMultiplier;
-    // PENDING WildWildWorld_ChallengeData sets these: the chance a land / water-only regular enemy spawns as a boss,
+    // WildWildWorld_ChallengeData sets these: the chance a land / water-only regular enemy spawns as a boss,
     // and each boss's weight over the run's progress
     float ChanceToReplaceWaterOnlyEnemyWithBoss, ChanceToReplaceLandEnemyWithBoss;
     std::vector<std::pair<int, AnimationCurve> > LandBossSpawnChances, WaterOnlyBossSpawnChances;

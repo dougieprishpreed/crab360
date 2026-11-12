@@ -1,4 +1,6 @@
 #include "run_events.h"
+#include "../../save/save_manager.h"
+#include "../../meta/runtime_data.h"
 #include "../characters/enemies/enemies.h"
 #include "../bosses/boss_tier_data.h"
 #include "../time/time_manager.h"
@@ -64,7 +66,13 @@ void SpawnRandomBoss_Event::Initialize() {
     }
     WorldStats* ws = WorldStats::Instance();
     bool multiple = _supportsSpawningMultipleBosses && ws && ws->SpawnMultipleBossesOnLastRegularBossFight;
-    // PENDING run data: the tutorial run on the first difficulty always starts with the Shellephant (1000)
+    // the tutorial run on the first difficulty starts with the Shellephant (1000)
+    if (!multiple && RuntimeDataManager::Run().ShouldPlayTutorial && RuntimeDataManager::Run().Difficulty == 1 &&
+        dir->NumBannedBossGroups() == 0) {
+        _bossesToSpawn.push_back(BossSpawnInfo(1000, dir->GetRandomShinyState()));
+        dir->BanBossByItsGroup(1000);
+        return;
+    }
     int count = multiple ? 2 : 1;
     for (int i = 0; i < count; ++i) {
         int boss = dir->DetermineWhichBossWillSpawn(_bossesToPickFrom);
@@ -93,9 +101,15 @@ void SpawnSpecificBoss_Event::Initialize() {
 }
 
 // ======================================================================= other events
+// past this moment a regular (non-challenge) run is no longer save scummed
 void MarkSplicingOpportunityUnlocked_Event::RunEvent() {
-    // PENDING save system: in a regular (non-challenge) run, clear PreviousPressureRunSeed / SaveScumActive in the
-    // core save data and write it to disk
+    if (RuntimeDataManager::Run().Challenge != 0) return;
+    SaveManager& save = SaveManager::Instance();
+    save.LastKnownCoreSavedData.PreviousPressureRunSeed.clear();
+    save.LastKnownCoreSavedData.SaveScumActive = false;
+    save.CurrentCoreSaveData.PreviousPressureRunSeed.clear();
+    save.CurrentCoreSaveData.SaveScumActive = false;
+    save.SaveLastKnownToDisk();
 }
 
 void TriggerMusicIntensityLevel_Event::RunEvent() { CRAB_LOG("[Event] TriggerMusicIntensityLevel_Event is obsolete, not triggering\n"); }

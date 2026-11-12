@@ -351,9 +351,12 @@ public:
     // a boss fruit: the bar fills up and the boss (branching) evolutions are offered
     bool TryApplyBossFruitEaten();
     // C#: get_EvolutionVisualImpactData (per evolution level, the chance a regular level up offers only the evolutions that
-    // change the crab's looks).  PENDING tutorial: tutorial runs on the first difficulty use _conferenceMode_EvolutionVisualImpactData
-    bool HasEvolutionVisualImpactData() const { return m_hasVisualImpactData; }
-    const std::vector<float>& VisualImpactEvolutionPerLevelPercentage() const { return m_visualImpactEvolutionPerLevelPercentage; }
+    // change the crab's looks); tutorial runs on the first difficulty use the conference mode data
+    bool UsesConferenceModeVisualImpactData() const;
+    bool HasEvolutionVisualImpactData() const { return UsesConferenceModeVisualImpactData() ? m_hasConferenceVisualImpactData : m_hasVisualImpactData; }
+    const std::vector<float>& VisualImpactEvolutionPerLevelPercentage() const {
+        return UsesConferenceModeVisualImpactData() ? m_conferenceVisualImpactEvolutionPerLevelPercentage : m_visualImpactEvolutionPerLevelPercentage;
+    }
     // the owned evolutions as upgrade data (id, rarity, level)
     void GenerateEvolutionUpgrades(std::vector<EvolutionUpgradeData>& out) const;
     int NumPointsTillNextLevel() const;
@@ -377,6 +380,8 @@ public:
 private:
     std::vector<int> m_specializations;
     std::vector<float> m_visualImpactEvolutionPerLevelPercentage;   // _regular_EvolutionVisualImpactData
+    std::vector<float> m_conferenceVisualImpactEvolutionPerLevelPercentage;   // _conferenceMode_EvolutionVisualImpactData
+    bool m_hasConferenceVisualImpactData;
     bool m_hasVisualImpactData;
     void collectAbilities();
     MMFeedbacks* _levelUpFeedback;

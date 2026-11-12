@@ -788,18 +788,29 @@ CRAB_REGISTER_SCRIPT(EvolutionHandler, "EvolutionHandler")
 EvolutionHandler::EvolutionHandler()
     : ChosenGeneticLegendaryOnlyMultiplier(1), NumEvolutionPointsInLevel(0), EvolutionLevel(0), EvolutionApexLevel(0), CanAddEvoPoints(true),
       IsAllowingRerolls(true), MinRarityAllowed(ERarity_Common), MaxRarityAllowed(ERarity_Boss), _levelUpFeedback(0), m_statCharacter(0), m_player(0), _excessPointsToAddAfterLevelUp(0), _excessPointsToAddAfterGameUnpauses(0),
-      _roundingPointsRollover(0), _isInvulnerable(false), _invulnerabilityTimeRemaining(0), m_pendingApplyMode(0), m_hasVisualImpactData(false),
+      _roundingPointsRollover(0), _isInvulnerable(false), _invulnerabilityTimeRemaining(0), m_pendingApplyMode(0), m_hasVisualImpactData(false), m_hasConferenceVisualImpactData(false),
       m_collected(false) {}
 
 void EvolutionHandler::load(LoadContext& ctx, const Node& d) {
     CharacterAbility::load(ctx, d);
-    static const Key kLU("_levelUpFeedback"), kVI("_regular_EvolutionVisualImpactData"), kPct("_visualImpactEvolutionPerLevelPercentage");
+    static const Key kLU("_levelUpFeedback"), kVI("_regular_EvolutionVisualImpactData"), kCVI("_conferenceMode_EvolutionVisualImpactData"),
+        kPct("_visualImpactEvolutionPerLevelPercentage");
     _levelUpFeedback = ctx.get<MMFeedbacks>(d[kLU]);
-    m_visualImpactEvolutionPerLevelPercentage.clear();
-    ObjRef visualImpact = d[kVI].asRef();
-    m_hasVisualImpactData = !visualImpact.isNull();
-    Node pct = visualImpact.isNull() ? Node() : assets().node(visualImpact)[kPct];
-    for (u32 i = 0; i < pct.size(); ++i) m_visualImpactEvolutionPerLevelPercentage.push_back(pct.f32(i));
+    const Key* keys[2] = { &kVI, &kCVI };
+    std::vector<float>* lists[2] = { &m_visualImpactEvolutionPerLevelPercentage, &m_conferenceVisualImpactEvolutionPerLevelPercentage };
+    bool* has[2] = { &m_hasVisualImpactData, &m_hasConferenceVisualImpactData };
+    for (int k = 0; k < 2; ++k) {
+        lists[k]->clear();
+        ObjRef visualImpact = d[*keys[k]].asRef();
+        *has[k] = !visualImpact.isNull();
+        Node pct = visualImpact.isNull() ? Node() : assets().node(visualImpact)[kPct];
+        for (u32 i = 0; i < pct.size(); ++i) lists[k]->push_back(pct.f32(i));
+    }
+}
+
+// C#-ok: Config.IsConferenceModeEnabled, Config.ForceVisualEvolutionsForAllD1Runs (both off in the shipped game)
+bool EvolutionHandler::UsesConferenceModeVisualImpactData() const {
+    return RuntimeDataManager::Run().Difficulty == 1 && RuntimeDataManager::Run().ShouldPlayTutorial;
 }
 
 bool EvolutionHandler::TryGetRarityForAbility(int abilityId, int& rarity) const {

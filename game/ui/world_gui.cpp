@@ -1,4 +1,5 @@
 #include "../meta/run_id_tracker.h"
+#include "../meta/difficulties.h"
 #include "world_gui.h"
 #include "../world/track_run_data.h"
 #include "../meta/runtime_data.h"
@@ -478,11 +479,20 @@ void PauseScreenUI::UpdateMutagenPoints() {
     if (ws && _mutagenNumber) _mutagenNumber->setText(fmt_int("%d", ws->CurrentNumMutagenPoints));
 }
 
-// the second title shows the extinction level in endless mode. PENDING the difficulty / challenge title
-// (DifficultiesRuntimeManager / ChallengeRuntimeManager data: the meta package)
+// the first title names the run's challenge or pressure; the second shows the extinction level in endless mode
 void PauseScreenUI::SetRunDetails() {
     UpdateMutagenPoints();
     bool showSecond = false;
+    if (RuntimeDataManager::Run().IsChallenge()) {
+        ChallengeRuntimeManager* crm = ChallengeRuntimeManager::instance();
+        ChallengeUnlockableInfoEntry* data = crm ? crm->GetData(RuntimeDataManager::Run().Challenge) : 0;
+        if (data && _titleOneLocHandler) _titleOneLocHandler->setReference(data->_titleLocKey);
+        if (_titleTwoRoot) _titleTwoRoot->setActive(false);
+        return;
+    }
+    DifficultiesRuntimeManager* drm = DifficultiesRuntimeManager::instance();
+    DifficultyUnlockableInfoEntry* data = drm ? drm->GetData(RuntimeDataManager::Run().Difficulty) : 0;
+    if (data && _titleOneLocHandler) _titleOneLocHandler->setReference(data->_titleLocKey);
     TimeManager* tm = TimeManager::instance();
     if (tm && tm->IsInEndlessMode() && _titleTwoLocHandler) {
         _titleTwoLocHandler->argNames.assign(1, "ExtinctionLevel");
@@ -526,7 +536,6 @@ void PauseScreenUI::BTN_EndEndless() {
                                    PopupAction::Of<PauseScreenUI, &PauseScreenUI::ConfirmEndEndless>(this), _endEndlessRefuseAnswerLocKey, PopupAction(), true);
 }
 
-// WorldGuiManager.RestartWorld. PENDING TryClearSaveScum / SaveCurrentCreature (the meta package's save data)
 // a restarted or quit pressure run stops being save scummed
 void PauseScreenUI::TryClearSaveScum() {
     TrackRunData* t = TrackRunData::instance();

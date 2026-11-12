@@ -12,7 +12,7 @@
 //   CarcinisationMeterUI       -> the carcinisation levels reached (and the one a card would reach)
 //
 // C#-ok: the pointer hover handlers and their tooltips (OnPointerEnter / OnPointerExit, the mouse; the console's
-// gamepad doesn't select these elements) and the genetics (PENDING the meta package: GeneticIconUI)
+// gamepad doesn't select these elements)
 #ifndef CRAB_GAME_UI_CHARACTER_SCREEN_H
 #define CRAB_GAME_UI_CHARACTER_SCREEN_H
 
@@ -252,6 +252,20 @@ private:
     bool m_initialized;
 };
 
+// World.UI.CharacterScreen.GeneticIconUI: a genetic of the run (its icon). C#-ok: OnPointerEnter / OnPointerExit (the
+// genetic's tooltip on mouse hover; the gamepad doesn't select it)
+class GeneticIconUI : public Component {
+    CRAB_DECLARE_COMPONENT(GeneticIconUI)
+public:
+    GeneticIconUI() : _geneticImage(0), _genetic(-1) {}
+    void load(LoadContext& ctx, const Node& d);
+    void SetUpGenetic(int genetic);
+    void Hide() { gameObject()->setActive(false); }
+private:
+    Image* _geneticImage;
+    int _genetic;          // Nullable<EGenetic> (-1 = none)
+};
+
 // World.UI.CharacterScreen.CharacterScreenUI
 class CharacterScreenUI : public Component {
     CRAB_DECLARE_COMPONENT(CharacterScreenUI)
@@ -277,6 +291,9 @@ private:
     AffinityStarDrawer* _affinityStarDrawer;
     UnlockedEvolutionsHolderUI* _unlockedEvolutionsHolderUI;
     GameObject* _genticsRoot;
+    class GeneticIconUI* _firstGeneticUI;
+    class GeneticIconUI* _secondGeneticUI;
+    void SetGenetics();
     TextMeshProUGUI* _carcinisationLevelText;
     EvolutionsPanelUI* _evolutionPanelUI;
     int _currentHoveredAffinity;

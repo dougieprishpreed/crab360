@@ -648,7 +648,7 @@ template <class T> static T* create_edible(const ObjRef& prefab, const Vec2& wor
     return item;
 }
 
-// PENDING tutorial: no HP food during the gameplay tutorial (TutorialManager.IsInGameplayTutorial)
+// no HP food during the gameplay tutorial
 BasicFood* FoodSpawningHelpers::CreateRandomFood(const FoodDropChancesData* dropChancesData, const Vec2& worldPos, bool allowHpFood) {
     // C#-ok: GetNextFloat, _foodParent, _reusabeFoodRarityList (rnd.nextFloat, food_parent, the w array)
     if (!dropChancesData) return 0;
@@ -665,6 +665,9 @@ BasicFood* FoodSpawningHelpers::CreateRandomFood(const FoodDropChancesData* drop
     const FoodDropChancesData::Entry& e = dropChancesData->_foodRarityDropMappings[rarity];
     ObjRef prefab = e.prefab;
     bool hp = false;
+    if (allowHpFood && e.canBecomeHp)
+        if (TutorialManager* tut = TutorialManager::instance())
+            if (tut->IsInGameplayTutorial()) allowHpFood = false;
     if (allowHpFood && e.canBecomeHp) {
         float chance = FoodData::ForRarity(rarity).ChanceToBecomeHp + (ws ? ws->FoodChanceToBecomeHpModifier.value() : 0);
         TimeManager* tm = TimeManager::instance();

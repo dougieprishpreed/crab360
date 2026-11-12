@@ -326,8 +326,7 @@ void MushroomManager::DetermineWhichEffectsAreAvailable(std::vector<int>& negati
     shuffle_deterministic(all, _mushroomDistributionRandom);
     int numRareNegative = 0, numRarePositive = 0;
     int difficulty = RuntimeDataManager::Run().Difficulty;
-    // PENDING tutorial: RuntimeDataManager._runData.ShouldPlayTutorial (the port has no tutorial run)
-    bool shouldPlayTutorial = false;
+    bool shouldPlayTutorial = RuntimeDataManager::Run().ShouldPlayTutorial;
     for (u32 i = 0; i < all.size(); ++i) {
         AMushroomEffect_Data* d = _data ? _data->GetEffect(all[i]) : 0;
         if (!d) return;

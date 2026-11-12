@@ -431,7 +431,6 @@ void CodexSaveDataSnapshot::MarkHasSeenEnemyInCodex(int archetype) {
     SaveManager::Instance().SaveIfNotInGameplay();
 }
 
-// C#-ok: the codex's new-entry notification (PENDING the codex's new content notices)
 void CodexSaveDataSnapshot::MarkEnemySeen(int archetype, int shinyState) {
     if (archetype == 0) return;
     Enemy_CodexSaveDataEntry& e = EnemyCodexMappings[archetype];

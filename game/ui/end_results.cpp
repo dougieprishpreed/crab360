@@ -448,10 +448,22 @@ void EndResultsScreenUI::SetupDeathSpecificInfo() {
 void EndResultsScreenUI::SetupWinSpecificInfo(bool hasBeatenEndlessBestTime) {
     LocalizedStringRef key;
     TimeManager* tm = TimeManager::instance();
-    if (ChallengeRuntimeManager::IsInChallengeRun()) key = _nonFinalChallengeWinLocKey;      // PENDING the challenge tiers
-    else if (RuntimeDataManager::Run().Difficulty == Difficulty_ExplorationMode) key = _explorationModeWinLocKey;
-    else if (tm && tm->IsInEndlessMode()) key = hasBeatenEndlessBestTime ? _endEndlessPersonalBestLocKey : _endEndlessNotPersonalBestLocKey;
-    else key = RuntimeDataManager::Run().Difficulty == HighestDifficulty ? _finalDifficultyWinLocKey : _nonFinalDifficultyWinLocKey;
+    if (RuntimeDataManager::Run().IsChallenge()) {
+        // the final challenge line once this run completed the all-challenges achievement (EAchievement 900)
+        bool completedAll = false;
+        const std::vector<AchievementProgressComparison>& ach = _progressionFromRun.AchievementsProgress;
+        for (u32 i = 0; i < ach.size(); ++i)
+            if (ach[i].Achievement == 900 && ach[i].RequiredValue <= ach[i].NewValue) completedAll = true;
+        key = completedAll ? _finalChallengeWinLocKey : _nonFinalChallengeWinLocKey;
+    } else if (RuntimeDataManager::Run().Difficulty == Difficulty_ExplorationMode) {
+        key = _explorationModeWinLocKey;
+    } else if (tm && tm->IsInEndlessMode()) {
+        // a run that left endless by itself is ready for the next extinction level
+        if (!tm->ManuallyExitedEndless) key = _readyForNextEndlessLocKey;
+        else key = hasBeatenEndlessBestTime ? _endEndlessPersonalBestLocKey : _endEndlessNotPersonalBestLocKey;
+    } else {
+        key = RuntimeDataManager::Run().Difficulty == HighestDifficulty ? _finalDifficultyWinLocKey : _nonFinalDifficultyWinLocKey;
+    }
     if (_winInfoLocHandler) _winInfoLocHandler->setReference(key);
 }
 

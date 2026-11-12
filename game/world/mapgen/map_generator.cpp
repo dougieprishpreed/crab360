@@ -1,4 +1,5 @@
 #include "../../meta/run_id_tracker.h"
+#include "../../meta/tutorial.h"
 #include "map_generator.h"
 #include "../../tde/tde.h"
 #include "../characters/stat_character.h"
@@ -1275,14 +1276,19 @@ void MapGenerator::InitializeEnemiesInRegion(Region* region) {
         m_reusableEnemyRanks.push_back(ranks.keys.i32(i));
         m_reusableEnemyRankWeights.push_back(ranks.values.f32(i) * tm->EnemyRankSpawnWeightScale(ranks.keys.i32(i)));
     }
-    // the archetypes this region has terrain for (PENDING TutorialManager: during the gameplay tutorial's first
-    // minutes only the archetypes allowed during the initial tutorial)
+    // the archetypes this region has terrain for (during the gameplay tutorial's first minutes only the archetypes
+    // allowed during the initial tutorial)
+    bool onlyTutorialArchetypes = false;
+    if (TutorialManager* tut = TutorialManager::instance())
+        if (tut->IsInGameplayTutorial() && tut->PreventSpawningPredatorsWhileInTutorial())
+            onlyTutorialArchetypes = (float)tm->ProgressTime_TotalSecondsPassedSoFar(false) <= tut->MaxTimeToPreventPredatorsWhileInTutorial();
     m_reusableEnemyTypes.clear();
     m_reusableEnemyTypeWeights.clear();
     for (u32 i = 0; i < types.size(); ++i) {
         int archetype = types.keys.i32(i);
         float weight = types.values.f32(i);
         if (archetype == 0 || !(weight > 0)) continue;
+        if (onlyTutorialArchetypes && !IsAllowedToSpawnDuringInitialTutorial(archetype)) continue;
         EnemyLoadout loadout;
         if (!mappings->TryGetEnemyLoadout(archetype, loadout)) {
             CRAB_LOG("MapGenerator: unable to find the EnemyLoadout defined for %d\n", archetype);
