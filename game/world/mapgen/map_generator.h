@@ -48,6 +48,12 @@ struct GridCellId {
     u64 pack() const { return ((u64)(u32)X << 32) | (u32)Y; }
 };
 
+// World.MapGeneration.GridCellIdExt
+struct GridCellIdExt {
+    // nearest (in cells, both axes summed) to the cell of the ideal position first
+    static void SortGridCellsByClosestToIdealPosition(std::vector<GridCellId>& gridCells, const Vec2& idealPosition);
+};
+
 struct RegionId {
     int X, Y;
     RegionId() : X(0), Y(0) {}
@@ -108,13 +114,13 @@ public:
     // the element belongs to this region now (AssociatePOIToRegion, AssociateFoodSpawnerToRegion too)
     void AssociateMapElementToRegion(AMapElement* mapElement);
     void UnassociateMapElementToRegion(AMapElement* mapElement);
+    void RepopulateEnemiesInRegion();
 private:
     void SetRegion_Active();
     void SetRegion_HighlySimulated();
     void SetRegion_LowlySimulated();
     void RecreateMapElements();
     void ClearInactiveMapElementDatas();
-    void RepopulateEnemiesInRegion();
     // enemies still in the region are returned (an active boss is killed); ones that walked into another simulated
     // region move there
     void RemoveEnemiesInRegion();
@@ -196,6 +202,8 @@ public:
     RectInt GetGridCellsInsideRegionId(const RegionId& id) const;
     Vec2 GetWorldPosFromRegionId(const RegionId& id) const;
     void GetActiveRegions(std::vector<Region*>& out, ERegionState minState = RS_HighlySimulated);
+    // the regions in exactly that state, nearest the player first (by the distance to GetWorldPosFromRegionId)
+    void GetRegionsOfStateSortedByProximityToPlayer(ERegionState state, std::vector<Region*>& out);
     // Distance in tiles to a different biome (0..MAX_DEPTH_TO_CALCULATE)
     int GetNumTilesToDifferentBiome(const GridCellId& c) const;
     // Water depth (0..1) and the matching speed penalty factor
@@ -347,6 +355,10 @@ private:
     int m_forcedStartingArea;
     int m_forcedTerrainType;
     bool m_isMapInitialized;
+    int m_requestGeneticsFrames;          // Start: a frame (the GC), then RequestGenetics
+    bool m_geneticsBound;
+    void RequestGenetics();
+    void OnGeneticsSelectionComplete();
     void OnBeforeLevelRestarted();
     mutable HashMap<u64, CellInfo> m_cells;          // _previouslySetTiles
     std::set<GridCellId> m_noDecorations;            // _tilesNoLongerAllowedDecorations

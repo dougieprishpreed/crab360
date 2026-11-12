@@ -3,7 +3,7 @@
 # animation, and the director's next waves take them out again (same "#n" names) at full health, alive, walking with
 # their trees running. god keeps the player out of it.
 70 tap A
-170 tap A
+170 newrun
 500 god
 600 enemystate
 610 killenemies

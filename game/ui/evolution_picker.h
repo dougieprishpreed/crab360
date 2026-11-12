@@ -138,9 +138,29 @@ protected:
 
 // World.Evolutions.UI.EvolutionChoiceCardUI: an evolution offered by the picker (front: icon, name, description, level
 // dots, specialisations, affinities; back: the fun fact)
+// World.UI.StubbornMpIcon: Stubborn's seal on a card (its rarity's look, the mutagen points it grants when the card is
+// taken).  C#-ok: OnPointerEnter, OnPointerExit (the mouse's hover shows the seal's tooltip)
+class StubbornMpIcon : public Component {
+    CRAB_DECLARE_COMPONENT(StubbornMpIcon)
+public:
+    StubbornMpIcon() : _rarityUISwapper(0), Rarity(0), MpToGrant(0), _shouldShowStubbornSeal(false), _isAllowedToShowSeal(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    bool IsAllowedToShowSeal() const { return _isAllowedToShowSeal; }
+    void SetIsAllowedToShowSeal(bool value);
+    void SetSeal(int rarity, int mpToGrant);
+    void HideSeal();
+    // the chosen card: its seal grants the points; no seal on it: Stubborn was passed over
+    void TryApplyStubbornBonus();
+    int Rarity, MpToGrant;
+private:
+    RarityUISwapper* _rarityUISwapper;
+    bool _shouldShowStubbornSeal, _isAllowedToShowSeal;
+};
+
 class EvolutionChoiceCardUI : public AAbilityChoiceCardUI {
     CRAB_DECLARE_COMPONENT(EvolutionChoiceCardUI)
 public:
+    StubbornMpIcon* StubbornIcon() const { return _stubbornMpIcon; }
     EvolutionChoiceCardUI();
     void load(LoadContext& ctx, const Node& d);
     void start();
@@ -164,6 +184,7 @@ public:
     const std::vector<LevelDotUI*>& LevelDots() const { return _levelDots; }
     Event1<EvolutionChoiceCardUI*> OnClicked;
 private:
+    StubbornMpIcon* _stubbornMpIcon;
     void ResetRevealAnimation();
     void PlayRevealAnimation(int rarity);
     void SetLevelDots(int currentLevel, int maxLevel, int specializationLevelToShow, bool hasInfiniteUpgrades);

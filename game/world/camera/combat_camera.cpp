@@ -10,7 +10,35 @@ CRAB_REGISTER_SCRIPT(CombatCamera, "World.CombatCamera")
 void CombatCamera::load(LoadContext& ctx, const Node& d) {
     static const Key kCam("_camera"), kScaler("_cameraScaler");
     _camera = ctx.get<Camera>(d[kCam]);
-    _cameraScaler = ctx.component(d[kScaler]);
+    _cameraScaler = ctx.get<CameraScaler>(d[kScaler]);
+}
+
+// ======================================================================= CameraScaler
+CRAB_DEFINE_COMPONENT(CameraScaler, Component)
+CRAB_REGISTER_SCRIPT(CameraScaler, "General.CameraScaler")
+
+void CameraScaler::load(LoadContext& ctx, const Node& d) {
+    static const Key kGameplay("_gameplayCamera"), kNight("_nightShaderCamera");
+    _gameplayCamera = ctx.get<Camera>(d[kGameplay]);
+    _nightShaderCamera = ctx.get<Camera>(d[kNight]);
+}
+
+void CameraScaler::awake() {
+    if (!_gameplayCamera) return;
+    _gameplayCameraOrthographicSize = _gameplayCamera->orthographicSize;
+    ApplySize();
+}
+
+void CameraScaler::AdjustOversizedCameraSize(float sizeAdjustment) {
+    _sizeMultiplier = sizeAdjustment;
+    ApplySize();
+}
+
+void CameraScaler::ApplySize() {
+    if (!_gameplayCamera) return;
+    float size = _sizeMultiplier * _gameplayCameraOrthographicSize;
+    _gameplayCamera->orthographicSize = size;
+    if (_nightShaderCamera) _nightShaderCamera->orthographicSize = size;
 }
 
 void CombatCamera::lateUpdate() { UpdateBounds(); }

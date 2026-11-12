@@ -29,6 +29,8 @@ Event0 WorldEvents::BeforeMapSetupStarted;
 TriggerWhenReadyEvent WorldEvents::TriggerWhenGameReady;
 TriggerWhenReadyEvent WorldEvents::TriggerWhenPlayerExistsEvent;
 Event0 WorldEvents::GeneticsConfirmed;
+Event0 WorldEvents::GeneticsRequested;
+Event0 WorldEvents::SkippedGeneticsSplicing;
 Event1<PlayerCharacter*> WorldEvents::PlayerSpawned;
 Event1<PlayerCharacter*> WorldEvents::PlayerSwapped;
 TriggerWhenReadyEvent WorldEvents::TriggerWhenPlayerBecameVegan;
@@ -72,6 +74,7 @@ Event0 WorldEvents::PauseAndCharacterAndCodexScreensClosed;
 Event1<int> WorldEvents::OnGameDeviceChanged;
 Event1<AIDetectionController*> WorldEvents::EnemyStartedTargettingPlayer;
 Event1<BasicEnemyCharacter*> WorldEvents::EnemyRunProgressionStatsAdjusted;
+Event1<BasicEnemyCharacter*> WorldEvents::EnemyReturnedToSpawningPool;
 Event1<int> WorldEvents::CarcinisationLevelChanged;
 
 } // namespace crab

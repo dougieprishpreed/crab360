@@ -1,4 +1,6 @@
 #include "world_gui.h"
+#include "../world/track_run_data.h"
+#include "genetics_ui.h"
 #include "evolution_picker.h"
 #include "hud.h"
 #include "../flow/game_flow.h"
@@ -95,7 +97,7 @@ void WorldGuiManager::load(LoadContext& ctx, const Node& d) {
     _remainingHealthText = ctx.get<TextMeshProUGUI>(d[kHT]);
     _remainingProgressText = ctx.get<TextMeshProUGUI>(d[kET]);
     EvolutionPicker = ctx.get<EvolutionPickerUI>(d[kEP]);
-    _geneticsManagerUI = ctx.get<Component>(d[kGen]);
+    _geneticsManagerUI = ctx.get<GeneticsManagerUI>(d[kGen]);
     PoiChoicePickerUI = ctx.get<Component>(d[kPoi]);
     PauseScreen = ctx.gameObject(d[kPause]);
     CharacterScreen = ctx.gameObject(d[kChar]);
@@ -116,12 +118,12 @@ void WorldGuiManager::continueAwake() {
     IGuiManager::Instance = this;
     Initialization();
     ui_install_feedback_hooks();
-    // PENDING CodexManager, GeneticsManagerUI and the input rebinding panel hide themselves once ported; the settings
-    // screen starts hidden.  Start hides the pause and character screens (SetPauseScreen / SetCharacterScreen)
+    // PENDING CodexManager and the input rebinding panel hide themselves once ported (GeneticsManagerUI does in its
+    // Awake); the settings screen starts hidden.  Start hides the pause and character screens (SetPauseScreen /
+    // SetCharacterScreen)
     ui_show(SettingsScreen, false);
     ui_show(_codexScreen, false);
     ui_show(_rebindingPanel, false);
-    ui_show(_geneticsManagerUI, false);
 }
 
 // the FPS counter is a PC option (Config.ShowFpsCounter, off), the bug report snapshot a PC tool
@@ -131,7 +133,7 @@ void WorldGuiManager::Initialization() {
     ui_show(_fpsCounter, false);
     WorldEvents::NumMutagenPointsAvailableChanged.add<WorldGuiManager, &WorldGuiManager::OnNumMutagenPointsAvailableChanged>(this);
     WorldEvents::BeforeMapSetupStarted.add<WorldGuiManager, &WorldGuiManager::OnBeforeMapSetupStarted>(this);
-    // PENDING genetics (WorldEvents.GeneticsRequested -> OnGeneticsRequested: the genetics screen before a run)
+    WorldEvents::GeneticsRequested.add<WorldGuiManager, &WorldGuiManager::OnGeneticsRequested>(this);
 }
 
 void WorldGuiManager::start() {
@@ -151,10 +153,18 @@ void WorldGuiManager::start() {
 void WorldGuiManager::continueOnDestroy() {
     WorldEvents::NumMutagenPointsAvailableChanged.remove<WorldGuiManager, &WorldGuiManager::OnNumMutagenPointsAvailableChanged>(this);
     WorldEvents::BeforeMapSetupStarted.remove<WorldGuiManager, &WorldGuiManager::OnBeforeMapSetupStarted>(this);
+    WorldEvents::GeneticsRequested.remove<WorldGuiManager, &WorldGuiManager::OnGeneticsRequested>(this);
     if (m_timeBound)
         if (TimeManager* tm = TimeManager::instance()) tm->SecondTicked.remove<WorldGuiManager, &WorldGuiManager::OnTimeUpdated>(this);
     if (IGuiManager::Instance == this) IGuiManager::Instance = 0;
     EventSystem::get().autoSelect = true;
+}
+
+// the HUD hides while the genetics are picked
+void WorldGuiManager::OnGeneticsRequested() {
+    CRAB_LOG("genetics: requested (screen %s)\n", _geneticsManagerUI ? "found" : "missing");
+    if (HUD) HUD->setActive(false);
+    if (_geneticsManagerUI) _geneticsManagerUI->TryShow();
 }
 
 bool WorldGuiManager::IsOnCombatScreen() const { return ScreenManagement::ActiveScreenCount() == 0 && Time::timeScale > 0; }
@@ -416,10 +426,12 @@ void PauseScreenUI::SetRunDetails() {
     if (_titleTwoRoot) _titleTwoRoot->setActive(showSecond);
 }
 
-// C#-ok: TrackRunData.IsSaveScumRun (analytics: the save-scum question never applies)
+// restarting early counts as save scumming: the question says so
 void PauseScreenUI::BTN_RequestRestart() {
+    TrackRunData* t = TrackRunData::instance();
+    bool saveScum = t && t->IsSaveScumRun();
     if (GenericPopupUI* p = GenericPopupUI::instance())
-        p->ShowGenericPopup2Answer(_restartClickQuestionLocKey, _restartConfirmAnswerLocKey, PopupAction::Of<PauseScreenUI, &PauseScreenUI::ConfirmRestart>(this),
+        p->ShowGenericPopup2Answer(saveScum ? _restartSaveScumClickQuestionLocKey : _restartClickQuestionLocKey, _restartConfirmAnswerLocKey, PopupAction::Of<PauseScreenUI, &PauseScreenUI::ConfirmRestart>(this),
                                    _restartRefuseAnswerLocKey, PopupAction(), true);
 }
 

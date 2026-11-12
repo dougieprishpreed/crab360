@@ -2,7 +2,7 @@
 # title -> new run -> into the desert during a heatwave: a mirage appears out of view beside the player's region;
 # the player comes within its reveal distance and it fades away (the MirageFade dissolve), back to its pool.
 70 tap A
-170 tap A
+170 newrun
 500 god
 510 goto sand
 700 weather heat 1

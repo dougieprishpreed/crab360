@@ -1,4 +1,5 @@
 #include "evolution_picker.h"
+#include "../meta/genetics.h"
 #include <algorithm>
 #include "../world/custom_abilities.h"
 #include "shortcut_hint.h"
@@ -38,6 +39,8 @@ CRAB_REGISTER_SCRIPT(LevelDotUI, "World.Evolutions.UI.LevelDotUI")
 CRAB_DEFINE_COMPONENT(SpecializationInfoRowForEvolutionCardUI, Component)
 CRAB_REGISTER_SCRIPT(SpecializationInfoRowForEvolutionCardUI, "World.UI.EvolutionPicker.SpecializationInfoRowForEvolutionCardUI")
 CRAB_DEFINE_COMPONENT(AAbilityChoiceCardUI, Component)
+CRAB_DEFINE_COMPONENT(StubbornMpIcon, Component)
+CRAB_REGISTER_SCRIPT(StubbornMpIcon, "World.UI.StubbornMpIcon")
 CRAB_DEFINE_COMPONENT(EvolutionChoiceCardUI, AAbilityChoiceCardUI)
 CRAB_REGISTER_SCRIPT(EvolutionChoiceCardUI, "World.Evolutions.UI.EvolutionChoiceCardUI")
 CRAB_DEFINE_COMPONENT(SpecializationChoiceCardUI, AAbilityChoiceCardUI)
@@ -228,7 +231,7 @@ static const u32 REVEAL_EPIC_ANIM_PARAM = crc32_str("Epic");
 static const u32 REVEAL_LEGENDARY_ANIM_PARAM = crc32_str("Legendary");
 
 EvolutionChoiceCardUI::EvolutionChoiceCardUI()
-    : m_isAmnesiac(false), m_grayOut(false), _flipCard(0), _frontCardRoot(0), _frontCardEvolutionImage(0), _frontCardAmnesiaMysteryImage(0),
+    : _stubbornMpIcon(0), m_isAmnesiac(false), m_grayOut(false), _flipCard(0), _frontCardRoot(0), _frontCardEvolutionImage(0), _frontCardAmnesiaMysteryImage(0),
       _frontCardRarityBackground(0), _frontCardFrameRarity(0), _frontCardInfoBoxRarity(0), _frontCardInfoBoxHoveredRarity(0), _frontWipTmp(0),
       _frontCardEvolutionName(0), _evolutionDescription(0), _specialSkillRarityUISwapper(0), _attackIcon(0), _dashIcon(0), _ultimateIcon(0),
       _carcinisationIcon(0), _linkedPrimaryAffinityImage1(0), _linkedPrimaryAffinityImage2(0), _levelDotsRoot(0), _currentLevelDotScale(1, 1, 1),
@@ -236,6 +239,8 @@ EvolutionChoiceCardUI::EvolutionChoiceCardUI()
       _funFactImageBox(0), _specializationRoot(0), _specializationData_1(0), _specializationData_2(0), m_hooked(false) {}
 
 void EvolutionChoiceCardUI::load(LoadContext& ctx, const Node& d) {
+    static const Key kStubborn("_stubbornMpIcon");
+    _stubbornMpIcon = ctx.get<StubbornMpIcon>(d[kStubborn]);
     AAbilityChoiceCardUI::load(ctx, d);
     {
         static const Key kPrefab("_abilityMiniCardPrefab"), kCurBanRoot("_currentLevelBansListRoot"), kCurUnRoot("_currentLevelUnlocksListRoot"),
@@ -369,10 +374,43 @@ void EvolutionChoiceCardUI::UpdateBanOrUnlockList(std::vector<AbilityMiniCardUI*
 
 bool EvolutionChoiceCardUI::IsShowingFrontOfCard() const { return _frontCardRoot && _frontCardRoot->activeSelf(); }
 
+// ======================================================================= StubbornMpIcon
+void StubbornMpIcon::load(LoadContext& ctx, const Node& d) {
+    static const Key kSwapper("_rarityUISwapper");
+    _rarityUISwapper = ctx.get<RarityUISwapper>(d[kSwapper]);
+}
+
+void StubbornMpIcon::SetIsAllowedToShowSeal(bool value) {
+    _isAllowedToShowSeal = value;
+    gameObject()->setActive(value && _shouldShowStubbornSeal);
+}
+
+void StubbornMpIcon::SetSeal(int rarity, int mpToGrant) {
+    Rarity = rarity;
+    MpToGrant = mpToGrant;
+    if (_rarityUISwapper) _rarityUISwapper->ChangeRarity(rarity);
+    _shouldShowStubbornSeal = true;
+}
+
+void StubbornMpIcon::HideSeal() {
+    _shouldShowStubbornSeal = false;
+    _isAllowedToShowSeal = false;
+    gameObject()->setActive(false);
+}
+
+void StubbornMpIcon::TryApplyStubbornBonus() {
+    GeneticsRuntimeManager* grm = GeneticsRuntimeManager::instance();
+    Stubborn_GeneticRuntimeLogic* stubborn = grm ? grm->TryGetAssociatedRuntimeLogicInstance<Stubborn_GeneticRuntimeLogic>(Genetic_Stubborn) : 0;
+    if (!stubborn) return;
+    if (gameObject()->activeInHierarchy()) stubborn->ApplyStubbornMpBonus(MpToGrant);
+    else stubborn->MarkStubbornNotChosen();
+}
+
 // the evolution's icon, name (with its new level), description, level dots, specialisations, kind and affinities; the back's
 // fun fact; covered until revealed.  Amnesia hides what it is.
 void EvolutionChoiceCardUI::Show(const EvolutionUpgradeData& upgradeData, bool isAmnesiac) {
-    // C#-ok: _stubbornMpIcon, HideSeal, TryGetEvolutionTitleOverride, MarkEvolutionSeen (genetics, cheats, the codex)
+    // C#-ok: TryGetEvolutionTitleOverride, MarkEvolutionSeen (cheats, the codex)
+    if (_stubbornMpIcon) _stubbornMpIcon->HideSeal();
     HidePollChosenPercentage();
     m_isAmnesiac = isAmnesiac;
     m_grayOut = isAmnesiac;
@@ -1467,11 +1505,13 @@ public:
     explicit CoChooseCard(EvolutionPickerUI* p)
         : Coroutine<EvolutionPickerUI>(p, true), m_chosenEvolutionAbilityId(0), m_isChosenEvolutionOutlier(false), m_isAmnesiac(false) {}
     bool resume(EvolutionPickerUI* p) {
-        // C#-ok: Record, StubbornMpIcon, TryApplyStubbornBonus, _onRevealFeedback, ResetFeedbacks (analytics; PENDING genetics' Stubborn)
+        // C#-ok: Record, _onRevealFeedback, ResetFeedbacks (analytics)
         if (state == 0) {
             EvolutionChoiceCardUI* chosen = p->_chosenCard.get();
             PlayerCharacter* player = p->_currentAffectedPlayerCharacter.get();
             if (!chosen || !player) return false;
+            if (GeneticsRuntimeManager::IsUsingGenetic(Genetic_Stubborn) && !p->_isForcingASingleEvolutionToAutoGain && chosen->StubbornIcon())
+                chosen->StubbornIcon()->TryApplyStubbornBonus();
             m_chosenEvolutionAbilityId = chosen->UpgradeData().EvolutionAbilityId;
             m_evolutionHandler = player->evolutionHandler();
             EvolutionHandler* h = m_evolutionHandler.get();
@@ -1568,10 +1608,13 @@ private:
     bool m_isChosenEvolutionOutlier, m_isAmnesiac;
 };
 
-// the cards of the choices (Stubborn's seal on one: PENDING genetics); revealed at once or over the music's reveal times
+// the cards of the choices (Stubborn's seal on one: a new random card unless the index is kept); revealed at once or over
+// the music's reveal times
 void EvolutionPickerUI::CreateEvolutionChoiceCards(const std::vector<EvolutionUpgradeData>& evolutions, int stubbornIndex) {
-    // C#-ok: set_runInBackground, Instantiate, set_name, OnAbilityMiniCardHoverStartedEvent, OnAbilityMiniCardHoverEndedEvent, IsUsingGenetic, TryGetAssociatedRuntimeLogicInstance, DetermineStubbornMpRarity, SetSeal, OnHoverStartedEvent, OnHoverEndedEvent, PureRandom, GetNextInt, OnEvolutionScreenRarityTriggered, _additionalCardUiEventBinder, _rerollButtonVisualModifier, _upgradeButtonVisualModifier (the prefab has a card per choice; PENDING genetics' Stubborn; the music cues: CoForceRevealCards reveals on the same times)
-    (void)stubbornIndex;
+    // C#-ok: set_runInBackground, Instantiate, set_name, OnAbilityMiniCardHoverStartedEvent, OnAbilityMiniCardHoverEndedEvent, OnHoverStartedEvent, OnHoverEndedEvent, OnEvolutionScreenRarityTriggered, _additionalCardUiEventBinder, _rerollButtonVisualModifier, _upgradeButtonVisualModifier (the prefab has a card per choice; the seal's mouse hover; the music cues: CoForceRevealCards reveals on the same times)
+    bool isStubborn = GeneticsRuntimeManager::IsUsingGenetic(Genetic_Stubborn) && !_isForcingASingleEvolutionToAutoGain;
+    bool keepSeal = stubbornIndex >= 0;
+    int sealIndex = keepSeal ? stubbornIndex : (isStubborn ? Random::range(0, (int)evolutions.size()) : 0);
     KillCoForceRevealCardsCoroutine();
     for (u32 i = 0; i < _availableCards.size(); ++i) _availableCards[i]->OnClicked.remove<EvolutionPickerUI, &EvolutionPickerUI::OnCardChosen>(this);
     _numCardsStillToReveal = (int)evolutions.size();
@@ -1590,7 +1633,18 @@ void EvolutionPickerUI::CreateEvolutionChoiceCards(const std::vector<EvolutionUp
         _evolutionsAlreadyRolled.push_back(evolutions[i].EvolutionAbilityId);
         highestRarity = crab_max(highestRarity, evolutions[i].Rarity);
         card->OnClicked.add<EvolutionPickerUI, &EvolutionPickerUI::OnCardChosen>(this);
+        StubbornMpIcon* icon = card->StubbornIcon();
+        int keptRarity = icon ? icon->Rarity : 0, keptMp = icon ? icon->MpToGrant : 0;
         card->Show(evolutions[i], isAmnesiac);
+        if (isStubborn && (int)i == sealIndex && icon) {
+            int rarity = keptRarity, mp = keptMp;
+            if (!keepSeal) {
+                GeneticsRuntimeManager* grm = GeneticsRuntimeManager::instance();
+                Stubborn_GeneticRuntimeLogic* stubborn = grm ? grm->TryGetAssociatedRuntimeLogicInstance<Stubborn_GeneticRuntimeLogic>(Genetic_Stubborn) : 0;
+                if (stubborn) rarity = stubborn->DetermineStubbornMpRarity(mp);
+            }
+            icon->SetSeal(rarity, mp);
+        }
         if (ShouldInstantlyRevealCards()) card->Reveal(false);
     }
     // EvolutionChoiceCardStartHover / FinishedHover: the gamepad selection drives them (update)
@@ -1647,8 +1701,10 @@ void EvolutionPickerUI::OnEvolutionScreenRarityTriggered(int rarityToReveal) {
 
 // all cards shown: the buttons wake up, the skip button (when allowed), the quick level ups toggle; a forced evolution picks itself
 void EvolutionPickerUI::FinishedRevealingCards() {
-    // C#-ok: set_runInBackground, set_IsAllowedToShowSeal, IsConnected, TryStartEvolutionPoll, StartTrackingPoll, _stubbornMpIcon, OnEvolutionScreenRarityTriggered (Twitch, genetics)
+    // C#-ok: set_runInBackground, IsConnected, TryStartEvolutionPoll, StartTrackingPoll, OnEvolutionScreenRarityTriggered (Twitch)
     CleanupPoll();      // no Twitch connection: no poll
+    for (u32 i = 0; i < _availableCards.size(); ++i)
+        if (StubbornMpIcon* icon = _availableCards[i]->StubbornIcon()) icon->SetIsAllowedToShowSeal(true);
     if (!_hasRevealedAnyCards) {
         _hasRevealedAnyCards = true;
         EnemyDirector* ed = EnemyDirector::instance();

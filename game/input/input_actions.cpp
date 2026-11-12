@@ -1,4 +1,5 @@
 #include "input_actions.h"
+#include "../../engine/scene/world.h"
 
 namespace crab {
 
@@ -165,6 +166,31 @@ InputAction* InputSystem::findAction(const char* assetName, const char* actionNa
 InputAction* InputSystem::action(const char* mapName, const char* actionName) {
     InputActionMap* m = map(mapName);
     return m ? m->find(actionName) : 0;
+}
+
+InputCallbackContext input_press_context(InputAction* action) {
+    InputCallbackContext c;
+    if (action && action->wasPressedThisFrame()) c.started = c.performed = true;
+    return c;
+}
+
+InputCallbackContext input_hold_context(InputAction* action, float& held, bool& performed) {
+    InputCallbackContext c;
+    if (action && action->isPressed()) {
+        if (action->wasPressedThisFrame()) {
+            held = 0;
+            performed = false;
+            c.started = true;
+        }
+        held += Time::unscaledDeltaTime;
+        if (!performed && held >= 0.4f) {
+            performed = true;
+            c.performed = true;
+        }
+    } else if (action && action->wasReleasedThisFrame() && !performed) {
+        c.canceled = true;
+    }
+    return c;
 }
 
 } // namespace crab

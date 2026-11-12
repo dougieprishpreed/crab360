@@ -4,6 +4,8 @@
 #define CRAB_META_GENETICS_H
 
 #include "unlockables.h"
+#include "runtime_data.h"
+#include "../world/mapgen/seeds.h"
 #include <set>
 
 namespace crab {
@@ -38,6 +40,46 @@ public:
     virtual void TriggerOnGameEnded() {}
 };
 
+// Unlockables.Genetics.AGeneticRuntimeLogic<TGeneticData>: the genetic's data; its starting affinity modifiers once
+// the game is ready (genetic_logics.cpp has the genetics)
+class AGeneticRuntimeLogicWithData : public AGeneticRuntimeLogic {
+public:
+    void load(LoadContext& ctx, const Node& d);
+    void TriggerOnGameReady() { ApplyStartingAffinityModifiers(); }
+protected:
+    virtual void loadData(const Node&) {}
+    void ApplyStartingAffinityModifiers();
+    Node _data;
+};
+
+// Unlockables.Genetics.Stubborn.Stubborn_GeneticRuntimeLogic: the evolution picker seals a card; passing it over
+// grants mutagen points
+class Stubborn_GeneticRuntimeLogic : public AGeneticRuntimeLogicWithData {
+    CRAB_DECLARE_COMPONENT(Stubborn_GeneticRuntimeLogic)
+public:
+    enum { HARDHEADED_ACHIEVEMENT = 949 };
+    Stubborn_GeneticRuntimeLogic();
+    void onDestroy();
+    void TriggerOnGameReady();
+    // the seal's rarity (and the MP it grants)
+    int DetermineStubbornMpRarity(int& mpToGrant);
+    void ApplyStubbornMpBonus(int mpToGrant);
+    void MarkStubbornNotChosen() { ++_numTimesStubbornNotChosen; }
+    int GetMpForRarity(int rarity) const;
+protected:
+    void loadData(const Node& d);
+private:
+    void OnPlayerWon(int) { TryUnlockHardheadedAchievement(); }
+    void TryUnlockHardheadedAchievement();
+    SeedIndexRandom _seedDrivenRandomValue;
+    const int* m_idx;
+    int _numTimesStubbornNotChosen;
+    int m_mp[5];
+    float m_chance[5];
+    bool m_has[5];
+    bool m_bound;
+};
+
 // Unlockables.Genetics.GeneticsRuntimeManager
 class GeneticsRuntimeManager : public AUnlockableRuntimeManager<GeneticsRuntimeManager, GeneticUnlockableInfoEntry, GeneticSavableData> {
     CRAB_DECLARE_COMPONENT(GeneticsRuntimeManager)
@@ -65,6 +107,13 @@ public:
     bool TryGetRecentlyUnlockedGenetics(std::vector<int>& recentlyUnlockedGenetics) const;
     int SortGeneticsByPrioritisedOrder(int x, int y) const;
     AGeneticRuntimeLogic* InitialGeneticRuntimeLogic() const { return _initialGeneticRuntimeLogic; }
+    // the run's logic of that genetic (initial or spliced), when it is of that class
+    template <class T> T* TryGetAssociatedRuntimeLogicInstance(int genetic) const {
+        const RunData& run = RuntimeDataManager::Run();
+        AGeneticRuntimeLogic* l = run.Genetic_1 == genetic ? _initialGeneticRuntimeLogic
+                                  : run.Genetic_2.hasValue && run.Genetic_2.value == genetic ? _secondGeneticRuntimeLogic : 0;
+        return l && l->typeInfo()->isA(&T::s_type) ? static_cast<T*>(l) : 0;
+    }
     AGeneticRuntimeLogic* SecondGeneticRuntimeLogic() const { return _secondGeneticRuntimeLogic; }
 protected:
     void ContinueAwake();

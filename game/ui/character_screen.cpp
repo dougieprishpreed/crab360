@@ -1,4 +1,5 @@
 #include "character_screen.h"
+#include "../world/evolutions/evolution_choice_helper.h"
 #include "evolution_picker.h"
 #include "tooltips.h"
 #include "world_gui.h"
@@ -190,8 +191,8 @@ void AbilityMiniCardUI::onEnable() { GreyOutAbility(false); }
 
 void AbilityMiniCardUI::onDisable() { HideLevelDots(); }
 
-// the evolution's (or its specialisation's) icon; its level dots and rarity when asked.  PENDING the meta package: the
-// achievement-locked evolutions (EvolutionChoiceHelper._achievementLockedEvolutions) show the lock
+// the evolution's (or its specialisation's) icon; its level dots and rarity when asked; the achievement-locked
+// evolutions show the lock
 void AbilityMiniCardUI::SetAbility(int abilityId, int specializationAbilityId, bool showBan, bool showLevelDots, bool showRarity) {
     m_abilityId = abilityId;
     m_specializationAbilityId = specializationAbilityId;
@@ -215,8 +216,8 @@ void AbilityMiniCardUI::SetAbility(int abilityId, int specializationAbilityId, b
     if (_abilityImage) _abilityImage->setSprite(assets().load<Sprite>(icon));
     _isBanned = showBan;
     if (_banImage) _banImage->setEnabled(showBan);
-    _isLocked = false;
-    if (_lockedImage) _lockedImage->setEnabled(false);
+    _isLocked = EvolutionChoiceHelper::IsAchievementLocked(abilityId);
+    if (_lockedImage) _lockedImage->setEnabled(_isLocked);
     EvolutionHandler* eh = player_evolution_handler();
     if (showLevelDots && eh) {
         int specLevel = -1, spec1 = 0, spec2 = 0, specializationLevelToShow = -1;

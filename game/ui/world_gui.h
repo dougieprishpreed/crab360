@@ -11,6 +11,7 @@
 
 namespace crab {
 
+class GeneticsManagerUI;
 class EvolutionManager;
 class EICCharacterAttack;
 class CharacterDashManager;
@@ -69,6 +70,7 @@ private:
     void OnTimeUpdated(int minutes, int seconds);
     void OnNumMutagenPointsAvailableChanged(int prevNumber, int newNumber);
     void OnBeforeMapSetupStarted() { if (HUD) HUD->setActive(true); }
+    void OnGeneticsRequested();
     static std::string GetTimeAsString(int time);
     float _minPlatingOpacity, _maxPlating;
     GameObject* HUD;
@@ -77,7 +79,7 @@ private:
     TemporaryDamageResistanceVisual* _temporaryGeneralDamageResistanceVisuals;
     TextMeshProUGUI* _remainingProgressText;
     EvolutionPickerUI* EvolutionPicker;
-    Component* _geneticsManagerUI;
+    GeneticsManagerUI* _geneticsManagerUI;
     Component* PoiChoicePickerUI;
     GameObject* PauseScreen;
     GameObject* CharacterScreen;

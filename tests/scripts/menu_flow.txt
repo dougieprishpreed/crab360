@@ -1,0 +1,20 @@
+# Main menu flow (crab360 <GameData> --headless --script tests/scripts/menu_flow.txt)
+# title -> menu -> New Run -> the pressure selector -> quick start (X) -> the gameplay scene's genetics screen -> a
+# genetic -> the run; a fresh save plays the gameplay tutorial (its Move step's text by the player).
+70 tap A
+160 shot menu_flow_01_menu.png
+170 tap A
+260 shot menu_flow_02_pressure_selector.png
+265 log
+270 tap X
+500 shot menu_flow_03_genetics.png
+505 log
+510 tap RIGHT
+530 shot menu_flow_04_genetics_hover.png
+540 tap A
+700 shot menu_flow_05_gameplay.png
+705 log
+800 stick 1 0
+860 stick 0 0
+900 shot menu_flow_06_moved.png
+960 quit

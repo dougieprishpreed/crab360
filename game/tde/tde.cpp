@@ -1814,7 +1814,7 @@ void CheckPoint::load(LoadContext& ctx, const Node& d) {
     CheckPointOrder = d[kO].asInt();
 }
 
-LevelManager::LevelManager() : InitialSpawnPoint(0), RespawnDelay(2), DelayBeforeDeathScreen(1) {}
+LevelManager::LevelManager() : InitialSpawnPoint(0), RespawnDelay(2), DelayBeforeDeathScreen(1), m_allowSpawningCharacter(false), m_spawned(false) {}
 
 void LevelManager::load(LoadContext& ctx, const Node& d) {
     static const Key kPP("PlayerPrefabs"), kISP("InitialSpawnPoint"), kRD("RespawnDelay"), kDBDS("DelayBeforeDeathScreen");
@@ -1825,10 +1825,12 @@ void LevelManager::load(LoadContext& ctx, const Node& d) {
     DelayBeforeDeathScreen = d[kDBDS].asFloat(1);
 }
 
-// MapGenerator.OnGeneticsSelectionComplete: BeforePlayerSpawned, then the level may spawn its character (genetics
-// selection is not ported: the player spawns at Start)
-void LevelManager::start() {
-    WorldEvents::BeforePlayerSpawned.invoke();
+// InitializationCoroutine: the character spawns once the genetics are picked (AllowSpawningCharacter)
+void LevelManager::start() {}
+
+void LevelManager::update() {
+    if (m_spawned || !m_allowSpawningCharacter) return;
+    m_spawned = true;
     SpawnPlayers();
 }
 

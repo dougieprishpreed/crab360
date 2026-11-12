@@ -536,6 +536,7 @@ public:
     virtual ~IGuiManager() {}
     static IGuiManager* Instance;
     static bool HasInstance() { return Instance != 0; }
+    virtual bool IsOnCombatScreen() const { return false; }
     virtual void ShowDeathScreen() = 0;
     virtual void UpdateHealthBar(float currentHealth, float minHealth, float maxHealth, const std::string& playerID) = 0;
     virtual void UpdatePlatingBar(float currentPlating, float minPlating, float maxPlating, const std::string& playerID) = 0;
@@ -832,6 +833,10 @@ public:
     LevelManager();
     void load(LoadContext& ctx, const Node& d);
     void start();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    // EIC_allowSpawningCharacter: the genetics were picked (MapGenerator.OnGeneticsSelectionComplete)
+    void AllowSpawningCharacter() { m_allowSpawningCharacter = true; }
     virtual void SpawnPlayers();
     const std::vector<Ref<Character> >& Players() const { return m_players; }
     Character* MainPlayer() const { return m_players.empty() ? 0 : m_players[0].get(); }
@@ -841,6 +846,7 @@ public:
     Event1<Character*> OnPlayerSpawned;
 private:
     std::vector<Ref<Character> > m_players;
+    bool m_allowSpawningCharacter, m_spawned;
 };
 
 class GameManager : public Singleton<GameManager> {

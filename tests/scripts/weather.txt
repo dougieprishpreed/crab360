@@ -3,7 +3,7 @@
 # splashing on the grass); then on sand a heatwave (the scene shimmers and warms, sizzles on the sand); then on snow
 # a snowstorm (three layers of flakes drifting with the wind). goto moves the player into each terrain.
 70 tap A
-170 tap A
+170 newrun
 500 god
 510 shot weather_clear.png
 520 weather rain 1

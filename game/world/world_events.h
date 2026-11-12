@@ -69,6 +69,8 @@ struct WorldEvents {
     static TriggerWhenReadyEvent TriggerWhenPlayerExistsEvent;
     // the run's genetics are picked (GeneticsManagerUI): their runtime logics start, the map setup goes on
     static Event0 GeneticsConfirmed;
+    static Event0 GeneticsRequested;
+    static Event0 SkippedGeneticsSplicing;
     // the run's ready events start over (PENDING InitialNavMeshCreated: not used by the port)
     static void ResetTriggerWhenReadyEventsRelatedToRun();
     // the run is restarted (after GameplayEnded, before the scene reloads)
@@ -120,6 +122,7 @@ struct WorldEvents {
     static Event1<AIDetectionController*> EnemyStartedTargettingPlayer;
     // an enemy's stats were brought up to the run's progression (when it spawns)
     static Event1<BasicEnemyCharacter*> EnemyRunProgressionStatsAdjusted;
+    static Event1<BasicEnemyCharacter*> EnemyReturnedToSpawningPool;
     // WorldStats.CarcinisationLevel changed (the new level)
     static Event1<int> CarcinisationLevelChanged;
     // something changed the walkable area (traps, nests, webs): rebuild the navmesh

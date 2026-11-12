@@ -53,6 +53,23 @@ public:
     virtual void TriggerOnGameEnded() {}
 };
 
+// Unlockables.Challenges.AChallengeRuntimeLogic<TChallengeData>: the challenge's data (_data, read as it is used)
+class AChallengeRuntimeLogicWithData : public AChallengeRuntimeLogic {
+public:
+    void load(LoadContext& ctx, const Node& d);
+    virtual void loadData(const Node& data) { (void)data; }
+protected:
+    Node _data;
+};
+
+// Unlockables.Challenges.Oversized.Oversized_ChallengeRuntimeLogic (the player's visual size reads SizeAdjustment)
+class Oversized_ChallengeRuntimeLogic : public AChallengeRuntimeLogicWithData {
+    CRAB_DECLARE_COMPONENT(Oversized_ChallengeRuntimeLogic)
+public:
+    float SizeAdjustment() const;
+    void TriggerOnBeforeMapSetupStarted();
+};
+
 // Unlockables.Challenges.ChallengeRuntimeManager
 class ChallengeRuntimeManager : public AUnlockableRuntimeManager<ChallengeRuntimeManager, ChallengeUnlockableInfoEntry, ChallengeSavableData> {
     CRAB_DECLARE_COMPONENT(ChallengeRuntimeManager)
@@ -83,6 +100,8 @@ public:
     // UnlockedChallenge_UnlockableRequirement: the first tier with the challenges unlocked; a later one once a challenge
     // of the tier before is completed and unlocked, or once the tier's pressure level is beaten
     static bool IsChallengeTierUnlocked(int challenge);
+    // the run's challenge logic (C#: GetData(challenge)._runtimeLogicPrefab, whose data is the same)
+    AChallengeRuntimeLogic* CurrentChallengeRuntimeLogic() const { return _currentChallengeRuntimeLogic; }
 protected:
     void ContinueAwake();
     void ContinueOnDestroy();

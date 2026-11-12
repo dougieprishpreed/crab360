@@ -2,7 +2,7 @@
 # title -> new run. The player faces its aim (right stick; CharacterOrientation2D "Both" with the weapon angle
 # last): walking left alone keeps it facing the aim, aiming left turns it.
 70 tap A
-170 tap A
+170 newrun
 520 log
 530 stick -1 0
 600 stick 0 0

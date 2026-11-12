@@ -3,7 +3,7 @@
 # arena, its ground is reshaped into one of the patterns (water and land), then the boss appears in its bramble ring.
 # cell X Y lists the tiles drawn at cells next to the player (the lone grass cell below needs its all-round border).
 70 tap A
-170 tap A
+170 newrun
 500 god
 510 shot terraform_before.png
 520 boss 1020

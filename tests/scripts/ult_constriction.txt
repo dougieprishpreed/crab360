@@ -1,7 +1,7 @@
 # Constriction ultimate check (crab360 <GameData> --headless --script tests/scripts/ult_constriction.txt)
 # title -> new run -> Constriction through "evolve" (LB uses it): hold the nearest enemy, it loses health while stunned.
 70 tap A
-170 tap A
+170 newrun
 520 evolve 303 1 force
 540 nearenemy
 542 stick 1 0

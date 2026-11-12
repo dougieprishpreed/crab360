@@ -271,15 +271,18 @@ public:
 };
 CRAB_REGISTER_MMF(MMF_SetActive, "MMF_SetActive")
 
+// MoreMountains.Feedbacks.MMF_FlickerOnDamage: each flicker colour shows for its NumFramesVisible times 0.1 s
+// (FRAME_WAIT_TIME_YIELD), then (a frame later) the renderers go back to the hidden tint
 class MMF_FlickerOnDamage : public MMF_Feedback {
 public:
     struct Step { Color c; int frames; };
+    static Color DEFAULT_HIDDEN_TINT_COLOUR() { return Color(255, 255, 255, 0); }
     std::vector<Ref<SpriteRenderer> > renderers;
     std::vector<Step> steps;
-    Color hidden;
-    int stepIndex, frameCount;
-    float wait;
-    MMF_FlickerOnDamage() : hidden(1, 1, 1, 0), stepIndex(0), frameCount(0), wait(0) {}
+    Color HiddenTintColour;
+    int stepIndex;
+    float timeLeft;
+    MMF_FlickerOnDamage() : HiddenTintColour(DEFAULT_HIDDEN_TINT_COLOUR()), stepIndex(0), timeLeft(0) {}
     void load(LoadContext& ctx, const Node& d) {
         MMF_Feedback::load(ctx, d);
         static const Key kR("BoundSpriteRenderers"), kF("_flickerColours"), kC("FlickerColour"), kN("NumFramesVisible"), kH("HiddenTintColour");
@@ -293,45 +296,57 @@ public:
             s.frames = it.value()[kN].asInt(1);
             steps.push_back(s);
         }
-        hidden = d[kH].asColor(Color(1, 1, 1, 0));
+        HiddenTintColour = d[kH].asColor(DEFAULT_HIDDEN_TINT_COLOUR());
     }
     void setRenderers(const std::vector<SpriteRenderer*>& r) {
         renderers.clear();
         for (u32 i = 0; i < r.size(); ++i) renderers.push_back(Ref<SpriteRenderer>(r[i]));
     }
+    // C#: SetColour
     void tintAll(const Color& c) {
         for (u32 i = 0; i < renderers.size(); ++i)
             if (renderers[i].valid()) renderers[i]->tint = c;
     }
+    void ResetColour() { tintAll(HiddenTintColour); }
+    // C#: get_FlickerDuration
     float duration() const {
         int frames = 0;
         for (u32 i = 0; i < steps.size(); ++i) frames += steps[i].frames;
-        return frames / 60.0f + steps.size() * 0.1f;
+        return frames * 0.1f;
     }
+    // C#: Flicker (the coroutine)
     void customPlay(const Vec3&, float) {
         stepIndex = 0;
-        frameCount = 0;
-        wait = 0;
+        timeLeft = steps.empty() ? 0 : steps[0].frames * 0.1f;
         if (!steps.empty()) tintAll(steps[0].c);
     }
     bool customUpdate(float dt) {
-        if (stepIndex >= (int)steps.size()) { tintAll(Color(0, 0, 0, 0)); return false; }
-        if (wait > 0) {
-            wait -= dt;
-            if (wait <= 0 && stepIndex < (int)steps.size()) tintAll(steps[stepIndex].c);
-            return true;
+        if (stepIndex >= (int)steps.size()) {       // the frame after the last flicker
+            ResetColour();
+            return false;
         }
-        if (++frameCount >= steps[stepIndex].frames) {
-            frameCount = 0;
+        timeLeft -= dt;
+        while (timeLeft <= 0 && stepIndex < (int)steps.size()) {
             ++stepIndex;
-            tintAll(Color(0, 0, 0, 0));
-            wait = 0.1f * 0.5f;
+            if (stepIndex < (int)steps.size()) {
+                tintAll(steps[stepIndex].c);
+                timeLeft += steps[stepIndex].frames * 0.1f;
+            }
         }
         return true;
     }
-    void customStop() { tintAll(Color(0, 0, 0, 0)); }
+    // C#: CustomStopFeedback
+    void customStop() { ResetColour(); }
 };
 CRAB_REGISTER_MMF(MMF_FlickerOnDamage, "MMF_FlickerOnDamage")
+
+bool mmf_flicker_set_hidden_tint(MMF_Player* player, const Color* colour) {
+    MMF_FlickerOnDamage* f = player ? player->GetFeedbackOfType<MMF_FlickerOnDamage>() : 0;
+    if (!f) return false;
+    f->HiddenTintColour = colour ? *colour : MMF_FlickerOnDamage::DEFAULT_HIDDEN_TINT_COLOUR();
+    f->ResetColour();
+    return true;
+}
 
 class MMF_Feedbacks : public MMF_Feedback {
 public:

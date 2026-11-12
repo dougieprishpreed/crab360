@@ -3,7 +3,7 @@
 # no food to walk to, it blends in now and then (hidden: unseen, not passively charmable, Camouflaged condition);
 # then the player walks up and it reveals itself to strike.
 70 tap A
-170 tap A
+170 newrun
 520 spawn 101 0 9 0
 540 mood
 1200 mood

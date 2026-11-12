@@ -2,7 +2,7 @@
 # title -> new run -> the nearest enemy hits the player four times in a row and then kills it: the results screen shows
 # the damage taken (TrackRunData), the enemy as the killer and a death tip (ContextualDeathManager).
 70 tap A
-170 tap A
+170 newrun
 900 nearenemy
 905 damage 10 enemy
 920 damage 10 enemy

@@ -2,7 +2,7 @@
 # title -> new run -> the run's variants and their effects, then the player eats the nearest mushroom a few times:
 # each takes its bites (evolution points) and sets off its variant's effects a moment later.
 70 tap A
-170 tap A
+170 newrun
 520 mushrooms
 540 eatmushroom
 700 log

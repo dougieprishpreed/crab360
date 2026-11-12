@@ -2,7 +2,7 @@
 # title -> new run -> a few evolutions (the first card each time) -> View opens the character screen: the player's level,
 # the affinity star, the stats and the evolutions; RB pages the evolutions, B closes it.
 70 tap A
-170 tap A
+170 newrun
 400 xp 25
 800 tap A
 900 xp 40

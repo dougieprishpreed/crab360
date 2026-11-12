@@ -1,7 +1,7 @@
 # Burrow check (crab360 <GameData> --headless --script tests/scripts/burrow.txt)
 # title -> new run -> the nearest burrow: hide in it, wait while it decays, leave it.
 70 tap A
-170 tap A
+170 newrun
 900 burrow
 910 useburrow
 920 burrow

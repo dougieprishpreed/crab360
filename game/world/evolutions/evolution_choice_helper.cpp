@@ -1,8 +1,12 @@
 #include "evolution_choice_helper.h"
+#include "../../meta/genetics.h"
 #include "evolution.h"
 #include "../characters/stat_character.h"
 #include "../stats/world_stats.h"
 #include "../../meta/challenges.h"
+#include "../../meta/achievements.h"
+#include "../../meta/runtime_data.h"
+#include "ability_descriptions.h"
 
 namespace crab {
 
@@ -11,6 +15,8 @@ float EvolutionChoiceHelper::TotalWeightedAmountOfEvolutionsAppearing = 0;
 float EvolutionChoiceHelper::HighestWeightedAmountOfEvolutionsAppearing = 0;
 std::map<int, float> EvolutionChoiceHelper::WeightedChancesOfEvolutionsAppearing;
 std::set<int> EvolutionChoiceHelper::s_banListCache;
+std::set<int> EvolutionChoiceHelper::_blockedEvolutions;
+std::set<int> EvolutionChoiceHelper::_achievementLockedEvolutions;
 bool EvolutionChoiceHelper::DebugIgnoreConstraints = false;
 
 SeedIndexRandom& EvolutionChoiceHelper::RandomProvider() {
@@ -51,10 +57,10 @@ bool EvolutionChoiceHelper::IsAllowedEvolution(EvolutionHandler* evolutionHandle
     return IsAllowedEvolution(evolutionHandler, evolutionAbilityId, s_banListCache, evolutionApplyMode, evolutionFlag);
 }
 
-// (the genetics' blocked evolutions and the achievement-locked ones are not ported: none is blocked)
 bool EvolutionChoiceHelper::IsAllowedEvolution(EvolutionHandler* evolutionHandler, int evolutionAbilityId, const std::set<int>& banList,
                                                int evolutionApplyMode, int evolutionFlag) {
     if (evolutionAbilityId == 0 || banList.count(evolutionAbilityId) || !evolutionHandler) return false;
+    if (_blockedEvolutions.count(evolutionAbilityId) || _achievementLockedEvolutions.count(evolutionAbilityId)) return false;
     EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
     const EvolutionAbilityIdInformationEntry* info = data ? data->TryGetEvolutionDataEntry(evolutionAbilityId) : 0;
     if (!info) {
@@ -81,6 +87,41 @@ bool EvolutionChoiceHelper::IsAllowedEvolution(EvolutionHandler* evolutionHandle
     if (!newBossEvolution && !allowed) return false;
     if (evolutionFlag != 0 && (info->evolutionFlag & evolutionFlag) != evolutionFlag) return false;
     return true;
+}
+
+// C#-ok: RemoteConfigManager.BannedEvolutions (no remote config on the console: none)
+void EvolutionChoiceHelper::PopulateBlockedEvolutionsAndSpecisalisations() {
+    _blockedEvolutions.clear();
+    int challenge = RuntimeDataManager::Run().Challenge;
+    if (challenge == 0) {
+        _achievementLockedEvolutions.clear();
+        AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+        EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+        std::vector<int> gating;
+        for (u32 i = 0; i < k_numEvolutionAbilityIdNames; ++i) {     // C#: EEvolutionAbilityIdExt.AllEvolutionIds
+            int id = k_evolutionAbilityIdNames[i].id;
+            if (id == 0) continue;
+            const EvolutionAbilityIdInformationEntry* info = data ? data->TryGetEvolutionDataEntry(id) : 0;
+            if (!info) continue;
+            gating.clear();
+            if (!info->IsGatedByAchievements(gating)) continue;
+            for (u32 j = 0; j < gating.size(); ++j)
+                if (gating[j] != 0 && !(arm && arm->IsUnlocked(gating[j]))) {
+                    _achievementLockedEvolutions.insert(id);
+                    break;
+                }
+        }
+    } else if (ChallengeRuntimeManager* crm = ChallengeRuntimeManager::instance()) {
+        if (const std::vector<int>* banned = crm->GetBannedEvolutions(challenge))
+            _blockedEvolutions.insert(banned->begin(), banned->end());
+    }
+}
+
+void EvolutionChoiceHelper::BlockAllAttacks() {
+    for (u32 i = 0; i < k_numEvolutionAbilityIdNames; ++i) {         // C#: EAttackAbilityIdExt.AllAttackEvolutionIds
+        int id = k_evolutionAbilityIdNames[i].id;
+        if (id != 0 && EEvolutionAbilityIdExt::IsAttack(id)) _blockedEvolutions.insert(id);
+    }
 }
 
 void EvolutionChoiceHelper::PopulateBanList(EvolutionHandler* evolutionHandler) {
@@ -307,8 +348,10 @@ void EvolutionChoiceHelper::CreateEvolutionChoices(EvolutionHandler* evolutionHa
             continue;
         }
         if (info.specialEvolutionRollChanceType == 0) {
-            if (info.evolutionUnlockMode != UnlockMode_BossEvolution && info.minRarity == ERarity_Legendary && !owned)
+            if (info.evolutionUnlockMode != UnlockMode_BossEvolution && info.minRarity == ERarity_Legendary && !owned) {
                 weight *= ws->LegendaryOnlyWeightBiasMultiplierToShowUp;
+                if (GeneticsRuntimeManager::IsUsingGenetic(Genetic_Chosen)) weight *= evolutionHandler->ChosenGeneticLegendaryOnlyMultiplier;
+            }
             WeightedEvolutions& list = owned && (!info.isInfinitelyUpgradeable || !info.forceTreatAsNewEvolutionEachReroll) ? upgrades : newEvolutions;
             // the evolutions of the recent runs come up less (none once enough choices are left)
             if (isEvolutionDeincentivisationEnabled && weight >= 0) {

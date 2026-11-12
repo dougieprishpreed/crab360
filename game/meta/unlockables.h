@@ -11,6 +11,7 @@
 #include "../save/save_manager.h"
 #include "../../engine/ui/localization.h"
 #include <map>
+#include <set>
 #include <vector>
 
 namespace crab {
@@ -111,6 +112,7 @@ public:
     }
     // the requirement met by the saved progress
     virtual bool IsUnlocked(int unlockable) const {
+        if (m_unlockedForTests.count(unlockable)) return true;
         TEntry* info = 0;
         if (!_data.TryGetData(unlockable, info) || !info) return false;
         typename std::map<int, TSaved>::const_iterator it = _savedData.find(unlockable);
@@ -136,6 +138,14 @@ public:
         return it == _savedData.end() ? 0 : it->second.Progress;
     }
     const std::map<int, TEntry*>& AllData() const { return _data._mappings; }
+    // scripted test runs (ui_script "unlock"): the saved progress set to what the requirement needs
+    bool ForceProgressForTests(int unlockable) {
+        TEntry* info = GetData(unlockable);
+        if (!info) return false;
+        GetOrCreateSavedData(unlockable).Progress = info->GetProgressNeeded();
+        if (!IsUnlocked(unlockable)) m_unlockedForTests.insert(unlockable);
+        return IsUnlocked(unlockable);
+    }
     // ISaveDataUser
     void PrepareSaveData(CoreSaveDataSnapshot& saveDataSnapshot) {
         std::vector<TSaved>& list = GetSaveDataListRef(saveDataSnapshot);
@@ -178,6 +188,7 @@ protected:
     }
     static bool RuntimeDataManagerIsInExplorationModeRun();
     AUnlockableInfoHolder<TEntry> _data;
+    std::set<int> m_unlockedForTests;       // ForceProgressForTests on a requirement progress cannot meet
     std::map<int, TSaved> _savedData;
 };
 

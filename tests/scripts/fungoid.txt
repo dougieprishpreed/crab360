@@ -2,7 +2,7 @@
 # title -> new run -> Fungoid with the Ejection specialisation: mushrooms drop around the player every so often, and
 # hits taken from an enemy bring the next drop closer.
 70 tap A
-170 tap A
+170 newrun
 520 mushrooms
 530 evolve 1510 1 force
 540 evolve 1510 2 force

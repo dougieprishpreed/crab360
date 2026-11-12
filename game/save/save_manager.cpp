@@ -26,6 +26,7 @@ enum SaveTag {
     TAG_FAVOURITES    = SAVE_TAG('C', 'R', 'F', 'V'),
     // ContextualDeathTipsSaveDataSnapshot: { DeathTip, NumTimesShown, LastRunIdShown } per tip
     TAG_DEATH_TIPS    = SAVE_TAG('C', 'D', 'T', 'S'),
+    TAG_PREFS         = SAVE_TAG('P', 'R', 'E', 'F'),
     // version 1 (the port's earlier counters): read into the core snapshot
     TAG_V1_PLAY_TIME    = SAVE_TAG('T', 'P', 'T', 'S'),
     TAG_V1_NUM_RUNS     = SAVE_TAG('N', 'T', 'R', ' '),
@@ -123,6 +124,16 @@ void SaveManager::Serialize(std::vector<u8>& out) const {
         store_le32(&tipBytes[i * 12 + 8], (u32)tips[i].LastRunIdShown);
     }
     put_raw(body, TAG_DEATH_TIPS, tipBytes.empty() ? 0 : &tipBytes[0], (u32)tipBytes.size());
+    // prefs: (key length, key, value) each
+    std::vector<u8> prefBytes;
+    for (std::map<std::string, int>::const_iterator it = Settings.Prefs.begin(); it != Settings.Prefs.end(); ++it) {
+        size_t p = prefBytes.size();
+        prefBytes.resize(p + 8 + it->first.size());
+        store_le32(&prefBytes[p], (u32)it->first.size());
+        if (!it->first.empty()) memcpy(&prefBytes[p + 4], it->first.data(), it->first.size());
+        store_le32(&prefBytes[p + 4 + it->first.size()], (u32)it->second);
+    }
+    put_raw(body, TAG_PREFS, prefBytes.empty() ? 0 : &prefBytes[0], (u32)prefBytes.size());
 
     out.resize(HEADER_SIZE + body.size());
     out[0] = 'C'; out[1] = 'R'; out[2] = 'B'; out[3] = 'S';
@@ -168,6 +179,15 @@ bool SaveManager::Deserialize(const u8* data, u32 size) {
                     Settings.Language.clear();
                     break;
                 }
+            }
+            continue;
+        case TAG_PREFS:
+            for (u32 i = 0; i + 8 <= n;) {
+                u32 keyLen = load_le32(v + i);
+                if (keyLen > 256 || keyLen > n - i - 8) break;
+                std::string key((const char*)v + i + 4, keyLen);
+                Settings.Prefs[key] = (int)load_le32(v + i + 4 + keyLen);
+                i += 8 + keyLen;
             }
             continue;
         case TAG_DEATH_TIPS:

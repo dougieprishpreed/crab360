@@ -39,10 +39,12 @@ public:
     Ref(T* p) : m_a(0) { set(p); }
     Ref(const Ref& o) : m_a(o.m_a) { if (m_a) ++m_a->refs; }
     ~Ref() { release(); }
+    // (self-assignment safe: the source's anchor is taken before this one is released)
     Ref& operator=(const Ref& o) {
-        if (o.m_a) ++o.m_a->refs;
+        WeakAnchor* a = o.m_a;
+        if (a) ++a->refs;
         release();
-        m_a = o.m_a;
+        m_a = a;
         return *this;
     }
     Ref& operator=(T* p) { set(p); return *this; }

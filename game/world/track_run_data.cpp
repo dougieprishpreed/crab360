@@ -34,7 +34,7 @@ float EnemiesData::GetTotalAggregatedDamageToPlayer() const {
 }
 
 TrackRunData::TrackRunData()
-    : _terrainDamageSand(0), _terrainDamageSnow(0), _cataclysmDamage(0), _numPointOfInterestsInteractedWith(0), _numCollectedMutagenPoints(0),
+    : _forceClearSaveScum(false), _terrainDamageSand(0), _terrainDamageSnow(0), _cataclysmDamage(0), _numPointOfInterestsInteractedWith(0), _numCollectedMutagenPoints(0),
       m_runEndReason(RunEndReason_None), m_bound(false), _hasRecordedEvent(false) {}
 
 void TrackRunData::continueAwake() { SaveManager::Instance().RegisterSaveDataUser(this); }
@@ -318,6 +318,12 @@ std::string TrackRunData::GetBestPossibleNameForAttack(GameObject* instigator) c
     MushroomManager* mm = MushroomManager::instance();
     if (mm && instigator == mm->gameObject()) return "Mushroom";
     return instigator->name();
+}
+
+bool TrackRunData::IsSaveScumRun() const {
+    if (_forceClearSaveScum) return false;
+    TimeManager* tm = TimeManager::instance();
+    return tm && tm->TotalRunTime_TotalSecondsPassedSoFar() < 30 && !RuntimeDataManager::IsInChallengeRun();
 }
 
 } // namespace crab

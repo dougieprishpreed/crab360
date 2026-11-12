@@ -370,6 +370,7 @@ struct ManagedRef {
     const char* cls;     // C# class name without namespace ("" if null)
     const char* ns;
     Node data;
+    ManagedRef() : cls(""), ns("") {}
     bool valid() const { return data.valid(); }
 };
 ManagedRef resolve_managed_ref(const Node& objectRoot, const Node& field);

@@ -69,6 +69,15 @@ private:
 
 inline InputSystem& input() { return InputSystem::get(); }
 
+// InputAction.CallbackContext phases of a UI shortcut: a press starts and performs at once; a Hold interaction starts on
+// the press, performs once held for InputSystem's default hold time (0.4 s) and cancels when let go before that
+struct InputCallbackContext {
+    bool started, performed, canceled;
+    InputCallbackContext() : started(false), performed(false), canceled(false) {}
+};
+InputCallbackContext input_press_context(InputAction* action);
+InputCallbackContext input_hold_context(InputAction* action, float& held, bool& performed);
+
 } // namespace crab
 
 #endif

@@ -1,4 +1,5 @@
 #include "items.h"
+#include "../../meta/tutorial.h"
 #include "../characters/stat_character.h"
 #include "../evolutions/evolution.h"
 #include "../evolutions/passive_evolutions.h"
@@ -731,6 +732,21 @@ HpFood* FoodSpawningHelpers::CreateHpFood(const Vec2& worldPos, int foodType) {
 MutagenPickup* FoodSpawningHelpers::CreateMutagenPickup(const Vec2& worldPos) {
     // C#-ok: Instance, GetRegionFromWorldPos, _foodParent (item_prefab, create_edible)
     return create_edible<MutagenPickup>(item_prefab(EdibleType_MutagenPoint), worldPos);
+}
+
+// C#-ok: GetItemPrefab, Instance, GetRegionFromWorldPos, _foodParent (the prefab is the TutorialFoodItem; its food takes the
+// region like any other)
+TutorialFoodItem* FoodSpawningHelpers::CreateTutorialFood(const Vec2& worldPos) {
+    SpawningPoolManager* pool = SpawningPoolManager::instance();
+    ObjRef prefab = item_prefab(4);
+    if (!pool || prefab.isNull()) return 0;
+    TutorialFoodItem* item = pool->GetInstance<TutorialFoodItem>(prefab, food_parent());
+    if (!item) return 0;
+    item->transform()->setRotation(Quat());
+    item->transform()->setPosition(Vec3(worldPos.x, worldPos.y, 0));
+    MapGenerator* mg = MapGenerator::instance();
+    if (item->Food()) item->Food()->Initialize(mg ? mg->GetRegionFromWorldPos(worldPos) : 0);
+    return item;
 }
 
 BossFruit* FoodSpawningHelpers::CreateBossFruit(const Vec2& worldPos) {

@@ -147,6 +147,8 @@ public:
     void load(LoadContext& ctx, const Node& d);
     void draw(SpriteBatch& b);
     bool getBounds(Vec2& mn, Vec2& mx) const;
+    // TMP_Text.ForceMeshUpdate, then textBounds.extents (local units)
+    Vec2 ForceMeshUpdateAndGetTextExtents();
     Color m_color;
     RectTransform* rt() const;
 };

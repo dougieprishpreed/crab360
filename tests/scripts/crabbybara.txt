@@ -2,7 +2,7 @@
 # title -> new run -> a crabbybara spawns beside the player: calm (smiley) at first, the player's attacks and hits
 # near it make it annoyed, angry, then enraged (it may attack); the rage decays again over time.
 70 tap A
-170 tap A
+170 newrun
 520 spawn 110 0 2.5 0
 540 mood
 550 shot crabbybara_calm.png

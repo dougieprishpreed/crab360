@@ -2,7 +2,7 @@
 # title -> new run -> the final boss Krabken spawns near the player: tentacle enemies rise around the player every
 # so often (up to its maximum), slam, and sink again after a while.
 70 tap A
-170 tap A
+170 newrun
 510 god
 520 spawn 1180 2 12 0
 540 enemies

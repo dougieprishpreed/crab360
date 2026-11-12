@@ -86,7 +86,7 @@ void ui_dispatch(GameObject* go, int ev) {
 
 // ------------------------------------------------------------- Selectable
 Selectable::Selectable()
-    : transition(T_COLOR), targetGraphic(0), normalColor(1, 1, 1, 1), highlightedColor(0.96f, 0.96f, 0.96f, 1),
+    : pointerNavigable(false), transition(T_COLOR), targetGraphic(0), normalColor(1, 1, 1, 1), highlightedColor(0.96f, 0.96f, 0.96f, 1),
       pressedColor(0.78f, 0.78f, 0.78f, 1), selectedColor(0.96f, 0.96f, 0.96f, 1), disabledColor(0.78f, 0.78f, 0.78f, 0.5f),
       colorMultiplier(1), fadeDuration(0.1f), highlightedSprite(0), pressedSprite(0), selectedSprite(0), disabledSprite(0),
       m_interactable(true), m_pressTimer(0), m_curTint(1, 1, 1, 1), m_lastState(-1) {}
@@ -209,7 +209,7 @@ static Vec2 rect_center(Selectable* s) {
 }
 
 static bool navigable(Selectable* s, bool forceAuto) {
-    if (!s->isActiveAndEnabled() || !s->isInteractable()) return false;
+    if (!s->isActiveAndEnabled() || !(s->isInteractable() || s->pointerNavigable)) return false;
     if (s->navigation.mode == Navigation::NONE && !forceAuto) return false;
     // must be visible on screen for screen-space canvases
     Canvas* c = s->gameObject()->getComponentInParent<Canvas>();
@@ -593,7 +593,7 @@ void EventSystem::cancel() {
 
 void EventSystem::update(float dt) {
     Selectable* s = selected();
-    if (s && (!s->isActiveAndEnabled() || !s->isInteractable())) { setSelected(0); s = 0; }
+    if (s && (!s->isActiveAndEnabled() || !(s->isInteractable() || s->pointerNavigable))) { setSelected(0); s = 0; }
     if (!s && autoSelect) pickDefault();
     int dx = 0, dy = 0;
     bool sub = false, can = false;

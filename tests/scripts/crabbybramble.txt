@@ -2,7 +2,7 @@
 # title -> new run -> the Crabby Bramble carcinisation effect, then a Krabken fight: the bramble ring's walls snap
 # at whoever comes close (a pincer rises from the nearest wall cell, warns, strikes, sinks).
 70 tap A
-170 tap A
+170 newrun
 500 god
 510 carcin 1
 520 boss 1180

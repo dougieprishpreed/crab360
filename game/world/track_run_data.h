@@ -51,6 +51,11 @@ public:
     void PrepareSaveData(CoreSaveDataSnapshot& saveDataSnapshot);
     void LoadFromSaveData(const CoreSaveDataSnapshot&) {}
     int RunEndReason() const { return m_runEndReason; }
+    // a regular run left within its first 30 seconds counts as save scumming (Precocious clears it: its first level
+    // comes at once)
+    bool IsSaveScumRun() const;
+    void ForceClearSaveScum() { _forceClearSaveScum = true; }
+    bool _forceClearSaveScum;
     bool IsAWinningRun() const;
     float TerrainDamageSand() const { return _terrainDamageSand; }
     float TerrainDamageSnow() const { return _terrainDamageSnow; }

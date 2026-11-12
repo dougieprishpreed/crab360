@@ -373,6 +373,7 @@ private:
     AnimationCurve _sizeToMassCurve, _playerSizeToAreaModifier;
     Ref<Component> m_currentBurrow;
     Vec2 _minMaxVisualSizeRange;
+    AkRtpcRef _playerSizeRtpc;
     int _numUnsuccessfulConsecutiveDodges;
     float _timeToMakeInvisibleToEnemiesAtStartOfRun;
     bool m_dead;

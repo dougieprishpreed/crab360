@@ -3,7 +3,7 @@
 # (the start region unloads: its elements go back to their pools, their data kept) and back (they come back from
 # their pools where they were, the tree still with 1 food).
 70 tap A
-170 tap A
+170 newrun
 500 god
 510 region
 520 treefood 1

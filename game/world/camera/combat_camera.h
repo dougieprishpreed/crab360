@@ -22,6 +22,21 @@ struct Bounds {
     }
 };
 
+// General.CameraScaler: the gameplay (and night shader) camera's orthographic size, times Oversized's adjustment.
+// C#-ok: Update, RefreshCameraScreenSize (the letterboxing to 16:9: the console's output is 16:9)
+class CameraScaler : public Component {
+    CRAB_DECLARE_COMPONENT(CameraScaler)
+public:
+    CameraScaler() : _gameplayCamera(0), _nightShaderCamera(0), _gameplayCameraOrthographicSize(0), _sizeMultiplier(1) {}
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void AdjustOversizedCameraSize(float sizeAdjustment);
+private:
+    void ApplySize();
+    Camera *_gameplayCamera, *_nightShaderCamera;
+    float _gameplayCameraOrthographicSize, _sizeMultiplier;
+};
+
 class CombatCamera : public Singleton<CombatCamera> {
     CRAB_DECLARE_COMPONENT(CombatCamera)
 public:
@@ -30,14 +45,14 @@ public:
     void lateUpdate();
     int updateFlags() const { return WANT_LATE_UPDATE; }
     Camera* GetCamera() const { return _camera; }
-    Component* CameraScaler() const { return _cameraScaler; }
+    class CameraScaler* GetCameraScaler() const { return _cameraScaler; }
     const Bounds& CameraBounds() const { return m_cameraBounds; }
     Rect GetOrthographicRect() const;
 private:
     void UpdateBounds();
     void RecalculateOrthographicBounds();
     Camera* _camera;
-    Component* _cameraScaler;
+    class CameraScaler* _cameraScaler;
     Bounds m_cameraBounds;
 };
 

@@ -2,7 +2,7 @@
 # title -> new run -> waits for enemies, offers the nearest one as passively charmable, accepts it, checks the ally
 # count and the stats it lends.
 70 tap A
-170 tap A
+170 newrun
 900 charm
 905 offercharm
 910 charm

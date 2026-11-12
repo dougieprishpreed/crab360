@@ -13,6 +13,7 @@
 namespace crab {
 
 class EdibleItemConsumer;
+class TutorialFoodItem;
 class StatCharacter;
 class Region;
 class SpriteRenderer;
@@ -268,6 +269,8 @@ struct FoodSpawningHelpers {
     // the BossFruit / MutagenPickup prefabs of the ItemMappings (GlobalGameDataHolder._itemMappings)
     static BossFruit* CreateBossFruit(const Vec2& worldPos);
     static MutagenPickup* CreateMutagenPickup(const Vec2& worldPos);
+    // the ItemMappings' TutorialFood prefab (EItem.TutorialFood), its food associated with the region at worldPos
+    static TutorialFoodItem* CreateTutorialFood(const Vec2& worldPos);
     // the variant's prefab of the MapElementsMappings, in the region at worldPos
     static EdibleMushroom* CreateMushroom(int mushroomVariant, const Vec2& worldPos);
     // endless levels scale the drops (WorldStats._endlessLevelFoodDropAmountMultiplier), never under min

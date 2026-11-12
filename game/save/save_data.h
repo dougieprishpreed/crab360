@@ -53,7 +53,7 @@ struct PersonalRunRecords {
 };
 
 // SaveSystem.TutorialSaveData
-enum ETutorialSaveState { TutorialSave_NotStarted = 0, TutorialSave_InProgress = 1, TutorialSave_Completed = 2, TutorialSave_Skipped = 3 };
+enum ETutorialSaveState { TutorialSave_InProgress = 0, TutorialSave_Completed = 1, TutorialSave_Skipped = 2 };
 struct TutorialSaveData {
     int CurrentTutorialStepIndex;
     int SaveState;

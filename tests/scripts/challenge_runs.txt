@@ -1,0 +1,89 @@
+# Every challenge (crab360 <GameData> --headless --script tests/scripts/challenge_runs.txt)
+# a run in each challenge: its logic starts (the gameplay shot shows Oversized's zoom, Chaos Theory's tints), a
+# level up, the picker taken; no errors.
+70 tap A
+170 newrun challenge 1
+500 log
+505 shot challenge_runs_0001_play.png
+510 xp 25
+590 shot challenge_runs_0001.png
+600 log
+690 tap A
+770 newrun challenge 2
+1100 log
+1105 shot challenge_runs_0002_play.png
+1110 xp 25
+1190 shot challenge_runs_0002.png
+1200 log
+1290 tap A
+1370 newrun challenge 4
+1700 log
+1705 shot challenge_runs_0004_play.png
+1710 xp 25
+1790 shot challenge_runs_0004.png
+1800 log
+1890 tap A
+1970 newrun challenge 8
+2300 log
+2305 shot challenge_runs_0008_play.png
+2310 xp 25
+2390 shot challenge_runs_0008.png
+2400 log
+2490 tap A
+2570 newrun challenge 16
+2900 log
+2905 shot challenge_runs_0016_play.png
+2910 xp 25
+2990 shot challenge_runs_0016.png
+3000 log
+3090 tap A
+3170 newrun challenge 32
+3500 log
+3505 shot challenge_runs_0032_play.png
+3510 xp 25
+3590 shot challenge_runs_0032.png
+3600 log
+3690 tap A
+3770 newrun challenge 64
+4100 log
+4105 shot challenge_runs_0064_play.png
+4110 xp 25
+4190 shot challenge_runs_0064.png
+4200 log
+4290 tap A
+4370 newrun challenge 128
+4700 log
+4705 shot challenge_runs_0128_play.png
+4710 xp 25
+4790 shot challenge_runs_0128.png
+4800 log
+4890 tap A
+4970 newrun challenge 256
+5300 log
+5305 shot challenge_runs_0256_play.png
+5310 xp 25
+5390 shot challenge_runs_0256.png
+5400 log
+5490 tap A
+5570 newrun challenge 512
+5900 log
+5905 shot challenge_runs_0512_play.png
+5910 xp 25
+5990 shot challenge_runs_0512.png
+6000 log
+6090 tap A
+6170 newrun challenge 1024
+6500 log
+6505 shot challenge_runs_1024_play.png
+6510 xp 25
+6590 shot challenge_runs_1024.png
+6600 log
+6690 tap A
+6770 newrun challenge 2048
+7100 log
+7105 shot challenge_runs_2048_play.png
+7110 xp 25
+7190 shot challenge_runs_2048.png
+7200 log
+7290 tap A
+7370 quit

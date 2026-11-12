@@ -11,6 +11,11 @@
 #include "../../ui/evolution_picker.h"
 #include "../../save/save_manager.h"
 #include "../../meta/difficulties.h"
+#include "../../meta/achievements.h"
+#include "../../meta/genetics.h"
+#include "../../meta/tutorial.h"
+#include "../../meta/cosmetics.h"
+#include "../stats/world_stats.h"
 #include <set>
 #include <algorithm>
 #include <string>
@@ -98,6 +103,8 @@ struct Not_Constraint : AConstraint {
     AConstraint* inner;
     ~Not_Constraint() { delete inner; }
     bool PassesConstraint(StatCharacter* c) const { return inner ? !inner->PassesConstraint(c) : true; }
+    // (as the game: not gated when the inner one is)
+    bool TryGetGatedByAchievement(int& achievement) const { return inner ? !inner->TryGetGatedByAchievement(achievement) : false; }
 };
 
 struct List_Constraint : AConstraint {
@@ -114,6 +121,11 @@ struct List_Constraint : AConstraint {
     }
     bool IsGatedByAbility(int a, int& g) const {
         for (u32 i = 0; i < list.size(); ++i) if (list[i]->IsGatedByAbility(a, g)) return true;
+        return false;
+    }
+    bool TryGetGatedByAchievement(int& achievement) const {
+        for (u32 i = 0; i < list.size(); ++i) if (list[i] && list[i]->TryGetGatedByAchievement(achievement)) return true;
+        achievement = 0;
         return false;
     }
 };
@@ -140,6 +152,83 @@ struct IsMoulting_Constraint : AConstraint {
         EvolutionHandler* h = handler_of(c);
         return h && is_player_moulting(h->TryGetEvolutionAbility(EvoId_Attack_Moulting));
     }
+};
+
+struct HasAchievement_Constraint : AConstraint {
+    int _achievement;   // EAchievement
+    bool PassesConstraint(StatCharacter*) const {
+        if (_achievement == 0) return false;
+        AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+        return arm && arm->IsUnlocked(_achievement);
+    }
+    bool TryGetGatedByAchievement(int& achievement) const { achievement = _achievement; return _achievement != 0; }
+};
+
+struct IsGeneticEquipped_Constraint : AConstraint {
+    int _genetic;       // EGenetic
+    bool PassesConstraint(StatCharacter*) const {
+        if (!GeneticsRuntimeManager::instance()) return false;
+        const RunData& run = RuntimeDataManager::Run();
+        return run.Genetic_1 == _genetic || (run.Genetic_2.hasValue && run.Genetic_2.value == _genetic);
+    }
+};
+
+// during a run past the first extinction
+struct IsInEndlessMode_Constraint : AConstraint {
+    bool PassesConstraint(StatCharacter*) const {
+        TimeManager* tm = TimeManager::instance();
+        return tm && tm->GameIsRunning && tm->ExtinctionLevel > 0;
+    }
+};
+
+// a tutorial run (with a step running, when the tutorial must be active)
+struct IsPlayingTutorialRun_Constraint : AConstraint {
+    bool _requiresTutorialActive;
+    bool PassesConstraint(StatCharacter*) const {
+        if (!RuntimeDataManager::Run().ShouldPlayTutorial) return false;
+        if (!_requiresTutorialActive) return true;
+        TutorialManager* tm = TutorialManager::instance();
+        if (!tm) return false;
+        if (tm->CurrentGameplayStep()) return true;
+        if (tm->CurrentGameplayTutorialStepIndex() != 0) return false;
+        return RuntimeDataManager::Run().ShouldPlayTutorial;
+    }
+};
+
+struct HasSpecialization_Constraint : AConstraint {
+    int _specializationAbilityId;   // ESpecializationAbilityId
+    bool PassesConstraint(StatCharacter* c) const {
+        EvolutionHandler* h = handler_of(c);
+        return h && h->HasSpecialization(_specializationAbilityId);
+    }
+};
+
+// the run's string fact equals the value
+struct FactDB_Constraint : AConstraint {
+    std::string _key, _value;
+    bool PassesConstraint(StatCharacter* c) const {
+        WorldStats* ws = WorldStats::Instance();
+        if (!c || !ws) return false;
+        return ws->factDB()->GetStringFact(_key, "") == _value;
+    }
+};
+
+// the cosmetic the run's FactDB has on the evolution
+struct HasEquippedCosmeticForEvolution_Constraint : AConstraint {
+    int _evolutionAbilityId, _cosmetic;
+    bool PassesConstraint(StatCharacter* c) const {
+        WorldStats* ws = WorldStats::Instance();
+        CosmeticsRuntimeManager* crm = CosmeticsRuntimeManager::instance();
+        if (!c || !ws || !crm) return false;
+        return crm->GetCosmeticEquippedToEvolutionInFactDb(*ws->factDB(), _evolutionAbilityId) == _cosmetic;
+    }
+};
+
+// C#-ok: PurchasablesSyncerRuntimeManager (no store on the console: nothing is purchased)
+struct HasPurchasedItem_Constraint : AConstraint {
+    int _item;      // EPurchasableItem
+    bool PassesConstraint(StatCharacter*) const { return false; }
+    int LinkedPurchasableItem() const { return _item; }
 };
 
 // Meta-progression / modes not simulated by the port: fixed answer
@@ -201,14 +290,54 @@ AConstraint* AConstraint::Create(const char* cls, const Node& d, const Node& roo
     if (n == "IsInFinalBossFight_Constraint") return new IsInFinalBossFight_Constraint();
     if (n == "OutlierEvolution_Constraint") return new OutlierEvolution_Constraint();
     if (n == "IsMoulting_Constraint") return new IsMoulting_Constraint();
-    Fixed_Constraint* f = new Fixed_Constraint();
-    // tutorial: passes when "requires tutorial" matches (no tutorial run in the port)
-    if (n == "IsPlayingTutorialRun_Constraint") f->value = !d[kReq].asBool();
-    else {
-        f->value = false;   // achievements, cosmetics, specialisations, endless, genetics, FactDB...
-        static std::set<std::string> reported;
-        if (reported.insert(n).second) CRAB_LOG("[unported] constraint %s (always fails)\n", n.c_str());
+    if (n == "HasAchievement_Constraint") {
+        static const Key kA("_achievement");
+        HasAchievement_Constraint* c = new HasAchievement_Constraint();
+        c->_achievement = d[kA].asInt();
+        return c;
     }
+    if (n == "IsGeneticEquipped_Constraint") {
+        static const Key kG("_genetic");
+        IsGeneticEquipped_Constraint* c = new IsGeneticEquipped_Constraint();
+        c->_genetic = d[kG].asInt();
+        return c;
+    }
+    if (n == "IsInEndlessMode_Constraint") return new IsInEndlessMode_Constraint();
+    if (n == "HasPurchasedItem_Constraint") {
+        static const Key kItem("_item");
+        HasPurchasedItem_Constraint* c = new HasPurchasedItem_Constraint();
+        c->_item = d[kItem].asInt();
+        return c;
+    }
+    if (n == "IsPlayingTutorialRun_Constraint") {
+        IsPlayingTutorialRun_Constraint* c = new IsPlayingTutorialRun_Constraint();
+        c->_requiresTutorialActive = d[kReq].asBool();
+        return c;
+    }
+    if (n == "HasSpecialization_Constraint") {
+        static const Key kS2("_specializationAbilityId");
+        HasSpecialization_Constraint* c = new HasSpecialization_Constraint();
+        c->_specializationAbilityId = d[kS2].asInt();
+        return c;
+    }
+    if (n == "FactDB_Constraint") {
+        static const Key kK("_key"), kV("_value");
+        FactDB_Constraint* c = new FactDB_Constraint();
+        c->_key = d[kK].asString();
+        c->_value = d[kV].asString();
+        return c;
+    }
+    if (n == "HasEquippedCosmeticForEvolution_Constraint") {
+        static const Key kCo("_cosmetic");
+        HasEquippedCosmeticForEvolution_Constraint* c = new HasEquippedCosmeticForEvolution_Constraint();
+        c->_evolutionAbilityId = d[kId].asInt();
+        c->_cosmetic = d[kCo].asInt();
+        return c;
+    }
+    Fixed_Constraint* f = new Fixed_Constraint();
+    f->value = false;
+    static std::set<std::string> reported;
+    if (reported.insert(n).second) CRAB_LOG("[unported] constraint %s (always fails)\n", n.c_str());
     return f;
 }
 
@@ -250,6 +379,16 @@ bool ConstraintData::PassesConstraints(StatCharacter* c) const {
 bool ConstraintData::IsGatedByAbility(int a, int& g) const {
     for (u32 i = 0; i < m_constraints.size(); ++i) if (m_constraints[i]->IsGatedByAbility(a, g)) return true;
     return false;
+}
+
+bool ConstraintData::IsGatedByAchievements(std::vector<int>& gatingAchievements) const {
+    for (u32 i = 0; i < m_constraints.size(); ++i) {
+        int achievement = 0;
+        if (m_constraints[i] && m_constraints[i]->TryGetGatedByAchievement(achievement) &&
+            std::find(gatingAchievements.begin(), gatingAchievements.end(), achievement) == gatingAchievements.end())
+            gatingAchievements.push_back(achievement);
+    }
+    return !gatingAchievements.empty();
 }
 
 // ======================================================================= EEvolutionAbilityIdExt
@@ -341,6 +480,10 @@ bool EvolutionAbilityIdInformationEntry::TryGetSpecializations(int& level, int& 
     specialization1Out = specialization1;
     specialization2Out = specialization2;
     return true;
+}
+
+bool EvolutionAbilityIdInformationEntry::IsGatedByAchievements(std::vector<int>& gatingAchievements) const {
+    return constraintData && constraintData->IsGatedByAchievements(gatingAchievements);
 }
 
 bool EvolutionAbilityIdInformationEntry::DoesPassConstraints(EvolutionHandler* evolutionHandler) const {
@@ -589,8 +732,8 @@ CRAB_DEFINE_COMPONENT(EvolutionHandler, CharacterAbility)
 CRAB_REGISTER_SCRIPT(EvolutionHandler, "EvolutionHandler")
 
 EvolutionHandler::EvolutionHandler()
-    : NumEvolutionPointsInLevel(0), EvolutionLevel(0), EvolutionApexLevel(0), CanAddEvoPoints(true), MinRarityAllowed(ERarity_Common), MaxRarityAllowed(ERarity_Boss),
-      IsAllowingRerolls(true), _levelUpFeedback(0), m_statCharacter(0), m_player(0), _excessPointsToAddAfterLevelUp(0), _excessPointsToAddAfterGameUnpauses(0),
+    : ChosenGeneticLegendaryOnlyMultiplier(1), NumEvolutionPointsInLevel(0), EvolutionLevel(0), EvolutionApexLevel(0), CanAddEvoPoints(true),
+      IsAllowingRerolls(true), MinRarityAllowed(ERarity_Common), MaxRarityAllowed(ERarity_Boss), _levelUpFeedback(0), m_statCharacter(0), m_player(0), _excessPointsToAddAfterLevelUp(0), _excessPointsToAddAfterGameUnpauses(0),
       _roundingPointsRollover(0), _isInvulnerable(false), _invulnerabilityTimeRemaining(0), m_pendingApplyMode(0), m_hasVisualImpactData(false),
       m_collected(false) {}
 
@@ -615,7 +758,6 @@ bool EvolutionHandler::TryGetRarityForAbility(int abilityId, int& rarity) const 
     return true;
 }
 
-// (ForceEvolutionApplyMode, set by genetics, is not ported)
 bool EvolutionHandler::TryApplyBossFruitEaten() {
     UpdateProgressBarToSpecificAmount(1.0f, true);
     return TryStartEvolution(ApplyMode_AllowBranchingEvolutions);
@@ -748,6 +890,7 @@ bool EvolutionHandler::TryStartEvolution(int mode) {
     EvolutionManager* em = EvolutionManager::instance();
     if (!em) return false;
     if (em->IsLevellingUp()) { CRAB_LOG("EvolutionHandler: tried levelling up while another evolution was taking place\n"); return false; }
+    if (ForceEvolutionApplyMode.hasValue) mode = ForceEvolutionApplyMode.value;
     if (_character && _character->IsPlayer()) WorldEvents::PlayerEvolutionStarted.invoke(EvolutionLevel, m_player, mode);
     m_pendingApplyMode = 0;
     return em->TryStartEvolution(this, mode, &EvolutionHandler::FinishEvolution);
@@ -942,6 +1085,7 @@ void EvolutionManager::load(LoadContext&, const Node& d) {
 }
 
 void EvolutionManager::continueAwake() {
+    EvolutionChoiceHelper::PopulateBlockedEvolutionsAndSpecisalisations();
     // PENDING EvolutionChoiceHelper.PopulateBlockedEvolutionsAndSpecisalisations (the remote config / achievement locks)
     WorldEvents::GameplayEnded.add<EvolutionManager, &EvolutionManager::OnGameplayEnded_TrackDeincentivisationData>(this);
     WorldEvents::PlayerLost.add<EvolutionManager, &EvolutionManager::OnRunEnded>(this);
@@ -1231,6 +1375,7 @@ void VisualController::awake() {
         h->OnEvolutionAbilityGained.add<VisualController, &VisualController::OnEvolutionAbilityGained>(this);
         m_evolutionHandler = h;
     }
+    CosmeticsRuntimeManager::OnCosmeticEquipped.add<VisualController, &VisualController::OnCosmeticEquipped>(this);
     owner->Status().OnStatusAdded.add<VisualController, &VisualController::OnStatusAdded>(this);
     owner->Status().OnStatusRemoved.add<VisualController, &VisualController::OnStatusAdded>(this);
     m_bound = true;
@@ -1255,6 +1400,7 @@ void VisualController::onDestroy() {
     m_bound = false;
     WorldEvents::PlayerEvolutionFinished.remove<VisualController, &VisualController::OnPlayerEvolutionFinished>(this);
     WorldEvents::PlayerChoseSpecializationLogic.remove<VisualController, &VisualController::OnPlayerChoseSpecializationLogic>(this);
+    CosmeticsRuntimeManager::OnCosmeticEquipped.remove<VisualController, &VisualController::OnCosmeticEquipped>(this);
     if (EvolutionHandler* h = m_evolutionHandler.get())
         h->OnEvolutionAbilityGained.remove<VisualController, &VisualController::OnEvolutionAbilityGained>(this);
     if (StatCharacter* owner = _owningCharacter.get()) {

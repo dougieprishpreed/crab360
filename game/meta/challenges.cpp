@@ -125,9 +125,13 @@ void ChallengeRuntimeManager::OnBeforePlayerSpawned() {
         CRAB_LOG("[ChallengeRuntimeManager] No data registered for %d\n", type);
         return;
     }
-    if (info->_runtimeLogicPrefab.pathId == 0) return;
+    if (info->_runtimeLogicPrefab.pathId == 0) {
+        CRAB_LOG("[ChallengeRuntimeManager] challenge %d has no runtime logic\n", type);
+        return;
+    }
     GameObject* go = world().instantiate(info->_runtimeLogicPrefab, transform());
     _currentChallengeRuntimeLogic = go ? go->getComponent<AChallengeRuntimeLogic>() : 0;
+    CRAB_LOG("[ChallengeRuntimeManager] challenge %d: logic %s\n", type, _currentChallengeRuntimeLogic ? _currentChallengeRuntimeLogic->typeInfo()->name : "(none)");
     if (!_currentChallengeRuntimeLogic) return;
     _currentChallengeRuntimeLogic->TriggerOnBeforePlayerSpawned();
     WorldEvents::TriggerWhenGameReady.TriggerWhenReady<ChallengeRuntimeManager, &ChallengeRuntimeManager::OnGameReady>(this);

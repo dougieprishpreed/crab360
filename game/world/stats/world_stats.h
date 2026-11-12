@@ -4,6 +4,7 @@
 
 #include "stats.h"
 #include "../evolutions/affinities.h"
+#include "fact_db.h"
 
 namespace crab {
 
@@ -28,6 +29,8 @@ public:
     static WorldStats* Instance();
     // C#: get_CurrentAffinityPoints
     AffinityPointsSnapshot* CurrentAffinityPoints() { return &m_currentAffinityPoints; }
+    // C#: get_FactDB (every stat character's FactDB is this one: AStatCharacter.get_FactDB)
+    FactDB* factDB() { return &_factDB; }
     static void ResetToOriginal();         // start of a run
     // the run's copy is dropped with the map (MapGenerator.ContinueOnDestroy): the next run starts from the original
     static void NukeExistingStats();
@@ -138,6 +141,7 @@ public:
     // C#: set_CurrentNumMutagenPoints (0..999; WorldEvents.NumMutagenPointsAvailableChanged)
     void SetCurrentNumMutagenPoints(int value);
     AffinityPointsSnapshot m_currentAffinityPoints;
+    FactDB _factDB;
 };
 
 } // namespace crab

@@ -32,7 +32,15 @@ public:
     static void ForceRecalculateWeightedChoices(int evolutionApplyMode);
     // an affinity's points (times the percentage multiplier and the strength) onto a weight (also Pollinator's boosts)
     static void ModifyLinkedAffinityRerollChance(int affinity, float& currentModifiedAffinityWeight, float strengthMultiplier);
+    // at the run's start (EvolutionManager.ContinueAwake): a challenge's banned evolutions, or (outside challenges) the
+    // evolutions gated by achievements not unlocked yet
+    static void PopulateBlockedEvolutionsAndSpecisalisations();
+    // (a challenge without attacks)
+    static void BlockAllAttacks();
+    static bool IsAchievementLocked(int evolutionAbilityId) { return _achievementLockedEvolutions.count(evolutionAbilityId) != 0; }
+    static bool IsBlocked(int evolutionAbilityId) { return _blockedEvolutions.count(evolutionAbilityId) != 0; }
 private:
+    static std::set<int> _blockedEvolutions, _achievementLockedEvolutions;
     typedef std::vector<std::pair<int, float> > WeightedEvolutions;
     static bool IsAllowedEvolution(EvolutionHandler* evolutionHandler, int evolutionAbilityId, const std::set<int>& banList,
                                    int evolutionApplyMode, int evolutionFlag);

@@ -1,7 +1,7 @@
 # Passive evolutions check (crab360 <GameData> --headless --script tests/scripts/passives.txt)
 # title -> new run -> every passive with behaviour through "evolve" (force), then hits taken, time passing, a POI-free walk.
 70 tap A
-170 tap A
+170 newrun
 520 evolve 920 1 force
 521 evolve 921 1 force
 522 evolve 1210 1 force

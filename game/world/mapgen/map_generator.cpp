@@ -1,4 +1,6 @@
 #include "map_generator.h"
+#include "../../tde/tde.h"
+#include "../characters/stat_character.h"
 #include "map_elements.h"
 #include "../stats/world_stats.h"
 #include "../time/time_manager.h"
@@ -39,7 +41,7 @@ MapGenerator::MapGenerator()
     : ForceStartingSafeAreaToBeGrass(true), m_brambleMap(0), m_patchesDensity(0.6f), m_numCellsAboveBelow(10), m_numCellsToSides(16), m_regionWidth(15), m_regionHeight(10),
       m_halfRegionWidth(7), m_halfRegionHeight(5), m_foodSpawnerParent(0), m_poiParent(0), m_decorationsDensity(0.075f),
       m_heatScale(73), m_humidityScale(43), m_heatPower(1), m_humidityPower(1), m_safetyMin(11), m_safetyMax(20),
-      m_numSquaresOfSafety(0), m_forcedStartingArea(0), m_forcedTerrainType(0), m_isMapInitialized(false), m_haveLastRegion(false), m_numBlockingBrambles(0), m_numTerraformsRunning(0),
+      m_numSquaresOfSafety(0), m_forcedStartingArea(0), m_forcedTerrainType(0), m_isMapInitialized(false), m_requestGeneticsFrames(-1), m_geneticsBound(false), m_haveLastRegion(false), m_numBlockingBrambles(0), m_numTerraformsRunning(0),
       m_lastUsedBlockingBrambleId(0), m_blockingBrambleBossVariants(0), m_needsRebuildingNavMeshAfterCreatingRegions(false),
       m_poiPityTimerSpawnChanceBuff(0) {
     memset(m_groundMaps, 0, sizeof(m_groundMaps));
@@ -213,6 +215,8 @@ void MapGenerator::continueAwake() {
 
 // WorldEvents.ResetTriggerWhenReadyEventsRelatedToRun
 void MapGenerator::continueOnDestroy() {
+    if (m_geneticsBound) WorldEvents::GeneticsConfirmed.remove<MapGenerator, &MapGenerator::OnGeneticsSelectionComplete>(this);
+    m_geneticsBound = false;
     WorldEvents::BeforeLevelRestarted.remove<MapGenerator, &MapGenerator::OnBeforeLevelRestarted>(this);
     WorldEvents::ResetTriggerWhenReadyEventsRelatedToRun();
     WorldStats::NukeExistingStats();
@@ -226,9 +230,23 @@ void MapGenerator::CheckCanStartMap() {
     WorldEvents::TriggerWhenGameReady.MarkReady();
 }
 
-void MapGenerator::start() {
-    // The game waits for genetics selection / player spawn before creating the map.
-    // We generate as soon as a target exists (see update()).
+// Start: the genetics are asked for a frame later (C#-ok: MemoryManager.DoFullCollection); the map is created once the
+// player they let spawn exists (update)
+void MapGenerator::start() { m_requestGeneticsFrames = 1; }
+
+void MapGenerator::RequestGenetics() {
+    WorldEvents::GeneticsConfirmed.add<MapGenerator, &MapGenerator::OnGeneticsSelectionComplete>(this);
+    m_geneticsBound = true;
+    WorldEvents::GeneticsRequested.invoke();
+}
+
+// C#-ok: TriggerWhenPlayerExistsEvent (the map starts once the player is its tracked target, see update)
+void MapGenerator::OnGeneticsSelectionComplete() {
+    if (m_geneticsBound) WorldEvents::GeneticsConfirmed.remove<MapGenerator, &MapGenerator::OnGeneticsSelectionComplete>(this);
+    m_geneticsBound = false;
+    if (PlayerCharacter::IsSpawned()) CRAB_LOG("[MapGenerator] Character was already spawned when Genetics Selection completed\n");
+    WorldEvents::BeforePlayerSpawned.invoke();
+    if (LevelManager* lm = LevelManager::instance()) lm->AllowSpawningCharacter();
 }
 
 // InitializeSeedDrivenRandoms: every seeded value of the map, from the run seed; most placement arrays end with the
@@ -366,6 +384,40 @@ Region* MapGenerator::GetRegionFromRegionId(const RegionId& id, bool create) {
 void MapGenerator::GetActiveRegions(std::vector<Region*>& out, ERegionState minState) {
     for (std::map<RegionId, Region*>::iterator it = m_regions.begin(); it != m_regions.end(); ++it)
         if (it->second->state >= minState) out.push_back(it->second);
+}
+
+namespace {
+struct SortRegionBasedOnDistanceToPlayer {
+    MapGenerator* map;
+    Vec2 player;
+    bool operator()(Region* a, Region* b) const {
+        return (player - map->GetWorldPosFromRegionId(a->regionId)).length() < (player - map->GetWorldPosFromRegionId(b->regionId)).length();
+    }
+};
+struct DoSortGridCellsByClosestToIdealPosition {
+    GridCellId ideal;
+    int dist(const GridCellId& c) const { return abs(ideal.Y - c.Y) + abs(ideal.X - c.X); }
+    bool operator()(const GridCellId& a, const GridCellId& b) const { return dist(a) < dist(b); }
+};
+}
+
+void MapGenerator::GetRegionsOfStateSortedByProximityToPlayer(ERegionState state, std::vector<Region*>& out) {
+    for (std::map<RegionId, Region*>::iterator it = m_regions.begin(); it != m_regions.end(); ++it)
+        if (it->second->state == state) out.push_back(it->second);
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    if (!p) return;
+    SortRegionBasedOnDistanceToPlayer cmp;
+    cmp.map = this;
+    cmp.player = p->transform()->position2();
+    std::sort(out.begin(), out.end(), cmp);
+}
+
+void GridCellIdExt::SortGridCellsByClosestToIdealPosition(std::vector<GridCellId>& gridCells, const Vec2& idealPosition) {
+    MapGenerator* map = MapGenerator::instance();
+    if (!map) return;
+    DoSortGridCellsByClosestToIdealPosition cmp;
+    cmp.ideal = map->GetGridCellIdFromWorldPos(idealPosition);
+    std::sort(gridCells.begin(), gridCells.end(), cmp);
 }
 
 int MapGenerator::GetNumTilesToDifferentBiome(const GridCellId& c) const {
@@ -1744,6 +1796,7 @@ void MapGenerator::RecreateMap(bool newSeed) {
 }
 
 void MapGenerator::update() {
+    if (m_requestGeneticsFrames >= 0 && m_requestGeneticsFrames-- == 0) RequestGenetics();
     if (!m_isMapInitialized) {
         if (TrackedTarget()) {
             WorldEvents::BeforeMapSetupStarted.invoke();

@@ -1,7 +1,7 @@
 # Passive evolutions check, second set (crab360 <GameData> --headless --script tests/scripts/passives2.txt)
 # title -> new run -> the passives the first set's picks ban (Scales) through "evolve" (force).
 70 tap A
-170 tap A
+170 newrun
 520 evolve 1001 1 force
 530 evolve 1001 2 force
 560 log

@@ -1,7 +1,7 @@
 # Evolutions check, third set (crab360 <GameData> --headless --script tests/scripts/evolutions3.txt)
 # title -> new run -> Stoner and Beak through the "evolve" command, attacking with each.
 70 tap A
-170 tap A
+170 newrun
 520 evolve 133 1 force
 530 evolve 180 1 force
 540 log

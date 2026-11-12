@@ -8,6 +8,7 @@
 #define CRAB_EVOLUTION_H
 
 #include "../../tde/tde.h"
+#include "../../save/save_data.h"
 #include "../stats/world_stats.h"
 #include "../../../engine/ui/localization.h"
 #include <map>
@@ -45,6 +46,9 @@ public:
     virtual ~AConstraint() {}
     virtual bool PassesConstraint(StatCharacter* character) const = 0;
     virtual bool IsGatedByAbility(int abilityId, int& gatedLevel) const { (void)abilityId; (void)gatedLevel; return false; }
+    virtual bool TryGetGatedByAchievement(int& achievement) const { achievement = 0; return false; }
+    // the item of a HasPurchasedItem_Constraint (0 for the others)
+    virtual int LinkedPurchasableItem() const { return 0; }
     // [SerializeReference] factory: class name + data node (+ the owning object root for nested rids)
     static AConstraint* Create(const char* cls, const Node& data, const Node& root);
 };
@@ -57,6 +61,8 @@ public:
     bool HasConstraints() const { return !m_constraints.empty(); }
     bool PassesConstraints(StatCharacter* character) const;
     bool IsGatedByAbility(int abilityId, int& gatedLevel) const;
+    // C#: AAbilityIdInformationEntry.IsGatedByAchievements: the achievements the constraints are gated by
+    bool IsGatedByAchievements(std::vector<int>& gatingAchievements) const;
     std::vector<AConstraint*> m_constraints;
 };
 
@@ -102,6 +108,8 @@ struct EvolutionAbilityIdInformationEntry {
     bool TryGetSpecializations(int& level, int& specialization1Out, int& specialization2Out) const;
     // C#: DoesPassConstraints
     bool DoesPassConstraints(EvolutionHandler* evolutionHandler) const;
+    // the achievements its constraints are gated by (none without constraints)
+    bool IsGatedByAchievements(std::vector<int>& gatingAchievements) const;
 };
 
 // World.Evolutions.Specializations.SpecializationAbilityIdInformationEntry
@@ -268,8 +276,16 @@ public:
     const std::vector<AEvolutionAbility*>& UnlockedAbilities() const { return m_unlocked; }
     // the rarity the owned evolution was last taken at
     bool TryGetRarityForAbility(int abilityId, int& rarity) const;
-    // EvolutionHandler.RarityWeightingMultipliers (PENDING genetics set them: without a mapping every rarity counts 1)
-    float RarityWeightingMultiplier(int rarity) const { (void)rarity; return 1.0f; }
+    // EvolutionHandler.RarityWeightingMultipliers (Grandiose sets them by the crab's size; none: every rarity counts 1)
+    float RarityWeightingMultiplier(int rarity) const {
+        std::map<int, float>::const_iterator it = RarityWeightingMultipliers.find(rarity);
+        return it == RarityWeightingMultipliers.end() ? 1.0f : it->second;
+    }
+    std::map<int, float> RarityWeightingMultipliers;
+    // the next level up's apply mode, whatever triggered it (Precocious, Independent)
+    NullableInt ForceEvolutionApplyMode;
+    // Chosen's special level: the legendary-only evolutions' weight multiplier
+    float ChosenGeneticLegendaryOnlyMultiplier;
     // a boss fruit: the bar fills up and the boss (branching) evolutions are offered
     bool TryApplyBossFruitEaten();
     // C#: get_EvolutionVisualImpactData (per evolution level, the chance a regular level up offers only the evolutions that
@@ -291,7 +307,7 @@ public:
     float EvolutionApexLevel;
     void IncreaseApexScoreFromAbility(const EvolutionAbilityIdInformationEntry* evolutionAbilityData);
     bool CanAddEvoPoints;
-    // PENDING genetics (some forbid rerolls)
+    // Chosen's special level forbids rerolls
     bool IsAllowingRerolls;
     int MinRarityAllowed, MaxRarityAllowed;
     // (handler, abilityId, newLevel)
@@ -435,6 +451,7 @@ private:
     void OnPlayerEvolutionFinished(PlayerCharacter*) { RefreshVisuals(); }
     void OnPlayerChoseSpecializationLogic(int, int) { RefreshVisuals(); }
     void OnEvolutionAbilityGained(EvolutionHandler*, int, int) { RefreshVisuals(); }
+    void OnCosmeticEquipped(int, int) { RefreshVisuals(); }
     Animator* _animator;
     std::vector<ActivateOnPlayerConstraint*> _additionalConstraints, _knownConstraints;
     Ref<StatCharacter> _owningCharacter;

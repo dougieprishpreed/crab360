@@ -105,6 +105,9 @@ public:
     bool isSelected() const;
     void select();
     Navigation navigation;
+    // reachable by the selection even when not interactable (what the game's virtual mouse can hover: a locked
+    // genetic shows its unlock requirement); submits still do nothing
+    bool pointerNavigable;
     int transition;
     Graphic* targetGraphic;
     // colour block

@@ -1,0 +1,111 @@
+# Every genetic (crab360 <GameData> --headless --script tests/scripts/genetics_runs.txt)
+# a run with each genetic (and one spliced pair): its logic starts, a level up, the picker taken; no errors.
+70 tap A
+170 newrun genetic 0
+500 log
+510 xp 25
+590 shot genetics_runs_00.png
+690 tap A
+770 newrun genetic 1
+1100 log
+1110 xp 25
+1190 shot genetics_runs_01.png
+1290 tap A
+1370 newrun genetic 2
+1700 log
+1710 xp 25
+1790 shot genetics_runs_02.png
+1890 tap A
+1970 newrun genetic 3
+2300 log
+2310 xp 25
+2390 shot genetics_runs_03.png
+2490 tap A
+2570 newrun genetic 4
+2900 log
+2910 xp 25
+2990 shot genetics_runs_04.png
+3090 tap A
+3170 newrun genetic 5
+3500 log
+3510 xp 25
+3590 shot genetics_runs_05.png
+3690 tap A
+3770 newrun genetic 6
+4100 log
+4110 xp 25
+4190 shot genetics_runs_06.png
+4290 tap A
+4370 newrun genetic 8
+4700 log
+4710 xp 25
+4790 shot genetics_runs_08.png
+4890 tap A
+4970 newrun genetic 9
+5300 log
+5310 xp 25
+5390 shot genetics_runs_09.png
+5490 tap A
+5570 newrun genetic 10
+5900 log
+5910 xp 25
+5990 shot genetics_runs_10.png
+6090 tap A
+6170 newrun genetic 11
+6500 log
+6510 xp 25
+6590 shot genetics_runs_11.png
+6690 tap A
+6770 newrun genetic 12
+7100 log
+7110 xp 25
+7190 shot genetics_runs_12.png
+7290 tap A
+7370 newrun genetic 13
+7700 log
+7710 xp 25
+7790 shot genetics_runs_13.png
+7890 tap A
+7970 newrun genetic 14
+8300 log
+8310 xp 25
+8390 shot genetics_runs_14.png
+8490 tap A
+8570 newrun genetic 15
+8900 log
+8910 xp 25
+8990 shot genetics_runs_15.png
+9090 tap A
+9170 newrun genetic 16
+9500 log
+9510 xp 25
+9590 shot genetics_runs_16.png
+9690 tap A
+9770 newrun genetic 17
+10100 log
+10110 xp 25
+10190 shot genetics_runs_17.png
+10290 tap A
+10370 newrun genetic 18
+10700 log
+10710 xp 25
+10790 shot genetics_runs_18.png
+10890 tap A
+10970 newrun genetic 19
+11300 log
+11310 xp 25
+11390 shot genetics_runs_19.png
+11490 tap A
+11570 newrun genetic 20
+11900 log
+11910 xp 25
+11990 shot genetics_runs_20.png
+12090 tap A
+12170 newrun genetic 21
+12500 log
+12510 xp 25
+12590 shot genetics_runs_21.png
+12690 tap A
+12770 newrun genetic 18 splice 10
+13100 log
+13170 quit

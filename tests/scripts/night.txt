@@ -2,7 +2,7 @@
 # title -> new run -> night falls over 4 s: the night tint (multiplied over the scene) deepens and the night shader's
 # noisy darkness closes in around the player, the night eyes camera drawing eyes into its texture; day comes back.
 70 tap A
-170 tap A
+170 newrun
 500 god
 510 shot night_day.png
 520 time night 4

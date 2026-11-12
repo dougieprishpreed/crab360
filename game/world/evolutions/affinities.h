@@ -31,6 +31,13 @@ enum EAffinity {
 struct EAffinityExt {
     static const std::vector<int>& AllAffinities();
     static bool IsPrimaryAffinity(int affinity) { return affinity > 0 && affinity < 6; }
+    // EAffinityExt.PrimaryAffinities
+    static const std::vector<int>& PrimaryAffinities() {
+        static std::vector<int> s;
+        if (s.empty())
+            for (int a = 1; a < 6; ++a) s.push_back(a);
+        return s;
+    }
 };
 
 struct AffinityDataEntry {

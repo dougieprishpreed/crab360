@@ -1,7 +1,7 @@
 # Sharpen ultimate check (crab360 <GameData> --headless --script tests/scripts/ult_sharpen.txt)
 # title -> new run -> Sharpen through "evolve" (LB uses it): a primary hit before and after sharpening.
 70 tap A
-170 tap A
+170 newrun
 520 evolve 301 1 force
 538 stick 1 0
 540 nearenemy

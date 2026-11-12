@@ -97,6 +97,11 @@ protected:
     float m_lastPlay;
 };
 
+class MMF_Player;
+// MMF_FlickerOnDamage.HiddenTintColour (null: DEFAULT_HIDDEN_TINT_COLOUR) and ResetColour, on the player's flicker
+// feedback; false without one
+bool mmf_flicker_set_hidden_tint(MMF_Player* player, const Color* colour);
+
 class MMF_Player : public MMFeedbacks {
     CRAB_DECLARE_COMPONENT(MMF_Player)
 public:

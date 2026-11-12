@@ -22,6 +22,8 @@
 //   enemy                debug: print the remembered enemy's health, stun, charm, whether it is the courted ally, position
 //   quit                 end the run
 #include "ui_script.h"
+#include "genetics_ui.h"
+#include "../meta/tutorial.h"
 #include "../world/world_events.h"
 #include "world_gui.h"
 #include "ui_common.h"
@@ -320,6 +322,43 @@ bool ui_script_pre_frame(int frame) {
             WorldGuiManager* gui = WorldGuiManager::instance();
             bool ok = gui && gui->TryStartWinFlow(c.args.size() >= 1 && c.args[0] == "kills" ? RunEndReason_WonByKillingBoss : RunEndReason_WonBySurviving);
             CRAB_LOG("script[%d]: win %s\n", frame, ok ? "started" : "refused");
+        } else if (c.cmd == "unlock" && c.args.size() >= 2) {
+            // unlock genetic|difficulty|challenge|achievement <id>: the unlock's saved progress set to what it needs
+            int id = atoi(c.args[1].c_str());
+            bool ok = false;
+            if (c.args[0] == "genetic" && GeneticsRuntimeManager::instance()) ok = GeneticsRuntimeManager::instance()->ForceProgressForTests(id);
+            else if (c.args[0] == "difficulty" && DifficultiesRuntimeManager::instance()) ok = DifficultiesRuntimeManager::instance()->ForceProgressForTests(id);
+            else if (c.args[0] == "challenge" && ChallengeRuntimeManager::instance()) ok = ChallengeRuntimeManager::instance()->ForceProgressForTests(id);
+            else if (c.args[0] == "achievement" && AchievementsRuntimeManager::instance()) ok = AchievementsRuntimeManager::instance()->ForceProgressForTests(id);
+            CRAB_LOG("script[%d]: unlock %s %d: %s\n", frame, c.args[0].c_str(), id, ok ? "unlocked" : "not unlocked");
+        } else if (c.cmd == "newrun") {
+            // newrun [tutorial] [genetic N] [splice M] [challenge C] [<difficulty>]: the pressure selector's StartRun, straight into the gameplay scene (no menu
+            // animation); the gameplay tutorial only when asked (its state saved as completed otherwise)
+            bool tutorial = false;
+            int difficulty = 1, challenge = 0;
+            GeneticsManagerUI::AutoConfirmGeneticForTests = GeneticsManagerUI::AutoConfirmSecondGeneticForTests = -1;
+            for (u32 i = 0; i < c.args.size(); ++i) {
+                if (c.args[i] == "tutorial") tutorial = true;
+                else if (c.args[i] == "genetic" && i + 1 < c.args.size()) GeneticsManagerUI::AutoConfirmGeneticForTests = atoi(c.args[++i].c_str());
+                else if (c.args[i] == "splice" && i + 1 < c.args.size()) GeneticsManagerUI::AutoConfirmSecondGeneticForTests = atoi(c.args[++i].c_str());
+                else if (c.args[i] == "challenge" && i + 1 < c.args.size()) challenge = atoi(c.args[++i].c_str());
+                else difficulty = atoi(c.args[i].c_str());
+            }
+            // (from a run: it ends first, as the pause screen's restart does)
+            if (PlayerCharacter::IsSpawned()) WorldEvents::GameplayEnded.invoke();
+            RuntimeDataManager* rdm = RuntimeDataManager::instance();
+            TutorialManager* tm = TutorialManager::instance();
+            if (!tutorial && tm) tm->ForceGameplayTutorialStateForTests(TutorialSave_Completed);
+            if (rdm) {
+                rdm->SetPlayTutorialInRun(tutorial, tutorial ? 0 : TutorialManager::NumGameplayTutorialSteps());
+                rdm->SetRegularRunDifficulty(difficulty);
+                if (challenge) rdm->SetRunChallenge(challenge);
+                rdm->GenerateNewRunSeed();
+            }
+            GeneticsManagerUI::AutoConfirmForTests = true;
+            CRAB_LOG("script[%d]: newrun (tutorial %d, pressure %d, challenge %d of %d)%s\n", frame, tutorial ? 1 : 0, RuntimeDataManager::Run().Difficulty,
+                     RuntimeDataManager::Run().Challenge, challenge, rdm ? "" : " - no RuntimeDataManager");
+            GameFlowController::GotoPlayGameScene();
         } else if (c.cmd == "log") {
             log_state(frame);
         } else if (c.cmd == "charm") {

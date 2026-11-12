@@ -1,0 +1,21 @@
+# Genetics screen (crab360 <GameData> --headless --script tests/scripts/genetics_screen.txt)
+# a few genetics unlocked -> New Run -> pressure selector -> quick start -> the single genetic screen: hover a locked
+# genetic (its requirement), an unlocked one, pick it -> the run starts with it.
+60 unlock genetic 1
+61 unlock genetic 2
+62 unlock genetic 9
+63 unlock genetic 10
+70 tap A
+170 tap A
+270 tap X
+500 shot genetics_screen_01_single.png
+505 log
+510 tap RIGHT
+530 shot genetics_screen_02_locked.png
+540 tap RIGHT
+560 shot genetics_screen_03_unlocked.png
+570 tap A
+590 meta
+700 shot genetics_screen_04_run.png
+705 meta
+760 quit

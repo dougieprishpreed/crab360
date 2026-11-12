@@ -966,6 +966,17 @@ bool TextMeshPro3D::getBounds(Vec2& mn, Vec2& mx) const {
     return true;
 }
 
+Vec2 TextMeshPro3D::ForceMeshUpdateAndGetTextExtents() {
+    RectTransform* r = rt();
+    Rect rect = r ? r->rect() : Rect(-10, -2.5f, 20, 5);
+    Rect lr(rect.x * 10.0f, rect.y * 10.0f, rect.w * 10.0f, rect.h * 10.0f);
+    layout(lr, m_color);
+    m_lastRect = rect;
+    m_dirty = false;
+    // laid out at 10x (see draw)
+    return Vec2(m_renderedW * 0.05f, m_renderedH * 0.05f);
+}
+
 void TextMeshPro3D::draw(SpriteBatch& b) {
     RectTransform* r = rt();
     Rect rect = r ? r->rect() : Rect(-10, -2.5f, 20, 5);

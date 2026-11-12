@@ -76,6 +76,48 @@ bool ui_pad_pressed(u32 mask) {
     return (s_cur & ~s_prev & mask) != 0;
 }
 
+bool ui_trigger_pressed(bool left) {
+    static u32 s_frame = 0xffffffffu;
+    static bool s_cur[2] = { false, false }, s_prev[2] = { false, false };
+    if (s_frame != Time::frameCount) {
+        s_frame = Time::frameCount;
+        const GamepadState& pad = input().pad();
+        s_prev[0] = s_cur[0];
+        s_prev[1] = s_cur[1];
+        s_cur[0] = pad.lt > 0.5f;
+        s_cur[1] = pad.rt > 0.5f;
+    }
+    int i = left ? 0 : 1;
+    return s_cur[i] && !s_prev[i];
+}
+
+// ------------------------------------------------------------------ VirtualMouseUI
+void VirtualMouseUI::load(LoadContext& ctx, const Node& d) {
+    static const Key kImage("_virtualMouseImage"), kRect("_virtualMouseRectTransform");
+    _virtualMouseImage = ctx.get<Image>(d[kImage]);
+    _virtualMouseRectTransform = ctx.get<RectTransform>(d[kRect]);
+}
+
+void VirtualMouseUI::awake() {
+    if (_virtualMouseImage) _virtualMouseImage->gameObject()->setActive(false);
+}
+
+bool VirtualMouseUI::IsOnCombatScreen() const { return IGuiManager::Instance && IGuiManager::Instance->IsOnCombatScreen(); }
+
+void VirtualMouseUI::update() {
+    Selectable* sel = EventSystem::get().selected();
+    bool show = !IsOnCombatScreen() && sel && sel->isActiveAndEnabled() && EventSystem::get().inputEnabled;
+    if (show != _isVirtualMouseActive) {
+        _isVirtualMouseActive = show;
+        if (_virtualMouseImage) _virtualMouseImage->gameObject()->setActive(show);
+    }
+    if (!show || !_virtualMouseRectTransform || !sel->transform()->isRectTransform()) return;
+    Rect r = static_cast<RectTransform*>(sel->transform())->worldRect();
+    Vec3 p = _virtualMouseRectTransform->position();
+    _virtualMouseRectTransform->setPosition(Vec3(r.center().x, r.center().y, p.z));
+    transform()->setAsLastSibling();
+}
+
 // ------------------------------------------------------------------ MMProgressBar
 MMProgressBar::MMProgressBar()
     : ForegroundBar(0), MinimumBarFillValue(0), MaximumBarFillValue(1), FillMode(0), BarDirection(0), LerpForegroundBar(true),
@@ -296,19 +338,27 @@ static void hook_floating_text(const char* value, const Vec3& pos, const Color& 
     if (s) s->Spawn(value, pos, color, intensity);
 }
 
+// a UI Graphic, or a world-space TextMeshPro (MMF_TMPAlpha / MMF_TMPColor on map text)
 static void hook_graphic_alpha(Component* c, float a) {
-    Graphic* g = dynamic_cast<Graphic*>(c);
-    if (g) g->setAlpha(a);
+    if (Graphic* g = dynamic_cast<Graphic*>(c)) g->setAlpha(a);
+    else if (TextMeshPro3D* t = dynamic_cast<TextMeshPro3D*>(c)) {
+        t->m_color.a = a;
+        t->markDirty();
+    }
 }
 
 static float hook_get_graphic_alpha(Component* c) {
-    Graphic* g = dynamic_cast<Graphic*>(c);
-    return g ? g->color().a : 1.0f;
+    if (Graphic* g = dynamic_cast<Graphic*>(c)) return g->color().a;
+    if (TextMeshPro3D* t = dynamic_cast<TextMeshPro3D*>(c)) return t->m_color.a;
+    return 1.0f;
 }
 
 static void hook_graphic_color(Component* c, const Color& col) {
-    Graphic* g = dynamic_cast<Graphic*>(c);
-    if (g) g->setColor(col);
+    if (Graphic* g = dynamic_cast<Graphic*>(c)) g->setColor(col);
+    else if (TextMeshPro3D* t = dynamic_cast<TextMeshPro3D*>(c)) {
+        t->m_color = col;
+        t->markDirty();
+    }
 }
 
 static void hook_flash(const Color& c, float duration, float alpha, int id) { MMFlash::FlashAll(c, duration, alpha, id); }

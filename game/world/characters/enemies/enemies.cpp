@@ -942,6 +942,8 @@ void BasicEnemyCharacter::DeathAnimFallback() {
 }
 
 void BasicEnemyCharacter::Despawn() {
+    // C#-ok: WriteDefaultValues (the animator restarts from its defaults when pulled again)
+    WorldEvents::EnemyReturnedToSpawningPool.invoke(this);
     if (EnemyDirector* d = EnemyDirector::instance()) d->UnregisterEnemy(this);
     return_to_spawning_pool(this);
 }

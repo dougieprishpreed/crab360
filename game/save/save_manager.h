@@ -24,6 +24,7 @@ namespace crab {
 struct SettingsSaveData {
     float MasterVolume, SfxVolume, MusicVolume;
     std::string Language;
+    std::map<std::string, int> Prefs;       // C#: BetterPrefs int/enum keys (the equipped cosmetics...)
     SettingsSaveData() : MasterVolume(1), SfxVolume(1), MusicVolume(1) {}
 };
 
@@ -72,6 +73,12 @@ public:
     void ApplySettings() const;
     void ApplyVolumes() const;
     void SaveSettings();
+    // C#: BetterPrefs.GetInt / GetEnum, SetInt / SetEnum (saved with the settings)
+    int GetPrefInt(const std::string& key, int defaultValue) const {
+        std::map<std::string, int>::const_iterator it = Settings.Prefs.find(key);
+        return it == Settings.Prefs.end() ? defaultValue : it->second;
+    }
+    void SetPrefInt(const std::string& key, int value) { Settings.Prefs[key] = value; }
 
     SettingsSaveData Settings;
     CoreSaveDataSnapshot CurrentCoreSaveData;

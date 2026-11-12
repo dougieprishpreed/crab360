@@ -13,6 +13,8 @@
 #include "../../tde/temporary_damage_resistance.h"
 #include "../stats/world_stats.h"
 #include "../../ui/world_gui.h"
+#include "../../meta/cosmetics.h"
+#include "../../meta/challenges.h"
 #include <algorithm>
 
 namespace crab {
@@ -692,7 +694,8 @@ void PlayerCharacter::load(LoadContext& ctx, const Node& d) {
     static const Key kEH("_evolutionHandler"), kEIC("_edibleItemConsumer"), kDA("_deathAnimator"), kDVR("_deathVisualsRoot"),
         kRDV("_regularDeathVisuals"), kSTM("_sizeToMassCurve"), kPSA("_playerSizeToAreaModifier"), kMMV("_minMaxVisualSizeRange"),
         kInv("_timeToMakeInvisibleToEnemiesAtStartOfRun"), kMC("_movementController"), kEyes("_eyesInBurrowRoot"),
-        kVC("_visualController"), kEnterB("_enteredBurrowEvent"), kExitB("_exitedBurrowEvent");
+        kVC("_visualController"), kEnterB("_enteredBurrowEvent"), kExitB("_exitedBurrowEvent"), kSizeRtpc("_playerSizeRtpc");
+    _playerSizeRtpc.load(d[kSizeRtpc]);
     _evolutionHandler = (EvolutionHandler*)ctx.component(d[kEH]);
     _edibleItemConsumer = ctx.component(d[kEIC]);
     _deathAnimator = ctx.get<Animator>(d[kDA]);
@@ -730,6 +733,9 @@ void PlayerCharacter::Initialization() {
 
 void PlayerCharacter::start() {
     SetupInitialStats();
+    WorldStats* ws = WorldStats::Instance();
+    if (CosmeticsRuntimeManager* crm = CosmeticsRuntimeManager::instance())
+        if (ws) crm->SetupEquippedCosmeticsToFactDb(*ws->factDB());
     OnPlayerSpawned.invoke(this);
 }
 
@@ -772,13 +778,28 @@ void PlayerCharacter::OnTemporaryDamageResistanceChanged(DamageType* damageType,
     if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->RefreshTemporaryDamageResistance(damageType, damageMultiplier);
 }
 
+// the visual size (within its range, times Oversized's adjustment), the size RTPC (-1..1 around the run's starting
+// size, over the stat's range) and the mass
 void PlayerCharacter::OnSizeChanged() {
     PlayerStats* s = Stats();
-    if (!s) return;
+    WorldStats* ws = WorldStats::Instance();
+    if (!s || !ws) return;
+    float original = ws->_originalPlayerStats.Size.value();
     float sz = s->Size.value();
     float vis = crab_clamp(sz, _minMaxVisualSizeRange.x, _minMaxVisualSizeRange.y);
+    if (ChallengeRuntimeManager::IsInChallenge(Challenge_Oversized)) {
+        ChallengeRuntimeManager* crm = ChallengeRuntimeManager::instance();
+        AChallengeRuntimeLogic* logic = crm ? crm->CurrentChallengeRuntimeLogic() : 0;
+        if (logic && logic->typeInfo()->isA(&Oversized_ChallengeRuntimeLogic::s_type))
+            vis *= static_cast<Oversized_ChallengeRuntimeLogic*>(logic)->SizeAdjustment();
+    }
+    Vec2 range = s->Size.minMaxRange();
+    float span = sz < original ? original - range.x : range.y - original;
+    float n = span != 0 ? (sz - original) / span : 0;
+    _playerSizeRtpc.set(crab_clamp(n, -1.0f, 1.0f));
+    // C#-ok: set_useAutoMass (the port's bodies have no auto mass)
+    if (_rigidbody && !_sizeToMassCurve.empty()) _rigidbody->mass = _sizeToMassCurve.evaluate(sz);
     transform()->setLocalScale(Vec3(vis, vis, vis));
-    if (_rigidbody && !_sizeToMassCurve.empty()) _rigidbody->mass = _sizeToMassCurve.evaluate(vis);
 }
 
 float PlayerCharacter::CalculateBaseMovementSpeed() const {

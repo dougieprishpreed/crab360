@@ -2,7 +2,7 @@
 # title -> new run -> a snow hare spawns away from the player; it walks to food near it and eats it (the food
 # target changes or clears as each item is eaten).
 70 tap A
-170 tap A
+170 newrun
 520 spawn 20 0 9 0
 540 mood
 900 mood

@@ -2,7 +2,7 @@
 # title -> new run -> level up -> once the cards are revealed, the selected card's keyword tooltips show beside the
 # cards, the affinities panel previews the card's points; the selection moves to the next card and back.
 70 tap A
-170 tap A
+170 newrun
 400 xp 25
 800 shot picker_tooltips_01_revealed.png
 810 tap DOWN
