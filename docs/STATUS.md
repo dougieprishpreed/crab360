@@ -13,8 +13,8 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 |---|---|---|
 | gameplay | 76% | 8,775 reachable methods, 5,736 ported, 391 waived; most of the rest is engine work the port does its own way (nav mesh building, localization, events, priority updates) |
 | engine | 28% | Low share by design: the port replaces Unity, BehaviorDesigner and Feel internals (waivers in `tools/dev/audit_waivers.txt`) |
-| ui | 71% | all screens; what's left is PC-only (login, virtual mouse, intro splash) and mouse hover tooltips |
-| audio | 36% | |
+| ui | 72% | all screens; what's left is PC-only (login, virtual mouse, intro splash) and mouse hover / drag handling |
+| audio | 59% | the rest is AudioManager code the port inlines and methods nothing in the game calls |
 | meta | 79% | saves, codex, genetics, challenges, pressures, achievements, cosmetics, tutorial; Steam sinks and Lycanthrope (not in the game's genetics) left out |
 
 ## What works (Windows binary)
@@ -25,6 +25,7 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 | Game flow | boot → title → main menu → pressure / genetics / challenge selection → run (tutorial run too) → evolution picker → pause → death/results → progress screen → main menu / retry / endless |
 | Meta | the game's save data (core, codex, settings, rebinding), run IDs and save scumming, genetics, challenges, pressures, achievements and their unlocks, cosmetics, the codex (bestiary, evolutions, creations, my stats), settings panel, gamepad rebinding, credits, endless mode with its extinction levels |
 | Music | gameplay intensity per boss fight, the countdown-to-boss music whose user cues start the countdown and the boss, boss fight music by boss group, picker music and its reveal cues, endless music |
+| Sound | the listener follows the player; terrain ambience mixed by the terrain around the player; the player's terrain switch and audio states, movement loop, speed RTPC; evolution level RTPCs; the day/night RTPC; the Deafening mushroom's muffled mix |
 | Map | generation from the run seed, regions, terrain and water, food, trees, burrows, the 12 points of interest and the POI picker, mushrooms (seeded secret effects, all 14 effect logics) |
 | Weather and night | rain, heatwaves and snowstorms with the game's biome weather pass (rebuilt from its compiled shader), raindrops and sizzles, mirages; night's tint and darkness closing in on the player, the night eyes |
 | Player | stats, health/plating, eating + XP, evolution flow with affinities, specialisations and the apex level, charming and courting, burrowing |
@@ -35,8 +36,10 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 | Saves | `crab360.sav`: the game's SaveManager data (little-endian + CRC-32), see `game/save/save_manager.h` |
 
 ## Known gaps, in porting order
-1. **Sound:** terrain/weather ambience, POI sounds, the Deafening mushroom's mix, the enemy priority mix.
-2. **Mouse-only UI:** hover tooltips the gamepad never reaches (genetic icons, the locked Endless button).
+1. **Mouse-only UI:** hover tooltips and drag handling the gamepad never reaches (genetic icons, the locked Endless
+   button, the evolution picker's slot drag).
+2. **Left out on purpose:** PC-only screens (login, virtual mouse, intro splash, Steam GIF capture), Steam and Twitch,
+   the teaser trailer, and code nothing in the game calls (the enemy priority mix, the ambience samplers).
 
 Shaders the game compiled (biome weather, night, mirage fade) are rebuilt from their Vulkan programs: Unity keeps
 them as SMOL-V, `out/tools` has the decoder and SPIRV-Cross (built from their GitHub sources). The Xenos can't run
