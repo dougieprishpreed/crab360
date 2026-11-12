@@ -40,6 +40,8 @@ class UnlockedDashSlot;
 class InputAction;
 class ShortcutHint;
 class AHudAbilityUI;
+class AffinityStatUI;
+class RectTransform;
 
 // World.UI.Challenges.VisualConnector: a line drawn unlocked or blocked
 class VisualConnector : public Component {
@@ -83,10 +85,16 @@ class SpecializationInfoRowForEvolutionCardUI : public Component {
     CRAB_DECLARE_COMPONENT(SpecializationInfoRowForEvolutionCardUI)
 public:
     SpecializationInfoRowForEvolutionCardUI() : m_evolutionAbilityId(0), m_rarity(0), m_specializationAbilityId(0), _nameLocalizer(0),
-                                                _unlockedImage(0), _lockedImage(0) {}
+                                                _unlockedImage(0), _lockedImage(0), _tooltip(0) {}
     void load(LoadContext& ctx, const Node& d);
     void Initialize(int evolutionAbilityId, int rarity, int specializationAbilityId);
+    // the cursor over the name: the specialisation's description; over the lock: its requirements and whether they are met
+    void BTN_NameHovered();
+    void BTN_LockOrUnlockHovered();
+    bool onMessage(const char* fn, const Node& param);
 private:
+    GenericTooltip* _tooltip;
+    LocalizedStringRef _requirementsLockedTitleLocKey, _requirementsUnlockedTitleLocKey;
     int m_evolutionAbilityId, m_rarity, m_specializationAbilityId;
     LocalizeStringEvent* _nameLocalizer;
     Image* _unlockedImage;
@@ -143,6 +151,7 @@ protected:
 class StubbornMpIcon : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(StubbornMpIcon)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
     // the pointer over the seal: its sound; the picker shows its tooltip (the points it grants)
     void uiPointerEnter();
     void uiPointerExit() { OnHoverEndedEvent.invoke(); }
@@ -190,7 +199,12 @@ public:
     void SetGrayOut(bool value) { m_grayOut = value; }
     const std::vector<LevelDotUI*>& LevelDots() const { return _levelDots; }
     Event1<EvolutionChoiceCardUI*> OnClicked;
+    // a ban / unlock mini card under the cursor (the picker shows its evolution)
+    void OnAbilityMiniCardHoverStarted(AbilityMiniCardUI* abilityMiniCardUI) { OnAbilityMiniCardHoverStartedEvent.invoke(abilityMiniCardUI); }
+    void OnAbilityMiniCardHoverEnded(AbilityMiniCardUI* abilityMiniCardUI) { OnAbilityMiniCardHoverEndedEvent.invoke(abilityMiniCardUI); }
+    Event1<AbilityMiniCardUI*> OnAbilityMiniCardHoverStartedEvent, OnAbilityMiniCardHoverEndedEvent;
 private:
+    void BindMiniCard(AbilityMiniCardUI* card, bool bind);
     StubbornMpIcon* _stubbornMpIcon;
     void ResetRevealAnimation();
     void PlayRevealAnimation(int rarity);
@@ -332,12 +346,29 @@ private:
     int _evolutionAbilityId, _evolutionRarity;
 };
 
-// World.UI.EvolutionPicker.AUnlockedSlot: an owned attack / dash shown in the loadout panels
-class AUnlockedSlot : public Component {
+// World.UI.EvolutionPicker.AUnlockedSlot: an owned attack / dash shown in the loadout panels.  The cursor hovers it
+// (OnStartHover / OnFinishedHover), clicks it onto the HUD slot picked before, or drags it onto a HUD slot
+// (WorldEvents' unlocked slot events); its frame and background follow the pointer state
+class AUnlockedSlot : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(AUnlockedSlot)
 public:
+    unsigned uiEvents() const { return UIH_HOVER | UIH_CLICK | UIH_BEGINDRAG | UIH_DRAG | UIH_ENDDRAG; }
+    enum EPointerState { PointerState_Default = 0, PointerState_Hover = 1, PointerState_Dragging = 2 };
     AUnlockedSlot();
     void load(LoadContext& ctx, const Node& d);
+    void OnBeginDrag();
+    void OnDrag();
+    void OnEndDrag();
+    void OnPointerClick();
+    void OnPointerEnter();
+    void OnPointerExit();
+    void uiBeginDrag() { OnBeginDrag(); }
+    void uiDrag() { OnDrag(); }
+    void uiEndDrag() { OnEndDrag(); }
+    void uiPointerClick() { OnPointerClick(); }
+    void uiPointerEnter() { OnPointerEnter(); }
+    void uiPointerExit() { OnPointerExit(); }
+    Event1<AUnlockedSlot*> OnStartHover, OnFinishedHover;
     // the evolution's icon, or its specialisation's
     void SetEvolution(int evolutionAbilityId, int specializationAbilityId);
     void SetAsInvalidEvolution();
@@ -347,12 +378,33 @@ public:
     int EvolutionAbilityId() const { return m_evolutionAbilityId; }
     int SpecializationAbilityId() const { return m_specializationAbilityId; }
 protected:
+    void ChangeFrameSprite(int pointerState);
     int m_evolutionAbilityId, m_specializationAbilityId;
     Image* _evolutionIcon;
     TextMeshProUGUI* _placeholderArtText;
     ObjRef _invalidIcon;
     Image* _frameImage;
+    std::map<int, ObjRef> _framePointerStateSpriteMappings;
     Image* _backgroundImage;
+    std::map<int, ObjRef> _backgroundpointerStateSpriteMappings;
+};
+
+// World.UI.EvolutionPicker.DraggableGhostSlot: the unlocked attack / dash the cursor drags, over everything (its own
+// canvas sorted at 500), in the frame of its kind
+class DraggableGhostSlot : public Component {
+    CRAB_DECLARE_COMPONENT(DraggableGhostSlot)
+public:
+    DraggableGhostSlot()
+        : _canvas(0), _evolutionIcon(0), _fillIcon(0), _frameIcon(0), EvolutionAbilityId(0), RectTransform_(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void Show(int evolutionAbilityId);
+    void Hide();
+    Canvas* _canvas;
+    Image *_evolutionIcon, *_fillIcon, *_frameIcon;
+    ObjRef _attackFillSprite, _attackFrameSprite, _ultimateFillSprite, _ultimateFrameSprite, _dashFillSprite, _dashFrameSprite, _invalidSprite;
+    int EvolutionAbilityId;
+    RectTransform* RectTransform_;      // C#: RectTransform
 };
 
 // World.UI.EvolutionPicker.UnlockedAttackSlot / UnlockedDashSlot
@@ -463,6 +515,29 @@ private:
     void ToggleSecondaryStatsPopup(bool forceClose);
     void OnUnlockedAbilityStartHover(AUnlockedSlot* unlockedSlot);
     void OnUnlockedAbilityFinishedHover(AUnlockedSlot* unlockedSlot);
+    // the cursor on the loadout: a HUD slot clicked picks it (an unlocked attack / dash clicked then goes into it), an
+    // unlocked one dragged shows its ghost, which snaps to a valid HUD slot under the cursor and equips there when dropped
+    void BindLoadoutEvents(bool bind);
+    void BindUnlockedSlotHovers(AUnlockedSlot* slot);
+    void OnAttackHudAbilityClicked(AHudAbilityUI* hudAttackAbilityUI);
+    void OnDashHudAbilityClicked(AHudAbilityUI* hudDashAbilityUI);
+    void SelectHudSlot(AHudAbilityUI* hudAbilityUI);
+    void OnStartDrag_UnlockedSlot(AUnlockedSlot* unlockedSlot);
+    void OnDrag_UnlockedSlot(AUnlockedSlot* unlockedSlot);
+    void OnEndDrag_UnlockedSlot(AUnlockedSlot* unlockedSlot);
+    void UpdateDraggableGhostSlotPosition();
+    void OnClick_UnlockedSlot(AUnlockedSlot* unlockedSlot);
+    void TryClickEquipSlot(AUnlockedSlot* abilitySlot);
+    void OnPointerEnteredHudAbilitySlot(AHudAbilityUI* abilitySlot);
+    void OnPointerExitedHudAbilitySlot(AHudAbilityUI* abilitySlot);
+    void OnDragAndDroppedHudAbilitySlot(AHudAbilityUI* abilitySlot);
+    // the attack / dash into the HUD slot (false: the slot already has it, or no such manager)
+    bool EquipToHudSlot(AHudAbilityUI* hudSlot, int evolutionAbilityId);
+    bool IsValidSlotToEquipTo(AHudAbilityUI* abilitySlot, int evolutionAbilityId) const;
+    void OnAffinityStatUiStartHover(AffinityStatUI* affinityStatUI);
+    void OnAbilityMiniCardHoverStarted(AbilityMiniCardUI* abilityMiniCard);
+    void OnAbilityMiniCardHoverEnded(AbilityMiniCardUI* abilityMiniCard);
+    void OnAffinityStatUiFinishHover(AffinityStatUI*) { OnAffinityStatUiFinishHover(); }
     // the selected unlocked attack into an attack slot of the player (the gamepad's equip buttons)
     void EquipSelectedAttackToSlot(int attackSlot);
     // C#: get_IsAllowingRerolls, get_ShouldAllowSkipping, get_IsOddMutation, get_IsEvenOdds, get_ShouldInstantlyRevealCards,
@@ -541,6 +616,11 @@ private:
     ShortcutHint* _upgradeShortcutHint;
     ShortcutHint* _skipShortcutHint;
     Ref<AUnlockedSlot> _lastValidGamepadEquippableAbilitySelected;
+    Ref<AHudAbilityUI> _lastValidEquippableHudSlotSelected, _lastValidEquippableHudSlotHoveredOver;
+    DraggableGhostSlot* _draggableGhostSlot;
+    RectTransform* _mainCanvasDraggingRect;
+    std::vector<AffinityStatUI*> _affinityStatUis;
+    bool m_loadoutEventsBound;
     std::vector<EvolutionUpgradeData>* _cachedEvolutionUpgradesToChooseFrom;
     std::vector<EvolutionUpgradeData> m_forcedEvolution;      // ShowAsChosenEvolution's list
     float _timeWhenScreenWasShown;

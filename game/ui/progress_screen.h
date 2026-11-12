@@ -39,6 +39,7 @@ enum EScreenState {
 class AGenericProgressUnlockUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(AGenericProgressUnlockUI)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
     AGenericProgressUnlockUI()
         : _associatedImage(0), _lockedImage(0), _nameLocHandler(0), _descriptionLocHandler(0), _progressBar(0), _animator(0), _initialState(0),
           __isUnlocked(false), m_bound(false) {}

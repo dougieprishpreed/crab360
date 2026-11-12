@@ -126,21 +126,35 @@ private:
     Ref<GameObject> _owningGameObject;
 };
 
-// World.UI.UISfx.  The game moves a virtual pointer with the gamepad; the port navigates by selection,
-// which the EventSystem reports as pointer enter/exit, and submit as a click (the left click).
+// World.UI.UISfx: an element's sounds under the cursor (hover, the left button's release, drag and drop), its button
+// highlighted with it.  The selection's hover counts as the pointer's, and a d-pad submit as the release.
 class UISfx : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(UISfx)
 public:
+    unsigned uiEvents() const { return UIH_HOVER | UIH_UP | UIH_BEGINDRAG | UIH_ENDDRAG | UIH_DROP; }
     UISfx() : _requiresButtonToBeInteractable(false), _associatedButton(0), _isPointerInsideElement(false) {}
     void load(LoadContext& ctx, const Node& d);
     void onEnable();
     void onDisable();
-    void uiPointerEnter();
-    void uiPointerExit();
-    void uiPointerClick();
+    void OnPointerEnter();
+    void OnPointerExit();
+    void OnPointerUp();
+    void OnBeginDrag();
+    void OnEndDrag();
+    void OnDrop();
+    void uiPointerEnter() { OnPointerEnter(); }
+    void uiPointerExit() { OnPointerExit(); }
+    void uiPointerUp() { OnPointerUp(); }
+    void uiSubmit();
+    void uiBeginDrag() { OnBeginDrag(); }
+    void uiEndDrag() { OnEndDrag(); }
+    void uiDrop() { OnDrop(); }
 private:
     bool IsValidToPlay() const;
+    // C#-ok: _onRmbClickEvent, _onRmbClickDisabledEvent (the right button: the pad's cursor has only the left)
     AkEventRef _onEnabledEvent, _onDisabledEvent, _onHoverStartEvent, _onHoverStopEvent, _onLmbClickEvent, _onLmbClickDisabledEvent;
+    AkEventRef _onStartDragEvent, _onStopDragEvent, _onDropEvent;
+    UIEvent _onDropTriggered;
     bool _requiresButtonToBeInteractable;
     Selectable* _associatedButton;
     bool _isPointerInsideElement;

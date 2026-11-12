@@ -24,6 +24,8 @@ class BasicEnemyCharacter;
 struct BossSpawnInfo;
 struct EvolutionUpgradeData;
 class EvolutionChoiceCardUI;
+class AUnlockedSlot;
+class AHudAbilityUI;
 class AffinityPointsSnapshot;
 
 // ERunEndReason (WorldEvents.PlayerLost argument)
@@ -113,6 +115,11 @@ struct WorldEvents {
     static Event0 EitherPauseOrCharacterOrCodexScreenOpened;
     // WorldGuiManager.SetPauseScreen
     static Event0 PauseScreenOpened, PauseScreenClosed;
+    // the evolution picker's loadout under the cursor: an unlocked slot dragged or clicked, a HUD slot hovered, dropped on
+    // or clicked (the drag's position: EventSystem::pointerPosition)
+    static Event1<AUnlockedSlot*> OnBeginDragUnlockedSlotEvent, OnDragUnlockedSlotEvent, OnEndDragUnlockedSlotEvent, OnClickedUnlockedSlotEvent;
+    static Event1<AHudAbilityUI*> OnPointerEnter_HudAbilityUIEvent, OnPointerExit_HudAbilityUIEvent, OnDragAndDropped_HudAbilityUIEvent;
+    static Event1<AHudAbilityUI*> AttackHudAbilityClicked, DashHudAbilityClicked;
     static Event0 CodexScreenOpened, CodexScreenClosed;
     // WorldGuiManager.SetCharacterScreen
     static Event0 BeforeCharacterScreenOpened;

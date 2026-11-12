@@ -61,6 +61,7 @@ public:
         // Credits actions: SpeedBoost (RT) and StopScroll (A) while held
         InputSystem& in = input();
         if (InputAction* boost = in.action("Credits", "SpeedBoost")) _isBoostingSpeed = boost->isPressed();
+        // C#: OnStopScroll (performed while held, canceled on release)
         if (InputAction* stop = in.action("Credits", "StopScroll")) _isScrollPaused = stop->isPressed();
         if (!_hasCalculatedHeight) return;
         UpdateSpeed();

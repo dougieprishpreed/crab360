@@ -57,7 +57,7 @@ ObjRef UIEvent::persistentTarget(u32 i) const {
     return persistent.at(i)[kT].asRef();
 }
 
-static void load_event(UIEvent& e, const Node& n, LoadContext& ctx) {
+void ui_load_event(UIEvent& e, const Node& n, LoadContext& ctx) {
     static const Key kPC("m_PersistentCalls"), kCalls("m_Calls"), kT("m_Target");
     e.persistent = n[kPC][kCalls];
     e.persistentObjects.clear();
@@ -65,15 +65,32 @@ static void load_event(UIEvent& e, const Node& n, LoadContext& ctx) {
         e.persistentObjects.push_back(Ref<Object>(ctx.instance(e.persistent.at(i)[kT].asRef())));
 }
 
+// the UIH_ interface a pointer event needs (0: not a pointer event)
+static unsigned event_interface(int ev) {
+    switch (ev) {
+    case UIEV_ENTER: return UIH_ENTER;
+    case UIEV_EXIT: return UIH_EXIT;
+    case UIEV_CLICK: return UIH_CLICK;
+    case UIEV_DOWN: return UIH_DOWN;
+    case UIEV_UP: return UIH_UP;
+    case UIEV_BEGINDRAG: return UIH_BEGINDRAG;
+    case UIEV_DRAG: return UIH_DRAG;
+    case UIEV_ENDDRAG: return UIH_ENDDRAG;
+    case UIEV_DROP: return UIH_DROP;
+    }
+    return 0;
+}
+
 void ui_dispatch(GameObject* go, int ev) {
     if (!go) return;
     if (ev == UIEV_ENTER || ev == UIEV_EXIT)
         if (Selectable* s = go->getComponent<Selectable>()) s->setPointerInside(ev == UIEV_ENTER);
+    unsigned need = event_interface(ev);
     for (u32 i = 0; i < go->componentCount(); ++i) {
         Component* c = go->componentAt(i);
         if (!c->isActiveAndEnabled()) continue;
         IUIEventHandler* h = dynamic_cast<IUIEventHandler*>(c);
-        if (!h) continue;
+        if (!h || (need && !(h->uiEvents() & need))) continue;
         switch (ev) {
         case UIEV_SELECT: h->uiSelect(); break;
         case UIEV_DESELECT: h->uiDeselect(); break;
@@ -82,6 +99,12 @@ void ui_dispatch(GameObject* go, int ev) {
         case UIEV_CLICK: h->uiPointerClick(); break;
         case UIEV_SUBMIT: h->uiSubmit(); break;
         case UIEV_CANCEL: h->uiCancel(); break;
+        case UIEV_DOWN: h->uiPointerDown(); break;
+        case UIEV_UP: h->uiPointerUp(); break;
+        case UIEV_BEGINDRAG: h->uiBeginDrag(); break;
+        case UIEV_DRAG: h->uiDrag(); break;
+        case UIEV_ENDDRAG: h->uiEndDrag(); break;
+        case UIEV_DROP: h->uiDrop(); break;
         }
     }
 }
@@ -288,7 +311,7 @@ Selectable* Selectable::findOnRight() {
 void Button::load(LoadContext& ctx, const Node& d) {
     Selectable::load(ctx, d);
     static const Key kClick("m_OnClick");
-    load_event(onClick, d[kClick], ctx);
+    ui_load_event(onClick, d[kClick], ctx);
 }
 
 void Button::onSubmit() {
@@ -303,7 +326,7 @@ void Toggle::load(LoadContext& ctx, const Node& d) {
     isOn = d[kOn].asBool();
     graphic = ctx.get<Graphic>(d[kG]);
     group = ctx.component(d[kGroup]);
-    load_event(onValueChanged, d[kVC], ctx);
+    ui_load_event(onValueChanged, d[kVC], ctx);
 }
 
 void Toggle::start() { refreshGraphic(); }
@@ -350,7 +373,7 @@ void Slider::load(LoadContext& ctx, const Node& d) {
     direction = d[kDir].asInt();
     fillRect = ctx.get<RectTransform>(d[kFill]);
     handleRect = ctx.get<RectTransform>(d[kHandle]);
-    load_event(onValueChanged, d[kVC], ctx);
+    ui_load_event(onValueChanged, d[kVC], ctx);
 }
 
 void Slider::setValue(float v, bool notify) {
@@ -399,7 +422,7 @@ void Scrollbar::load(LoadContext& ctx, const Node& d) {
     size = d[kS].asFloat(0.2f);
     direction = d[kDir].asInt();
     handleRect = ctx.get<RectTransform>(d[kH]);
-    load_event(onValueChanged, d[kVC], ctx);
+    ui_load_event(onValueChanged, d[kVC], ctx);
 }
 
 bool Scrollbar::onMove(int dx, int dy) {
@@ -511,7 +534,8 @@ EventSystem& EventSystem::get() {
 
 EventSystem::EventSystem()
     : inputEnabled(true), padOverride(0), forceAutoNavigation(true), autoSelect(true), injectMoveX(0), injectMoveY(0), injectSubmit(false),
-      injectCancel(false), suppressSubmit(false), m_hoverIsPointer(false), m_pointerActive(false), m_pointerMode(false),
+      injectCancel(false), suppressSubmit(false), pixelDragThreshold(10), m_hoverIsPointer(false), m_pointerActive(false), m_pointerMode(false),
+      m_pointerDragging(false),
       m_repeatTimer(0), m_lastDir(-1), m_prevButtons(0) {}
 
 void EventSystem::pushModalRoot(Transform* root) {
@@ -615,40 +639,88 @@ void EventSystem::setPointer(bool active, const Vec2& pos, GameObject* ignore) {
 
 const GamepadState& EventSystem::pad() const { return padOverride ? *padOverride : platform_pad(0); }
 
-// the virtual mouse: the hover follows the object under it; A down presses the first object up from it that takes
-// clicks (a Selectable, which it selects, or a UI event handler), A up over the same object clicks it
+// ExecuteEvents.GetEventHandler: the first object up from go with an enabled handler of the interface (a Selectable
+// counts as a pointer down handler)
+static GameObject* event_handler(GameObject* go, unsigned iface) {
+    for (Transform* t = go ? go->transform() : 0; t; t = t->parent()) {
+        GameObject* g = t->gameObject();
+        if (iface == UIH_DOWN) {
+            Selectable* s = g->getComponent<Selectable>();
+            if (s && s->isActiveAndEnabled()) return g;
+        }
+        for (u32 i = 0; i < g->componentCount(); ++i) {
+            Component* c = g->componentAt(i);
+            IUIEventHandler* h = c->isActiveAndEnabled() ? dynamic_cast<IUIEventHandler*>(c) : 0;
+            if (h && (h->uiEvents() & iface)) return g;
+        }
+    }
+    return 0;
+}
+
+// a drag in progress ends (A released, or the pointer gone): the drop on what is under the cursor, then the end
+void EventSystem::endPointerDrag(GameObject* over) {
+    GameObject* drag = m_pointerDrag.get();
+    bool dragging = m_pointerDragging;
+    m_pointerDrag.reset();
+    m_pointerDragging = false;
+    if (!drag || !dragging) return;
+    GameObject* drop = event_handler(over, UIH_DROP);
+    if (UISystem::get().debugLog)
+        CRAB_LOG("ui: drag of '%s' ends over '%s': drop on '%s'\n", drag->name().c_str(), over ? over->name().c_str() : "", drop ? drop->name().c_str() : "");
+    if (drop) ui_dispatch(drop, UIEV_DROP);
+    ui_dispatch(drag, UIEV_ENDDRAG);
+}
+
+// the virtual mouse, as Unity's StandaloneInputModule: the hover follows the object under it; A down presses the first
+// object up from it that takes pointer downs (a Selectable, which it selects), else the first that takes clicks; A up
+// over the pressed object clicks it.  A held and moved past the drag threshold drags the first drag handler up from where
+// A went down; a drag released drops on the drop handler under the cursor (a click then only on the dragged object)
 void EventSystem::updatePointer(bool aDown, bool aUp) {
     if (!pointerMode()) {
         if (m_hoverIsPointer) {
             Selectable* s = selected();
             setHover(s ? s->gameObject() : 0, false);
         }
+        if (m_pointerPress.valid()) ui_dispatch(m_pointerPress.get(), UIEV_UP);
         m_pointerPress.reset();
+        endPointerDrag(0);
         return;
     }
     GameObject* hit = ui_raycast(m_pointerPos, m_pointerIgnore.get());
     setHover(hit, true);
-    if (aDown) {
-        m_pointerPress.reset();
-        for (Transform* t = hit ? hit->transform() : 0; t; t = t->parent()) {
-            GameObject* go = t->gameObject();
-            Selectable* s = go->getComponent<Selectable>();
-            bool handler = false;
-            for (u32 i = 0; i < go->componentCount() && !handler; ++i)
-                handler = go->componentAt(i)->isActiveAndEnabled() && dynamic_cast<IUIEventHandler*>(go->componentAt(i)) != 0;
-            if ((s && s->isActiveAndEnabled()) || handler) {
-                m_pointerPress = go;
-                if (s && s->isActiveAndEnabled() && (s->isInteractable() || s->pointerNavigable)) {
-                    setSelected(s);
-                    if (s->isInteractable()) s->pressFlash();
-                }
-                break;
+    if (m_pointerDrag.valid() && !aDown) {
+        Vec2 d = m_pointerPos - m_pressPos;
+        if (!m_pointerDragging && d.x * d.x + d.y * d.y >= pixelDragThreshold * pixelDragThreshold) {
+            m_pointerDragging = true;
+            ui_dispatch(m_pointerDrag.get(), UIEV_BEGINDRAG);
+            if (m_pointerPress.get() != m_pointerDrag.get()) {
+                if (m_pointerPress.valid()) ui_dispatch(m_pointerPress.get(), UIEV_UP);
+                m_pointerPress.reset();
             }
         }
+        if (m_pointerDragging && m_pointerDrag.valid()) ui_dispatch(m_pointerDrag.get(), UIEV_DRAG);
     }
+    if (aDown) {
+        m_pointerDrag = event_handler(hit, UIH_DRAG);
+        m_pointerDragging = false;
+        m_pressPos = m_pointerPos;
+        GameObject* go = event_handler(hit, UIH_DOWN);
+        if (!go) go = event_handler(hit, UIH_CLICK);
+        m_pointerPress = go;
+        Selectable* s = go ? go->getComponent<Selectable>() : 0;
+        if (s && s->isActiveAndEnabled() && (s->isInteractable() || s->pointerNavigable)) {
+            setSelected(s);
+            if (s->isInteractable()) s->pressFlash();
+        }
+    }
+    if (aDown && UISystem::get().debugLog)
+        CRAB_LOG("ui: pointer down over '%s': press '%s' drag '%s'\n", hit ? hit->name().c_str() : "", m_pointerPress.valid() ? m_pointerPress->name().c_str() : "",
+                 m_pointerDrag.valid() ? m_pointerDrag->name().c_str() : "");
+    if (m_pointerPress.valid() && aDown) ui_dispatch(m_pointerPress.get(), UIEV_DOWN);
     if (aUp) {
         GameObject* press = m_pointerPress.get();
         m_pointerPress.reset();
+        if (press) ui_dispatch(press, UIEV_UP);
         bool over = false;
         for (Transform* t = hit ? hit->transform() : 0; t && press && !over; t = t->parent()) over = t->gameObject() == press;
         if (over) {
@@ -659,6 +731,7 @@ void EventSystem::updatePointer(bool aDown, bool aUp) {
                 ui_dispatch(press, UIEV_CLICK);
             }
         }
+        endPointerDrag(hit);
     }
 }
 

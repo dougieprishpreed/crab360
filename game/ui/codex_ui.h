@@ -52,9 +52,14 @@ const CodexSectionInfo* codex_section_info(int section);
 const CodexSectionInfo* codex_achievements_section_info(int achievementCategory);
 
 // World.UI.ProgressScreen.ProgressBarUI: a progress bar with its "amount/needed" text
-class ProgressBarUI : public Component {
+class ProgressBarUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(ProgressBarUI)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
+    void OnPointerEnter() { OnProgressBarHoverStarted.invoke(); }
+    void OnPointerExit() { OnProgressBarHoverFinished.invoke(); }
+    void uiPointerEnter() { OnPointerEnter(); }
+    void uiPointerExit() { OnPointerExit(); }
     ProgressBarUI() : _progressBarWithText(0) {}
     void load(LoadContext& ctx, const Node& d);
     MMProgressBar* ProgressBarWithText() const { return _progressBarWithText; }

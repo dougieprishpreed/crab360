@@ -96,6 +96,9 @@ private:
     void OnPlayerWon(int) { OnPlayerWonOrLost(); }
     void OnPlayerLost(int) { OnPlayerWonOrLost(); }
     void OnCardHovered(PoiChoiceCardUI* poiChoice);
+    // the Stubborn seal under the cursor: its tooltip in the first keyword tooltip's place; then the card's again
+    void OnStubbornHoverStarted(const LocalizedStringRef* titleLocKey, const std::string* description);
+    void OnStubbornHoverEnded();
     void OnCardFinishedHovered(PoiChoiceCardUI* poiChoice);
     void UnbindCards();
     Canvas* _canvas;

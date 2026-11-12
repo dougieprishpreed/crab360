@@ -1,0 +1,34 @@
+# Evolution picker loadout with the gamepad cursor (crab360 <GameData> --headless --script tests/scripts/picker_loadout.txt)
+# the cursor clicks the HUD's primary slot (the attack loadout opens, the slot highlights), clicks Spit into it (Jaws
+# moves to the secondary slot), drags Stinger onto the secondary slot (its ghost snaps there, the drop equips it), then
+# hovers an affinity row (its name and description) and the Affinities title (the keyword's tooltip).
+70 tap A
+170 newrun
+520 evolve 183 0
+530 evolve 280 0
+540 evolve 240 0
+600 xp 40
+820 uidebug 1
+825 pointer 66 60
+840 tap A
+880 pointer 62 210
+890 hover
+900 shot loadout_1_hover_unlocked.png
+910 tap A
+940 shot loadout_2_clicked_equip.png
+960 pointer 62 273
+970 pad A
+980 pointer 80 200
+990 pointer 120 80
+1000 pointer 135 60
+1005 hover
+1010 shot loadout_3_dragging.png
+1020 pad
+1040 shot loadout_4_dropped.png
+1050 pointer 90 568
+1060 hover
+1070 shot loadout_5_affinity.png
+1080 pointer 185 617
+1090 hover
+1100 shot loadout_6_title.png
+1110 quit

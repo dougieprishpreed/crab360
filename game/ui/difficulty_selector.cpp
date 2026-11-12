@@ -2,6 +2,7 @@
 #include "main_menu.h"
 #include "rewards.h"
 #include "tooltips.h"
+#include "../../engine/anim/animator.h"
 #include "cosmetics_ui.h"
 #include "../meta/cosmetics.h"
 #include "../save/save_manager.h"
@@ -64,6 +65,72 @@ void PressureBar::CleanupTooltips() {
     for (u32 i = 0; i < _giftTooltips.size(); ++i)
         if (manager) manager->ReturnTooltip(_giftTooltips[i]);
     _giftTooltips.clear();
+    m_nextGiftTooltip = -1;
+}
+
+void PressureBar::OnPointerEnter() {
+    _isCurrentlyHovered = true;
+    if (!_hoveredImage) return;
+    _hoveredImage->setEnabled(true);
+    AkEventRef& e = State == State_Locked ? _onLockedHoverStartEvent : _onUnlockedHoverStartEvent;
+    if (e.valid()) e.post(gameObject());
+}
+
+void PressureBar::OnPointerExit() {
+    _isCurrentlyHovered = false;
+    if (_hoveredImage) _hoveredImage->setEnabled(_isCurrentlySelected);
+}
+
+void PressureBar::OnPointerClick() {
+    AkEventRef& e = State == State_Locked ? _onLockedClickEvent : _onUnlockedClickEvent;
+    if (e.valid()) e.post(gameObject());
+    OnClicked.invoke(this);
+}
+
+void PressureBar::BTN_GiftHoverStarted() {
+    if (!_giftTooltips.empty() || !_associatedRewards || _associatedRewards->empty()) return;
+    ShowNextTooltip(0);
+}
+
+// the reward's tooltip (as a mystery) below the gift, or below the reward before it
+void PressureBar::ShowNextTooltip(int index) {
+    if (!_associatedRewards || index >= (int)_associatedRewards->size()) return;
+    TooltipManager* tm = TooltipManager::instance();
+    GenericTooltip* tooltip = tm ? tm->RentGenericTooltip(transform()) : 0;
+    if (!tooltip) return;
+    UnlockableReward::PopulateTooltip((*_associatedRewards)[index], tooltip, true);
+    Component* above = index == 0 ? static_cast<Component*>(_giftImage) : static_cast<Component*>(_giftTooltips[index - 1]);
+    tm->SetTooltipAtBestPosition(tooltip, above ? above->getComponent<RectTransform>() : 0, TooltipPosition_Below, Vec2(0, -1));
+    _giftTooltips.push_back(tooltip);
+    m_nextGiftTooltip = index + 1;
+}
+
+void PressureBar::update() {
+    if (m_nextGiftTooltip < 0 || _giftTooltips.empty() || !_giftTooltips.back()->IsFinalisedPositioning()) return;
+    int index = m_nextGiftTooltip;
+    m_nextGiftTooltip = -1;
+    ShowNextTooltip(index);
+}
+
+bool PressureBar::onMessage(const char* fn, const Node& param) {
+    if (!strcmp(fn, "BTN_GiftHoverStarted")) BTN_GiftHoverStarted();
+    else if (!strcmp(fn, "BTN_GiftHoverEnded")) BTN_GiftHoverEnded();
+    else return Component::onMessage(fn, param);
+    return true;
+}
+
+// ======================================================================= InteractableAnimal
+void InteractableAnimal::load(LoadContext& ctx, const Node& d) {
+    static const Key kAnim("_animator"), kSfx("_onClickedSfx");
+    _animator = ctx.get<Animator>(d[kAnim]);
+    _onClickedSfx.load(d[kSfx]);
+}
+
+void InteractableAnimal::OnPointerClick() {
+    static const u32 CLICK_ANIM_HASH = crc32_str("Interact");
+    if (!_animator) return;
+    _animator->setTrigger(CLICK_ANIM_HASH);
+    if (_onClickedSfx.valid()) _onClickedSfx.post(gameObject());
 }
 
 // ======================================================================= DifficultySelectorScreenUI
@@ -178,9 +245,25 @@ bool DifficultySelectorScreenUI::onMessage(const char* fn, const Node& param) {
     else if (!strcmp(fn, "BTN_MainMenuPressed")) BTN_MainMenuPressed();
     else if (!strcmp(fn, "BTN_StartHoverStarted")) BTN_StartHoverStarted();
     else if (!strcmp(fn, "BTN_StartHoverHoverEnded")) BTN_StartHoverHoverEnded();
+    else if (!strcmp(fn, "OnCosmeticButtonHoverStarted")) OnCosmeticButtonHoverStarted();
+    else if (!strcmp(fn, "OnCosmeticButtonHoverEnded")) OnCosmeticButtonHoverEnded();
     else if (!strcmp(fn, "BTN_ShowCosmeticsPanel")) BTN_ShowCosmeticsPanel();
     else return Component::onMessage(fn, param);
     return true;
+}
+
+void DifficultySelectorScreenUI::OnCosmeticButtonHoverStarted() {
+    if (!_cosmeticsButton || _cosmeticsButton->enabled()) return;
+    TooltipManager* tm = TooltipManager::instance();
+    if (!tm || !_tooltip) return;
+    Transform* t = _cosmeticsButton->transform();
+    tm->SetTooltipAtBestPosition(_tooltip, t && t->isRectTransform() ? static_cast<RectTransform*>(t) : 0, TooltipPosition_Above, Vec2(0, 0));
+    _tooltip->Show(&_cosmeticLoadingTitleLocKey, &_cosmeticLoadingDescriptionLocKey);
+}
+
+void DifficultySelectorScreenUI::OnCosmeticButtonHoverEnded() {
+    if (!_cosmeticsButton || _cosmeticsButton->enabled()) return;
+    if (_tooltip) _tooltip->Hide();
 }
 
 // the pressure's icon (a lock while locked), title and description; start only when unlocked; the arrows at the ends;

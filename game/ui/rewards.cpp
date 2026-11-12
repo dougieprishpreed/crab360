@@ -165,6 +165,11 @@ void RewardIconUI::uiPointerEnter() {
     if (TooltipManager* tm = TooltipManager::instance()) tm->SetTooltipAtBestPosition(_tooltip, _rectTransform, TooltipPosition_Above, Vec2(0, 0));
 }
 
+// C#: OnPointerExit
+void RewardIconUI::uiPointerExit() {
+    if (_tooltip) _tooltip->Hide();
+}
+
 void RewardIconUI::Initialize(GenericTooltip* tooltip, const ManagedRef& rewardInfo, bool showMysteryIcon, bool playAnimation) {
     _tooltip = tooltip;
     m_rewardInfo = rewardInfo;

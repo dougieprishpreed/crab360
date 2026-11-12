@@ -272,6 +272,14 @@ void SelectableGeneticBoxUI::HighestDifficultyBeatenHoverEnded() {
     if (_tooltip) _tooltip->Hide();
 }
 
+// the best pressure's mark (ReactToHoverUI)
+bool SelectableGeneticBoxUI::onMessage(const char* fn, const Node& param) {
+    if (!strcmp(fn, "HighestDifficultyBeatenHoverStarted")) HighestDifficultyBeatenHoverStarted();
+    else if (!strcmp(fn, "HighestDifficultyBeatenHoverEnded")) HighestDifficultyBeatenHoverEnded();
+    else return Component::onMessage(fn, param);
+    return true;
+}
+
 void SelectableGeneticBoxUI::SetDarwinChoiceHighlight(bool isSelected) {
     if (_darwinChoiceHighlightImage) _darwinChoiceHighlightImage->setEnabled(isSelected);
 }

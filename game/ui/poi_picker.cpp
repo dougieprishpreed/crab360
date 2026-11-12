@@ -290,7 +290,15 @@ void PoiChoicePickerUI::Show(APointOfInterest* pointOfInterest, std::vector<APoi
     }
     if (_layoutGroup && _layoutGroup->typeInfo()->isA(&HorizontalOrVerticalLayoutGroup::s_type))
         static_cast<HorizontalOrVerticalLayoutGroup*>(_layoutGroup)->spacing = _revealedNumberOfCards > 2 ? _threeCardSpacing : _twoCardSpacing;
-    // the Stubborn genetic's seal (its mutagen) on a random usable card.  C#-ok: the seal's hover tooltip (the pointer's)
+    // the Stubborn genetic's seal (its mutagen) on a random usable card, its hover tooltip bound
+    for (u32 i = 0; i < _useableCards.size(); ++i) {
+        StubbornMpIcon* icon = _useableCards[i]->StubbornIcon();
+        if (!icon) continue;
+        icon->OnHoverStartedEvent.remove<PoiChoicePickerUI, &PoiChoicePickerUI::OnStubbornHoverStarted>(this);
+        icon->OnHoverEndedEvent.remove<PoiChoicePickerUI, &PoiChoicePickerUI::OnStubbornHoverEnded>(this);
+        icon->OnHoverStartedEvent.add<PoiChoicePickerUI, &PoiChoicePickerUI::OnStubbornHoverStarted>(this);
+        icon->OnHoverEndedEvent.add<PoiChoicePickerUI, &PoiChoicePickerUI::OnStubbornHoverEnded>(this);
+    }
     if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Stubborn) && !_useableCards.empty()) {
         PoiChoiceCardUI* card = _useableCards[Random::range(0, (int)_useableCards.size())];     // ChanceHelpers.PureRandom
         GeneticsRuntimeManager* grm = GeneticsRuntimeManager::instance();
@@ -404,6 +412,24 @@ void PoiChoicePickerUI::OnCardHovered(PoiChoiceCardUI* poiChoice) {
     if (!KeywordInflator::TryExtractKeywordsFromString(data->GenerateDescription(), inflated, &_reusableKeywords, error))
         CRAB_LOG("[PoiChoicePickerUI] Unable to find keyword %s\n", error.c_str());
     ShowTooltipsForPoiChoice(poiChoice, &_reusableKeywords);
+}
+
+void PoiChoicePickerUI::OnStubbornHoverStarted(const LocalizedStringRef* titleLocKey, const std::string* description) {
+    _isShowingStubbornTooltip = true;
+    HideAllTooltips();
+    PrioritiseTooltips(1);
+    for (u32 i = 0; i < _filteredReusablePoiPickerTooltips.size(); ++i) {
+        GenericTooltip* t = _filteredReusablePoiPickerTooltips[i];
+        if (!t) break;
+        if (i == 0 && titleLocKey && description) t->Show(titleLocKey, *description);
+        else t->Hide();
+    }
+}
+
+void PoiChoicePickerUI::OnStubbornHoverEnded() {
+    _isShowingStubbornTooltip = false;
+    HideAllTooltips();
+    OnCardHovered(_hoveredCard.get());
 }
 
 void PoiChoicePickerUI::OnCardFinishedHovered(PoiChoiceCardUI*) {

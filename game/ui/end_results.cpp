@@ -99,6 +99,19 @@ EndResultsScreenUI::EndResultsScreenUI()
       _endlessButton(0), _highestDamageInstigator(0), _highestDamageReceived(0), m_winReason(0), m_shownFrame(0), m_shown(false) {}
 
 void EndResultsScreenUI::load(LoadContext& ctx, const Node& d) {
+    {
+        static const Key kNUT("_endlessNotUnlockedTitleLocKey"), kNUD("_endlessNotUnlockedDescriptionLocKey"), kPLT("_endlessPressureLockedTitleLocKey"),
+            kPLD("_endlessPressureLockedDescriptionLocKey"), kTip("_tooltip"), kTarget("_targetRect"), kPos("_tooltipPosition"), kPad("_padding");
+        _shouldShowEndlessTooltip = false;
+        _endlessNotUnlockedTitleLocKey.load(d[kNUT]);
+        _endlessNotUnlockedDescriptionLocKey.load(d[kNUD]);
+        _endlessPressureLockedTitleLocKey.load(d[kPLT]);
+        _endlessPressureLockedDescriptionLocKey.load(d[kPLD]);
+        _endlessTooltip = ctx.get<GenericTooltip>(d[kTip]);
+        _targetRect = ctx.get<RectTransform>(d[kTarget]);
+        _endlessTooltipPosition = d[kPos].asInt();
+        _padding = d[kPad].asVec2();
+    }
     static const Key kDeath("_isDeathScreen"), kMain("_mainContentRoot"), kConsumed("_consumedByLocHandler"), kTip("_contextualDeathTipText"),
         kImp("_importantCDTIcon"), kWin("_winInfoLocHandler"), kExpl("_explorationModeWinLocKey"), kNFD("_nonFinalDifficultyWinLocKey"),
         kFD("_finalDifficultyWinLocKey"), kNFC("_nonFinalChallengeWinLocKey"), kFC("_finalChallengeWinLocKey"), kReady("_readyForNextEndlessLocKey"),
@@ -517,20 +530,42 @@ void EndResultsScreenUI::SetupWinSpecificInfo(bool hasBeatenEndlessBestTime) {
         key = RuntimeDataManager::Run().Difficulty == HighestDifficulty ? _finalDifficultyWinLocKey : _nonFinalDifficultyWinLocKey;
     }
     if (_winInfoLocHandler) _winInfoLocHandler->setReference(key);
-    // Endless: unlocked by the save and at a pressure the endless achievement (924) allows; hidden after ending endless
-    // (C#-ok: the locked button's tooltip on mouse hover, the store review request)
+    // Endless: unlocked by the save and at a pressure the endless achievement (924) allows (else the button's tooltip says
+    // which); hidden after ending endless (C#-ok: the store review request)
     if (_endlessButton) {
         bool interactable = false;
-        if (SaveManager::Instance().CurrentCoreSaveData.HasUnlockedEndless)
-            if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance())
-                interactable = arm->GetProgressNeeded(924) <= RuntimeDataManager::Run().Difficulty;
+        _endlessTooltipTitleLocKey = _endlessNotUnlockedTitleLocKey;
+        _endlessDescriptionLocKey = _endlessNotUnlockedDescriptionLocKey;
+        _shouldShowEndlessTooltip = true;
+        if (SaveManager::Instance().CurrentCoreSaveData.HasUnlockedEndless) {
+            AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+            if (arm && RuntimeDataManager::Run().Difficulty < arm->GetProgressNeeded(924)) {
+                _endlessTooltipTitleLocKey = _endlessPressureLockedTitleLocKey;
+                _endlessDescriptionLocKey = _endlessPressureLockedDescriptionLocKey;
+            } else if (arm) {
+                interactable = true;
+                _shouldShowEndlessTooltip = false;
+            }
+        }
         _endlessButton->setInteractable(interactable);
         ui_show(_endlessButton, !(tm && tm->ManuallyExitedEndless));
     }
 }
 
+void EndResultsScreenUI::OnEndlessButtonHoverStarted() {
+    if (!_shouldShowEndlessTooltip || !_endlessTooltip) return;
+    _endlessTooltip->Show(&_endlessTooltipTitleLocKey, &_endlessDescriptionLocKey);
+    if (TooltipManager* tm = TooltipManager::instance()) tm->SetTooltipAtBestPosition(_endlessTooltip, _targetRect, _endlessTooltipPosition, _padding);
+}
+
+void EndResultsScreenUI::OnEndlessButtonHoverEnded() {
+    if (_endlessTooltip) _endlessTooltip->Hide();
+}
+
 bool EndResultsScreenUI::onMessage(const char* fn, const Node& param) {
     if (!strcmp(fn, "BTN_ReplayButtonClicked")) BTN_ReplayButtonClicked();
+    else if (!strcmp(fn, "OnEndlessButtonHoverStarted")) OnEndlessButtonHoverStarted();
+    else if (!strcmp(fn, "OnEndlessButtonHoverEnded")) OnEndlessButtonHoverEnded();
     else if (!strcmp(fn, "BTN_EndlessButtonClicked")) BTN_EndlessButtonClicked();
     else if (!strcmp(fn, "BTN_MainMenuButtonClicked")) OnMainMenu();
     else if (!strcmp(fn, "BTN_ShowProgressButtonClick")) {

@@ -20,16 +20,19 @@ class ADashCharacterAbility;
 class AAttackEvolutionAbility;
 class PlayerCharacter;
 class EvolutionChoiceCardUI;
+class AUnlockedSlot;
 struct EvolutionUpgradeData;
 
-// World.UI.AHudAbilityUI
-class AHudAbilityUI : public Component {
+// World.UI.AHudAbilityUI: in the evolution picker the cursor over a slot, and a dragged unlocked attack / dash dropped
+// on it, go to WorldEvents (the picker's loadout)
+class AHudAbilityUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(AHudAbilityUI)
 public:
+    unsigned uiEvents() const { return UIH_HOVER | UIH_DROP; }
     AHudAbilityUI()
         : _isUltimate(false), _button(0), _abilityIconImage(0), _abilityRechargeImage(0), _emptyAbilityImage(0), _placeholderArtText(0),
           _contextualInfo(0), _cooldownCountdown(0), _temporarilyDisabledIcon(0), _greyscaleMaterialController(0), _frame(0), _background(0),
-          _lastSetCooldown(0), _onCooldownFinishedFeedback(0) {}
+          _lastSetCooldown(0), _snappableIcon(0), _onCooldownFinishedFeedback(0) {}
     void load(LoadContext& ctx, const Node& d);
     bool IsUltimate() const { return _isUltimate; }
     virtual bool IsUsable() const = 0;
@@ -38,6 +41,17 @@ public:
     void SetEnableClicking(bool enable);
     virtual void ClearAbility();
     void SetSlotHighlighted(bool isHighlighted);
+    RectTransform* SnappableIcon() const { return _snappableIcon; }
+    void OnPointerEnter();
+    void OnPointerExit();
+    void OnDrop();
+    // UnityEvent calls: OnDrop (the slot's icon frame's UISfx passes its drop on)
+    bool onMessage(const char* fn, const Node& param);
+    void uiPointerEnter() { OnPointerEnter(); }
+    void uiPointerExit() { OnPointerExit(); }
+    void uiDrop() { OnDrop(); }
+    // HudAbilityManager.OnEndDragUnlockedSlot: the frame and background back to their defaults
+    void ResetFrameSprites();
 protected:
     // the slot's ability (its icon not final yet: the placeholder art text shows)
     virtual int CurrentAbilityId() const = 0;
@@ -61,6 +75,7 @@ protected:
     Image* _background;
     ObjRef _defualtBackground, _highlightedBackground;
     float _lastSetCooldown;
+    RectTransform* _snappableIcon;
     MMFeedbacks* _onCooldownFinishedFeedback;
 };
 
@@ -75,6 +90,7 @@ public:
     int updateFlags() const { return WANT_UPDATE; }
     bool onMessage(const char* fn, const Node& param);
     int AttackSlot() const { return _attackSlot; }      // EAttackSlot: Primary = 1, Secondary = 2, Ultimate = 3
+    void RaiseButtonClicked();
     bool IsUsable() const { return AttackAbilityId != 0; }
     void Initialize();
     void SetAbility(int attackAbilityId, int specializationAbilityId, EICCharacterAttack* associatedAttack);
@@ -96,6 +112,8 @@ class HudDashAbilityUI : public AHudAbilityUI {
     CRAB_DECLARE_COMPONENT(HudDashAbilityUI)
 public:
     HudDashAbilityUI() : DashAbilityId(0) {}
+    bool onMessage(const char* fn, const Node& param);
+    void RaiseButtonClicked();
     bool IsUsable() const { return _associatedDash.valid(); }
     void SetAbility(int dashAbilityId, int specializationAbilityId, ADashCharacterAbility* associatedDashAbility);
     void ClearAbility();
@@ -130,6 +148,10 @@ private:
     void OnPlayerChoseSpecializationLogic(int, int) { RefreshAllCurrentEquippedAbilities(); }
     void OnPlayerRerolledEvolution(const std::vector<EvolutionUpgradeData>* shownEvolutions) { ForceShowAllAbilities(shownEvolutions); }
     void SetButtonsClickable(bool isClickable);
+    void SetButtonsOfTypeClickable(bool enableRegularAttacks, bool enableUltimateAttacks, bool enableDashes);
+    // an unlocked attack / dash dragged in the picker: only the slots of its kind can be clicked, and highlight
+    void OnBeginDragUnlockedSlot(AUnlockedSlot* unlockedSlot);
+    void OnEndDragUnlockedSlot(AUnlockedSlot* unlockedSlot);
     void OnEvolutionCardStartHovered(EvolutionChoiceCardUI* evolutionChoiceCardUI);
     void SetAllSlotsNotHighlighted(EvolutionChoiceCardUI*);
     std::vector<AHudAbilityUI*> _hudAbilities;

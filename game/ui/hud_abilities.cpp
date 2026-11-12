@@ -31,7 +31,8 @@ void AHudAbilityUI::load(LoadContext& ctx, const Node& d) {
     static const Key kUlt("_isUltimate"), kBtn("_button"), kIcon("_abilityIconImage"), kRech("_abilityRechargeImage"), kEmpty("_emptyAbilityImage"),
         kPh("_placeholderArtText"), kCtx("_contextualInfo"), kCd("_cooldownCountdown"), kUnus("_unusableColour"), kUs("_usableColour"),
         kDis("_temporarilyDisabledIcon"), kGrey("_greyscaleMaterialController"), kFrame("_frame"), kDF("_defualtFrame"), kHF("_highlightedFrame"),
-        kBg("_background"), kDB("_defualtBackground"), kHB("_highlightedBackground"), kFb("_onCooldownFinishedFeedback");
+        kBg("_background"), kDB("_defualtBackground"), kHB("_highlightedBackground"), kFb("_onCooldownFinishedFeedback"), kSnap("_snappableIcon");
+    _snappableIcon = ctx.get<RectTransform>(d[kSnap]);
     _isUltimate = d[kUlt].asBool();
     _button = ctx.get<Button>(d[kBtn]);
     _abilityIconImage = ctx.get<Image>(d[kIcon]);
@@ -89,6 +90,25 @@ void AHudAbilityUI::ClearAbility() {
 void AHudAbilityUI::SetSlotHighlighted(bool isHighlighted) {
     if (_frame) _frame->setSprite(sprite_of(isHighlighted ? _highlightedFrame : _defualtFrame));
     if (_background) _background->setSprite(sprite_of(isHighlighted ? _highlightedBackground : _defualtBackground));
+}
+
+void AHudAbilityUI::ResetFrameSprites() {
+    if (_frame) _frame->setSprite(sprite_of(_defualtFrame));
+    if (_background) _background->setSprite(sprite_of(_defualtBackground));
+}
+
+void AHudAbilityUI::OnPointerEnter() { WorldEvents::OnPointerEnter_HudAbilityUIEvent.invoke(this); }
+
+void AHudAbilityUI::OnPointerExit() { WorldEvents::OnPointerExit_HudAbilityUIEvent.invoke(this); }
+
+void AHudAbilityUI::OnDrop() { WorldEvents::OnDragAndDropped_HudAbilityUIEvent.invoke(this); }
+
+bool AHudAbilityUI::onMessage(const char* fn, const Node& param) {
+    if (!strcmp(fn, "OnDrop")) {
+        OnDrop();
+        return true;
+    }
+    return Component::onMessage(fn, param);
 }
 
 // the fill and its colour; the countdown while recharging (not for a global cooldown, nor the 1000 s a running attack
@@ -184,11 +204,16 @@ void HudAttackAbilityUI::update() {
     UpdateChargeFillAmount(a->NormalizedCooldownTime(), cd.TimeWhenWeCanNextUse - cd.LastUsedTime, cd.IsGlobalCooldown);
 }
 
-// C#: RaiseButtonClicked (WorldEvents.AttackHudAbilityClicked: PENDING the evolution picker's slot swap by clicking the HUD)
+// the slot's button (in the evolution picker): the picker's loadout panel of its kind, the slot picked for clicks
 bool HudAttackAbilityUI::onMessage(const char* fn, const Node& param) {
-    if (!strcmp(fn, "RaiseButtonClicked")) return true;
+    if (!strcmp(fn, "RaiseButtonClicked")) {
+        RaiseButtonClicked();
+        return true;
+    }
     return AHudAbilityUI::onMessage(fn, param);
 }
+
+void HudAttackAbilityUI::RaiseButtonClicked() { WorldEvents::AttackHudAbilityClicked.invoke(this); }
 
 void HudAttackAbilityUI::OnChangeAttackIconRequested(int attackSlot, Sprite* icon) {
     if (attackSlot != _attackSlot || !_abilityIconImage) return;
@@ -237,6 +262,16 @@ void HudDashAbilityUI::SetAbility(int dashAbilityId, int specializationAbilityId
     RefreshPlaceholderArtText();
 }
 
+bool HudDashAbilityUI::onMessage(const char* fn, const Node& param) {
+    if (!strcmp(fn, "RaiseButtonClicked")) {
+        RaiseButtonClicked();
+        return true;
+    }
+    return AHudAbilityUI::onMessage(fn, param);
+}
+
+void HudDashAbilityUI::RaiseButtonClicked() { WorldEvents::DashHudAbilityClicked.invoke(this); }
+
 void HudDashAbilityUI::ClearAbility() {
     AHudAbilityUI::ClearAbility();
     DashAbilityId = 0;
@@ -249,8 +284,10 @@ void HudAbilityManager::load(LoadContext& ctx, const Node& d) {
     load_component_list(ctx, d[kA], _hudAbilities);
 }
 
-// C#-ok: OnBeginDragUnlockedSlotEvent, OnEndDragUnlockedSlotEvent (the loadout's mouse drag), PlayerSwapped (one player)
+// C#-ok: PlayerSwapped (one player)
 void HudAbilityManager::awake() {
+    WorldEvents::OnBeginDragUnlockedSlotEvent.add<HudAbilityManager, &HudAbilityManager::OnBeginDragUnlockedSlot>(this);
+    WorldEvents::OnEndDragUnlockedSlotEvent.add<HudAbilityManager, &HudAbilityManager::OnEndDragUnlockedSlot>(this);
     WorldEvents::EvolutionScreenShown.add<HudAbilityManager, &HudAbilityManager::OnEvolutionScreenShown>(this);
     WorldEvents::PlayerRerolledEvolution.add<HudAbilityManager, &HudAbilityManager::OnPlayerRerolledEvolution>(this);
     WorldEvents::EvolutionScreenClosed.add<HudAbilityManager, &HudAbilityManager::OnEvolutionScreenClosed>(this);
@@ -273,6 +310,8 @@ void HudAbilityManager::onDestroy() {
     WorldEvents::TriggerWhenPlayerExistsEvent.Unsubscribe<HudAbilityManager, &HudAbilityManager::OnPlayerSpawned>(this);
     if (!m_bound) return;
     m_bound = false;
+    WorldEvents::OnBeginDragUnlockedSlotEvent.remove<HudAbilityManager, &HudAbilityManager::OnBeginDragUnlockedSlot>(this);
+    WorldEvents::OnEndDragUnlockedSlotEvent.remove<HudAbilityManager, &HudAbilityManager::OnEndDragUnlockedSlot>(this);
     WorldEvents::EvolutionScreenShown.remove<HudAbilityManager, &HudAbilityManager::OnEvolutionScreenShown>(this);
     WorldEvents::PlayerRerolledEvolution.remove<HudAbilityManager, &HudAbilityManager::OnPlayerRerolledEvolution>(this);
     WorldEvents::EvolutionScreenClosed.remove<HudAbilityManager, &HudAbilityManager::OnEvolutionScreenClosed>(this);
@@ -404,6 +443,39 @@ void HudAbilityManager::SetButtonsClickable(bool isClickable) {
     for (u32 i = 0; i < _hudAbilities.size(); ++i) {
         if (!_hudAbilities[i]) break;
         if (Button* b = _hudAbilities[i]->button()) b->setInteractable(isClickable);
+    }
+}
+
+void HudAbilityManager::SetButtonsOfTypeClickable(bool enableRegularAttacks, bool enableUltimateAttacks, bool enableDashes) {
+    for (u32 i = 0; i < _hudAbilities.size(); ++i) {
+        AHudAbilityUI* h = _hudAbilities[i];
+        if (!h) continue;
+        bool value;
+        if (h->typeInfo()->isA(&HudAttackAbilityUI::s_type)) value = h->IsUltimate() ? enableUltimateAttacks : enableRegularAttacks;
+        else if (h->typeInfo()->isA(&HudDashAbilityUI::s_type)) value = enableDashes;
+        else continue;
+        if (!h->button()) break;
+        h->button()->setInteractable(value);
+        h->SetSlotHighlighted(value);
+    }
+}
+
+void HudAbilityManager::OnBeginDragUnlockedSlot(AUnlockedSlot* unlockedSlot) {
+    bool regular = false, ultimate = false, dash = false;
+    if (unlockedSlot && unlockedSlot->typeInfo()->isA(&UnlockedAttackSlot::s_type)) {
+        ultimate = EEvolutionAbilityIdExt::IsUltimateAttack(static_cast<UnlockedAttackSlot*>(unlockedSlot)->AttackAbilityId());
+        regular = !ultimate;
+    } else if (unlockedSlot && unlockedSlot->typeInfo()->isA(&UnlockedDashSlot::s_type)) {
+        dash = true;
+    }
+    SetButtonsOfTypeClickable(regular, ultimate, dash);
+}
+
+void HudAbilityManager::OnEndDragUnlockedSlot(AUnlockedSlot*) {
+    SetButtonsClickable(true);
+    for (u32 i = 0; i < _hudAbilities.size(); ++i) {
+        if (!_hudAbilities[i]) break;
+        _hudAbilities[i]->ResetFrameSprites();
     }
 }
 

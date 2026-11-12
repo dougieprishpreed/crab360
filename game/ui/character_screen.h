@@ -43,6 +43,7 @@ class CharmChanceTooltip;
 class AffinityInfoUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(AffinityInfoUI)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
     AffinityInfoUI() : _affinity(0), _tooltipPosition(0), _textMeshPro(0), _onStartHoverFeedback(0), _onFinishedHoverFeedback(0), _greyscaleMaterialController(0) {}
     void load(LoadContext& ctx, const Node& d);
     int Affinity() const { return _affinity; }
@@ -55,6 +56,8 @@ public:
     void uiPointerEnter() { OnPointerEnter(); }
     void uiPointerExit() { OnPointerExit(); }
     Event1<AffinityInfoUI*> OnStartHover, OnFinishedHover;
+    int TooltipPosition() const { return _tooltipPosition; }
+    const Vec2& TooltipPadding() const { return _tooltipPadding; }
 private:
     int _affinity;
     int _tooltipPosition;
@@ -68,9 +71,11 @@ private:
 class AffinityStarDrawer : public Component {
     CRAB_DECLARE_COMPONENT(AffinityStarDrawer)
 public:
-    AffinityStarDrawer() : _actualStatsLineRenderer(0), _minStatsLineRenderer(0), _maxStatsLineRenderer(0), _greyscaleMaterialController(0) {}
+    AffinityStarDrawer() : _actualStatsLineRenderer(0), _minStatsLineRenderer(0), _maxStatsLineRenderer(0), _greyscaleMaterialController(0),
+        _tooltip(0), m_bound(false) {}
     void load(LoadContext& ctx, const Node& d);
     void awake();
+    void onDestroy();
     const std::vector<AffinityInfoUI*>& StarPoints() const { return _starPoints; }
     GreyscaleMaterialController* greyscaleMaterialController() const { return _greyscaleMaterialController; }
     // each affinity's point at its points' share of the range (at least -10..20)
@@ -78,12 +83,18 @@ public:
     void RefreshGreyOutAffinities(int firstAffinity, int secondAffinity);
     void RefreshGreyOutAffinities(bool areSupported);
 private:
+    // a star point's hover: its affinity's name and description in the tooltip
+    void OnAffinityStatUiStartHover(AffinityInfoUI* affinityInfoUI);
+    void OnAffinityStatUiFinishHover(AffinityInfoUI* affinityInfoUI);
+    void HideTooltip();
     UILineRenderer* _actualStatsLineRenderer;
     UILineRenderer* _minStatsLineRenderer;
     UILineRenderer* _maxStatsLineRenderer;
     Vec2 _distanceFromCenterToDrawStatPoints;
     std::vector<AffinityInfoUI*> _starPoints;
     GreyscaleMaterialController* _greyscaleMaterialController;
+    GenericTooltip* _tooltip;
+    bool m_bound;
 };
 
 // World.UI.CharacterScreen.CarcinisationLevelUI
@@ -105,6 +116,7 @@ private:
 class CarcinisationMeterUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(CarcinisationMeterUI)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
     CarcinisationMeterUI();
     void load(LoadContext& ctx, const Node& d);
     void onEnable();
@@ -253,6 +265,7 @@ private:
 class PlayerStatInfoUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(PlayerStatInfoUI)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
     PlayerStatInfoUI();
     void load(LoadContext& ctx, const Node& d);
     void onEnable() { RefreshAssociatedStat(); }
@@ -318,6 +331,7 @@ private:
 class GeneticIconUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(GeneticIconUI)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
     GeneticIconUI() : _rectTransform(0), _geneticImage(0), _tooltip(0), _tooltipPosition(0), _genetic(-1) {}
     void load(LoadContext& ctx, const Node& d);
     void SetUpGenetic(int genetic);

@@ -63,6 +63,13 @@ UNITY_MESSAGES = {
     'OnRectTransformDimensionsChange': 'onRectTransformDimensionsChange', 'OnAnimatorMove': 'onAnimatorMove',
     'ContinueAwake': 'continueAwake', 'ContinueOnDestroy': 'continueOnDestroy',
 }
+# uGUI event interfaces (IPointerEnterHandler, ...) -> the port's IUIEventHandler callbacks (engine/ui/ui_select.h)
+EVENT_MESSAGES = {
+    'OnPointerEnter': 'uiPointerEnter', 'OnPointerExit': 'uiPointerExit', 'OnPointerClick': 'uiPointerClick',
+    'OnSelect': 'uiSelect', 'OnDeselect': 'uiDeselect', 'OnSubmit': 'uiSubmit', 'OnCancel': 'uiCancel',
+    'OnPointerDown': 'uiPointerDown', 'OnPointerUp': 'uiPointerUp', 'OnBeginDrag': 'uiBeginDrag', 'OnDrag': 'uiDrag',
+    'OnEndDrag': 'uiEndDrag', 'OnDrop': 'uiDrop', 'OnScroll': 'uiScroll',
+}
 EDITOR_ONLY = {'OnValidate', 'Reset', 'OnDrawGizmos', 'OnDrawGizmosSelected', 'OnGUI'}
 # behaviour tree task / feedback callbacks the runtime calls on the classes the data uses
 BD_CALLBACKS = ('OnAwake', 'OnStart', 'OnUpdate', 'OnLateUpdate', 'OnFixedUpdate', 'OnEnd', 'OnPause', 'OnConditionalAbort',
@@ -565,6 +572,8 @@ def port_names_for(method):
     n = method.split('.')[-1]            # explicit interface implementation: IFoo.Bar -> Bar
     if n in UNITY_MESSAGES:
         return [UNITY_MESSAGES[n], n]
+    if n in EVENT_MESSAGES:
+        return [EVENT_MESSAGES[n], n]
     m = re.match(r'^[gs]et_(\w+)$', n)
     if m:
         p = m.group(1)

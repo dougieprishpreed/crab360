@@ -85,6 +85,8 @@ public:
     AkEvent() : m_actionOnEvent(false), m_actionType(0), m_transition(0), m_playingId(0) {}
     void load(LoadContext& ctx, const Node& d);
     void handleEvent(GameObject* in);
+    // a UnityEvent's HandleEvent call (an EventTrigger's sound)
+    bool onMessage(const char* fn, const Node& param);
     void stop(float fadeSeconds = 0.0f);
     u32 playingId() const { return m_playingId; }
     const AkEventRef& eventRef() const { return m_event; }

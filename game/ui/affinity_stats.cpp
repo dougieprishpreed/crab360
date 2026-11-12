@@ -2,6 +2,7 @@
 #include "tooltips.h"
 #include "../world/world_events.h"
 #include "../world/evolutions/affinities.h"
+#include "../feedbacks/mmf.h"
 #include "../world/stats/world_stats.h"
 #include "../../engine/ui/ui.h"
 #include "../../engine/ui/ui_text.h"
@@ -17,21 +18,40 @@ CRAB_REGISTER_SCRIPT(AffinityTitleUI, "World.UI.EvolutionPicker.AffinityTitleUI"
 
 // ======================================================================= AffinityTitleUI
 void AffinityTitleUI::load(LoadContext& ctx, const Node& d) {
-    static const Key kTooltip("_tooltip");
+    static const Key kTooltip("_tooltip"), kKeyword("_affinityKeyword"), kPos("_tooltipPosition"), kPad("_tooltipPadding"), kRect("_rectTransform");
     _tooltip = ctx.get<GenericTooltip>(d[kTooltip]);
+    _affinityKeyword = d[kKeyword].asString();
+    _tooltipPosition = d[kPos].asInt();
+    _tooltipPadding = d[kPad].asVec2();
+    _rectTransform = ctx.get<RectTransform>(d[kRect]);
 }
 
 void AffinityTitleUI::onEnable() {
     if (_tooltip) _tooltip->Hide();
 }
 
+void AffinityTitleUI::OnPointerEnter() {
+    if (TooltipManager* tm = TooltipManager::instance()) tm->SetTooltipAtBestPosition(_tooltip, _rectTransform, _tooltipPosition, _tooltipPadding);
+    TooltipHelpers::ShowKeyword(_tooltip, _affinityKeyword);
+}
+
+void AffinityTitleUI::OnPointerExit() {
+    if (_tooltip) _tooltip->Hide();
+}
+
 AffinityStatUI::AffinityStatUI()
     : _affinity(0), _image(0), _text(0), _scoreIncreaseColour(1, 1, 1, 1), _scoreDecreaseColour(1, 1, 1, 1), _statLocHandler(0),
-      _defaultTextColor(1, 1, 1, 1), m_bound(false) {}
+      _tooltipPosition(0), _rectTransform(0), _onStartHoverFeedback(0), _onFinishedHoverFeedback(0), _defaultTextColor(1, 1, 1, 1), m_bound(false) {}
 
 void AffinityStatUI::load(LoadContext& ctx, const Node& d) {
     static const Key kAff("_affinity"), kImg("_image"), kText("_text"), kInc("_scoreIncreaseColour"), kDec("_scoreDecreaseColour"),
-        kLoc("_statLocHandler"), kNonDef("_statNonDefaultFormattedLocKey"), kDef("_statDefaultValueLocKey");
+        kLoc("_statLocHandler"), kNonDef("_statNonDefaultFormattedLocKey"), kDef("_statDefaultValueLocKey"), kPos("_tooltipPosition"),
+        kPad("_tooltipPadding"), kRect("_rectTransform"), kStart("_onStartHoverFeedback"), kFinished("_onFinishedHoverFeedback");
+    _tooltipPosition = d[kPos].asInt();
+    _tooltipPadding = d[kPad].asVec2();
+    _rectTransform = ctx.get<RectTransform>(d[kRect]);
+    _onStartHoverFeedback = ctx.get<MMFeedbacks>(d[kStart]);
+    _onFinishedHoverFeedback = ctx.get<MMFeedbacks>(d[kFinished]);
     _affinity = d[kAff].asInt();
     _image = ctx.get<Image>(d[kImg]);
     _text = ctx.get<TextMeshProUGUI>(d[kText]);
@@ -57,6 +77,16 @@ void AffinityStatUI::onDestroy() {
 }
 
 void AffinityStatUI::onEnable() { RecalculateText(0); }
+
+void AffinityStatUI::OnPointerEnter() {
+    if (_onStartHoverFeedback) _onStartHoverFeedback->PlayFeedbacks();
+    OnStartHover.invoke(this);
+}
+
+void AffinityStatUI::OnPointerExit() {
+    if (_onFinishedHoverFeedback) _onFinishedHoverFeedback->PlayFeedbacks();
+    OnFinishedHover.invoke(this);
+}
 
 void AffinityStatUI::OnAffinityPointChanged(int affinity, int) {
     if (affinity != _affinity || affinity == 0 || !gameObject()->activeInHierarchy()) return;

@@ -10,6 +10,16 @@ namespace crab {
 
 class Selectable;
 
+// the pointer interfaces a UI event handler implements (IPointerEnterHandler, ...): as Unity's ExecuteEvents, a pointer
+// event reaches only the handlers implementing it, and the cursor's press, drag and drop each go to the first object up
+// from what is under it with a handler of that kind
+enum {
+    UIH_ENTER = 1, UIH_EXIT = 2, UIH_DOWN = 4, UIH_UP = 8, UIH_CLICK = 16, UIH_BEGINDRAG = 32, UIH_DRAG = 64, UIH_ENDDRAG = 128,
+    UIH_DROP = 256,
+    UIH_HOVER = UIH_ENTER | UIH_EXIT,
+    UIH_DEFAULT = UIH_ENTER | UIH_EXIT | UIH_CLICK
+};
+
 // Implement on any component (multiple inheritance) to receive UI events for its
 // GameObject - mirrors IPointerEnterHandler, ISelectHandler, ISubmitHandler, ...
 // Pointer enter/exit follow the hover: the game's virtual mouse while the stick drives it (EventSystem::pointerMode),
@@ -24,6 +34,18 @@ public:
     virtual void uiPointerClick() {}   // also sent on submit
     virtual void uiSubmit() {}
     virtual void uiCancel() {}
+    // the virtual mouse's A down / up on the object (IPointerDownHandler / IPointerUpHandler)
+    virtual void uiPointerDown() {}
+    virtual void uiPointerUp() {}
+    // IBeginDragHandler / IDragHandler / IEndDragHandler: A held on a drag handler and the cursor moved past the drag
+    // threshold begins the drag, each move drags, A up ends it
+    virtual void uiBeginDrag() {}
+    virtual void uiDrag() {}
+    virtual void uiEndDrag() {}
+    // IDropHandler: a drag released over the object
+    virtual void uiDrop() {}
+    // the UIH_ pointer interfaces it implements
+    virtual unsigned uiEvents() const { return UIH_DEFAULT; }
     // return true to consume the move (e.g. sliders, custom grids)
     virtual bool uiMove(int dx, int dy) { (void)dx; (void)dy; return false; }
 };
@@ -256,6 +278,11 @@ public:
     const Vec2& pointerPosition() const { return m_pointerPos; }
     // what the pointer (or, outside pointer mode, the selection) hovers
     GameObject* hovered() const { return m_hover.get(); }
+    // the drag in progress (PointerEventData.pointerDrag while dragging), and where A went down
+    GameObject* dragging() const { return m_pointerDragging ? m_pointerDrag.get() : 0; }
+    const Vec2& pressPosition() const { return m_pressPos; }
+    // EventSystem.pixelDragThreshold
+    float pixelDragThreshold;
     // the pad update() reads
     const GamepadState& pad() const;
     void registerSelectable(Selectable* s);
@@ -276,11 +303,14 @@ private:
     void cancel();
     void setHover(GameObject* go, bool fromPointer);
     void updatePointer(bool aDown, bool aUp);
+    void endPointerDrag(GameObject* over);
     Ref<GameObject> m_hover;
     bool m_hoverIsPointer;
     bool m_pointerActive, m_pointerMode;
     Vec2 m_pointerPos;
-    Ref<GameObject> m_pointerIgnore, m_pointerPress;
+    Ref<GameObject> m_pointerIgnore, m_pointerPress, m_pointerDrag;
+    bool m_pointerDragging;
+    Vec2 m_pressPos;
     Ref<Selectable> m_selected;
     std::vector<Selectable*> m_all;
     float m_repeatTimer;
@@ -289,7 +319,10 @@ private:
 };
 
 void ui_dispatch(GameObject* go, int ev);
-enum { UIEV_SELECT, UIEV_DESELECT, UIEV_ENTER, UIEV_EXIT, UIEV_CLICK, UIEV_SUBMIT, UIEV_CANCEL };
+// a UnityEvent field's persistent calls (m_PersistentCalls), delivered on invoke
+void ui_load_event(UIEvent& e, const Node& n, LoadContext& ctx);
+enum { UIEV_SELECT, UIEV_DESELECT, UIEV_ENTER, UIEV_EXIT, UIEV_CLICK, UIEV_SUBMIT, UIEV_CANCEL, UIEV_DOWN, UIEV_UP, UIEV_BEGINDRAG,
+       UIEV_DRAG, UIEV_ENDDRAG, UIEV_DROP };
 
 } // namespace crab
 

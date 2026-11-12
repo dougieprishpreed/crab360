@@ -77,6 +77,7 @@ public:
     void OnPointerExit();
     void HighestDifficultyBeatenHoverStarted();
     void HighestDifficultyBeatenHoverEnded();
+    bool onMessage(const char* fn, const Node& param);
     void SetDarwinChoiceHighlight(bool isSelected);
     Event1<SelectableGeneticBoxUI*> OnClicked, OnHoverStarted, OnHoverFinished;
     Image* DarwinChoiceHighlightImage() const { return _darwinChoiceHighlightImage; }

@@ -133,6 +133,7 @@ private:
 class InfoIconUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(InfoIconUI)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
     enum EHoverStatus { HoverStatus_Normal = 0, HoverStatus_Hovered = 1 };
     InfoIconUI() : _rectTransform(0), _tooltip(0), _tooltipPosition(0), _useImageWithBackground(false), _image(0), _isRented(false) {}
     void load(LoadContext& ctx, const Node& d);
@@ -167,6 +168,7 @@ private:
 class DisplayTooltipOnHover : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(DisplayTooltipOnHover)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
     DisplayTooltipOnHover() : _tooltip(0), _targetRect(0), _tooltipPosition(0), _parent(0), _isRented(false) {}
     void load(LoadContext& ctx, const Node& d);
     void awake();
@@ -189,6 +191,7 @@ private:
 class ReactToHoverUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(ReactToHoverUI)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
     void load(LoadContext& ctx, const Node& d);
     void OnPointerEnter();
     void OnPointerExit();

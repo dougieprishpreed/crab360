@@ -1,0 +1,15 @@
+# First launch language selection (crab360 <GameData> --headless --script tests/scripts/language_first_launch.txt)
+# a save that never set a language opens on the language screen (English highlighted, as the system's best guess);
+# moving down to German previews the screen in German, A picks it (Continue shows), holding X goes on to the menu in German.
+1 firstlaunch
+60 shot language_01_screen.png
+65 log
+70 tap DOWN
+110 shot language_02_preview.png
+120 tap A
+160 shot language_03_picked.png
+170 pad X
+260 pad
+420 shot language_04_title.png
+425 log
+430 quit

@@ -95,7 +95,7 @@ void AffinityInfoUI::GreyOutAffinity(bool isSupported) {
 // ======================================================================= AffinityStarDrawer
 void AffinityStarDrawer::load(LoadContext& ctx, const Node& d) {
     static const Key kActual("_actualStatsLineRenderer"), kMin("_minStatsLineRenderer"), kMax("_maxStatsLineRenderer"),
-        kDist("_distanceFromCenterToDrawStatPoints"), kPoints("_starPoints"), kGrey("_greyscaleMaterialController");
+        kDist("_distanceFromCenterToDrawStatPoints"), kPoints("_starPoints"), kGrey("_greyscaleMaterialController"), kTooltip("_tooltip");
     _actualStatsLineRenderer = ctx.get<UILineRenderer>(d[kActual]);
     _minStatsLineRenderer = ctx.get<UILineRenderer>(d[kMin]);
     _maxStatsLineRenderer = ctx.get<UILineRenderer>(d[kMax]);
@@ -103,9 +103,10 @@ void AffinityStarDrawer::load(LoadContext& ctx, const Node& d) {
     Node points = d[kPoints];
     for (u32 i = 0; i < points.size(); ++i) _starPoints.push_back(ctx.get<AffinityInfoUI>(points.at(i)));
     _greyscaleMaterialController = ctx.get<GreyscaleMaterialController>(d[kGrey]);
+    _tooltip = ctx.get<GenericTooltip>(d[kTooltip]);
 }
 
-// the inner (min) and outer (max) stars, closed back on their first point.  C#-ok: the points' hover events (the mouse)
+// the inner (min) and outer (max) stars, closed back on their first point; each point's hover shows its affinity
 void AffinityStarDrawer::awake() {
     int n = (int)_starPoints.size();
     UILineRenderer* lines[3] = { _actualStatsLineRenderer, _minStatsLineRenderer, _maxStatsLineRenderer };
@@ -118,6 +119,40 @@ void AffinityStarDrawer::awake() {
     }
     if (n > 0 && _minStatsLineRenderer) _minStatsLineRenderer->Points[n] = _minStatsLineRenderer->Points[0];
     if (n > 0 && _maxStatsLineRenderer) _maxStatsLineRenderer->Points[n] = _maxStatsLineRenderer->Points[0];
+    for (int i = 0; i < n; ++i) {
+        if (!_starPoints[i]) continue;
+        _starPoints[i]->OnStartHover.add<AffinityStarDrawer, &AffinityStarDrawer::OnAffinityStatUiStartHover>(this);
+        _starPoints[i]->OnFinishedHover.add<AffinityStarDrawer, &AffinityStarDrawer::OnAffinityStatUiFinishHover>(this);
+    }
+    m_bound = true;
+}
+
+void AffinityStarDrawer::onDestroy() {
+    if (!m_bound) return;
+    m_bound = false;
+    for (u32 i = 0; i < _starPoints.size(); ++i) {
+        if (!_starPoints[i]) continue;
+        _starPoints[i]->OnStartHover.remove<AffinityStarDrawer, &AffinityStarDrawer::OnAffinityStatUiStartHover>(this);
+        _starPoints[i]->OnFinishedHover.remove<AffinityStarDrawer, &AffinityStarDrawer::OnAffinityStatUiFinishHover>(this);
+    }
+}
+
+void AffinityStarDrawer::OnAffinityStatUiStartHover(AffinityInfoUI* affinityInfoUI) {
+    HideTooltip();
+    if (!affinityInfoUI || affinityInfoUI->Affinity() == 0) return;
+    AffinityMappings* mappings = AffinityMappings::Instance();
+    TooltipManager* tm = TooltipManager::instance();
+    if (!mappings || !tm || !_tooltip) return;
+    int affinity = affinityInfoUI->Affinity();
+    tm->SetTooltipAtBestPosition(_tooltip, affinityInfoUI->getComponent<RectTransform>(), affinityInfoUI->TooltipPosition(),
+                                 affinityInfoUI->TooltipPadding());
+    _tooltip->Show(mappings->GetName(affinity), mappings->GetDescription(affinity));
+}
+
+void AffinityStarDrawer::OnAffinityStatUiFinishHover(AffinityInfoUI*) { HideTooltip(); }
+
+void AffinityStarDrawer::HideTooltip() {
+    if (_tooltip) _tooltip->Hide();
 }
 
 void AffinityStarDrawer::RefreshPoints(const AffinityPointsSnapshot* currentAffinityPoints) {

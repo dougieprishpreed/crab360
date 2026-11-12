@@ -26,6 +26,7 @@
 #include "../world/camera/cinemachine_impulse.h"
 #include "ui_script.h"
 #include "virtual_mouse.h"
+#include "../../engine/ui/ui_system.h"
 #include "genetics_ui.h"
 #include "../meta/tutorial.h"
 #include "../world/world_events.h"
@@ -103,6 +104,10 @@ bool ui_script_load(const char* path) {
         s_cmds.push_back(c);
     }
     fclose(f);
+    // a script starts past the first launch's language screen unless it has a "firstlaunch" line
+    bool firstLaunch = false;
+    for (u32 i = 0; i < s_cmds.size(); ++i) firstLaunch |= s_cmds[i].cmd == "firstlaunch";
+    if (!firstLaunch) GameFlowController::LanguageChosen = true;
     memset(&s_pad, 0, sizeof(s_pad));
     s_pad.connected = true;
     input().setTestPad(&s_pad);
@@ -348,6 +353,9 @@ bool ui_script_pre_frame(int frame) {
             Vec2 at((float)atof(c.args[0].c_str()), (float)atof(c.args[1].c_str()));
             if (VirtualMouseUI* vm = VirtualMouseUI::Instance()) vm->DebugMoveTo(at);
             CRAB_LOG("script[%d]: pointer %.0f %.0f (%s)\n", frame, at.x, at.y, VirtualMouseUI::Instance() ? "moved" : "no virtual mouse");
+        } else if (c.cmd == "uidebug" && c.args.size() == 1) {
+            // uidebug 0|1: the UI's debug log (selection, submits, the cursor's presses)
+            UISystem::get().debugLog = atoi(c.args[0].c_str()) != 0;
         } else if (c.cmd == "hover") {
             EventSystem& es = EventSystem::get();
             GameObject* h = es.hovered();
@@ -484,6 +492,8 @@ bool ui_script_pre_frame(int frame) {
             CRAB_LOG("script[%d]: newrun (tutorial %d, pressure %d, challenge %d of %d)%s\n", frame, tutorial ? 1 : 0, RuntimeDataManager::Run().Difficulty,
                      RuntimeDataManager::Run().Challenge, challenge, rdm ? "" : " - no RuntimeDataManager");
             GameFlowController::GotoPlayGameScene();
+        } else if (c.cmd == "firstlaunch") {
+            // (read at load: the boot shows the first launch's language screen)
         } else if (c.cmd == "log") {
             log_state(frame);
         } else if (c.cmd == "charm") {

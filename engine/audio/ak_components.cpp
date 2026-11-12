@@ -1,4 +1,5 @@
 #include "ak_components.h"
+#include <string.h>
 
 namespace crab {
 
@@ -121,6 +122,12 @@ void AkEvent::handleEvent(GameObject* in) {
         return;
     }
     m_playingId = m_event.post(target);
+}
+
+bool AkEvent::onMessage(const char* fn, const Node& param) {
+    if (strcmp(fn, "HandleEvent") != 0) return Component::onMessage(fn, param);
+    handleEvent(gameObject());
+    return true;
 }
 
 void AkEvent::stop(float fade) {

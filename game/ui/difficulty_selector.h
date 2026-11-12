@@ -23,13 +23,14 @@ class Animator;
 class CosmeticsPanelUI;
 
 // World.UI.MainMenuScreen.PressureBar
-class PressureBar : public Component {
+class PressureBar : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(PressureBar)
 public:
+    unsigned uiEvents() const { return UIH_HOVER | UIH_CLICK; }
     enum EPressureBarState { State_Included = 0, State_UnlockedButNotIncluded = 1, State_Locked = 2 };
     PressureBar()
         : _lockedImage(0), _unlockedButNotIncludedImage(0), _includedImage(0), _hoveredImage(0), _giftImage(0), Difficulty(0), State(State_Locked),
-          _associatedRewards(0), _isCurrentlyHovered(false), _isCurrentlySelected(false) {}
+          _associatedRewards(0), _isCurrentlyHovered(false), _isCurrentlySelected(false), m_nextGiftTooltip(-1) {}
     void load(LoadContext& ctx, const Node& d);
     void onDisable() { CleanupTooltips(); }
     void SetState(int difficulty, int state, bool hasBeatenDifficulty, const std::vector<ManagedRef>* associatedRewards);
@@ -37,22 +38,43 @@ public:
     int Difficulty;
     int State;
     Event1<PressureBar*> OnClicked;
-    // C#-ok: OnPointerEnter, OnPointerExit, OnPointerClick, BTN_GiftHoverStarted, ShowNextTooltip (the mouse's hover and
-    // click; the gift's tooltips)
+    // the cursor: the hover image and sound, a click picks the pressure; over the gift its rewards' tooltips, one below the
+    // other (each once the one above has its place)
+    void OnPointerEnter();
+    void OnPointerExit();
+    void OnPointerClick();
+    void uiPointerEnter() { OnPointerEnter(); }
+    void uiPointerExit() { OnPointerExit(); }
+    void uiPointerClick() { OnPointerClick(); }
+    void BTN_GiftHoverStarted();
+    void BTN_GiftHoverEnded() { CleanupTooltips(); }
+    bool onMessage(const char* fn, const Node& param);
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
 private:
+    void ShowNextTooltip(int index);
     void CleanupTooltips();
     Image *_lockedImage, *_unlockedButNotIncludedImage, *_includedImage, *_hoveredImage, *_giftImage;
     AkEventRef _onUnlockedHoverStartEvent, _onLockedHoverStartEvent, _onUnlockedClickEvent, _onLockedClickEvent;
     const std::vector<ManagedRef>* _associatedRewards;
     std::vector<GenericTooltip*> _giftTooltips;
     bool _isCurrentlyHovered, _isCurrentlySelected;
+    int m_nextGiftTooltip;      // C#: TriggerWhenFinalisedPositioning's ShowNextTooltip(index + 1)
 };
 
 // World.UI.DifficultySelectorScreen.InteractableAnimal (C#-ok: OnPointerClick, the mouse's click)
-class InteractableAnimal : public Component {
+// the difficulty screen's animals: clicked with the cursor, they play their Interact animation and sound
+class InteractableAnimal : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(InteractableAnimal)
 public:
-    void load(LoadContext&, const Node&) {}
+    unsigned uiEvents() const { return UIH_CLICK; }
+    InteractableAnimal() : _animator(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void OnPointerClick();
+    void uiPointerClick() { OnPointerClick(); }
+private:
+    Animator* _animator;
+    AkEventRef _onClickedSfx;
 };
 
 // World.UI.DifficultySelectorScreen.DifficultySelectorScreenUI
@@ -76,6 +98,9 @@ public:
     void BTN_MainMenuPressed();
     void BTN_StartHoverStarted();
     void BTN_StartHoverHoverEnded();
+    // the cosmetics button while the store still loads: what it is waiting for
+    void OnCosmeticButtonHoverStarted();
+    void OnCosmeticButtonHoverEnded();
     void BTN_ShowCosmeticsPanel();
     // IPanelShortcutsActions / DifficultySelectorActions (B, LB / RB; Y tutorial, X quick start, LT cosmetics)
     void OnClose();

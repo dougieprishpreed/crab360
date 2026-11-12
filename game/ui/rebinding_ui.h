@@ -12,6 +12,7 @@ class GenericTooltip;
 class RebindActionUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(RebindActionUI)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
     RebindActionUI();
     void load(LoadContext& ctx, const Node& d);
     void Init();

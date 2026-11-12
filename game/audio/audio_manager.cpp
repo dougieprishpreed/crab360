@@ -448,7 +448,12 @@ void AttackAudioDriver::onDisable() {
 void UISfx::load(LoadContext& ctx, const Node& d) {
     static const Key kEn("_onEnabledEvent"), kDis("_onDisabledEvent"), kHs("_onHoverStartEvent"), kHe("_onHoverStopEvent"),
         kClick("_onLmbClickEvent"), kClickDis("_onLmbClickDisabledEvent"), kReq("_requiresButtonToBeInteractable"),
-        kButton("_associatedButton");
+        kButton("_associatedButton"), kStartDrag("_onStartDragEvent"), kStopDrag("_onStopDragEvent"), kDrop("_onDropEvent"),
+        kDropTriggered("_onDropTriggered");
+    _onStartDragEvent.load(d[kStartDrag]);
+    _onStopDragEvent.load(d[kStopDrag]);
+    _onDropEvent.load(d[kDrop]);
+    ui_load_event(_onDropTriggered, d[kDropTriggered], ctx);
     _onEnabledEvent.load(d[kEn]);
     _onDisabledEvent.load(d[kDis]);
     _onHoverStartEvent.load(d[kHs]);
@@ -473,20 +478,42 @@ void UISfx::onDisable() {
     if (IsValidToPlay() && _onEnabledEvent.valid()) _onDisabledEvent.post(gameObject());
 }
 
-void UISfx::uiPointerEnter() {
-    if (IsValidToPlay()) _onHoverStartEvent.post(gameObject());
+// the hover sound; the associated button takes the pointer with it (its highlight)
+void UISfx::OnPointerEnter() {
+    if (IsValidToPlay() && _onHoverStartEvent.valid()) _onHoverStartEvent.post(gameObject());
     _isPointerInsideElement = true;
+    if (_associatedButton) _associatedButton->setPointerInside(true);
 }
 
-void UISfx::uiPointerExit() {
+void UISfx::OnPointerExit() {
     _isPointerInsideElement = false;
-    if (IsValidToPlay()) _onHoverStopEvent.post(gameObject());
+    if (IsValidToPlay() && _onHoverStopEvent.valid()) _onHoverStopEvent.post(gameObject());
+    if (_associatedButton) _associatedButton->setPointerInside(false);
 }
 
-void UISfx::uiPointerClick() {
+// the left button released over the element: its click sound (or the disabled one)
+void UISfx::OnPointerUp() {
     if (!_isPointerInsideElement) return;
-    if (IsValidToPlay()) _onLmbClickEvent.post(gameObject());
-    else _onLmbClickDisabledEvent.post(gameObject());
+    AkEventRef& e = IsValidToPlay() ? _onLmbClickEvent : _onLmbClickDisabledEvent;
+    if (e.valid()) e.post(gameObject());
+}
+
+// the d-pad's submit stands in for the release (the cursor's own release comes through OnPointerUp)
+void UISfx::uiSubmit() {
+    if (!EventSystem::get().pointerMode()) OnPointerUp();
+}
+
+void UISfx::OnBeginDrag() {
+    if (IsValidToPlay() && _onStartDragEvent.valid()) _onStartDragEvent.post(gameObject());
+}
+
+void UISfx::OnEndDrag() {
+    if (IsValidToPlay() && _onStopDragEvent.valid()) _onStopDragEvent.post(gameObject());
+}
+
+void UISfx::OnDrop() {
+    if (IsValidToPlay() && _onDropEvent.valid()) _onDropEvent.post(gameObject());
+    _onDropTriggered.invoke();
 }
 
 } // namespace crab

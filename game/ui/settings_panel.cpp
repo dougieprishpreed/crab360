@@ -218,6 +218,7 @@ bool SettingsPanel::onMessage(const char* fn, const Node& param) {
     else if (!strcmp(fn, "BTN_SetNightBrightness")) BTN_SetNightBrightness();
     else if (!strcmp(fn, "BTN_PrivacyPolicyClicked")) BTN_PrivacyPolicyClicked();
     else if (!strcmp(fn, "BTN_RebindInputClicked")) BTN_RebindInputClicked();
+    else if (!strcmp(fn, "CloseAllDropdowns")) CloseAllDropdowns();      // the background's ReactToClickUI
     else return false;
     return true;
 }
@@ -336,6 +337,10 @@ void SettingsPanel::BTN_PrivacyPolicyClicked() {}
 
 void SettingsPanel::BTN_RebindInputClicked() {
     if (_rebindPanelUI) _rebindPanelUI->gameObject()->setActive(true);
+}
+
+void ASettingsDropdown::OnPointerDown() {
+    if (_settingsPanel) _settingsPanel->CloseAllDropdowns();
 }
 
 void SettingsPanel::CloseAllDropdowns() {

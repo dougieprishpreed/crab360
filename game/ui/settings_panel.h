@@ -88,14 +88,18 @@ private:
 class ASettingsDropdown : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(ASettingsDropdown)
 public:
+    unsigned uiEvents() const { return UIH_HOVER | UIH_DOWN; }
     ASettingsDropdown() : _dropdown(0), _settingsPanel(0) {}
     void load(LoadContext& ctx, const Node& d);
     void awake();
     void HideDropdown();
     virtual void OnPointerEnter() {}
     virtual void OnPointerExit() {}
+    // the cursor's press on a dropdown closes the panel's open lists first
+    void OnPointerDown();
     void uiPointerEnter() { OnPointerEnter(); }
     void uiPointerExit() { OnPointerExit(); }
+    void uiPointerDown() { OnPointerDown(); }
     TMP_Dropdown* Dropdown() const { return _dropdown; }
 protected:
     void ShowTooltip(GenericTooltip* tooltip, const LocalizedStringRef* title, const LocalizedStringRef* description, RectTransform* rect,

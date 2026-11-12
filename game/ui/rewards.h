@@ -55,6 +55,7 @@ struct UnlockableReward {
 class RewardIconUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(RewardIconUI)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
     RewardIconUI() : _frame(0), _icon(0), _mysteryIcon(0), _animator(0), _tooltip(0), _rectTransform(0) {}
     void load(LoadContext& ctx, const Node& d);
     void awake();
@@ -67,6 +68,7 @@ public:
     const ManagedRef& RewardInfo() const { return m_rewardInfo; }
     // the pointer over it: the reward's tooltip (a mystery while the mystery icon shows) above it
     void uiPointerEnter();
+    void uiPointerExit();
 private:
     Image* _frame;
     std::map<int, ObjRef> _rewardCategoryToFrameMapping;

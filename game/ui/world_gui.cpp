@@ -382,6 +382,11 @@ void WorldGuiManager::update() {
 
 // ------------------------------------------------------------------ PauseScreenUI
 void PauseScreenUI::load(LoadContext& ctx, const Node& d) {
+    {
+        static const Key kParent("_parent"), kTitleOne("_titleOneTransform");
+        _parent = ctx.get<Transform>(d[kParent]);
+        _titleOneTransform = ctx.get<RectTransform>(d[kTitleOne]);
+    }
     static const Key kCanvas("_canvas"), kCG("_contentCanvasGroup"), kSet("_settingsPanel"), kReport("_reportFeedbackButton"), kCodex("_codexButton"),
         kQuit("_quitRunButton"), kEndless("_endEndlessButton"), kQQ("_quitClickQuestionLocKey"), kQC("_quitConfirmAnswerLocKey"),
         kQR("_quitRefuseAnswerLocKey"), kRQ("_restartClickQuestionLocKey"), kRS("_restartSaveScumClickQuestionLocKey"), kRC("_restartConfirmAnswerLocKey"),
@@ -465,7 +470,47 @@ void PauseScreenUI::update() {
     if (PanelShortcuts::ClosePressedFor(this)) OnClose();
 }
 
+void PauseScreenUI::CameraHoverStarted() {
+    if (_contentCanvasGroup) _contentCanvasGroup->alpha = 0.0f;
+}
+
+void PauseScreenUI::CameraHoverEnded() {
+    if (_contentCanvasGroup) _contentCanvasGroup->alpha = 1.0f;
+}
+
+void PauseScreenUI::ChallengeHoverStarted() {
+    if (!RuntimeDataManager::Run().IsChallenge()) return;
+    TooltipManager* tm = TooltipManager::instance();
+    if (!tm) return;
+    if (!_tooltip) _tooltip = tm->RentGenericTooltip(_parent ? _parent : transform());
+    ChallengeRuntimeManager* crm = ChallengeRuntimeManager::instance();
+    ChallengeUnlockableInfoEntry* data = crm ? crm->GetData(RuntimeDataManager::Run().Challenge) : 0;
+    if (!data || !_tooltip) return;
+    _tooltip->Show(std::string(), &data->_descriptionLocKey);
+    tm->SetTooltipAtBestPosition(_tooltip, _titleOneTransform, TooltipPosition_Above, Vec2(0, 0));
+}
+
+void PauseScreenUI::ChallengeHoverEnded() {
+    if (_tooltip) _tooltip->Hide();
+}
+
 bool PauseScreenUI::onMessage(const char* fn, const Node& param) {
+    if (!strcmp(fn, "CameraHoverStarted")) {
+        CameraHoverStarted();
+        return true;
+    }
+    if (!strcmp(fn, "CameraHoverEnded")) {
+        CameraHoverEnded();
+        return true;
+    }
+    if (!strcmp(fn, "ChallengeHoverStarted")) {
+        ChallengeHoverStarted();
+        return true;
+    }
+    if (!strcmp(fn, "ChallengeHoverEnded")) {
+        ChallengeHoverEnded();
+        return true;
+    }
     if (!strcmp(fn, "BTN_RequestRestart")) BTN_RequestRestart();
     else if (!strcmp(fn, "BTN_SaveAndQuitToMainMenu")) BTN_SaveAndQuitToMainMenu();
     else if (!strcmp(fn, "BTN_ShowCharacterScreen")) BTN_ShowCharacterScreen();

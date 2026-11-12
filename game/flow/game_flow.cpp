@@ -9,7 +9,7 @@ int GameFlowController::s_pending = -1;
 int GameFlowController::s_loadingFrames = 0;
 int GameFlowController::MainMenuStateOverrideRequest = 0;
 bool GameFlowController::QuitRequested = false;
-bool GameFlowController::LanguageChosen = true;
+bool GameFlowController::LanguageChosen = false;
 Event0 GameFlowController::OnSceneChangeStarted;
 Event0 GameFlowController::OnSceneChangeFinished;
 
@@ -26,6 +26,7 @@ void GameFlowController::Boot() {
     SaveManager& save = SaveManager::Instance();
     save.LoadCurrentSaveDataFile();
     save.ApplySettings();
+    if (!save.Settings.Language.empty()) LanguageChosen = true;
     // PC-only services/overlays have no console equivalent
     static const char* pcOnly[] = { "Quantum Console (SRP)", "TwitchPanel", "GifCreator", "GifRecorder", "BugReporting",
                                     "UGSAnalytics", "RemoteConfig", "CrashNotifier", "ResolutionMonitor" };
@@ -47,6 +48,7 @@ void GameFlowController::GotoStartupScreenScene() {
     ProgressWithStartupFlow(true);
 }
 
+// the first launch's language screen, then the main menu (C#-ok: the PC's login screen, DRM and cheating checks)
 void GameFlowController::ProgressWithStartupFlow(bool allowSkippingLoginScreen) {
     (void)allowSkippingLoginScreen;
     if (!LanguageChosen) GotoScene(SCENE_LANGUAGE);

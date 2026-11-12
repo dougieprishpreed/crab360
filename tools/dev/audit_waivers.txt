@@ -28,13 +28,9 @@ MoreMountains.Tools.MMFPSCounter               FPS counter overlay
 *.DisableAnimatorLogs                          editor logging switch
 *.AutoDestroyWhenEmptyDelay                    only used with AutoDestroyWhenEmpty, which no game data sets
 
-# --- PC-only input and Twitch: the console has only the gamepad (its selection sends OnSelect, never pointer events) and
-# no Twitch connection.  The game hides the Twitch labels itself (HidePollChosenState, CleanupPoll): those stay ported.
-World.UI.ReactToHoverUI                        mouse hover reactions only (its pointer handlers)
-World.UI.ReactToClickUI                        mouse click reactions only
-World.UI.DisplayTooltipOnHover                 a tooltip on mouse hover (shown only from its pointer handlers)
-World.UI.ScrollArrowUI                         scroll arrows held with the mouse
-World.UI.EvolutionPicker.HoverFadeInOutUI      mouse hover fade (AdjustOpacity only runs from its pointer handlers)
+# --- PC-only input and Twitch: the keyboard shortcuts, the mouse's right button and wheel, and Twitch (the console
+# has no Twitch connection).  The game hides the Twitch labels itself (HidePollChosenState, CleanupPoll): those stay ported.
+World.UI.CustomScrollRect                      the mouse wheel's switch over the engine's ScrollRect (its scroll is the wheel's)
 *.OnSelect1stChoice                            keyboard number shortcut (ChoiceSelectionPanel: Keyboard&Mouse only)
 *.OnSelect2ndChoice                            keyboard number shortcut
 *.OnSelect3rdChoice                            keyboard number shortcut

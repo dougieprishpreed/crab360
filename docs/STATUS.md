@@ -11,9 +11,9 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 
 | Area | Share | Notes |
 |---|---|---|
-| gameplay | 76% | 8,775 reachable methods, 5,760 ported, 391 waived; most of the rest is engine work the port does its own way (nav mesh building, localization, events, priority updates) |
+| gameplay | 76% | 8,775 reachable methods, 5,769 ported, 388 waived; most of the rest is engine work the port does its own way (nav mesh building, localization, events, priority updates) |
 | engine | 28% | Low share by design: the port replaces Unity, BehaviorDesigner and Feel internals (waivers in `tools/dev/audit_waivers.txt`) |
-| ui | 73% | all screens and the gamepad cursor; what's left is the PC login and the cursor handlers listed under Known gaps |
+| ui | 80% | all screens, the first launch's language choice and the gamepad cursor with every hover, click, drag and drop handler; what's left is the PC login, Twitch and the mouse wheel / right button |
 | audio | 59% | the rest is AudioManager code the port inlines and methods nothing in the game calls |
 | meta | 79% | saves, codex, genetics, challenges, pressures, achievements, cosmetics, tutorial; Steam sinks and Lycanthrope (not in the game's genetics) left out |
 
@@ -21,8 +21,8 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 | Area | State |
 |---|---|
 | Converter (`tools/crabconv`) | objects (COB), textures, sprites, animation clips/controllers, localization (14 locales), Wwise audio → Ogg + event table, BehaviorDesigner trees |
-| Engine | COB data, asset DB, scene graph/prefabs/lifecycle, Ref<T>, 2D renderer + Unity sort order on one Vulkan renderer (Windows and console), URP-style full-screen passes and camera render targets, physics2d, particles, Animator, tilemaps + RuleTiles, uGUI (raycasts and pointer events for the gamepad cursor) + TextMeshPro + localization, audio mixer + interactive music, nav grid + NavMeshAgent |
-| Game flow | boot → title → main menu → pressure / genetics / challenge selection → run (tutorial run too) → evolution picker → pause → death/results → progress screen → main menu / retry / endless |
+| Engine | COB data, asset DB, scene graph/prefabs/lifecycle, Ref<T>, 2D renderer + Unity sort order on one Vulkan renderer (Windows and console), URP-style full-screen passes and camera render targets, physics2d, particles, Animator, tilemaps + RuleTiles, uGUI (raycasts, Unity's pointer events per handler interface: hover, press, click, drag and drop, EventTrigger) + TextMeshPro + localization, audio mixer + interactive music, nav grid + NavMeshAgent |
+| Game flow | boot → (first launch: language choice) → title → main menu → pressure / genetics / challenge selection → run (tutorial run too) → evolution picker → pause → death/results → progress screen → main menu / retry / endless |
 | Meta | the game's save data (core, codex, settings, rebinding), run IDs and save scumming, genetics, challenges, pressures, achievements and their unlocks, cosmetics, the codex (bestiary, evolutions, creations, my stats), settings panel, gamepad rebinding, credits, endless mode with its extinction levels; the main menu's Roadmap and Discord (QQ) buttons unlock the Thank You achievement and its Pacifist genetic (the console opens no pages) |
 | Music | gameplay intensity per boss fight, the countdown-to-boss music whose user cues start the countdown and the boss, boss fight music by boss group, picker music and its reveal cues, endless music |
 | Sound | the listener follows the player; terrain ambience mixed by the terrain around the player; the player's terrain switch and audio states, movement loop, speed RTPC; evolution level RTPCs; the day/night RTPC; the Deafening mushroom's muffled mix |
@@ -32,21 +32,15 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 | Evolutions | all attack evolutions, all 7 ultimates, the passives' own behaviour (Cheek Pouch, Detachable Tail, Fungoid included) |
 | Enemies | BehaviorDesigner runtime + AI tasks, EnemyDirector spawning, melee/ranged/charge/deployable attacks, projectiles and splines, bosses (Aquaconda arenas terraformed and its tail slams turning land to water, Krabken tentacles), burrow hunters, pooling, eating, facing and walking state, the crabbybara's moods, spiderfrog camouflage, Crabby Bramble walls |
 | Pickers | evolution picker (it pauses the game) with the game's card descriptions, keyword tooltips, affinity stats and carcinisation preview, each card's bans and unlocks; POI picker with keyword tooltips; specialisation picker with its tooltips; floating damage text |
+| Gamepad cursor | VirtualMouseUI: off the combat screen the left stick moves the game's cursor (the d-pad still moves the selection), A clicks under it, the right stick scrolls lists. Every hover tooltip and reaction (character screen, picker affinities and mini cards, pressure bars and their gifts, codex progress bars, info icons, rewards, end screen, pause screen camera and challenge, Stubborn seals), the picker's loadout (a HUD slot clicked then an evolution clicked into it, or an evolution dragged onto a HUD slot), scroll arrows, the difficulty screen's animals, the creature preview facing the cursor and attacking when clicked, the UI's hover / click / drag / drop sounds |
 | HUD / screens | HudUIManager (progress bar boss indicators, boss bars, mutagen counter, thermometer), HUD ability slots with Xbox prompts, charm counter, temporary modifiers, WorldGuiManager as the game's IGuiManager, pause screen with the game's confirm popups, character screen (stats, affinity star, evolutions, carcinisation meter, the creature), end results screen with the run's statistics (TrackRunData), contextual death tips and the predator / prey portraits, POI and mushroom trackers, the temporary resistance mark, TooltipManager |
 | Saves | `crab360.sav`: the game's SaveManager data (little-endian + CRC-32), see `game/save/save_manager.h`; written through a temporary file, which loading falls back to if a write was cut off |
 
-## Known gaps, in porting order
-1. **Gamepad cursor, remaining handlers:** the game's stick cursor (VirtualMouseUI) is ported: off the combat screen
-   the left stick moves it, the d-pad still moves the selection, A clicks under the cursor. Its hover and click reach
-   every element the selection reaches, plus the character screen (stats, evolutions, affinities, genetics,
-   carcinisation), info icons, rewards, the end screen's portraits and tip icon and the Stubborn seal. Still to port:
-   the evolution picker's affinity stats / titles, its slot drag and the HUD slots' hover and drop, the pressure
-   bars, the progress bars, the settings dropdowns' hover, the scroll arrows, the difficulty screen's animals, and the
-   UI hover sounds (UISfx).
-2. **Left out on purpose:** PC-only screens (login, Steam GIF capture), the two studio logo videos before the title
-   (Odd Dreams Digital, Secret Mode: no video decoding on the console for now), the menu's
-   keyboard-only barrel roll code (R O L L Enter; the Konami code works on the pad), Steam and Twitch,
-   the teaser trailer, and code nothing in the game calls (the enemy priority mix, the ambience samplers).
+## Left out on purpose
+PC-only screens (login, Steam GIF capture), the two studio logo videos before the title (Odd Dreams Digital, Secret
+Mode: no video decoding on the console for now), the menu's keyboard-only barrel roll code (R O L L Enter; the Konami
+code works on the pad), the mouse's wheel and right button, Steam and Twitch, the teaser trailer, and code nothing in
+the game calls (the enemy priority mix, the ambience samplers).
 
 Shaders the game compiled (biome weather, night, mirage fade) are rebuilt from their Vulkan programs: Unity keeps
 them as SMOL-V, `out/tools` has the decoder and SPIRV-Cross (built from their GitHub sources). The Xenos can't run

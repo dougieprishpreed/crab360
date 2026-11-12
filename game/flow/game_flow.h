@@ -32,7 +32,8 @@ public:
     static Event0 OnSceneChangeStarted;
     static Event0 OnSceneChangeFinished;
     static bool QuitRequested;
-    // Has the player chosen a language before (first-launch language selection screen)
+    // C#: Localization.HasSetLocale: a language was set before (the save's); else the first launch's language screen.
+    // Test scripts set it before boot unless they ask for the first launch (ui_script.cpp)
     static bool LanguageChosen;
 private:
     static void GotoScene(int scene);

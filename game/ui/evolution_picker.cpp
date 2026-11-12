@@ -13,6 +13,10 @@
 #include "../world/evolutions/evolution_choice_helper.h"
 #include "../world/evolutions/ability_descriptions.h"
 #include "character_screen.h"
+#include "hud_abilities.h"
+#include "affinity_stats.h"
+#include "../meta/evolution_runtime.h"
+#include "../meta/achievements.h"
 #include "../world/combat/combat.h"
 #include "../world/combat/dashes.h"
 #include "../world/characters/enemies/enemies.h"
@@ -133,8 +137,47 @@ void LevelDotUI::SetUnlocked(bool isUnlocked, bool isSpecializationLevel, bool i
 }
 
 // ======================================================================= SpecializationInfoRowForEvolutionCardUI
+void SpecializationInfoRowForEvolutionCardUI::BTN_NameHovered() {
+    SpecializationAbilitiesData* sd = SpecializationAbilitiesData::Instance();
+    const SpecializationAbilityIdInformationEntry* e = sd ? sd->TryGetSpecializationDataEntry(m_specializationAbilityId) : 0;
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    EvolutionHandler* handler = p ? p->evolutionHandler() : 0;
+    AEvolutionAbility* ability = handler ? handler->TryGetEvolutionAbility(m_evolutionAbilityId) : 0;
+    if (!e || !ability || !_tooltip) return;
+    static const Key kTitle("_titleLocKey"), kDesc("_descriptionLocKey");
+    LocalizedStringRef title, description;
+    title.load(e->raw[kTitle]);
+    description.load(e->raw[kDesc]);
+    std::string text = AbilityDescriptions::BuildFullDescription(description, handler, ability->EvolutionAbilityData(), ability->EvolutionAbilityDataClass(),
+                                                                 m_evolutionAbilityId, m_rarity, 0, true, 0);
+    _tooltip->Show(&title, text);
+}
+
+void SpecializationInfoRowForEvolutionCardUI::BTN_LockOrUnlockHovered() {
+    SpecializationAbilitiesData* sd = SpecializationAbilitiesData::Instance();
+    const SpecializationAbilityIdInformationEntry* e = sd ? sd->TryGetSpecializationDataEntry(m_specializationAbilityId) : 0;
+    PlayerCharacter* p = PlayerCharacter::Instance();
+    if (!e || !p || !_tooltip) return;
+    bool passes = e->DoesPassConstraints(p->evolutionHandler());
+    static const Key kUnlockDesc("_unlockDescriptionLocKey");
+    LocalizedStringRef unlockDescription;
+    unlockDescription.load(e->raw[kUnlockDesc]);
+    _tooltip->Show(passes ? &_requirementsUnlockedTitleLocKey : &_requirementsLockedTitleLocKey, &unlockDescription);
+}
+
+bool SpecializationInfoRowForEvolutionCardUI::onMessage(const char* fn, const Node& param) {
+    if (!strcmp(fn, "BTN_NameHovered")) BTN_NameHovered();
+    else if (!strcmp(fn, "BTN_LockOrUnlockHovered")) BTN_LockOrUnlockHovered();
+    else return Component::onMessage(fn, param);
+    return true;
+}
+
 void SpecializationInfoRowForEvolutionCardUI::load(LoadContext& ctx, const Node& d) {
-    static const Key kName("_nameLocalizer"), kU("_unlockedImage"), kL("_lockedImage");
+    static const Key kName("_nameLocalizer"), kU("_unlockedImage"), kL("_lockedImage"), kTip("_tooltip"), kLocked("_requirementsLockedTitleLocKey"),
+        kUnlocked("_requirementsUnlockedTitleLocKey");
+    _tooltip = ctx.get<GenericTooltip>(d[kTip]);
+    _requirementsLockedTitleLocKey.load(d[kLocked]);
+    _requirementsUnlockedTitleLocKey.load(d[kUnlocked]);
     _nameLocalizer = ctx.get<LocalizeStringEvent>(d[kName]);
     _unlockedImage = ctx.get<Image>(d[kU]);
     _lockedImage = ctx.get<Image>(d[kL]);
@@ -142,7 +185,7 @@ void SpecializationInfoRowForEvolutionCardUI::load(LoadContext& ctx, const Node&
 
 // the specialisation's name, and whether its requirements are met (a specialisation without requirements shows neither)
 void SpecializationInfoRowForEvolutionCardUI::Initialize(int evolutionAbilityId, int rarity, int specializationAbilityId) {
-    // C#-ok: _tooltip, HasConstraints (the tooltip is a PC hover; constraintData->HasConstraints)
+    // C#-ok: HasConstraints (constraintData->HasConstraints)
     m_evolutionAbilityId = evolutionAbilityId;
     m_rarity = rarity;
     m_specializationAbilityId = specializationAbilityId;
@@ -327,9 +370,19 @@ void EvolutionChoiceCardUI::onDisable() {
     HideLevelDots();
 }
 
+// C#: the _miniCardEventBinder's bindings (a pooled mini card is bound while this card holds it)
+void EvolutionChoiceCardUI::BindMiniCard(AbilityMiniCardUI* card, bool bind) {
+    card->OnHoverStartedEvent.remove<EvolutionChoiceCardUI, &EvolutionChoiceCardUI::OnAbilityMiniCardHoverStarted>(this);
+    card->OnHoverEndedEvent.remove<EvolutionChoiceCardUI, &EvolutionChoiceCardUI::OnAbilityMiniCardHoverEnded>(this);
+    if (!bind) return;
+    card->OnHoverStartedEvent.add<EvolutionChoiceCardUI, &EvolutionChoiceCardUI::OnAbilityMiniCardHoverStarted>(this);
+    card->OnHoverEndedEvent.add<EvolutionChoiceCardUI, &EvolutionChoiceCardUI::OnAbilityMiniCardHoverEnded>(this);
+}
+
 void EvolutionChoiceCardUI::DoCleanupAbilityList(std::vector<AbilityMiniCardUI*>& listToUpdate) {
     for (u32 i = 0; i < listToUpdate.size(); ++i)
         if (listToUpdate[i]) {
+            BindMiniCard(listToUpdate[i], false);
             return_to_spawning_pool(listToUpdate[i]);
             listToUpdate[i] = 0;
         }
@@ -359,6 +412,7 @@ void EvolutionChoiceCardUI::UpdateBanOrUnlockList(std::vector<AbilityMiniCardUI*
         AbilityMiniCardUI* card = listToUpdate[i];
         if (i >= count) {
             if (card) {
+                BindMiniCard(card, false);
                 return_to_spawning_pool(card);
                 listToUpdate[i] = 0;
             }
@@ -371,6 +425,7 @@ void EvolutionChoiceCardUI::UpdateBanOrUnlockList(std::vector<AbilityMiniCardUI*
         }
         card->SetAbility((*affectedEvolutions)[i], 0, isBan, false, false);
         card->GreyOutAbility(m_grayOut);
+        BindMiniCard(card, true);
     }
 }
 
@@ -1019,12 +1074,51 @@ AUnlockedSlot::AUnlockedSlot()
     : m_evolutionAbilityId(0), m_specializationAbilityId(0), _evolutionIcon(0), _placeholderArtText(0), _frameImage(0), _backgroundImage(0) {}
 
 void AUnlockedSlot::load(LoadContext& ctx, const Node& d) {
-    static const Key kIcon("_evolutionIcon"), kPh("_placeholderArtText"), kInv("_invalidIcon"), kFrame("_frameImage"), kBg("_backgroundImage");
+    static const Key kIcon("_evolutionIcon"), kPh("_placeholderArtText"), kInv("_invalidIcon"), kFrame("_frameImage"), kBg("_backgroundImage"),
+        kFrameMap("_framePointerStateSpriteMappings"), kBgMap("_backgroundpointerStateSpriteMappings"), kK("m_keys"), kV("m_values");
     _evolutionIcon = ctx.get<Image>(d[kIcon]);
     _placeholderArtText = ctx.get<TextMeshProUGUI>(d[kPh]);
     _invalidIcon = d[kInv].asRef();
     _frameImage = ctx.get<Image>(d[kFrame]);
     _backgroundImage = ctx.get<Image>(d[kBg]);
+    Node fk = d[kFrameMap][kK], fv = d[kFrameMap][kV], bk = d[kBgMap][kK], bv = d[kBgMap][kV];
+    for (u32 i = 0; i < fk.size() && i < fv.size(); ++i) _framePointerStateSpriteMappings[fk.i32(i)] = fv.at(i).asRef();
+    for (u32 i = 0; i < bk.size() && i < bv.size(); ++i) _backgroundpointerStateSpriteMappings[bk.i32(i)] = bv.at(i).asRef();
+}
+
+void AUnlockedSlot::ChangeFrameSprite(int pointerState) {
+    std::map<int, ObjRef>::const_iterator f = _framePointerStateSpriteMappings.find(pointerState);
+    if (f != _framePointerStateSpriteMappings.end() && _frameImage) _frameImage->setSprite(load_sprite(f->second));
+    std::map<int, ObjRef>::const_iterator b = _backgroundpointerStateSpriteMappings.find(pointerState);
+    if (b != _backgroundpointerStateSpriteMappings.end() && _backgroundImage) _backgroundImage->setSprite(load_sprite(b->second));
+}
+
+// the pointer's left button (the virtual mouse's A); eventData: EventSystem::pointerPosition
+void AUnlockedSlot::OnBeginDrag() {
+    ChangeFrameSprite(PointerState_Dragging);
+    WorldEvents::OnBeginDragUnlockedSlotEvent.invoke(this);
+}
+
+void AUnlockedSlot::OnDrag() { WorldEvents::OnDragUnlockedSlotEvent.invoke(this); }
+
+void AUnlockedSlot::OnEndDrag() {
+    ChangeFrameSprite(PointerState_Default);
+    WorldEvents::OnEndDragUnlockedSlotEvent.invoke(this);
+}
+
+void AUnlockedSlot::OnPointerClick() {
+    ChangeFrameSprite(PointerState_Hover);
+    WorldEvents::OnClickedUnlockedSlotEvent.invoke(this);
+}
+
+void AUnlockedSlot::OnPointerEnter() {
+    ChangeFrameSprite(PointerState_Hover);
+    OnStartHover.invoke(this);
+}
+
+void AUnlockedSlot::OnPointerExit() {
+    ChangeFrameSprite(PointerState_Default);
+    OnFinishedHover.invoke(this);
 }
 
 void AUnlockedSlot::SetEvolution(int evolutionAbilityId, int specializationAbilityId) {
@@ -1054,6 +1148,68 @@ void AUnlockedSlot::SetAsInvalidEvolution() {
 }
 
 void AUnlockedSlot::SetShow(bool show) { gameObject()->setActive(show); }
+
+// ======================================================================= DraggableGhostSlot
+CRAB_DEFINE_COMPONENT(DraggableGhostSlot, Component)
+CRAB_REGISTER_SCRIPT(DraggableGhostSlot, "World.UI.EvolutionPicker.DraggableGhostSlot")
+
+void DraggableGhostSlot::load(LoadContext& ctx, const Node& d) {
+    static const Key kCanvas("_canvas"), kIcon("_evolutionIcon"), kFill("_fillIcon"), kFrame("_frameIcon"), kAF("_attackFillSprite"),
+        kAFr("_attackFrameSprite"), kUF("_ultimateFillSprite"), kUFr("_ultimateFrameSprite"), kDF("_dashFillSprite"), kDFr("_dashFrameSprite"),
+        kInv("_invalidSprite");
+    _canvas = ctx.get<Canvas>(d[kCanvas]);
+    _evolutionIcon = ctx.get<Image>(d[kIcon]);
+    _fillIcon = ctx.get<Image>(d[kFill]);
+    _frameIcon = ctx.get<Image>(d[kFrame]);
+    _attackFillSprite = d[kAF].asRef();
+    _attackFrameSprite = d[kAFr].asRef();
+    _ultimateFillSprite = d[kUF].asRef();
+    _ultimateFrameSprite = d[kUFr].asRef();
+    _dashFillSprite = d[kDF].asRef();
+    _dashFrameSprite = d[kDFr].asRef();
+    _invalidSprite = d[kInv].asRef();
+}
+
+void DraggableGhostSlot::awake() {
+    RectTransform_ = getComponent<RectTransform>();
+    if (_canvas) {
+        _canvas->overrideSorting = true;
+        _canvas->sortingOrder = 500;
+    }
+}
+
+// C#-ok: GetType, Format (the exceptions' messages: an id of no kind or without data logs instead)
+void DraggableGhostSlot::Show(int evolutionAbilityId) {
+    EvolutionAbilityId = evolutionAbilityId;
+    const ObjRef* frame;
+    if (EEvolutionAbilityIdExt::IsUltimateAttack(evolutionAbilityId)) {
+        if (_fillIcon) _fillIcon->setSprite(load_sprite(_ultimateFillSprite));
+        frame = &_ultimateFrameSprite;
+    } else if (EEvolutionAbilityIdExt::IsAttack(evolutionAbilityId)) {
+        if (_fillIcon) _fillIcon->setSprite(load_sprite(_attackFillSprite));
+        frame = &_attackFrameSprite;
+    } else {
+        if (!EEvolutionAbilityIdExt::IsDash(evolutionAbilityId))
+            CRAB_LOG("[DraggableGhostSlot] Unable to create draggable for EEvolutionAbilityId %d\n", evolutionAbilityId);
+        if (_fillIcon) _fillIcon->setSprite(load_sprite(_dashFillSprite));
+        frame = &_dashFrameSprite;
+    }
+    if (_frameIcon) _frameIcon->setSprite(load_sprite(*frame));
+    if (EvolutionAbilityId == 0) {
+        if (_evolutionIcon) _evolutionIcon->setSprite(load_sprite(_invalidSprite));
+    } else {
+        EvolutionAbilitiesData* ed = EvolutionAbilitiesData::Instance();
+        const EvolutionAbilityIdInformationEntry* info = ed ? ed->TryGetEvolutionDataEntry(evolutionAbilityId) : 0;
+        if (!info) CRAB_LOG("[DraggableGhostSlot] EEvolutionAbilityId %d not yet supported\n", evolutionAbilityId);
+        else if (_evolutionIcon) _evolutionIcon->setSprite(load_sprite(info->icon));
+    }
+    gameObject()->setActive(true);
+}
+
+void DraggableGhostSlot::Hide() {
+    EvolutionAbilityId = 0;
+    gameObject()->setActive(false);
+}
 
 // ======================================================================= VisualConnector
 CRAB_DEFINE_COMPONENT(VisualConnector, Component)
@@ -1098,9 +1254,15 @@ EvolutionPickerUI::EvolutionPickerUI()
       _quickLevelUpsEnabledVisual(0), _numQuickLevelsUpsNeededInARunToShow(0), _currentNumLevelsUpsInCurrentRun(0), _maxTimeBetweenLevelUpsToCount(0),
       _timeLastActivatedLevelUp(-1e9f), _isQuickLevelUpsEnabled(false), _popupButtonsRoot(0), _evolutionsPopup(0), _secondaryStatsPopup(0),
       m_specializationEventsBound(false), m_mutagenEventBound(false), m_rerollHeld(0), m_upgradeHeld(0), m_rerollDone(false), m_upgradeDone(false),
-      m_screenActive(false) {}
+      m_screenActive(false), _draggableGhostSlot(0), _mainCanvasDraggingRect(0), m_loadoutEventsBound(false) {}
 
 void EvolutionPickerUI::load(LoadContext& ctx, const Node& d) {
+    {
+        static const Key kGhost("_draggableGhostSlot"), kDragRect("_mainCanvasDraggingRect"), kAffs("_affinityStatUis");
+        _draggableGhostSlot = ctx.get<DraggableGhostSlot>(d[kGhost]);
+        _mainCanvasDraggingRect = ctx.get<RectTransform>(d[kDragRect]);
+        load_component_list(ctx, d[kAffs], _affinityStatUis);
+    }
     {
         static const Key kCountdown("_twitchPollCountdownUI"), kReroll("_rerollPollResultUI"), kUpgrade("_upgradePollResultUI"), kSkip("_skipPollResultUI");
         _twitchPollCountdownUI = ctx.get<TwitchPollCountdownUI>(d[kCountdown]);
@@ -1343,7 +1505,7 @@ void EvolutionPickerUI::ShowAsChosenEvolution(int evolutionMode, PlayerCharacter
 }
 
 void EvolutionPickerUI::DoShow(int evolutionMode, PlayerCharacter* player, std::vector<EvolutionUpgradeData>* evolutions, bool isLastEvolutions) {
-    // C#-ok: _reusableInfoStringBuilder, _affinityStatUis, _uiDefaultInputActions, FuturePotentialAffinityPointsUpdated, AttackHudAbilityClicked, DashHudAbilityClicked, OnBeginDragUnlockedSlotEvent, OnDragUnlockedSlotEvent, OnEndDragUnlockedSlotEvent, OnClickedUnlockedSlotEvent, OnPointerEnter_HudAbilityUIEvent, OnPointerExit_HudAbilityUIEvent, OnDragAndDropped_HudAbilityUIEvent, BeforeCharacterScreenOpened (the affinity panel binds itself; mouse drag & drop and input callbacks)
+    // C#-ok: _reusableInfoStringBuilder, _uiDefaultInputActions, FuturePotentialAffinityPointsUpdated, BeforeCharacterScreenOpened (the affinity rows bind the points themselves; input callbacks: HandleInput)
     if (_abilityTooltipController) _abilityTooltipController->HideAllTooltips();
     if (_affinityStatUiTooltip) _affinityStatUiTooltip->Hide();
     if (_specializationAbilityUiTooltip) _specializationAbilityUiTooltip->Hide();
@@ -1406,6 +1568,7 @@ void EvolutionPickerUI::DoShow(int evolutionMode, PlayerCharacter* player, std::
         WorldEvents::NumMutagenPointsAvailableChanged.add<EvolutionPickerUI, &EvolutionPickerUI::OnNumMutagenPointsAvailableChanged>(this);
         m_mutagenEventBound = true;
     }
+    BindLoadoutEvents(true);
     set_active(_popupButtonsRoot, true);
     m_rerollHeld = m_upgradeHeld = 0;
     m_rerollDone = m_upgradeDone = true;      // a hold must start after the screen shows
@@ -1414,7 +1577,7 @@ void EvolutionPickerUI::DoShow(int evolutionMode, PlayerCharacter* player, std::
 
 void EvolutionPickerUI::Hide() {
     // C#-ok: Disable, SetCallbacks (the IChoiceSelectionPanelActions callbacks: HandleInput reads the pad while shown)
-    // C#-ok: _cardClickedEventBinder, _additionalCardUiEventBinder, _generalEventBinder, _specializationPickerEventBinder, _lastValidGamepadEquippableAbilitySelected, _lastValidEquippableHudSlotHoveredOver, _draggableGhostSlot, SelectHudSlot, _uiDefaultInputActions, CleanupPoll (bindings: the card events are unbound below; the mouse drag & drop, Twitch)
+    // C#-ok: _cardClickedEventBinder, _additionalCardUiEventBinder, _generalEventBinder, _specializationPickerEventBinder, _uiDefaultInputActions, CleanupPoll (bindings: the card events are unbound below, the loadout's in BindLoadoutEvents; Twitch)
     if (_specializationPickerUI) _specializationPickerUI->Hide();
     set_active(_regularEvolutionsRoot, false);
     set_active(_quickLevelUpsRoot, false);
@@ -1429,6 +1592,11 @@ void EvolutionPickerUI::Hide() {
         m_mutagenEventBound = false;
     }
     for (u32 i = 0; i < _availableCards.size(); ++i) _availableCards[i]->OnClicked.remove<EvolutionPickerUI, &EvolutionPickerUI::OnCardChosen>(this);
+    BindLoadoutEvents(false);
+    _lastValidGamepadEquippableAbilitySelected.reset();
+    _lastValidEquippableHudSlotHoveredOver.reset();
+    if (_draggableGhostSlot) _draggableGhostSlot->Hide();
+    SelectHudSlot(0);
     _currentPlayer.reset();
     _currentHoveredCardChoice.reset();
     _isShowingChangeLoadoutState = false;
@@ -1634,7 +1802,7 @@ private:
 // the cards of the choices (Stubborn's seal on one: a new random card unless the index is kept); revealed at once or over
 // the music's reveal times
 void EvolutionPickerUI::CreateEvolutionChoiceCards(const std::vector<EvolutionUpgradeData>& evolutions, int stubbornIndex) {
-    // C#-ok: set_runInBackground, Instantiate, set_name, OnAbilityMiniCardHoverStartedEvent, OnAbilityMiniCardHoverEndedEvent, OnHoverStartedEvent, OnHoverEndedEvent, _additionalCardUiEventBinder, _rerollButtonVisualModifier, _upgradeButtonVisualModifier (the prefab has a card per choice; the seal's mouse hover)
+    // C#-ok: set_runInBackground, Instantiate, set_name, _additionalCardUiEventBinder, _rerollButtonVisualModifier, _upgradeButtonVisualModifier (the prefab has a card per choice; the bindings are remove-then-add)
     bool isStubborn = GeneticsRuntimeManager::IsUsingGenetic(Genetic_Stubborn) && !_isForcingASingleEvolutionToAutoGain;
     bool keepSeal = stubbornIndex >= 0;
     int sealIndex = keepSeal ? stubbornIndex : (isStubborn ? Random::range(0, (int)evolutions.size()) : 0);
@@ -1661,6 +1829,10 @@ void EvolutionPickerUI::CreateEvolutionChoiceCards(const std::vector<EvolutionUp
         _evolutionsAlreadyRolled.push_back(evolutions[i].EvolutionAbilityId);
         highestRarity = crab_max(highestRarity, evolutions[i].Rarity);
         card->OnClicked.add<EvolutionPickerUI, &EvolutionPickerUI::OnCardChosen>(this);
+        card->OnAbilityMiniCardHoverStartedEvent.remove<EvolutionPickerUI, &EvolutionPickerUI::OnAbilityMiniCardHoverStarted>(this);
+        card->OnAbilityMiniCardHoverEndedEvent.remove<EvolutionPickerUI, &EvolutionPickerUI::OnAbilityMiniCardHoverEnded>(this);
+        card->OnAbilityMiniCardHoverStartedEvent.add<EvolutionPickerUI, &EvolutionPickerUI::OnAbilityMiniCardHoverStarted>(this);
+        card->OnAbilityMiniCardHoverEndedEvent.add<EvolutionPickerUI, &EvolutionPickerUI::OnAbilityMiniCardHoverEnded>(this);
         StubbornMpIcon* icon = card->StubbornIcon();
         if (icon) {
             icon->OnHoverStartedEvent.remove<EvolutionPickerUI, &EvolutionPickerUI::OnStubbornHoverStarted>(this);
@@ -1833,6 +2005,50 @@ void EvolutionPickerUI::OnStubbornHoverStarted(const LocalizedStringRef* titleLo
     _isShowingStubbornTooltip = true;
     if (_abilityTooltipController && titleLocKey && description)
         _abilityTooltipController->ShowTooltipsForAbilityMiniCard(_currentHoveredCardChoice.get(), *titleLocKey, *description);
+}
+
+// a mini card's evolution beside the hovered card: its level 1 description, or what unlocks it while locked
+void EvolutionPickerUI::OnAbilityMiniCardHoverStarted(AbilityMiniCardUI* abilityMiniCard) {
+    int evolutionAbilityId = abilityMiniCard ? abilityMiniCard->AbilityId() : 0;
+    if (evolutionAbilityId == 0 || !PlayerCharacter::IsSpawned()) {
+        OnAffinityStatUiFinishHover();
+        return;
+    }
+    EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
+    const EvolutionAbilityIdInformationEntry* info = data ? data->TryGetEvolutionDataEntry(evolutionAbilityId) : 0;
+    if (!info) {
+        OnAffinityStatUiFinishHover();
+        return;
+    }
+    PlayerCharacter* player = _currentAffectedPlayerCharacter.get();
+    EvolutionHandler* handler = player ? player->evolutionHandler() : 0;
+    AEvolutionAbility* ability = handler ? handler->TryGetEvolutionAbility(evolutionAbilityId) : 0;
+    LocalizedStringRef title;
+    std::string description;
+    if (!abilityMiniCard->IsLocked()) {
+        static const Key kTitle("_titleLocKey"), kDesc("_descriptionLocKey");
+        title.load(info->raw[kTitle]);
+        LocalizedStringRef descriptionLocKey;
+        descriptionLocKey.load(info->raw[kDesc]);
+        description = AbilityDescriptions::BuildFullDescription(descriptionLocKey, handler, ability ? ability->EvolutionAbilityData() : Node(),
+                                                                ability ? ability->EvolutionAbilityDataClass() : 0, evolutionAbilityId,
+                                                                info->MinRarity(), 0, true, 0);
+    } else {
+        if (EvolutionRuntimeManager* erm = EvolutionRuntimeManager::instance()) title = erm->LockedLocKey();
+        std::vector<int> gating;
+        AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+        if (info->IsGatedByAchievements(gating) && !gating.empty() && arm)
+            if (AchievementUnlockableInfoEntry* a = arm->GetData(gating[0])) description = loc().get(a->_descriptionLocKey);
+    }
+    if (_abilityTooltipController) _abilityTooltipController->ShowTooltipsForAbilityMiniCard(_currentHoveredCardChoice.get(), title, description);
+}
+
+// back to the hovered card's tooltips
+void EvolutionPickerUI::OnAbilityMiniCardHoverEnded(AbilityMiniCardUI*) {
+    if (_abilityTooltipController) _abilityTooltipController->HideAllTooltips();
+    if (_affinityStatUiTooltip) _affinityStatUiTooltip->Hide();
+    if (_specializationAbilityUiTooltip) _specializationAbilityUiTooltip->Hide();
+    OnCardHovered(_currentHoveredCardChoice.get());
 }
 
 // back to the hovered card's tooltips
@@ -2054,7 +2270,6 @@ void EvolutionPickerUI::SetCurrentAttackOrDashPanelState(int value) {
 
 // the unlocked attacks (or ultimates) in the panel's slots (the Minimalist genetic's first slot shows as invalid)
 void EvolutionPickerUI::SetupAttackSlots() {
-    // C#-ok: OnStartHover, OnFinishedHover, _generalEventBinder (the PC hover tooltips)
     bool includeUltimateAttackSlots = _currentAttackOrDashPanelState == Panel_ShowUltimateAttack;
     std::vector<UnlockedAttackSlot*>& slots = includeUltimateAttackSlots ? _ultimateSlots : _attackSlots;
     u32 used = 0;
@@ -2074,6 +2289,7 @@ void EvolutionPickerUI::SetupAttackSlots() {
             if (!ability || !slots[used]) continue;
             slots[used]->SetAttack(unlocked[i].first, ability->SpecializationAbilityId());
             slots[used]->SetShow(true);
+            BindUnlockedSlotHovers(slots[used]);
             ++used;
         }
     }
@@ -2082,7 +2298,7 @@ void EvolutionPickerUI::SetupAttackSlots() {
 }
 
 void EvolutionPickerUI::SetupDashSlots() {
-    // C#-ok: OnStartHover, OnFinishedHover, _generalEventBinder, TryGetEvolutionDashAbility (the PC hover tooltips; the handler's ability)
+    // C#-ok: TryGetEvolutionDashAbility (the handler's ability)
     u32 used = 0;
     if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Minimalist) && !_dashSlots.empty() && _dashSlots[0]) {
         _dashSlots[0]->SetAsInvalidEvolution();
@@ -2101,6 +2317,7 @@ void EvolutionPickerUI::SetupDashSlots() {
             if (!ability || !_dashSlots[used]) continue;
             _dashSlots[used]->SetDash(unlocked[i].first, ability->SpecializationAbilityId());
             _dashSlots[used]->SetShow(true);
+            BindUnlockedSlotHovers(_dashSlots[used]);
             ++used;
         }
     }
@@ -2149,8 +2366,11 @@ static bool is_input_blocked() {
 
 void EvolutionPickerUI::HandleInput() {
     // C#-ok: OnSelect1stChoice, OnSelect2ndChoice, OnSelect3rdChoice (the keyboard's number shortcuts)
-    // hover: the selected card, specialisation or unlocked equipment
-    GameObject* selected = EventSystem::get().selectedObject();
+    // hover: the card or specialisation under the cursor, or selected (the unlocked equipment hovers itself)
+    GameObject* selected = 0;
+    for (Transform* t = EventSystem::get().hovered() ? EventSystem::get().hovered()->transform() : 0; t && !selected; t = t->parent())
+        if (t->gameObject()->getComponent<EvolutionChoiceCardUI>() || t->gameObject()->getComponent<SpecializationChoiceCardUI>())
+            selected = t->gameObject();
     if (selected != m_lastSelected.get()) {
         GameObject* previous = m_lastSelected.get();
         m_lastSelected = selected;
@@ -2168,10 +2388,6 @@ void EvolutionPickerUI::HandleInput() {
         SpecializationChoiceCardUI* newSpec = selected ? selected->getComponent<SpecializationChoiceCardUI>() : 0;
         if (oldSpec) oldSpec->OnPointerExit();
         if (newSpec) newSpec->OnPointerEnter();
-        AUnlockedSlot* oldSlot = previous ? previous->getComponent<AUnlockedSlot>() : 0;
-        AUnlockedSlot* newSlot = selected ? selected->getComponent<AUnlockedSlot>() : 0;
-        if (oldSlot) OnUnlockedAbilityFinishedHover(oldSlot);
-        if (newSlot) OnUnlockedAbilityStartHover(newSlot);
     }
     InputSystem& in = input();
     OnQuickSelect(press_context(in.action("ChoiceSelectionPanel", "Quick Select")));
@@ -2321,7 +2537,21 @@ void EvolutionPickerUI::ToggleSecondaryStatsPopup(bool forceClose) {
     if (_secondaryStatsPopup) _secondaryStatsPopup->setActive(!_secondaryStatsPopup->activeInHierarchy() && !forceClose);
 }
 
-// C#: OnAffinityStatUiFinishHover (C#-ok: OnAffinityStatUiStartHover, the affinity panel's mouse hover)
+// an affinity row under the cursor: its affinity's name and description beside it
+void EvolutionPickerUI::OnAffinityStatUiStartHover(AffinityStatUI* affinityStatUI) {
+    if (_abilityTooltipController) _abilityTooltipController->HideAllTooltips();
+    if (_affinityStatUiTooltip) _affinityStatUiTooltip->Hide();
+    if (_specializationAbilityUiTooltip) _specializationAbilityUiTooltip->Hide();
+    if (!affinityStatUI || affinityStatUI->Affinity() == 0) return;
+    AffinityMappings* mappings = AffinityMappings::Instance();
+    TooltipManager* tm = TooltipManager::instance();
+    if (!mappings || !tm || !_affinityStatUiTooltip) return;
+    int affinity = affinityStatUI->Affinity();
+    tm->SetTooltipAtBestPosition(_affinityStatUiTooltip, affinityStatUI->rectTransform(), affinityStatUI->TooltipPosition(),
+                                 affinityStatUI->TooltipPadding());
+    _affinityStatUiTooltip->Show(mappings->GetName(affinity), mappings->GetDescription(affinity));
+}
+
 void EvolutionPickerUI::OnAffinityStatUiFinishHover() {
     if (_abilityTooltipController) _abilityTooltipController->HideAllTooltips();
     if (_affinityStatUiTooltip) _affinityStatUiTooltip->Hide();
@@ -2388,6 +2618,171 @@ void EvolutionPickerUI::OnUnlockedAbilityStartHover(AUnlockedSlot* unlockedSlot)
 void EvolutionPickerUI::OnUnlockedAbilityFinishedHover(AUnlockedSlot*) {
     _lastValidGamepadEquippableAbilitySelected.reset();
     OnAffinityStatUiFinishHover();
+}
+
+// C#: the _generalEventBinder's bindings of Show (bound while shown, unbound by Hide)
+void EvolutionPickerUI::BindLoadoutEvents(bool bind) {
+    if (bind == m_loadoutEventsBound) return;
+    m_loadoutEventsBound = bind;
+    if (bind) {
+        WorldEvents::AttackHudAbilityClicked.add<EvolutionPickerUI, &EvolutionPickerUI::OnAttackHudAbilityClicked>(this);
+        WorldEvents::DashHudAbilityClicked.add<EvolutionPickerUI, &EvolutionPickerUI::OnDashHudAbilityClicked>(this);
+        WorldEvents::OnBeginDragUnlockedSlotEvent.add<EvolutionPickerUI, &EvolutionPickerUI::OnStartDrag_UnlockedSlot>(this);
+        WorldEvents::OnDragUnlockedSlotEvent.add<EvolutionPickerUI, &EvolutionPickerUI::OnDrag_UnlockedSlot>(this);
+        WorldEvents::OnEndDragUnlockedSlotEvent.add<EvolutionPickerUI, &EvolutionPickerUI::OnEndDrag_UnlockedSlot>(this);
+        WorldEvents::OnClickedUnlockedSlotEvent.add<EvolutionPickerUI, &EvolutionPickerUI::OnClick_UnlockedSlot>(this);
+        WorldEvents::OnPointerEnter_HudAbilityUIEvent.add<EvolutionPickerUI, &EvolutionPickerUI::OnPointerEnteredHudAbilitySlot>(this);
+        WorldEvents::OnPointerExit_HudAbilityUIEvent.add<EvolutionPickerUI, &EvolutionPickerUI::OnPointerExitedHudAbilitySlot>(this);
+        WorldEvents::OnDragAndDropped_HudAbilityUIEvent.add<EvolutionPickerUI, &EvolutionPickerUI::OnDragAndDroppedHudAbilitySlot>(this);
+        for (u32 i = 0; i < _affinityStatUis.size(); ++i) {
+            if (!_affinityStatUis[i]) continue;
+            _affinityStatUis[i]->OnStartHover.add<EvolutionPickerUI, &EvolutionPickerUI::OnAffinityStatUiStartHover>(this);
+            _affinityStatUis[i]->OnFinishedHover.add<EvolutionPickerUI, &EvolutionPickerUI::OnAffinityStatUiFinishHover>(this);
+        }
+        return;
+    }
+    WorldEvents::AttackHudAbilityClicked.remove<EvolutionPickerUI, &EvolutionPickerUI::OnAttackHudAbilityClicked>(this);
+    WorldEvents::DashHudAbilityClicked.remove<EvolutionPickerUI, &EvolutionPickerUI::OnDashHudAbilityClicked>(this);
+    WorldEvents::OnBeginDragUnlockedSlotEvent.remove<EvolutionPickerUI, &EvolutionPickerUI::OnStartDrag_UnlockedSlot>(this);
+    WorldEvents::OnDragUnlockedSlotEvent.remove<EvolutionPickerUI, &EvolutionPickerUI::OnDrag_UnlockedSlot>(this);
+    WorldEvents::OnEndDragUnlockedSlotEvent.remove<EvolutionPickerUI, &EvolutionPickerUI::OnEndDrag_UnlockedSlot>(this);
+    WorldEvents::OnClickedUnlockedSlotEvent.remove<EvolutionPickerUI, &EvolutionPickerUI::OnClick_UnlockedSlot>(this);
+    WorldEvents::OnPointerEnter_HudAbilityUIEvent.remove<EvolutionPickerUI, &EvolutionPickerUI::OnPointerEnteredHudAbilitySlot>(this);
+    WorldEvents::OnPointerExit_HudAbilityUIEvent.remove<EvolutionPickerUI, &EvolutionPickerUI::OnPointerExitedHudAbilitySlot>(this);
+    WorldEvents::OnDragAndDropped_HudAbilityUIEvent.remove<EvolutionPickerUI, &EvolutionPickerUI::OnDragAndDroppedHudAbilitySlot>(this);
+    for (u32 i = 0; i < _affinityStatUis.size(); ++i) {
+        if (!_affinityStatUis[i]) continue;
+        _affinityStatUis[i]->OnStartHover.remove<EvolutionPickerUI, &EvolutionPickerUI::OnAffinityStatUiStartHover>(this);
+        _affinityStatUis[i]->OnFinishedHover.remove<EvolutionPickerUI, &EvolutionPickerUI::OnAffinityStatUiFinishHover>(this);
+    }
+    std::vector<AUnlockedSlot*> slots(_attackSlots.begin(), _attackSlots.end());
+    slots.insert(slots.end(), _ultimateSlots.begin(), _ultimateSlots.end());
+    slots.insert(slots.end(), _dashSlots.begin(), _dashSlots.end());
+    for (u32 i = 0; i < slots.size(); ++i) {
+        if (!slots[i]) continue;
+        slots[i]->OnStartHover.remove<EvolutionPickerUI, &EvolutionPickerUI::OnUnlockedAbilityStartHover>(this);
+        slots[i]->OnFinishedHover.remove<EvolutionPickerUI, &EvolutionPickerUI::OnUnlockedAbilityFinishedHover>(this);
+    }
+}
+
+void EvolutionPickerUI::BindUnlockedSlotHovers(AUnlockedSlot* slot) {
+    slot->OnStartHover.remove<EvolutionPickerUI, &EvolutionPickerUI::OnUnlockedAbilityStartHover>(this);
+    slot->OnFinishedHover.remove<EvolutionPickerUI, &EvolutionPickerUI::OnUnlockedAbilityFinishedHover>(this);
+    slot->OnStartHover.add<EvolutionPickerUI, &EvolutionPickerUI::OnUnlockedAbilityStartHover>(this);
+    slot->OnFinishedHover.add<EvolutionPickerUI, &EvolutionPickerUI::OnUnlockedAbilityFinishedHover>(this);
+}
+
+// a HUD attack slot clicked: the panel of its kind (Ultimate slot: the ultimates), and it is the slot clicks equip to
+void EvolutionPickerUI::OnAttackHudAbilityClicked(AHudAbilityUI* hudAttackAbilityUI) {
+    if (!hudAttackAbilityUI || !hudAttackAbilityUI->typeInfo()->isA(&HudAttackAbilityUI::s_type)) return;
+    SetCurrentAttackOrDashPanelState(static_cast<HudAttackAbilityUI*>(hudAttackAbilityUI)->AttackSlot() == AttackSlot_Tertiary ? Panel_ShowUltimateAttack
+                                                                                                                            : Panel_ShowNormalAttack);
+    SelectHudSlot(hudAttackAbilityUI);
+}
+
+void EvolutionPickerUI::OnDashHudAbilityClicked(AHudAbilityUI* hudDashAbilityUI) {
+    SetCurrentAttackOrDashPanelState(Panel_ShowDash);
+    SelectHudSlot(hudDashAbilityUI);
+}
+
+void EvolutionPickerUI::SelectHudSlot(AHudAbilityUI* hudAbilityUI) {
+    if (AHudAbilityUI* old = _lastValidEquippableHudSlotSelected.get()) {
+        old->SetSlotHighlighted(false);
+        _lastValidEquippableHudSlotSelected.reset();
+    }
+    if (!hudAbilityUI) return;
+    _lastValidEquippableHudSlotSelected = hudAbilityUI;
+    hudAbilityUI->SetSlotHighlighted(true);
+}
+
+// the drag of an unlocked attack / dash (the Minimalist's empty slot too): its ghost follows the cursor
+void EvolutionPickerUI::OnStartDrag_UnlockedSlot(AUnlockedSlot* unlockedSlot) {
+    _lastValidEquippableHudSlotSelected.reset();
+    if (!unlockedSlot) return;
+    int evolutionAbilityId = unlockedSlot->EvolutionAbilityId();
+    if (evolutionAbilityId == 0 && !(GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Minimalist))) return;
+    if (!_draggableGhostSlot) return;
+    _draggableGhostSlot->Show(evolutionAbilityId);
+    UpdateDraggableGhostSlotPosition();
+}
+
+void EvolutionPickerUI::OnDrag_UnlockedSlot(AUnlockedSlot*) { UpdateDraggableGhostSlotPosition(); }
+
+void EvolutionPickerUI::OnEndDrag_UnlockedSlot(AUnlockedSlot*) {
+    if (!_draggableGhostSlot) return;
+    _draggableGhostSlot->Hide();
+    _lastValidEquippableHudSlotHoveredOver.reset();
+}
+
+// over a valid HUD slot the ghost snaps to the slot's icon, else it is under the cursor on the main canvas's plane
+// (screen-space canvases' world space is pixels: RectTransformUtility.ScreenPointToWorldPointInRectangle)
+void EvolutionPickerUI::UpdateDraggableGhostSlotPosition() {
+    RectTransform* ghost = _draggableGhostSlot ? _draggableGhostSlot->RectTransform_ : 0;
+    if (!ghost) return;
+    if (AHudAbilityUI* hovered = _lastValidEquippableHudSlotHoveredOver.get()) {
+        if (RectTransform* icon = hovered->SnappableIcon()) ghost->setPosition(icon->position());
+        return;
+    }
+    if (!_mainCanvasDraggingRect) return;
+    const Vec2& screenPoint = EventSystem::get().pointerPosition();
+    ghost->setPosition(Vec3(screenPoint.x, screenPoint.y, _mainCanvasDraggingRect->position().z));
+    ghost->setRotation(_mainCanvasDraggingRect->rotation());
+}
+
+void EvolutionPickerUI::OnClick_UnlockedSlot(AUnlockedSlot* unlockedSlot) { TryClickEquipSlot(unlockedSlot); }
+
+// an unlocked attack / dash clicked with a HUD slot picked: it goes into that slot
+void EvolutionPickerUI::TryClickEquipSlot(AUnlockedSlot* abilitySlot) {
+    AHudAbilityUI* selected = _lastValidEquippableHudSlotSelected.get();
+    if (!selected || _lastValidEquippableHudSlotHoveredOver.valid() || !abilitySlot) return;
+    if (!IsValidSlotToEquipTo(selected, abilitySlot->EvolutionAbilityId())) return;
+    if (!EquipToHudSlot(selected, abilitySlot->EvolutionAbilityId())) return;
+    if (_onAbilityEquipEvent.valid()) _onAbilityEquipEvent.post(selected->gameObject());
+}
+
+bool EvolutionPickerUI::EquipToHudSlot(AHudAbilityUI* hudSlot, int evolutionAbilityId) {
+    PlayerCharacter* player = _currentAffectedPlayerCharacter.get();
+    if (hudSlot->typeInfo()->isA(&HudDashAbilityUI::s_type)) {
+        CharacterDashManager* dm = player ? player->DashManager() : 0;
+        if (!dm || !dm->typeInfo()->isA(&PlayerDashManager::s_type)) return false;
+        PlayerDashManager* pdm = static_cast<PlayerDashManager*>(dm);
+        if (pdm->HasDashEquipped(evolutionAbilityId)) return false;
+        pdm->EquipDashById(evolutionAbilityId);
+        return true;
+    }
+    if (!hudSlot->typeInfo()->isA(&HudAttackAbilityUI::s_type)) return false;
+    CharacterAttackManager* am = player ? player->AttackManager() : 0;
+    if (!am || !am->typeInfo()->isA(&PlayerAttackManager::s_type)) return false;
+    int attackSlot = static_cast<HudAttackAbilityUI*>(hudSlot)->AttackSlot();
+    if (am->GetAttackAbilityForSlot(attackSlot) == evolutionAbilityId) return false;
+    static_cast<PlayerAttackManager*>(am)->EquipAttackToSlot(evolutionAbilityId, attackSlot);
+    return true;
+}
+
+// a dash into the dash slot, an attack into an attack slot of its kind (ultimate or not); the Minimalist's empty slot
+// anywhere
+bool EvolutionPickerUI::IsValidSlotToEquipTo(AHudAbilityUI* abilitySlot, int evolutionAbilityId) const {
+    if (evolutionAbilityId == 0) return GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Minimalist);
+    if (!abilitySlot) return false;
+    if (EEvolutionAbilityIdExt::IsDash(evolutionAbilityId)) return abilitySlot->typeInfo()->isA(&HudDashAbilityUI::s_type);
+    if (EEvolutionAbilityIdExt::IsAttack(evolutionAbilityId) && abilitySlot->typeInfo()->isA(&HudAttackAbilityUI::s_type))
+        return EEvolutionAbilityIdExt::IsUltimateAttack(evolutionAbilityId) == abilitySlot->IsUltimate();
+    return false;
+}
+
+void EvolutionPickerUI::OnPointerEnteredHudAbilitySlot(AHudAbilityUI* abilitySlot) {
+    if (!_draggableGhostSlot) return;
+    if (IsValidSlotToEquipTo(abilitySlot, _draggableGhostSlot->EvolutionAbilityId)) _lastValidEquippableHudSlotHoveredOver = abilitySlot;
+    else _lastValidEquippableHudSlotHoveredOver.reset();
+}
+
+void EvolutionPickerUI::OnPointerExitedHudAbilitySlot(AHudAbilityUI*) { _lastValidEquippableHudSlotHoveredOver.reset(); }
+
+// the dragged ghost dropped on a HUD slot of its kind: equipped there
+void EvolutionPickerUI::OnDragAndDroppedHudAbilitySlot(AHudAbilityUI* abilitySlot) {
+    if (!_draggableGhostSlot || !abilitySlot) return;
+    if (!IsValidSlotToEquipTo(abilitySlot, _draggableGhostSlot->EvolutionAbilityId)) return;
+    EquipToHudSlot(abilitySlot, _draggableGhostSlot->EvolutionAbilityId);
 }
 
 } // namespace crab

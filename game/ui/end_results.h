@@ -22,6 +22,7 @@ class Animator;
 class ImportantDeathTipIcon : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(ImportantDeathTipIcon)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
     ImportantDeathTipIcon() : _animator(0) {}
     void load(LoadContext& ctx, const Node& d);
     void onEnable();
@@ -63,6 +64,7 @@ private:
 class DamageElementPortraitUI : public Component, public IUIEventHandler {
     CRAB_DECLARE_COMPONENT(DamageElementPortraitUI)
 public:
+    unsigned uiEvents() const { return UIH_HOVER; }
     DamageElementPortraitUI() : _portraitImage(0), _tooltip(0), _portraitRectTransform(0), _tooltipPosition(0) {}
     // C#: OnPointerEnter / OnPointerExit (EXTERN_TryShowTooltip / EXTERN_TryHideTooltip)
     void uiPointerEnter() { EXTERN_TryShowTooltip(); }
@@ -100,6 +102,16 @@ public:
     void Hide();
     void BTN_ReplayButtonClicked();
     void BTN_EndlessButtonClicked();
+    // the cursor over a locked Endless button: why it is locked (not unlocked yet, or not at this pressure)
+    void OnEndlessButtonHoverStarted();
+    void OnEndlessButtonHoverEnded();
+    bool _shouldShowEndlessTooltip;
+    LocalizedStringRef _endlessNotUnlockedTitleLocKey, _endlessNotUnlockedDescriptionLocKey, _endlessPressureLockedTitleLocKey,
+        _endlessPressureLockedDescriptionLocKey, _endlessTooltipTitleLocKey, _endlessDescriptionLocKey;
+    GenericTooltip* _endlessTooltip;      // C#: _tooltip
+    RectTransform* _targetRect;
+    int _endlessTooltipPosition;          // C#: _tooltipPosition
+    Vec2 _padding;
     Button* EndlessButton() const { return _endlessButton; }
     void OnMainMenu();
 private:

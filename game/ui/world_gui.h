@@ -116,7 +116,7 @@ class PauseScreenUI : public Component, public IPanelShortcutsActions {
     CRAB_DECLARE_COMPONENT(PauseScreenUI)
 public:
     PauseScreenUI()
-        : _canvas(0), _contentCanvasGroup(0), _settingsPanel(0), _reportFeedbackButton(0), _codexButton(0), _quitRunButton(0), _endEndlessButton(0),
+        : _canvas(0), _contentCanvasGroup(0), _tooltip(0), _parent(0), _titleOneTransform(0), _settingsPanel(0), _reportFeedbackButton(0), _codexButton(0), _quitRunButton(0), _endEndlessButton(0),
           _titleTwoRoot(0), _mutagenNumber(0), _titleOneLocHandler(0), _titleTwoLocHandler(0), _cameraButton(0), _codexNotUnlockedTooltip(0),
           _codexNotAvailableInAmnesiaTooltip(0), m_bound(false) {}
     void load(LoadContext& ctx, const Node& d);
@@ -144,6 +144,15 @@ private:
     void SaveCurrentCreature();
     Canvas* _canvas;
     CanvasGroup* _contentCanvasGroup;
+    // the cursor over the camera button: the content fades out to show the world; over the challenge's title: the
+    // challenge's description in a rented tooltip
+    void CameraHoverStarted();
+    void CameraHoverEnded();
+    void ChallengeHoverStarted();
+    void ChallengeHoverEnded();
+    GenericTooltip* _tooltip;
+    Transform* _parent;
+    RectTransform* _titleOneTransform;
     Component* _settingsPanel;
     Button* _reportFeedbackButton;
     Button* _codexButton;
