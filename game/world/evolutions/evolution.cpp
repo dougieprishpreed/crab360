@@ -62,6 +62,7 @@ namespace {
 
 struct AbilityEvolutionLevel_Constraint : AConstraint {
     int id, op, level;
+    bool showAsGatingAbility;       // _showAsGatingAbility: whether the unlock shows on the gating evolution
     bool PassesConstraint(StatCharacter* c) const {
         EvolutionHandler* h = handler_of(c);
         return compare_op(op, (float)(h ? h->GetCurrentEvolutionAbilityLevel(id) : 0), (float)level);
@@ -71,7 +72,11 @@ struct AbilityEvolutionLevel_Constraint : AConstraint {
         IEvolutionHandler* h = v ? v->VisualEvolutionHandler() : 0;
         return compare_op(op, (float)(h ? h->GetCurrentEvolutionAbilityLevel(id) : 0), (float)level);
     }
-    bool IsGatedByAbility(int a, int& gated) const { if (a != id) return false; gated = level; return true; }
+    bool IsGatedByAbility(int a, int& gated) const {
+        if (!showAsGatingAbility || a != id || id == 0) return false;
+        gated = level;
+        return true;
+    }
 };
 
 struct AbilityEvolutionRarity_Constraint : AConstraint {
@@ -292,6 +297,8 @@ AConstraint* AConstraint::Create(const char* cls, const Node& d, const Node& roo
     if (n == "AbilityEvolutionLevel_Constraint") {
         AbilityEvolutionLevel_Constraint* c = new AbilityEvolutionLevel_Constraint();
         c->id = d[kId].asInt(); c->op = d[kOp].asInt(); c->level = d[kLvl].asInt();
+        static const Key kShow("_showAsGatingAbility");
+        c->showAsGatingAbility = d[kShow].asBool(true);
         return c;
     }
     if (n == "AbilityEvolutionRarity_Constraint") {
