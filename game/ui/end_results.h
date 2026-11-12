@@ -28,6 +28,19 @@ private:
     Animator* _animator;
 };
 
+// World.UI.EndResultsScreen.RegularChallangeUISwapper: the end screen's panel and trophy art for a challenge run
+class RegularChallangeUISwapper : public Component {
+    CRAB_DECLARE_COMPONENT(RegularChallangeUISwapper)
+public:
+    RegularChallangeUISwapper() : _image(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onEnable();
+    void SetRegularOrChallenge(bool isChallenge);
+private:
+    Image* _image;
+    ObjRef _regularSprite, _challengeSprite;
+};
+
 class EndScreenStatInfo : public Component {
     CRAB_DECLARE_COMPONENT(EndScreenStatInfo)
 public:

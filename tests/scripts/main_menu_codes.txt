@@ -1,0 +1,19 @@
+# Main menu cheat codes (crab360 <GameData> --headless --script tests/scripts/main_menu_codes.txt)
+# title -> main menu -> the settings panel (so the code's A reopens it instead of starting a run) -> up up down down
+# left right left right B A Start: the Konami code turns on and shows its hints.
+70 tap A
+190 tap DOWN
+195 tap A
+200 tap UP
+210 tap UP
+220 tap DOWN
+230 tap DOWN
+240 tap LEFT
+250 tap RIGHT
+260 tap LEFT
+270 tap RIGHT
+280 tap B
+290 tap A
+300 tap START
+330 shot konami.png
+340 quit

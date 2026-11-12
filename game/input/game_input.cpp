@@ -209,6 +209,12 @@ static bool candidate_down(const RebindCandidate& c, const GamepadState& p) {
     return v * c.stickSign > 0.5f;
 }
 
+const char* GameInput::PressedPadControl(const GamepadState& previous, const GamepadState& current) {
+    for (u32 i = 0; i < CRAB_ARRAY_COUNT(kRebindCandidates); ++i)
+        if (candidate_down(kRebindCandidates[i], current) && !candidate_down(kRebindCandidates[i], previous)) return kRebindCandidates[i].path;
+    return 0;
+}
+
 // the operation's potential match (an excluded control cancels it), completion and cancellation
 void GameInput::UpdateRebinding() {
     if (!s_rebind) return;

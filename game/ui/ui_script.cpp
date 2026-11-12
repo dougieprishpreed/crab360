@@ -323,6 +323,22 @@ bool ui_script_pre_frame(int frame) {
             WorldGuiManager* gui = WorldGuiManager::instance();
             bool ok = gui && gui->TryStartWinFlow(c.args.size() >= 1 && c.args[0] == "kills" ? RunEndReason_WonByKillingBoss : RunEndReason_WonBySurviving);
             CRAB_LOG("script[%d]: win %s\n", frame, ok ? "started" : "refused");
+        } else if (c.cmd == "pos" && c.args.size() == 1) {
+            // pos <GameObject name>: the world position of every object of that name (and the player's)
+            std::vector<GameObject*> stack;
+            for (u32 i = 0; i < world().rootCount(); ++i) stack.push_back(world().rootAt(i));
+            while (!stack.empty()) {
+                GameObject* go = stack.back();
+                stack.pop_back();
+                if (!go) continue;
+                if (go->name() == c.args[0]) {
+                    Vec3 at = go->transform()->position();
+                    CRAB_LOG("script[%d]: pos %s %.2f %.2f\n", frame, c.args[0].c_str(), at.x, at.y);
+                }
+                Transform* t = go->transform();
+                for (u32 k = 0; t && k < t->childCount(); ++k) stack.push_back(t->child(k)->gameObject());
+            }
+            if (p) CRAB_LOG("script[%d]: pos player %.2f %.2f\n", frame, p->transform()->position().x, p->transform()->position().y);
         } else if (c.cmd == "uiinfo" && c.args.size() == 1) {
             // uiinfo <GameObject name>: every object of that name - active, its rect (world space) and its text
             std::vector<GameObject*> all, stack;

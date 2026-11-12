@@ -22,7 +22,8 @@ CRAB_REGISTER_SCRIPT(UISfx, "World.UI.UISfx")
 AudioManager::AudioManager()
     : _lastTriggeredNonBossIntensity(0), _lastPlayedNonPauseScreenMusicState(0), _isInEvolutionPickerOrPoiPickerScreenState(false),
       m_combatMusicPending(false), _bossMusicChanger(0), _currentIntensityLevel(0), _hasCurrentMinibossOverrideState(false),
-      _currentMinibossMusicOverrideState(0), _currentKilledByMinibossOverrideState(0), m_musicPlayingId(0) {}
+      _currentMinibossMusicOverrideState(0), _currentKilledByMinibossOverrideState(0), m_musicPlayingId(0),
+      _numDeafeningInPlace(0) {}
 
 void AudioManager::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
@@ -42,6 +43,9 @@ void AudioManager::load(LoadContext& ctx, const Node& d) {
     static const Key kStartEndless("_startMusicEndlessEvent"), kStopEndless("_stopMusicEndlessEvent");
     _startMusicEndlessEvent.load(d[kStartEndless]);
     _stopMusicEndlessEvent.load(d[kStopEndless]);
+    static const Key kRegDeaf("_regular_DeafeningState"), kDeaf("_deafened_DeafeningState");
+    _regular_DeafeningState.load(d[kRegDeaf]);
+    _deafened_DeafeningState.load(d[kDeaf]);
     _stopMusicEvent.load(d[kStop]);
     _stopAllSfxEvent.load(d[kStopSfx]);
     _gameplayPausedGameState.load(d[kPaused]);
@@ -163,6 +167,31 @@ void AudioManager::OnAudioEvent(const char* userCueName) {
     }
 }
 
+void AudioManager::RegisterDeafening() {
+    if (_numDeafeningInPlace++ == 0) {
+        CRAB_LOG("[AudioManager] Started Deafening\n");
+        SetValueWithLogging(&_deafened_DeafeningState);
+    }
+}
+
+void AudioManager::UnregisterDeafening() {
+    if (_numDeafeningInPlace < 1) {
+        _numDeafeningInPlace = 0;
+        return;
+    }
+    if (--_numDeafeningInPlace == 0) {
+        CRAB_LOG("[AudioManager] Ended Deafening\n");
+        SetValueWithLogging(&_regular_DeafeningState);
+    }
+}
+
+void AudioManager::ClearDeafening() {
+    if (_numDeafeningInPlace <= 0) return;
+    _numDeafeningInPlace = 0;
+    CRAB_LOG("[AudioManager] Cleared Deafening\n");
+    SetValueWithLogging(&_regular_DeafeningState);
+}
+
 void AudioManager::StartMusicEndless() {
     if (_startMusicEndlessEvent.valid()) m_musicPlayingId = _startMusicEndlessEvent.post(0);
 }
@@ -239,6 +268,7 @@ void AudioManager::OnGameplayEnded() {
         _lastPlayedNonPauseScreenMusicState = _lastTriggeredNonBossIntensity;
     }
     post(_stopAllSfxEvent);
+    ClearDeafening();
     if (PlayerCharacter::Instance()) {
         SetValueWithLogging(&_endScreenMusicState);
         _lastPlayedNonPauseScreenMusicState = 0;

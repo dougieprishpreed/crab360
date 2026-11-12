@@ -75,6 +75,22 @@ struct MMFRegistrar { MMFRegistrar(const char* c, MMFFactory f) { mmf_register(c
 #define CRAB_REGISTER_MMF(Class, Name) static ::crab::MMFRegistrar s_mmf_##Class(Name, &::crab::mmf_factory<Class>);
 
 // Legacy MMFeedbacks component (also the base of MMF_Player, like in C#)
+// MoreMountains.Feedbacks.MMFeedbackScale (legacy): animates a target's scale over a duration, each axis remapped from
+// its curve (the absolute mode the game's one instance uses)
+class MMFeedbackScale : public Component {
+    CRAB_DECLARE_COMPONENT(MMFeedbackScale)
+public:
+    MMFeedbackScale() : Active(false), AnimateScaleTarget(0), AnimateScaleDuration(0.5f), RemapCurveZero(1), RemapCurveOne(2), Offset(0),
+                        Unscaled(false) { Animate[0] = Animate[1] = Animate[2] = false; }
+    void load(LoadContext& ctx, const Node& d);
+    bool Active;
+    Transform* AnimateScaleTarget;
+    float AnimateScaleDuration, RemapCurveZero, RemapCurveOne, Offset;
+    bool Unscaled;
+    bool Animate[3];
+    AnimationCurve Curves[3];
+};
+
 class MMFeedbacks : public Component {
     CRAB_DECLARE_COMPONENT(MMFeedbacks)
 public:
@@ -85,6 +101,9 @@ public:
     virtual void PlayFeedbacks(const Vec3& pos, float intensity);
     virtual void StopFeedbacks();
     virtual bool IsPlaying() const { return false; }
+    bool onMessage(const char* fn, const Node& param);
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
     bool CanPlay;
     float CooldownDuration;
     float InitialDelay;
@@ -95,6 +114,12 @@ public:
 protected:
     std::vector<Component*> m_legacy;     // MMFeedback components (legacy lists)
     float m_lastPlay;
+    struct ScaleAnim {
+        MMFeedbackScale* feedback;
+        float time;
+    };
+    std::vector<ScaleAnim> m_scaleAnims;
+    void ApplyScale(ScaleAnim& a, float t);
 };
 
 class MMF_Player;

@@ -1,5 +1,6 @@
 // World.Mushrooms.Effects.*: the mushroom effects' data assets and logic
 #include "mushrooms.h"
+#include "../../audio/audio_manager.h"
 #include "../characters/stat_character.h"
 #include "../ai/ai_detection.h"
 #include "../characters/player_charm.h"
@@ -248,14 +249,18 @@ bool Hallucinogen_Logic::DoTriggerImpactData(Hallucinogen_RuntimeImpactData& imp
     return false;
 }
 
-// PENDING AudioManager.RegisterDeafening / UnregisterDeafening (the muffled mix): the timing runs, the mix stays
+// the muffled mix for a while
 bool Deafening_Logic::DoTriggerImpactData(Deafening_RuntimeImpactData& impactData, bool& hasOverride, float& overrideTimeToNextTrigger) {
+    AudioManager* am = AudioManager::instance();
     if (!impactData.HasTriggered) {
+        if (!am) return false;
+        am->RegisterDeafening();
         impactData.HasTriggered = true;
         hasOverride = true;
         overrideTimeToNextTrigger = Data()->_durationRange.random();
         return true;
     }
+    if (am) am->UnregisterDeafening();
     return false;
 }
 

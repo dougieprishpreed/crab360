@@ -84,7 +84,10 @@ public:
     bool SetInitialFillValueOnStart;
     float InitialFillValue;
     TextMeshProUGUI* CurrentLevelText;      // ProgressBarWithText._currentLevelText
+    // the bar starting and finishing a move up or down (the HUD's level bar pops its level number as it drops back)
+    UnityEvent OnBarMovementDecreasingStart, OnBarMovementDecreasingStop, OnBarMovementIncreasingStart, OnBarMovementIncreasingStop;
 protected:
+    int m_moving;           // -1 decreasing, 1 increasing, 0 still
     void apply();
     float m_value, m_target;
     Vec2 m_initialSize;

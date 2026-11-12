@@ -153,6 +153,13 @@ void MMProgressBar::load(LoadContext& ctx, const Node& d) {
     SetInitialFillValueOnStart = d[kSI].asBool();
     InitialFillValue = d[kIV].asFloat(0);
     CurrentLevelText = ctx.get<TextMeshProUGUI>(d[kLvl]);
+    static const Key kDS("OnBarMovementDecreasingStart"), kDE("OnBarMovementDecreasingStop"), kIS("OnBarMovementIncreasingStart"),
+        kIE("OnBarMovementIncreasingStop");
+    OnBarMovementDecreasingStart.load(ctx, d[kDS]);
+    OnBarMovementDecreasingStop.load(ctx, d[kDE]);
+    OnBarMovementIncreasingStart.load(ctx, d[kIS]);
+    OnBarMovementIncreasingStop.load(ctx, d[kIE]);
+    m_moving = 0;
 }
 
 void MMProgressBar::start() {
@@ -165,12 +172,26 @@ void MMProgressBar::start() {
 
 void MMProgressBar::UpdateBar(float current, float minValue, float maxValue) {
     float n = maxValue > minValue ? (current - minValue) / (maxValue - minValue) : 0;
+    float previous = m_target;
     m_target = clamp01(n);
+    int direction = m_target < previous ? -1 : (m_target > previous ? 1 : 0);
+    if (direction != 0 && direction != m_moving) {
+        if (m_moving < 0) OnBarMovementDecreasingStop.invoke();
+        else if (m_moving > 0) OnBarMovementIncreasingStop.invoke();
+        m_moving = direction;
+        if (direction < 0) OnBarMovementDecreasingStart.invoke();
+        else OnBarMovementIncreasingStart.invoke();
+    }
     if (!LerpForegroundBar) { m_value = m_target; apply(); }
 }
 
 void MMProgressBar::update() {
-    if (m_value == m_target) return;
+    if (m_value == m_target) {
+        if (m_moving < 0) OnBarMovementDecreasingStop.invoke();
+        else if (m_moving > 0) OnBarMovementIncreasingStop.invoke();
+        m_moving = 0;
+        return;
+    }
     float speed = m_target < m_value ? LerpSpeedDecreasing : LerpSpeedIncreasing;
     float k = clamp01(speed * Time::unscaledDeltaTime);
     m_value += (m_target - m_value) * k;

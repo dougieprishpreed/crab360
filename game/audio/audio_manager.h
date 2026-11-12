@@ -16,7 +16,8 @@ class StatCharacter;
 // and switches the STGR_GameState / STGR_Music states for pause, evolution picker, death and end screens.
 // The gameplay music's intensity rises with each boss fight; a boss request plays the countdown-to-boss state, whose
 // music user cues start the boss countdown and the boss; boss fights override the music (BossMusicChanger).
-// Not ported: deafening, enemy priority (see the PENDING notes).
+// C#-ok: RefreshEnemyPrioritySystem / SetAudioPriorityStateRtpc and SetTerrainTypeForGameObject (nothing in the game
+// calls them), DoSetPauseScreenMusic (unused), StartFinalBossTeaserTrailerAudio (the PC teaser trailer).
 class BossMusicChanger;
 
 class AudioManager : public Singleton<AudioManager> {
@@ -53,6 +54,10 @@ public:
     // endless: the next extinction level's music (posted with user cue callbacks); its stop also stops the music
     void StartMusicEndless();
     void StopMusicEndless();
+    // the Deafening mushroom: the muffled mix while any deafening is in place
+    void RegisterDeafening();
+    void UnregisterDeafening();
+    void ClearDeafening();
     // the music's user cues: the boss countdown and the boss start (EnemyDirector), the evolution picker's reveals
     Event0 OnBossCountdownStarted, OnBossStartTriggered;
     Event1<int> OnEvolutionScreenRarityTriggered;   // ERarity
@@ -90,7 +95,9 @@ private:
     std::string _bossCountdownStartEventCueName, _spawnBossEventCueName;
     std::map<std::string, int> _evolutionScreenCallbackMarkersMeaning;   // cue name -> ERarity
     u32 m_musicPlayingId;
-    AkEventRef _startMusicEndlessEvent, _stopMusicEndlessEvent;                     // the playing id of the music posted with user cue callbacks
+    AkEventRef _startMusicEndlessEvent, _stopMusicEndlessEvent;
+    AkStateRef _regular_DeafeningState, _deafened_DeafeningState;
+    int _numDeafeningInPlace;                     // the playing id of the music posted with user cue callbacks
     bool _isInEvolutionPickerOrPoiPickerScreenState;
     bool m_combatMusicPending;                // Start() coroutine: StartCombatMusic one frame later
 };

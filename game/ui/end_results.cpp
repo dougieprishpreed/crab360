@@ -31,6 +31,21 @@ namespace crab {
 
 CRAB_DEFINE_COMPONENT(EndScreenStatInfo, Component)
 CRAB_REGISTER_SCRIPT(EndScreenStatInfo, "World.UI.EndResultsScreen.EndScreenStatInfo")
+CRAB_DEFINE_COMPONENT(RegularChallangeUISwapper, Component)
+CRAB_REGISTER_SCRIPT(RegularChallangeUISwapper, "World.UI.EndResultsScreen.RegularChallangeUISwapper")
+
+void RegularChallangeUISwapper::load(LoadContext& ctx, const Node& d) {
+    static const Key kImg("_image"), kReg("_regularSprite"), kCh("_challengeSprite");
+    _image = ctx.get<Image>(d[kImg]);
+    _regularSprite = d[kReg].asRef();
+    _challengeSprite = d[kCh].asRef();
+}
+
+void RegularChallangeUISwapper::onEnable() { SetRegularOrChallenge(RuntimeDataManager::Run().IsChallenge()); }
+
+void RegularChallangeUISwapper::SetRegularOrChallenge(bool isChallenge) {
+    if (_image) _image->setSprite(assets().load<Sprite>(isChallenge ? _challengeSprite : _regularSprite));
+}
 CRAB_DEFINE_COMPONENT(EndResultsScreenUI, Component)
 CRAB_REGISTER_SCRIPT(EndResultsScreenUI, "World.UI.EndResultsScreen.EndResultsScreenUI")
 CRAB_DEFINE_COMPONENT(ImportantDeathTipIcon, Component)

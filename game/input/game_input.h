@@ -35,6 +35,8 @@ struct GameInput {
     static void StartRebind(const char* actionName, int bindingIndex, bool isGameplayAction, bool shouldPreventCrtiticalUiNavigationBindings);
     static bool IsRebinding();
     static void UpdateRebinding();       // once a frame after the input update
+    // InputSystem.onAnyButtonPress for the gamepad: the control path of a button pressed between the two states (0: none)
+    static const char* PressedPadControl(const struct GamepadState& previous, const struct GamepadState& current);
     static void SaveBindingOverrides();
     static void LoadBindingOverride(const char* actionName, bool isGameplayAction);
     static void ResetBinding(const char* actionName, int bindingIndex, bool isGameplayAction);

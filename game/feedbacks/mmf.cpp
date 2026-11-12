@@ -619,8 +619,20 @@ void MMFeedbacks::PlayFeedbacks(const Vec3& pos, float intensity) {
     if (CooldownDuration > 0 && Time::time - m_lastPlay < CooldownDuration) return;
     m_lastPlay = Time::time;
     OnPlay.invoke();
-    // legacy feedback components: camera shake is the only one with an effect here
+    // legacy feedback components: the scale feedback; the camera shake (inactive in the game's data) and the impulse
+    // (no velocity) do nothing, so the hook below is never assigned
     for (u32 i = 0; i < m_legacy.size(); ++i) {
+        if (m_legacy[i]->typeInfo()->isA(&MMFeedbackScale::s_type)) {
+            MMFeedbackScale* f = static_cast<MMFeedbackScale*>(m_legacy[i]);
+            if (f->Active && f->AnimateScaleTarget) {
+                ScaleAnim a;
+                a.feedback = f;
+                a.time = 0;
+                ApplyScale(a, 0);
+                m_scaleAnims.push_back(a);
+            }
+            continue;
+        }
         const char* sc = m_legacy[i]->scriptClass();
         if (strstr(sc, "CameraShake") || strstr(sc, "CinemachineImpulse")) {
             if (feedback_hooks().cameraShake) feedback_hooks().cameraShake(0.2f, 0.5f * intensity, 20.0f);
@@ -629,6 +641,63 @@ void MMFeedbacks::PlayFeedbacks(const Vec3& pos, float intensity) {
 }
 
 void MMFeedbacks::StopFeedbacks() {}
+
+bool MMFeedbacks::onMessage(const char* fn, const Node& param) {
+    if (!strcmp(fn, "PlayFeedbacks")) {
+        PlayFeedbacks();
+        return true;
+    }
+    return Component::onMessage(fn, param);
+}
+
+// each animated axis: RemapCurveZero..RemapCurveOne over its curve at the normalised time, plus Offset
+void MMFeedbacks::ApplyScale(ScaleAnim& a, float t) {
+    MMFeedbackScale* f = a.feedback;
+    Transform* target = f ? f->AnimateScaleTarget : 0;
+    if (!target) return;
+    Vec3 s = target->localScale();
+    float* axes[3] = { &s.x, &s.y, &s.z };
+    for (int i = 0; i < 3; ++i)
+        if (f->Animate[i]) *axes[i] = f->RemapCurveZero + (f->RemapCurveOne - f->RemapCurveZero) * f->Curves[i].evaluate(t) + f->Offset;
+    target->setLocalScale(s);
+}
+
+void MMFeedbacks::update() {
+    for (u32 i = 0; i < m_scaleAnims.size(); ++i) {
+        ScaleAnim& a = m_scaleAnims[i];
+        a.time += a.feedback->Unscaled ? Time::unscaledDeltaTime : Time::deltaTime;
+        float d = a.feedback->AnimateScaleDuration;
+        float t = d > 0 ? clamp01(a.time / d) : 1.0f;
+        ApplyScale(a, t);
+        if (t >= 1.0f) {
+            m_scaleAnims.erase(m_scaleAnims.begin() + i);
+            --i;
+        }
+    }
+}
+
+// ======================================================================= MMFeedbackScale
+CRAB_DEFINE_COMPONENT(MMFeedbackScale, Component)
+CRAB_REGISTER_SCRIPT(MMFeedbackScale, "MoreMountains.Feedbacks.MMFeedbackScale")
+
+void MMFeedbackScale::load(LoadContext& ctx, const Node& d) {
+    static const Key kActive("Active"), kTarget("AnimateScaleTarget"), kDur("AnimateScaleDuration"), kTS("TimeScale"), kZero("RemapCurveZero"),
+        kOne("RemapCurveOne"), kOffset("Offset"), kAX("AnimateX"), kAY("AnimateY"), kAZ("AnimateZ"), kCX("AnimateScaleX"), kCY("AnimateScaleY"),
+        kCZ("AnimateScaleZ");
+    Active = d[kActive].asBool();
+    AnimateScaleTarget = ctx.transform(d[kTarget]);
+    AnimateScaleDuration = d[kDur].asFloat(0.5f);
+    Unscaled = d[kTS].asInt() == 1;
+    RemapCurveZero = d[kZero].asFloat(1);
+    RemapCurveOne = d[kOne].asFloat(2);
+    Offset = d[kOffset].asFloat();
+    const Key* animKeys[3] = { &kAX, &kAY, &kAZ };
+    const Key* curveKeys[3] = { &kCX, &kCY, &kCZ };
+    for (int i = 0; i < 3; ++i) {
+        Animate[i] = d[*animKeys[i]].asBool();
+        Curves[i].load(d[*curveKeys[i]]);
+    }
+}
 
 // ======================================================================= MMF_Player
 MMF_Player::MMF_Player()
