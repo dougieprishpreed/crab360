@@ -14,7 +14,11 @@ class StatCharacter;
 
 // AudioManager (MMPersistentSingleton, Preload scene).  Starts the music, sets the user volume RTPCs
 // and switches the STGR_GameState / STGR_Music states for pause, evolution picker, death and end screens.
-// Not ported: bosses / minibosses, POIs, genetics, endless, deafening, enemy priority, music cue callbacks.
+// The gameplay music's intensity rises with each boss fight; a boss request plays the countdown-to-boss state, whose
+// music user cues start the boss countdown and the boss; boss fights override the music (BossMusicChanger).
+// Not ported: endless, deafening, enemy priority (see the PENDING notes).
+class BossMusicChanger;
+
 class AudioManager : public Singleton<AudioManager> {
     CRAB_DECLARE_COMPONENT(AudioManager)
 public:
@@ -36,9 +40,24 @@ public:
     // C#: EvolutionPickerRevealVolume (the settings panel's slider)
     void SetEvolutionPickerRevealVolume(float v) { _userMixEvolutionPickerReveal.set(v); }
     void SetIsEnemyAlphaRtpcOnGameObject(GameObject* go, bool isAlpha) { _enemyAlphaRtpc.set(isAlpha ? 1.0f : 0.0f, go); }
-private:
     typedef const AkStateRef* State;          // AK.Wwise.State field (0 = null)
     static void SetValueWithLogging(State s); // AudioExtensions.SetValueWithLogging
+    BossMusicChanger* GetBossMusicChanger() const { return _bossMusicChanger; }
+    bool HasCurrentMinibossOverrideState() const { return _hasCurrentMinibossOverrideState; }
+    void TriggerCountdownToBossMusic();
+    void SetCurrentGameplayMusicIntensityLevel(int intensityLevel);
+    void IncreaseCurrentGameplayMusicIntensityLevel();
+    void StartMiniBossMusic(State minibossAppearedState, State diedDuringMinibossState);
+    void PlayMinibossDeathMusicState(State winJingle) { SetValueWithLogging(winJingle); }
+    void ClearMinibossMusic();
+    // the music's user cues: the boss countdown and the boss start (EnemyDirector), the evolution picker's reveals
+    Event0 OnBossCountdownStarted, OnBossStartTriggered;
+    Event1<int> OnEvolutionScreenRarityTriggered;   // ERarity
+private:
+    static void OnUserCue(u32 playingId, const char* cueName);
+    void OnAudioEvent(const char* userCueName);   // C#: OnAudioEvent with AkMusicSyncCallbackInfo
+    void OnGeneticsRequested();
+    void SetLastTriggeredIntensity(int level, const std::vector<AkStateRef>& states);
     void StartCombatMusic();
     void ResetGameplayMusic();
     void OnGameplayEnded();
@@ -59,6 +78,15 @@ private:
     AkStateRef _evolutionPickerRarityMusicStates[5];   // RarityMapping<State>: common, rare, epic, legendary, boss
     State _lastTriggeredNonBossIntensity;
     State _lastPlayedNonPauseScreenMusicState;
+    BossMusicChanger* _bossMusicChanger;
+    AkStateRef _geneticsMusicState;
+    std::vector<AkStateRef> _gameMusicIntensityStates, _gameMusicCountdownToBossIntensityStates;
+    int _currentIntensityLevel;
+    bool _hasCurrentMinibossOverrideState;
+    State _currentMinibossMusicOverrideState, _currentKilledByMinibossOverrideState;
+    std::string _bossCountdownStartEventCueName, _spawnBossEventCueName;
+    std::map<std::string, int> _evolutionScreenCallbackMarkersMeaning;   // cue name -> ERarity
+    u32 m_musicPlayingId;                     // the playing id of the music posted with user cue callbacks
     bool _isInEvolutionPickerOrPoiPickerScreenState;
     bool m_combatMusicPending;                // Start() coroutine: StartCombatMusic one frame later
 };

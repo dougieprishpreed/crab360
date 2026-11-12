@@ -55,6 +55,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
     const char* script = 0;
     const char* saveDir = 0;
     int frames = -1;
+    bool realtime = false;     // test: fixed steps paced at 60 a second (music cues keep up with the game)
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--scene") == 0 && i + 1 < argc) startScene = argv[++i];
         else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frames = atoi(argv[++i]);
@@ -64,6 +65,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         else if (strcmp(argv[i], "--shot-dir") == 0 && i + 1 < argc) s_shotDir = argv[++i];
         else if (strcmp(argv[i], "--audio-debug") == 0) audio::setDebug(true);
         else if (strcmp(argv[i], "--audio-null") == 0) g_audioNullOutput = true;          // test: mix but don't output
+        else if (strcmp(argv[i], "--realtime") == 0) realtime = true;
     }
     if (!platform_init(cfg)) return 1;
     if (saveDir) file_set_save_root(saveDir);
@@ -111,6 +113,10 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         }
         g_mainStage = "present";
         platform_present();
+        if (frames >= 0 && realtime) {
+            double wait = (now + 1.0 / 60.0) - platform_time();
+            if (wait > 0.0005) platform_sleep(wait);
+        }
         // Application.targetFrameRate without vSync (fixed-step test runs go flat out)
         if (frames < 0 && Application::vSyncCount == 0 && Application::targetFrameRate > 0) {
             double frameTime = 1.0 / (double)Application::targetFrameRate;

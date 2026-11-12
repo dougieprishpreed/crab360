@@ -1195,6 +1195,8 @@ void EvolutionPickerUI::onDestroy() {
     // C#-ok: Disable, SetCallbacks (the IChoiceSelectionPanelActions callbacks: HandleInput reads the pad while shown)
     // C#-ok: _generalEventBinder, _additionalCardUiEventBinder, _cardClickedEventBinder, _specializationPickerEventBinder, _uiDefaultInputActions
     CleanupPoll();
+    if (AudioManager* am = AudioManager::instance())
+        am->OnEvolutionScreenRarityTriggered.remove<EvolutionPickerUI, &EvolutionPickerUI::OnEvolutionScreenRarityTriggered>(this);
     if (m_mutagenEventBound) WorldEvents::NumMutagenPointsAvailableChanged.remove<EvolutionPickerUI, &EvolutionPickerUI::OnNumMutagenPointsAvailableChanged>(this);
     if (m_screenActive) {
         ScreenManagement::SetScreenUIActive(this, false);
@@ -1618,12 +1620,17 @@ private:
 // the cards of the choices (Stubborn's seal on one: a new random card unless the index is kept); revealed at once or over
 // the music's reveal times
 void EvolutionPickerUI::CreateEvolutionChoiceCards(const std::vector<EvolutionUpgradeData>& evolutions, int stubbornIndex) {
-    // C#-ok: set_runInBackground, Instantiate, set_name, OnAbilityMiniCardHoverStartedEvent, OnAbilityMiniCardHoverEndedEvent, OnHoverStartedEvent, OnHoverEndedEvent, OnEvolutionScreenRarityTriggered, _additionalCardUiEventBinder, _rerollButtonVisualModifier, _upgradeButtonVisualModifier (the prefab has a card per choice; the seal's mouse hover; the music cues: CoForceRevealCards reveals on the same times)
+    // C#-ok: set_runInBackground, Instantiate, set_name, OnAbilityMiniCardHoverStartedEvent, OnAbilityMiniCardHoverEndedEvent, OnHoverStartedEvent, OnHoverEndedEvent, _additionalCardUiEventBinder, _rerollButtonVisualModifier, _upgradeButtonVisualModifier (the prefab has a card per choice; the seal's mouse hover)
     bool isStubborn = GeneticsRuntimeManager::IsUsingGenetic(Genetic_Stubborn) && !_isForcingASingleEvolutionToAutoGain;
     bool keepSeal = stubbornIndex >= 0;
     int sealIndex = keepSeal ? stubbornIndex : (isStubborn ? Random::range(0, (int)evolutions.size()) : 0);
     KillCoForceRevealCardsCoroutine();
     for (u32 i = 0; i < _availableCards.size(); ++i) _availableCards[i]->OnClicked.remove<EvolutionPickerUI, &EvolutionPickerUI::OnCardChosen>(this);
+    // the picker music's reveal cues reveal the cards of each rarity (CoForceRevealCards is the fallback)
+    if (AudioManager* am = AudioManager::instance()) {
+        am->OnEvolutionScreenRarityTriggered.remove<EvolutionPickerUI, &EvolutionPickerUI::OnEvolutionScreenRarityTriggered>(this);
+        am->OnEvolutionScreenRarityTriggered.add<EvolutionPickerUI, &EvolutionPickerUI::OnEvolutionScreenRarityTriggered>(this);
+    }
     _numCardsStillToReveal = (int)evolutions.size();
     _hasRevealedAnyCards = false;
     if (_rerollButton) _rerollButton->setInteractable(false);
@@ -1677,7 +1684,7 @@ void EvolutionPickerUI::CreateEvolutionChoiceCards(const std::vector<EvolutionUp
 void EvolutionPickerUI::KillCoForceRevealCardsCoroutine() { _forceRevealCardsCoroutine = 0; }
 
 void EvolutionPickerUI::ForceRevealCardsOfRarity(int rarityToReveal) {
-    // C#-ok: LogWarning (the reveal times are the port's way to reveal: no music cues)
+    // C#-ok: LogWarning
     OnEvolutionScreenRarityTriggered(rarityToReveal);
 }
 

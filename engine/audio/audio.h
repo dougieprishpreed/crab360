@@ -75,6 +75,11 @@ void setMasterVolume(float linear);
 // Per frame, game thread (positions, delayed actions, containers, music)
 void update(float dt);
 
+// Music user cues (Wwise AkCallbackType.MusicSyncUserCue): a named marker of a playing music segment was reached.
+// Called from update() on the game thread, after the audio locks are released.
+typedef void (*UserCueHandler)(u32 playingId, const char* cueName);
+void setUserCueHandler(UserCueHandler handler);
+
 // Called by the platform backend: mix 'frames' stereo frames at OUTPUT_RATE
 // into out (interleaved, native-endian s16).
 void mix(s16* out, int frames);

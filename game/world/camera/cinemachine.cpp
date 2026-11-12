@@ -1,4 +1,5 @@
 #include "cinemachine.h"
+#include "cinemachine_impulse.h"
 #include "../mapgen/map_generator.h"
 
 namespace crab {
@@ -142,7 +143,6 @@ Vec2 CinemachinePositionComposer::Step(const Vec2& target0, float ortho, float a
 
 // --------------------------------------------------------------- Brain
 static Ref<CinemachineBrain> g_brain;
-static float g_shakeAmp = 0, g_shakeTime = 0, g_shakeDur = 0, g_shakeFreq = 25;
 
 void CinemachineBrain::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
@@ -158,28 +158,24 @@ void CinemachineBrain::awake() {
 
 CinemachineBrain* CinemachineBrain::main() { return g_brain.get(); }
 
-void CinemachineBrain::Shake(float amplitude, float duration, float frequency) {
-    if (amplitude >= g_shakeAmp * (g_shakeDur > 0 ? 1.0f - g_shakeTime / g_shakeDur : 0.0f)) {
-        g_shakeAmp = amplitude;
-        g_shakeDur = duration;
-        g_shakeTime = 0;
-        g_shakeFreq = frequency;
-    }
-}
-
 void CinemachineBrain::lateUpdate() {
     CinemachineCamera* live = CinemachineCamera::Live();
     if (!live || !m_camera) return;
     float dt = m_ignoreTimeScale ? Time::unscaledDeltaTime : Time::deltaTime;
     Vec2 p = live->UpdateState(dt);
-    Vec2 shake;
-    if (g_shakeDur > 0 && g_shakeTime < g_shakeDur) {
-        g_shakeTime += Time::unscaledDeltaTime;
-        float k = 1.0f - g_shakeTime / g_shakeDur;
-        float t = g_shakeTime * g_shakeFreq;
-        shake = Vec2(sinf(t * 1.7f) + sinf(t * 3.1f) * 0.5f, cosf(t * 1.3f) + sinf(t * 2.3f) * 0.5f) * (g_shakeAmp * k * 0.66f);
-    }
     Vec3 cur = transform()->position();
+    // the impulse listener's correction (the boss countdown's shake). The orthographic camera can't tilt here: its
+    // pitch and yaw become the view shift they cause on the sprite plane (distance times the tangent); the roll (a few
+    // hundredths of a degree) is left out
+    Vec2 shake;
+    Vec3 corrPos, corrRot;
+    if (CinemachineImpulseListener* listener = CinemachineImpulseListener::Active())
+        if (listener->GetCorrection(dt, corrPos, corrRot)) {
+            float distance = fabsf(cur.z);
+            const float kDegToRad = 3.14159265f / 180.0f;
+            shake = Vec2(corrPos.x + distance * tanf(corrRot.y * kDegToRad), corrPos.y - distance * tanf(corrRot.x * kDegToRad));
+        }
+    CinemachineImpulseListener::s_lastCorrection = Vec3(shake.x, shake.y, 0);
     transform()->setPosition(Vec3(p.x + shake.x, p.y + shake.y, cur.z));
     m_camera->orthographicSize = live->orthographicSize * zoomMultiplier;
 }

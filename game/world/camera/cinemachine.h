@@ -66,8 +66,6 @@ public:
     void lateUpdate();
     int updateFlags() const { return WANT_LATE_UPDATE; }
     static CinemachineBrain* main();
-    // Camera shake (CinemachineImpulse / MMCameraShake replacement)
-    static void Shake(float amplitude, float duration, float frequency = 25.0f);
     float zoomMultiplier;      // gameplay code may scale the lens (1 = data value)
 private:
     Camera* m_camera;

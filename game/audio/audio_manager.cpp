@@ -5,6 +5,9 @@
 #include "../world/world_events.h"
 #include "../world/characters/stat_character.h"
 #include "../world/characters/enemies/enemies.h"
+#include "../world/bosses/boss_music_changer.h"
+#include "../world/time/time_manager.h"
+#include <string.h>
 
 namespace crab {
 
@@ -18,7 +21,8 @@ CRAB_REGISTER_SCRIPT(UISfx, "World.UI.UISfx")
 // ======================================================================= AudioManager
 AudioManager::AudioManager()
     : _lastTriggeredNonBossIntensity(0), _lastPlayedNonPauseScreenMusicState(0), _isInEvolutionPickerOrPoiPickerScreenState(false),
-      m_combatMusicPending(false) {}
+      m_combatMusicPending(false), _bossMusicChanger(0), _currentIntensityLevel(0), _hasCurrentMinibossOverrideState(false),
+      _currentMinibossMusicOverrideState(0), _currentKilledByMinibossOverrideState(0), m_musicPlayingId(0) {}
 
 void AudioManager::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
@@ -64,6 +68,27 @@ void AudioManager::load(LoadContext& ctx, const Node& d) {
     _applicationUnfocusedEvent.load(d[kUnfocE]);
     static const Key kR[5] = { Key("_common"), Key("_rare"), Key("_epic"), Key("_legendary"), Key("_boss") };
     for (int i = 0; i < 5; ++i) _evolutionPickerRarityMusicStates[i].load(d[kRarity][kR[i]]);
+    static const Key kChanger("_bossMusicChanger"), kGenetics("_geneticsMusicState"), kIntensity("_gameMusicIntensityStates"),
+        kCountdown("_gameMusicCountdownToBossIntensityStates"), kCdCue("_bossCountdownStartEventCueName"),
+        kSpawnCue("_spawnBossEventCueName"), kMarkers("_evolutionScreenCallbackMarkersMeaning");
+    _bossMusicChanger = ctx.get<BossMusicChanger>(d[kChanger]);
+    _geneticsMusicState.load(d[kGenetics]);
+    const Key* arrKeys[2] = { &kIntensity, &kCountdown };
+    std::vector<AkStateRef>* arrs[2] = { &_gameMusicIntensityStates, &_gameMusicCountdownToBossIntensityStates };
+    for (int k = 0; k < 2; ++k) {
+        arrs[k]->clear();
+        for (Node::Iter it = d[*arrKeys[k]].iter(); it.valid(); it.next()) {
+            AkStateRef s;
+            s.load(it.value());
+            arrs[k]->push_back(s);
+        }
+    }
+    _bossCountdownStartEventCueName = d[kCdCue].asString();
+    _spawnBossEventCueName = d[kSpawnCue].asString();
+    SerializedDict markers;
+    markers.load(d[kMarkers]);
+    _evolutionScreenCallbackMarkersMeaning.clear();
+    for (u32 i = 0; i < markers.size(); ++i) _evolutionScreenCallbackMarkersMeaning[markers.keys.at(i).asString()] = markers.values.i32(i);
 }
 
 void AudioManager::SetValueWithLogging(State s) {
@@ -83,8 +108,11 @@ void AudioManager::start() {
     _userMixSFX.set(st.SfxVolume);
     _userMixMusic.set(st.MusicVolume);
     _userMixEvolutionPickerReveal.set(SaveManager::Instance().GetPrefFloat("EvolutionPickerReveal", 1.0f));
+    WorldEvents::GeneticsRequested.add<AudioManager, &AudioManager::OnGeneticsRequested>(this);
     WorldEvents::GameplayEnded.add<AudioManager, &AudioManager::OnGameplayEnded>(this);
     WorldEvents::BeforeMapSetupStarted.add<AudioManager, &AudioManager::ResetGameplayMusic>(this);
+    WorldEvents::EndlessStarted.add<AudioManager, &AudioManager::ResetGameplayMusic>(this);
+    audio::setUserCueHandler(&AudioManager::OnUserCue);
     WorldEvents::PlayerLost.add<AudioManager, &AudioManager::OnPlayerDied>(this);
     WorldEvents::EitherPauseOrCharacterOrCodexScreenOpened.add<AudioManager, &AudioManager::OnPauseScreenEntered>(this);
     WorldEvents::PauseAndCharacterAndCodexScreensClosed.add<AudioManager, &AudioManager::OnPauseScreenExited>(this);
@@ -106,15 +134,98 @@ void AudioManager::OnApplicationFocus(bool hasFocus) {
     post(hasFocus ? _applicationFocusedEvent : _applicationUnfocusedEvent);
 }
 
-// (posted with MusicSyncUserCue callbacks for the boss countdown / evolution reveal cues: not supported)
-void AudioManager::StartCombatMusic() { post(_startMusicEvent); }
+// posted with MusicSyncUserCue callbacks: the boss countdown and evolution reveal cues
+void AudioManager::StartCombatMusic() { m_musicPlayingId = _startMusicEvent.valid() ? _startMusicEvent.post(0) : 0; }
 
+void AudioManager::OnUserCue(u32 playingId, const char* cueName) {
+    AudioManager* am = instance();
+    if (am && playingId && playingId == am->m_musicPlayingId) am->OnAudioEvent(cueName);
+}
+
+void AudioManager::OnAudioEvent(const char* userCueName) {
+    std::map<std::string, int>::const_iterator it = _evolutionScreenCallbackMarkersMeaning.find(userCueName);
+    if (it != _evolutionScreenCallbackMarkersMeaning.end()) {
+        CRAB_LOG("[AudioManager] OnAudioEvent: Evolution Screen Triggered: %d\n", it->second);
+        OnEvolutionScreenRarityTriggered.invoke(it->second);
+        return;
+    }
+    if (_spawnBossEventCueName == userCueName) {
+        CRAB_LOG("[AudioManager] OnAudioEvent: OnBossStartTriggered\n");
+        OnBossStartTriggered.invoke();
+    } else if (_bossCountdownStartEventCueName == userCueName) {
+        CRAB_LOG("[AudioManager] OnAudioEvent: OnBossCountdownStarted\n");
+        OnBossCountdownStarted.invoke();
+    } else {
+        CRAB_LOG("[AudioManager] OnAudioEvent: Unhandled user cue: %s\n", userCueName);
+    }
+}
+
+void AudioManager::OnGeneticsRequested() { SetValueWithLogging(&_geneticsMusicState); }
+
+// a run starts at intensity 1 with no boss music override
 void AudioManager::ResetGameplayMusic() {
-    // also clears the miniboss music override (minibosses are not ported)
+    _hasCurrentMinibossOverrideState = false;
+    _currentMinibossMusicOverrideState = 0;
+    _currentKilledByMinibossOverrideState = 0;
+    SetValueWithLogging(&_gameplayPlayingGameState);
+    _currentIntensityLevel = 1;
+    SetLastTriggeredIntensity(1, _gameMusicIntensityStates);
+}
+
+// the state for the level (1-based, capped at the last); played unless a boss fight overrides the music
+void AudioManager::SetLastTriggeredIntensity(int level, const std::vector<AkStateRef>& states) {
+    if (states.empty()) return;
+    int i = level - 1 <= (int)states.size() - 1 ? level : (int)states.size();
+    if (i < 1) i = 1;
+    _lastTriggeredNonBossIntensity = &states[i - 1];
+    if (_hasCurrentMinibossOverrideState) return;
+    _lastPlayedNonPauseScreenMusicState = _lastTriggeredNonBossIntensity;
+    SetValueWithLogging(_lastTriggeredNonBossIntensity);
+}
+
+void AudioManager::SetCurrentGameplayMusicIntensityLevel(int intensityLevel) {
+    _currentIntensityLevel = intensityLevel;
+    SetLastTriggeredIntensity(intensityLevel, _gameMusicIntensityStates);
+}
+
+void AudioManager::IncreaseCurrentGameplayMusicIntensityLevel() {
+    if ((int)_gameMusicIntensityStates.size() <= _currentIntensityLevel) return;
+    ++_currentIntensityLevel;
+    SetLastTriggeredIntensity(_currentIntensityLevel, _gameMusicIntensityStates);
+}
+
+// a boss request: the countdown-to-boss version of the current intensity (its cues start the countdown and the boss)
+void AudioManager::TriggerCountdownToBossMusic() {
+    SetLastTriggeredIntensity(_currentIntensityLevel, _gameMusicCountdownToBossIntensityStates);
+}
+
+void AudioManager::StartMiniBossMusic(State minibossAppearedState, State diedDuringMinibossState) {
+    _hasCurrentMinibossOverrideState = true;
+    _currentMinibossMusicOverrideState = minibossAppearedState;
+    _currentKilledByMinibossOverrideState = diedDuringMinibossState;
+    _lastPlayedNonPauseScreenMusicState = minibossAppearedState;
+    SetValueWithLogging(minibossAppearedState);
+}
+
+// back to the gameplay intensity (while the game runs)
+void AudioManager::ClearMinibossMusic() {
+    TimeManager* tm = TimeManager::instance();
+    if (!tm || !tm->GameIsRunning) return;
+    _hasCurrentMinibossOverrideState = false;
+    _currentKilledByMinibossOverrideState = 0;
+    SetValueWithLogging(_lastTriggeredNonBossIntensity);
+    _lastPlayedNonPauseScreenMusicState = _lastTriggeredNonBossIntensity;
 }
 
 void AudioManager::OnGameplayEnded() {
-    // (when a boss fight was running the miniboss override is cleared: not ported)
+    // a boss fight's music override ends with the run
+    TimeManager* tm = TimeManager::instance();
+    if (tm && tm->GameIsRunning) {
+        _hasCurrentMinibossOverrideState = false;
+        _currentKilledByMinibossOverrideState = 0;
+        SetValueWithLogging(_lastTriggeredNonBossIntensity);
+        _lastPlayedNonPauseScreenMusicState = _lastTriggeredNonBossIntensity;
+    }
     post(_stopAllSfxEvent);
     if (PlayerCharacter::Instance()) {
         SetValueWithLogging(&_endScreenMusicState);
@@ -122,7 +233,13 @@ void AudioManager::OnGameplayEnded() {
     }
 }
 
-void AudioManager::OnPlayerDied(int) { SetValueWithLogging(&_playerDiedMusicState); }
+// a death during a boss fight plays that fight's "died" state
+void AudioManager::OnPlayerDied(int) {
+    if (_hasCurrentMinibossOverrideState && _currentKilledByMinibossOverrideState && _currentKilledByMinibossOverrideState->valid())
+        SetValueWithLogging(_currentKilledByMinibossOverrideState);
+    else
+        SetValueWithLogging(&_playerDiedMusicState);
+}
 
 void AudioManager::OnPauseScreenEntered() {
     SetValueWithLogging(&_gameplayPausedGameState);
@@ -182,9 +299,9 @@ void AudioManager::StartPoiPickerMusic(const Vec2& pointOfInterestPosition, bool
 
 void AudioManager::StopPoiPickerMusic() {
     _isInEvolutionPickerOrPoiPickerScreenState = false;
-    // (the miniboss override state takes precedence while one is active: not ported)
-    _lastPlayedNonPauseScreenMusicState = _lastTriggeredNonBossIntensity;
-    SetValueWithLogging(_lastTriggeredNonBossIntensity);
+    State s = _hasCurrentMinibossOverrideState ? _currentMinibossMusicOverrideState : _lastTriggeredNonBossIntensity;
+    _lastPlayedNonPauseScreenMusicState = s;
+    SetValueWithLogging(s);
 }
 
 void AudioManager::MarkEnteredEndScreen() {

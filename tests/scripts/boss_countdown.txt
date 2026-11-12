@@ -1,0 +1,18 @@
+# Boss countdown check (crab360 <GameData> --headless --script tests/scripts/boss_countdown.txt)
+# title -> new run -> a boss request: the countdown-to-boss music's user cues start the countdown (the camera shake
+# grows over it) and then spawn the boss with its fight music.
+70 tap A
+170 newrun
+510 god
+520 bossreq 1000
+700 shake
+1200 shake
+1600 shake
+2000 shake
+2400 shake
+2800 shake
+2810 enemies
+3200 shake
+3210 enemies
+3220 log
+3600 quit

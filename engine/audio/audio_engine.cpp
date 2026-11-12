@@ -41,6 +41,7 @@ static const Key kChildren("children"), kParent("parent"), kBus("bus"), kParentB
     kOutTime("outTime"), kFlags("flags"), kLayers("layers"), kAssocs("assocs"), kChild("child"), kRtpcId("rtpcId");
 
 static const u32 ENTRY_CUE = 43573010u, EXIT_CUE = 1539036744u;
+static const Key kMarkerName("name");
 
 // ---------------------------------------------------------------------------
 // hierarchy cache
@@ -589,7 +590,16 @@ struct SegInst {
     bool nextScheduled;
     bool fading;
     u32 node;                // playlist owner node (ranseq/segment) it belongs to
+    std::vector<u8> cueFired;   // per marker: its user cue was reported (or it was before the start point)
 };
+
+// user cues reached this update, reported after the locks are released
+struct UserCue {
+    u32 playingId;
+    std::string name;
+};
+static std::vector<UserCue> g_userCues;
+static UserCueHandler g_userCueHandler = 0;
 
 struct PlFrame {
     Node item;
@@ -789,6 +799,11 @@ static void schedule_segment(MusicPlayer& mp, Instance& inst, u32 segId, u32 own
     // entryFrame refers to "entry cue + startOffset": shift so entryFrame is the real cue time
     s64 ef = (s64)entryFrame - (s64)ms2frames(startOffsetMs);
     si.entryFrame = ef > 0 ? (u64)ef : 0;
+    // markers before the start point never report their cue
+    Node markers = s->n[kMarkers];
+    si.cueFired.assign(markers.size(), 0);
+    for (u32 k = 0; k < markers.size(); ++k)
+        if (markers.at(k)[kPosK].asFloat() < si.entryMs + startOffsetMs) si.cueFired[k] = 1;
     mp.segs.push_back(si);
 }
 
@@ -911,6 +926,13 @@ static void music_fade_out(MusicPlayer& mp, u64 at, u32 fadeMs, bool keepTail) {
     for (u32 i = 0; i < mp.segs.size(); ++i) {
         SegInst& s = mp.segs[i];
         if (s.fading) continue;
+        // a segment the playlist queued to begin at or after the transition never plays (nor reports its cues)
+        if (s.entryFrame >= at) {
+            for (u32 k = 0; k < s.handles.size(); ++k) mixer_stop(s.handles[k], 1);
+            mp.segs.erase(mp.segs.begin() + i);
+            --i;
+            continue;
+        }
         s.fading = true;
         for (u32 k = 0; k < s.handles.size(); ++k) {
             if (fadeMs) mixer_fade_at(s.handles[k], at, ms2frames(fadeMs), 0.0f, true);
@@ -994,6 +1016,30 @@ static void update_music(MusicPlayer& mp, Instance& inst) {
         now = mixer_now();
     }
     u64 look = now + OUTPUT_RATE / 2;
+    // user cues: named markers (not the entry and exit cues) the playback reached
+    if (!mp.stopping)
+        for (u32 i = 0; i < mp.segs.size(); ++i) {
+            SegInst& s = mp.segs[i];
+            NodeData* sd = node(s.seg);
+            if (!sd) continue;
+            Node markers = sd->n[kMarkers];
+            for (u32 k = 0; k < markers.size() && k < s.cueFired.size(); ++k) {
+                if (s.cueFired[k]) continue;
+                Node m = markers.at(k);
+                double rel = m[kPosK].asFloat() - s.entryMs;
+                s64 at = (s64)s.entryFrame + (s64)(rel * (OUTPUT_RATE / 1000.0));
+                if (at > (s64)now) continue;
+                s.cueFired[k] = 1;
+                u32 id = U(m[kId].asInt());
+                const char* name = m[kMarkerName].asString();
+                if (id == ENTRY_CUE || id == EXIT_CUE || !name || !*name) continue;
+                UserCue c;
+                c.playingId = mp.playingId;
+                c.name = name;
+                g_userCues.push_back(c);
+                if (g_debug) CRAB_LOG("audio: user cue %s (segment %s)\n", name, name_of(s.seg));
+            }
+        }
     // schedule the next segment of the active playlist
     for (u32 i = 0; i < mp.segs.size(); ++i) {
         SegInst& s = mp.segs[i];
@@ -1454,7 +1500,17 @@ void update(float dt) {
         ScopedLock lock(audio_mutex());
         media_trim();
     }
+    // the music user cues, outside the locks (the handlers post events)
+    g_updateStage = "user cues";
+    if (!g_userCues.empty()) {
+        std::vector<UserCue> cues;
+        cues.swap(g_userCues);
+        for (u32 i = 0; i < cues.size(); ++i)
+            if (g_userCueHandler) g_userCueHandler(cues[i].playingId, cues[i].name.c_str());
+    }
 }
+
+void setUserCueHandler(UserCueHandler handler) { g_userCueHandler = handler; }
 
 void mix(s16* out, int frames) {
     if (!g_inited) {

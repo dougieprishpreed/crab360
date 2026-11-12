@@ -21,6 +21,7 @@
 //   nearenemy            debug: put the player 1.5 left of the nearest living enemy (remembered for "enemy")
 //   enemy                debug: print the remembered enemy's health, stun, charm, whether it is the courted ally, position
 //   quit                 end the run
+#include "../world/camera/cinemachine_impulse.h"
 #include "ui_script.h"
 #include "genetics_ui.h"
 #include "../meta/tutorial.h"
@@ -508,6 +509,17 @@ bool ui_script_pre_frame(int frame) {
             std::vector<BossSpawnInfo> bosses;
             for (u32 i = 0; i < c.args.size(); ++i) bosses.push_back(BossSpawnInfo(atoi(c.args[i].c_str())));
             if (EnemyDirector* dir = EnemyDirector::instance()) dir->SpawnBosses(bosses, 0, 0);
+        } else if (c.cmd == "bossreq" && c.args.size() >= 1) {
+            // bossreq A: a boss request as a map event makes it: the countdown-to-boss music, whose cues start the
+            // countdown (and its screen shake) and then the boss fight against EBoss A
+            std::vector<BossSpawnInfo> bosses;
+            bosses.push_back(BossSpawnInfo(atoi(c.args[0].c_str())));
+            if (EnemyDirector* dir = EnemyDirector::instance()) dir->RequestSpawnRealBosses(bosses, 0, 120.0f);
+            CRAB_LOG("script[%d]: bossreq %s\n", frame, c.args[0].c_str());
+        } else if (c.cmd == "shake") {
+            // shake: the camera's impulse correction this frame (the boss countdown's screen shake)
+            Vec3 pos = CinemachineImpulseListener::s_lastCorrection;
+            CRAB_LOG("script[%d]: shake %.3f %.3f (impulses %u)\n", frame, pos.x, pos.y, (u32)CinemachineImpulseManager::ActiveEvents().size());
         } else if (c.cmd == "carcin" && c.args.size() >= 1) {
             // carcin E: debug, carcinisation effect E becomes active
             if (CarcinisationEffectsManager* cm = CarcinisationEffectsManager::instance()) cm->DebugAddEffect(atoi(c.args[0].c_str()));

@@ -1,4 +1,6 @@
 #include "../../../meta/achievements.h"
+#include "../../bosses/boss_music_changer.h"
+#include "../../../audio/audio_manager.h"
 #include "../../mapgen/seeds.h"
 #include "../../../save/save_manager.h"
 #include "../../../meta/genetics.h"
@@ -1085,6 +1087,11 @@ void EnemyDirector::continueAwake() {
         m_bossEventsBound = true;
         WorldEvents::BossSpawned.add<EnemyDirector, &EnemyDirector::OnBossSpawned>(this);
         WorldEvents::BossFightEnded.add<EnemyDirector, &EnemyDirector::OnBossFightEnded>(this);
+        // C#: Start: the music's user cues start the boss countdown and the boss
+        if (AudioManager* am = AudioManager::instance()) {
+            am->OnBossCountdownStarted.add<EnemyDirector, &EnemyDirector::BossCountdownStarted>(this);
+            am->OnBossStartTriggered.add<EnemyDirector, &EnemyDirector::BossStartTriggered>(this);
+        }
     }
 }
 
@@ -1094,6 +1101,10 @@ void EnemyDirector::continueOnDestroy() {
         m_bossEventsBound = false;
         WorldEvents::BossSpawned.remove<EnemyDirector, &EnemyDirector::OnBossSpawned>(this);
         WorldEvents::BossFightEnded.remove<EnemyDirector, &EnemyDirector::OnBossFightEnded>(this);
+        if (AudioManager* am = AudioManager::instance()) {
+            am->OnBossCountdownStarted.remove<EnemyDirector, &EnemyDirector::BossCountdownStarted>(this);
+            am->OnBossStartTriggered.remove<EnemyDirector, &EnemyDirector::BossStartTriggered>(this);
+        }
     }
     for (u32 i = 0; i < m_bossDeathBindings.size(); ++i)
         if (StatCharacter* sc = m_bossDeathBindings[i].get())
@@ -1613,8 +1624,9 @@ void EnemyDirector::RequestSpawnRealBosses(const std::vector<BossSpawnInfo>& bos
     _triggerRealBossState = TriggerBoss_WaitingToReceiveWwiseEvent;
     _remainingTimeBeforeForceSpawningBoss = 31.0f;
     _bossTimeOutOrDeathResult = bossTimeOutOrDeathResult;
-    // PENDING boss music: AudioManager's boss intro state, whose BossCountdown / BossStart user cues call
-    // BossCountdownStarted / BossStartTriggered (no music cue callbacks yet: the 31 s fallback spawns the boss)
+    // the countdown-to-boss music: its user cues call BossCountdownStarted / BossStartTriggered (the 31 s fallback
+    // spawns the boss if they don't come)
+    if (AudioManager* am = AudioManager::instance()) am->TriggerCountdownToBossMusic();
 }
 
 void EnemyDirector::BossCountdownStarted() {
@@ -1810,7 +1822,12 @@ private:
             waitFrame();
             return true;
         }
-        // PENDING boss music: BossMusicChanger.PlayBossStartMusic(bossGroup) and the gameplay music intensity bump
+        // the fight's music, and the gameplay music one intensity up for after it
+        if (AudioManager* am = AudioManager::instance())
+            if (BossMusicChanger* bmc = am->GetBossMusicChanger()) {
+                bmc->PlayBossStartMusic(m_bossGroup);
+                am->IncreaseCurrentGameplayMusicIntensityLevel();
+            }
         return false;
     }
     static Node boss_entity_on_prefab(const ObjRef& prefab);
@@ -1931,7 +1948,8 @@ void EnemyDirector::TriggerBossTimeout() {
         if (!ShouldTriggerWinOnTimeout() && b->isActiveAndEnabled()) b->ReduceBossVisibility();
         ClearBossBindings(b);
     }
-    // PENDING boss music: AudioManager.ClearMinibossMusic
+    if (AudioManager* am = AudioManager::instance())
+        if (BossMusicChanger* bmc = am->GetBossMusicChanger()) bmc->ClearMusicState();
     TimeManager* tm = TimeManager::instance();
     if (!ShouldTriggerWinOnTimeout() && tm && tm->ExtinctionLevel <= 0 && !_currentActiveBosses.empty() && _currentActiveBosses[0].get())
         DropBossFruit(_currentActiveBosses[0]->transform()->position2());
@@ -1939,7 +1957,12 @@ void EnemyDirector::TriggerBossTimeout() {
     WorldEvents::BossFightEnded.invoke(&_currentFightBosses, BossFight_BossesSurvived, _bossFightIndex);
     _currentFightBosses.clear();
     SaveManager::Instance().CurrentCodexSaveData.MarkSurvivedARegularBossEncounter();
-    if (ShouldTriggerWinOnTimeout()) TryTriggerWin(RunEndReason_WonBySurviving);
+    // C#: CoExecuteTimeOutWin: the boss's "killed" music, then the win (C#-ok: two frames before and after the music)
+    if (ShouldTriggerWinOnTimeout()) {
+        if (AudioManager* am = AudioManager::instance())
+            if (BossMusicChanger* bmc = am->GetBossMusicChanger()) bmc->PlayBossDiedMusic();
+        TryTriggerWin(RunEndReason_WonBySurviving);
+    }
 }
 
 void EnemyDirector::MarkBossDead(BossEntity* boss) {
@@ -1956,7 +1979,8 @@ void EnemyDirector::MarkBossDead(BossEntity* boss) {
         if (e && e->health() && e->health()->IsAlive()) return;
     }
     _triggerRealBossState = TriggerBoss_BossKilled;
-    // PENDING boss music: BossMusicChanger.PlayDeathMusicState
+    if (AudioManager* am = AudioManager::instance())
+        if (BossMusicChanger* bmc = am->GetBossMusicChanger()) bmc->PlayDeathMusicState();
     DestroyBramble();
     SaveManager::Instance().CurrentCodexSaveData.MarkKilledARegularBossEncounter();
 }
@@ -1973,7 +1997,8 @@ void EnemyDirector::BossDefeatedAnimationFinished(StatCharacter* statCharacter) 
     if (!removed) return;
     if (PlayerCharacter::IsPlayerAlive()) WorldEvents::BossKilled.invoke(boss);
     if (_currentActiveBosses.empty()) {
-        // PENDING boss music: BossMusicChanger.ClearMusicState
+        if (AudioManager* am = AudioManager::instance())
+            if (BossMusicChanger* bmc = am->GetBossMusicChanger()) bmc->ClearMusicState();
         TimeManager* tm = TimeManager::instance();
         if (tm && tm->GameIsRunning && tm->ExtinctionLevel <= 0 && !ShouldTriggerWinOnDeath() && boss)
             DropBossFruit(boss->transform()->position2() + Vec2(0, 8.0f));
