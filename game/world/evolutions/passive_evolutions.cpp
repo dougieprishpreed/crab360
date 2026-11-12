@@ -1730,10 +1730,10 @@ void Wings_EvoAbility::onDestroy() {
     unbind();
 }
 
-// (C#: the base class's _levelRtpc when no affinity override applies; the port has no base level RTPC)
+// the affinity's RTPC, or the base class's _levelRtpc when no affinity override applies
 const AkRtpcRef* Wings_EvoAbility::LevelRtpc() const {
     std::map<int, AkRtpcRef>::const_iterator it = _affinityBasedRtpcLevelOverrides.find(m_wingsAffinity);
-    return m_wingsAffinity != 0 && it != _affinityBasedRtpcLevelOverrides.end() ? &it->second : 0;
+    return m_wingsAffinity != 0 && it != _affinityBasedRtpcLevelOverrides.end() ? &it->second : APassiveEvoAbility::LevelRtpc();
 }
 
 void Wings_EvoAbility::OnAddedLevel(int levelUpRarity) {

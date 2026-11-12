@@ -7,6 +7,7 @@
 #include "../input/input_actions.h"
 #include "../../engine/anim/animator.h"
 #include "../feedbacks/mmf.h"
+#include "../../engine/audio/ak_components.h"
 
 namespace crab {
 
@@ -313,6 +314,12 @@ public:
     float MovementSpeedMultiplier;
     std::vector<float> ContextSpeedStack;
 protected:
+    // the movement loop's start / stop events (PlayAbilityStartSfx / PlayAbilityStopSfx): walking starts and stops it
+    void PlayMovementStartSfx() { if (_startMovementSfx.valid()) _startMovementSfx.post(gameObject()); }
+    void PlayMovementStopSfx() { if (_stopMovementSfx.valid()) _stopMovementSfx.post(gameObject()); }
+    void OnMovementStateChanged(CharacterStates::MovementStates newState, CharacterStates::MovementStates previousState);
+    AkEventRef _startMovementSfx, _stopMovementSfx;
+    bool m_movementStateBound;
     float _movementSpeed;
     float _horizontalMovement, _verticalMovement;
     Vec3 _movementVector;
@@ -640,6 +647,7 @@ public:
     bool _recalculateDamageFromBossesHack;
     float _recalculatedDamageFromBossesAmount;
     bool CanPlayVisualFeedbacks;
+    AkRtpcRef _damageIntensityRtpc;     // on the character: the hit's intensity (by the damage text curve)
     MMFeedbacks *FlickerOnDamageMMFeedbacks, *DamageMMFeedbacks, *DamageMMFeedbacks_BAD, *NonZeroDamageTakenMMFeedbacks,
         *NonZeroPassiveDamageTakenMMFeedbacks, *NonZeroPoisonDamageTakenMMFeedbacks, *PlatingHitTakenMMFeedbacks,
         *HealMMFeedbacks, *DodgeMMFeedbacks, *DeathMMFeedbacks;

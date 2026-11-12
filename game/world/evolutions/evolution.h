@@ -11,6 +11,7 @@
 #include "../../save/save_data.h"
 #include "../stats/world_stats.h"
 #include "../../../engine/ui/localization.h"
+#include "../../../engine/audio/ak_components.h"
 #include <map>
 #include <set>
 
@@ -201,8 +202,11 @@ protected:
     virtual void OnAddedLevel(int levelUpRarity) { (void)levelUpRarity; }
     virtual void DoSetSpecialization(int specializationAbilityId) { (void)specializationAbilityId; }
     virtual void DoResetToInitialLevel() {}
-    // the ability's audio RTPCs back to their defaults (ResetToInitialLevel)
-    virtual void ResetRtpcs() {}
+    // the ability's audio RTPCs back to their defaults (ResetToInitialLevel): the level RTPC to 0
+    virtual void ResetRtpcs();
+    // the global RTPC the ability's level drives (set at each level up)
+    virtual const AkRtpcRef* LevelRtpc() const { return &_levelRtpc; }
+    AkRtpcRef _levelRtpc;
     // AbilityDataHelper.GetDeltaValueForCurrentLevel over a level array of rarity mappings
     float GetDeltaValueForCurrentLevel(const Node& levels, float& lastSetValue, bool isIncrease) const;
     float GetValueForCurrentLevel(const Node& levels) const;

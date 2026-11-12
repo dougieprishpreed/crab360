@@ -411,7 +411,7 @@ void TopDownController2D::ResizeColliderRadius(float r) {
 CharacterMovement::CharacterMovement()
     : Movement(0), InputAuthorized(true), AnalogInput(false), ScriptDrivenInput(false), WalkSpeed(6), ShouldSetMovement(true),
       IdleThreshold(0.05f), Acceleration(10), Deceleration(10), InterpolateMovementSpeed(false), MovementSpeed(6),
-      MovementForbidden(false), MovementSpeedMaxMultiplier(1e9f), MovementSpeedMultiplier(1), _movementSpeed(0),
+      MovementForbidden(false), MovementSpeedMaxMultiplier(1e9f), MovementSpeedMultiplier(1), m_movementStateBound(false), _movementSpeed(0),
       _horizontalMovement(0), _verticalMovement(0), _acceleration(0) {}
 
 void CharacterMovement::load(LoadContext& ctx, const Node& d) {
@@ -427,6 +427,9 @@ void CharacterMovement::load(LoadContext& ctx, const Node& d) {
     Acceleration = d[kAcc].asFloat(10);
     Deceleration = d[kDec].asFloat(10);
     InterpolateMovementSpeed = d[kIMS].asBool();
+    static const Key kStartSfx("_startMovementSfx"), kStopSfx("_stopMovementSfx");
+    _startMovementSfx.load(d[kStartSfx]);
+    _stopMovementSfx.load(d[kStopSfx]);
 }
 
 void CharacterMovement::Initialization() {
@@ -434,6 +437,15 @@ void CharacterMovement::Initialization() {
     ResetSpeed();
     MovementSpeedMultiplier = 1;
     MovementForbidden = false;
+    if (_character && !m_movementStateBound && (_startMovementSfx.valid() || _stopMovementSfx.valid())) {
+        _character->MovementState.OnStateChange.add<CharacterMovement, &CharacterMovement::OnMovementStateChanged>(this);
+        m_movementStateBound = true;
+    }
+}
+
+// leaving the walking state stops the movement loop
+void CharacterMovement::OnMovementStateChanged(CharacterStates::MovementStates newState, CharacterStates::MovementStates) {
+    if (newState != CharacterStates::Walking) PlayMovementStopSfx();
 }
 
 void CharacterMovement::ProcessAbility() {
@@ -472,10 +484,12 @@ void CharacterMovement::HandleMovement() {
     float cm = _controller->CurrentMovement.length();
     if (_controller->Grounded && cm > IdleThreshold && mv.CurrentState == CharacterStates::Idle) {
         mv.ChangeState(CharacterStates::Walking);
+        PlayMovementStartSfx();
         PlayAbilityStartFeedbacks();
     }
     if (mv.CurrentState == CharacterStates::Walking && cm <= IdleThreshold) {
         mv.ChangeState(CharacterStates::Idle);
+        PlayMovementStopSfx();
         PlayAbilityStopFeedbacks();
     }
     if (ShouldSetMovement) SetMovementVector();
@@ -1140,6 +1154,8 @@ bool Health::HasDamageOverTimeOfType(DamageType* type) const {
 }
 
 void Health::load(LoadContext& ctx, const Node& d) {
+    static const Key kDmgRtpc("_damageIntensityRtpc");
+    _damageIntensityRtpc.load(d[kDmgRtpc]);
     static const Key kModel("Model"), kCH("CurrentHealth"), kInv("Invulnerable"), kIH("InitialHealth"), kMH("MaximumHealth"),
         kRHOE("ResetHealthOnEnable"), kIP("InitialPlating"), kMP("MaximumPlating"), kIMD("ImmuneToDamage"),
         kPTSD("PreventTakeSelfDamage"), kIK("ImmuneToKnockback"), kIKZ("ImmuneToKnockbackIfZeroDamage"),
@@ -1303,7 +1319,14 @@ HitResponseInfo Health::DamageFull(float requested, GameObject* instigator, floa
     info.PiercedPlating = pierce;
     if (!avoidZeroFeedback || damage > 0) {
         MMFeedbacks* fb = (damageType && DamageMMFeedbacks_BAD) ? DamageMMFeedbacks_BAD : DamageMMFeedbacks;
-        playFeedback(fb, 1.0f);
+        if (!FeedbackIsProportionalToDamage) {
+            playFeedback(fb, 1.0f);
+        } else {
+            // the hit's intensity from the damage text curve: the feedback's and the character's RTPC
+            float intensity = EvaluateDamageIntensity(LastDamage);
+            if (_damageIntensityRtpc.valid() && _character) _damageIntensityRtpc.set(intensity, _character->gameObject());
+            playFeedback(fb, intensity);
+        }
     }
     if (_avoidUpdatingHpWhen0Damage && damage <= 0) {
         info.DidAvoidDamage = true;

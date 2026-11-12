@@ -670,7 +670,7 @@ Event1<PlayerCharacter*> PlayerCharacter::OnPlayerDied;
 PlayerCharacter::PlayerCharacter()
     : _evolutionHandler(0), _edibleItemConsumer(0), _deathAnimator(0), _minMaxVisualSizeRange(0.4f, 3.0f),
       _visualController(0), _numUnsuccessfulConsecutiveDodges(0), _timeToMakeInvisibleToEnemiesAtStartOfRun(5),
-      _timeToMakeInvisibleToEnemiesAtStartOfExtinction(3), m_gameStartedBound(false),
+      _timeToMakeInvisibleToEnemiesAtStartOfExtinction(3), m_gameStartedBound(false), m_biomeAudioBound(false),
       _timeLastActivatedLastStand(-3.4028235e+38f), m_dead(false) {
     CharacterType = Player;
 }
@@ -722,6 +722,13 @@ void PlayerCharacter::load(LoadContext& ctx, const Node& d) {
     static const Key kInvExt("_timeToMakeInvisibleToEnemiesAtStartOfExtinction"), kSpawnSfx("_playerSpawnSfx");
     _timeToMakeInvisibleToEnemiesAtStartOfExtinction = d[kInvExt].asFloat(3);
     _playerSpawnSfx.load(d[kSpawnSfx]);
+    static const Key kSpeedRtpc("_playerSpeedRtpc"), kGrass("_terrainChangedGrassAudioState"), kSand("_terrainChangedSandAudioState"),
+        kWater("_terrainChangedWaterAudioState"), kSnow("_terrainChangedSnowAudioState");
+    _playerSpeedRtpc.load(d[kSpeedRtpc]);
+    _terrainChangedGrassAudioState.load(d[kGrass]);
+    _terrainChangedSandAudioState.load(d[kSand]);
+    _terrainChangedWaterAudioState.load(d[kWater]);
+    _terrainChangedSnowAudioState.load(d[kSnow]);
     _movementController = ctx.get<AMovementController>(d[kMC]);
 }
 
@@ -739,6 +746,11 @@ void PlayerCharacter::Initialization() {
         CharacterHealth->OnTookHit.add<PlayerCharacter, &PlayerCharacter::onTookHit>(this);
         CharacterHealth->OnTookHitInfo.add<PlayerCharacter, &PlayerCharacter::OnTookHitInfo>(this);
         CharacterHealth->OnDeath.add<PlayerCharacter, &PlayerCharacter::onHealthDeath>(this);
+    }
+    if (_gridCellTrackable && !m_biomeAudioBound) {
+        _gridCellTrackable->OnCurrentTerrainChanged.add<PlayerCharacter, &PlayerCharacter::OnTerrainChangedForAudio>(this);
+        m_biomeAudioBound = true;
+        OnBiomeChanged();
     }
     // (in Awake, so the death visuals' AkEvent never starts with the living player)
     if (_deathVisualsRoot.valid()) _deathVisualsRoot->setActive(false);
@@ -802,6 +814,9 @@ void PlayerCharacter::ReenablePlayerOnEndless() {
 }
 
 void PlayerCharacter::onDestroy() {
+    if (m_biomeAudioBound && _gridCellTrackable)
+        _gridCellTrackable->OnCurrentTerrainChanged.remove<PlayerCharacter, &PlayerCharacter::OnTerrainChangedForAudio>(this);
+    m_biomeAudioBound = false;
     if (m_gameStartedBound) {
         WorldEvents::TriggerWhenGameReady.Unsubscribe<PlayerCharacter, &PlayerCharacter::OnGameStarted>(this);
         m_gameStartedBound = false;
@@ -901,6 +916,22 @@ void PlayerCharacter::RecalculateMovementSpeed() {
         cm->WalkSpeed = speed;
         cm->MovementSpeed = speed;
     }
+    if (_playerSpeedRtpc.valid()) _playerSpeedRtpc.set(speed);
+}
+
+// the terrain the player is on sets its audio state (C#: OnCurrentCustomRuleTileChanged; the state only depends on the
+// terrain)
+void PlayerCharacter::OnBiomeChanged() {
+    if (!_gridCellTrackable) return;
+    const AkStateRef* s = 0;
+    switch (_gridCellTrackable->CurrentTerrainType()) {
+    case 1: s = &_terrainChangedGrassAudioState; break;
+    case 2: s = &_terrainChangedSandAudioState; break;
+    case 3: s = &_terrainChangedWaterAudioState; break;
+    case 4: s = &_terrainChangedSnowAudioState; break;
+    default: return;
+    }
+    if (s->valid()) s->set();
 }
 
 bool PlayerCharacter::OnTryAvoidHitCheck(float damage, GameObject* instigator, const std::vector<TypedDamage>* typed, int damageMode) {

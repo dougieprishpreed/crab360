@@ -140,6 +140,7 @@ private:
     Button* _captureGifButton;
     GameObject* _captureGifSpecificRoot;
     Button* _endlessButton;
+    AkEventRef _screenAppearSfx;
     LocalizedStringRef _consumedBySelfLocKey, _consumedByHeatLocKey, _consumedByColdLocKey, _namedEnemyLocKey, _mysteryLocKey;
     int m_winReason;
     ProgressUnlockedSnapshotComparison _progressionFromRun;

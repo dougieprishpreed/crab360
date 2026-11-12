@@ -2,6 +2,7 @@
 #ifndef CRAB_TIME_MANAGER_H
 #define CRAB_TIME_MANAGER_H
 
+#include "../../../engine/audio/ak_components.h"
 #include "../../core/csharp.h"
 #include <map>
 
@@ -117,6 +118,7 @@ enum ETimeOfDay { TOD_Daytime = 0, TOD_Nighttime = 1 };
 
 class DayAndNightCycleManager : public Singleton<DayAndNightCycleManager> {
     CRAB_DECLARE_COMPONENT(DayAndNightCycleManager)
+    AkRtpcRef _dayNightRtpc;      // the time of day as a global RTPC
 public:
     DayAndNightCycleManager();
     void load(LoadContext& ctx, const Node& d);

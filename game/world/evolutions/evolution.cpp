@@ -628,8 +628,9 @@ AEvolutionAbility::AEvolutionAbility()
     : _evolutionHandler(0), m_dataClass(""), m_info(0), m_currentLevel(0), m_currentRarity(0), m_specializationAbilityId(0) {}
 
 void AEvolutionAbility::load(LoadContext& ctx, const Node& d) {
-    static const Key kEH("_evolutionHandler"), kData("_evolutionAbilityData");
+    static const Key kEH("_evolutionHandler"), kData("_evolutionAbilityData"), kLevelRtpc("_levelRtpc");
     _evolutionHandler = ctx.get<EvolutionHandler>(d[kEH]);
+    _levelRtpc.load(d[kLevelRtpc]);
     ObjRef r = d[kData].asRef();
     const CobObject* o = r.isNull() ? 0 : assets().object(r);
     if (o) {
@@ -652,6 +653,13 @@ void AEvolutionAbility::AddLevel(int rarity) {
     OnAddedLevel(rarity);
     if (m_currentLevel == 1 && m_info && m_info->isCarcinisationAbility)
         if (WorldStats* ws = WorldStats::Instance()) ws->SetCarcinisationLevel(ws->CarcinisationLevel + 1);
+    if (const AkRtpcRef* r = LevelRtpc())
+        if (r->valid()) r->set((float)m_currentLevel);
+}
+
+void AEvolutionAbility::ResetRtpcs() {
+    if (const AkRtpcRef* r = LevelRtpc())
+        if (r->valid()) r->set(0);
 }
 
 void AEvolutionAbility::ResetToInitialLevel() {

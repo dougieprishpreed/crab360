@@ -438,6 +438,8 @@ DayAndNightCycleManager::DayAndNightCycleManager()
       m_to(0), m_t(0), m_duration(0) {}
 
 void DayAndNightCycleManager::load(LoadContext& ctx, const Node& d) {
+    static const Key kDayNightRtpc("_dayNightRtpc");
+    _dayNightRtpc.load(d[kDayNightRtpc]);
     static const Key kAllowed("_isDayAndNightAllowed"), kElems("_dayNightChangeableElements"), kMat("_associatedMaterial"),
         kDay("_dayColour"), kNight("_nightColour"), kApplyMat("_applyMaterialChanges"), kEyes("_nightEyesCamera"),
         kRenderer("_universalRendererData"), kFeatures("m_RendererFeatures"), kPass("passMaterial"),
@@ -547,10 +549,11 @@ Color DayAndNightCycleManager::CurrentTint() const {
 }
 
 // The material changes, the night passes' progress and the day/night RTPC (the post-process volumes are off:
-// _applyPostProcess). C#: _dayNightRtpc is set by the audio port elsewhere.
+// _applyPostProcess).
 void DayAndNightCycleManager::SetTimeOfDay(float v) {
     TilemapRenderer::setGlobalTint(CurrentTint());
     SetNightShaderProgress(v);
+    if (_dayNightRtpc.valid()) _dayNightRtpc.set(v);
     DayNightBlendChanged.invoke(m_blend);
 }
 

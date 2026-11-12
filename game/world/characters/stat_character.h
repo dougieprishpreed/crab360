@@ -381,6 +381,12 @@ private:
     int _numUnsuccessfulConsecutiveDodges;
     float _timeToMakeInvisibleToEnemiesAtStartOfRun, _timeToMakeInvisibleToEnemiesAtStartOfExtinction;
     AkEventRef _playerSpawnSfx;
+    // the player's speed as a global RTPC; the music / ambience state of the terrain the player is on
+    AkRtpcRef _playerSpeedRtpc;
+    AkStateRef _terrainChangedGrassAudioState, _terrainChangedSandAudioState, _terrainChangedWaterAudioState, _terrainChangedSnowAudioState;
+    void OnBiomeChanged();
+    void OnTerrainChangedForAudio(WorldMapGridCellTrackable*, int) { OnBiomeChanged(); }
+    bool m_biomeAudioBound;
     std::vector<Ref<CharacterAbility> > _endscreenDeactivatedAbilities;
     bool m_gameStartedBound;
     // C#: CoMakeInvisibleToEnemiesAtStartOfRun: enemies don't see the player for a while

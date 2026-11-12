@@ -97,7 +97,7 @@ void EndResultsScreenUI::load(LoadContext& ctx, const Node& d) {
         kPlayer("_playerVisualRenderer"), kCh("_challengeNameStatInfo"), kDiff("_difficultyStatInfo"), kLvl("_levelStatInfo"), kTime("_timeStatInfo"),
         kMut("_mutagenPointsStatInfo"), kKills("_killsStatInfo"), kTaken("_overallDamageTakenStatInfo"), kDealt("_overallDamageDealtStatInfo"),
         kPois("_poisFoundStatInfo"), kProg("_showProgressButton"), kMenu("_mainMenuButton"), kRestart("_restartButton"), kGif("_captureGifButton"),
-        kGifRoot("_captureGifSpecificRoot"), kEndless("_endlessButton"), kSelf("_consumedBySelfLocKey"), kHeat("_consumedByHeatLocKey"),
+        kGifRoot("_captureGifSpecificRoot"), kEndless("_endlessButton"), kAppear("_screenAppearSfx"), kSelf("_consumedBySelfLocKey"), kHeat("_consumedByHeatLocKey"),
         kCold("_consumedByColdLocKey"), kNamed("_namedEnemyLocKey"), kMystery("_mysteryLocKey");
     static const Key kLevel("_levelSelector");
     _levelSelector = ctx.get<Component>(d[kLevel]);
@@ -163,6 +163,7 @@ void EndResultsScreenUI::load(LoadContext& ctx, const Node& d) {
     _captureGifButton = ctx.get<Button>(d[kGif]);
     _captureGifSpecificRoot = ctx.gameObject(d[kGifRoot]);
     _endlessButton = ctx.get<Button>(d[kEndless]);
+    _screenAppearSfx.load(d[kAppear]);
     _consumedBySelfLocKey.load(d[kSelf]);
     _consumedByHeatLocKey.load(d[kHeat]);
     _consumedByColdLocKey.load(d[kCold]);
@@ -393,6 +394,7 @@ void EndResultsScreenUI::FinaliseScreenReady() {
     ScreenManagement::SetScreenUIActive(this, true);
     EventSystem::get().setSelectedGameObject(_restartButton ? _restartButton->gameObject() : 0);
     if (AudioManager* am = AudioManager::instance()) am->MarkEnteredEndScreen();
+    if (_screenAppearSfx.valid()) _screenAppearSfx.post(gameObject());
 }
 
 // the run's numbers; a new personal record is marked (the records only show after the first run).  A challenge shows its
