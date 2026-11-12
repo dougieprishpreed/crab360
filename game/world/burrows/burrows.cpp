@@ -1,4 +1,5 @@
 #include "burrows.h"
+#include "../../meta/achievements.h"
 #include "../characters/stat_character.h"
 #include "../characters/enemies/enemies.h"
 #include "../ai/ai_detection.h"
@@ -169,7 +170,7 @@ void BurrowMapElement_PersistentData::DoRegenerateMapElement(AMapElement* mapEle
 void Burrow::InitializeFromMapElementData(float decayPercentage) {
     _decayPercentage = decayPercentage;
     if (1.0f <= _decayPercentage) {
-        // C#-ok: AchievementsRuntimeManager (PENDING the achievements: a burrow the player decayed fully)
+        TryUnlockDecayAchievement(false);
         SetDecayLevel(3);
         _decayPercentage = 1.0f;
         if (_outline.valid()) _outline->setActive(false);
@@ -197,7 +198,7 @@ void Burrow::update() {
 
 void Burrow::RefreshVisualDecayLevel(bool force) {
     if (1.0f <= _decayPercentage) {
-        // C#-ok: AchievementsRuntimeManager (PENDING the achievements: a burrow the player decayed fully)
+        TryUnlockDecayAchievement(false);
         SetDecayLevel(3);
         _decayPercentage = 1.0f;
         if (_outline.valid()) _outline->setActive(false);
@@ -208,9 +209,16 @@ void Burrow::RefreshVisualDecayLevel(bool force) {
     SetDecayLevel(level);
 }
 
+// a burrow decayed with the player inside (or closed with the long beak) counts for an achievement
+void Burrow::TryUnlockDecayAchievement(bool closedWithBeakLong) {
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm || arm->IsUnlocked(957)) return;
+    StatCharacter* occupant = OccupyingCharacter();
+    if (closedWithBeakLong || (occupant && occupant->IsPlayerCharacter())) arm->AddProgress(957, 1, false);
+}
+
 void Burrow::EvictAndDecay(bool closedWithBeakLong) {
-    // C#-ok: AchievementsRuntimeManager (PENDING the achievements: closedWithBeakLong or the player's burrow)
-    (void)closedWithBeakLong;
+    TryUnlockDecayAchievement(closedWithBeakLong);
     SetDecayLevel(3);
     _decayPercentage = 1.0f;
     if (_outline.valid()) _outline->setActive(false);

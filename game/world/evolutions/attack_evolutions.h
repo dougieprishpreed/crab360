@@ -130,7 +130,14 @@ public:
 protected:
     void OnAddedLevel(int levelUpRarity);
     void DoResetToInitialLevel();
+    void OnLinkedToNewWeapon();
+    void OnUnlinkedFromOldWeapon();
 private:
+    // kills of group 13 bosses count for an achievement (hits are listened to while it is locked)
+    void OnDealtDamage(AAttackHandler*, Health* targetHealth) { OnDamagedEnemy(targetHealth); }
+    void OnDamagedEnemy(Health* targetHealth);
+    void UnlistenToHitDamageable();
+    Ref<AAttackHandler> m_hitHandler;
     float _feedingDistanceChangedSoFar;
 };
 

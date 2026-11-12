@@ -345,6 +345,10 @@ public:
     void OnDeath();
     void OnDeathAnimFinished();
     void onTookHit(float damage, GameObject* instigator);
+    // C#: OnTookHit(HitResponseInfo): poison taken counts for an achievement; a lethal hit may leave 1-2 HP (last stand)
+    void OnTookHitInfo(const HitResponseInfo& hitResponseInfo);
+    void TryUnlockResistant(float damage);
+    float _timeLastActivatedLastStand;
     void onHealthDeath(Health* h);
     EvolutionHandler* evolutionHandler() const { return _evolutionHandler; }
     Component* EdibleItemConsumer() const { return _edibleItemConsumer; }

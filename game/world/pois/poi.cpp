@@ -1,3 +1,4 @@
+#include "../../meta/achievements.h"
 #include "../../meta/genetics.h"
 #include "poi.h"
 #include "../world_events.h"
@@ -860,7 +861,6 @@ void CalendarStone_Poi::ShowShadow() {
 
 // the wish shows in the stone's shadow; after its sixth use no more Calendar Stones come up
 void CalendarStone_Poi::OnPoiUsed(int poi, APointOfInterestChoiceData* choice) {
-    // C#-ok: AchievementsRuntimeManager (PENDING the achievements)
     AInteractablePoi::OnPoiUsed(poi, choice);
     IncreaseDayOrNighttime_PoiChoiceData* wish = dynamic_cast<IncreaseDayOrNighttime_PoiChoiceData*>(choice);
     if (!wish) return;
@@ -869,6 +869,11 @@ void CalendarStone_Poi::OnPoiUsed(int poi, APointOfInterestChoiceData* choice) {
     if (++ws->NumUsedCalendarStonePois >= wish->BanPoiThreshold())
         if (MapGenerator* map = MapGenerator::instance()) map->AddBannedPoi(PoiType());
     _isWishForSummer = wish->TimeOfDayToIncrease() == TOD_Daytime;
+    // TryUnlockAchievements: a wish for summer and a wish for winter each count for an achievement
+    if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) {
+        int achievement = _isWishForSummer ? 314 : 315;
+        if (!arm->IsUnlocked(achievement)) arm->AddProgress(achievement, 1, false);
+    }
     ShowShadow();
 }
 

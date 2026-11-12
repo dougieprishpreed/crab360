@@ -30,6 +30,8 @@ struct AUnlockableRequirement {
     }
     // C#: the class (for the "is it a ..." checks)
     virtual const char* ClassName() const = 0;
+    // StatValueReached_UnlockableRequirement's _statToReachData (0 for the other requirements)
+    virtual const struct StatValueReachedData* StatToReachData() const { return 0; }
     static AUnlockableRequirement* Create(const ManagedRef& ref);
 };
 

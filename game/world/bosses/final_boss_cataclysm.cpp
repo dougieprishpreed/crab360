@@ -1,4 +1,5 @@
 #include "final_boss_cataclysm.h"
+#include "../../meta/achievements.h"
 #include "../characters/stat_character.h"
 #include "../characters/attackable.h"
 #include "../characters/enemies/enemies.h"
@@ -154,7 +155,9 @@ void FinalBossCataclysm::OnDeath() {
     GameObject* instigator = _health->LastDamageInstigator.get();
     CataclysmManager* manager = CataclysmManager::instance();
     bool byMeteor = instigator && manager && instigator == manager->gameObject();
-    // PENDING achievements: a meteor kill while the player lives unlocks achievement 703
+    // TryUnlockAchievement: a meteor kill while the player lives
+    if (byMeteor && PlayerCharacter::IsPlayerAlive())
+        if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) arm->AddProgress(703, 1, false);
     if (EnemyDirector* dir = EnemyDirector::instance()) dir->MarkFinalBossDeathWasCausedByMeteor(byMeteor);
 }
 

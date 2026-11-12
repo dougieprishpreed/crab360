@@ -50,6 +50,7 @@ public:
     void SetHighlight(bool isHighlighted);
     // a Long beak scooping it (closedWithBeakLong) or full decay: it closes and its occupant leaves
     void EvictAndDecay(bool closedWithBeakLong);
+    void TryUnlockDecayAchievement(bool closedWithBeakLong);
     void RefreshVisualDecayLevel(bool force);
     float DecayPercentage() const { return _decayPercentage; }
     // the decay is kept (BurrowMapElement_PersistentData)

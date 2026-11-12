@@ -100,6 +100,9 @@ private:
     void OnPlayerAttackAreaModifierStatChanged();
     void SetOwnerMovementEnabled(bool enabled);
     void OnOwnerDied(Health* health);
+    // a group 10 (not wild) boss's charge: the player hitting it mid-charge counts for an achievement
+    void OnTookHit(const HitResponseInfo& hitResponseInfo);
+    bool m_boundTookHit;
     void OnAnimatorStateExitEvent(const AnimatorStateEventInfo& stateEventInfo);
     void OnOwnerCollidedWithObject(const Collision2D* collision);
     void UnbindOwner();

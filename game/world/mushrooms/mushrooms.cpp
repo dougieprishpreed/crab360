@@ -1,3 +1,4 @@
+#include "../../meta/achievements.h"
 #include "mushrooms.h"
 #include "../../meta/runtime_data.h"
 #include "../characters/stat_character.h"
@@ -155,8 +156,12 @@ void MushroomManager::ConsumeMushroom(int variant) {
     }
 }
 
-// PENDING achievements (AchievementsRuntimeManager): Mycologist (0x137) once more than 4 variants with effects were eaten
-void MushroomManager::TryUnlockMycologist() {}
+// the Mycologist achievement once more than 4 mushroom variants were eaten
+void MushroomManager::TryUnlockMycologist() {
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm || arm->IsUnlocked(311)) return;
+    if (4 < (int)_consumedMushroomVariants.size()) arm->AddProgress(311, 1, false);
+}
 
 bool MushroomManager::TrySpawnRandomMushroom(const GridCellId& gridCellId, EdibleMushroom*& mushroom) {
     mushroom = 0;

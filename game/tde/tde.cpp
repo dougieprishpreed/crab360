@@ -1419,7 +1419,7 @@ void Health::ReceiveHealth(float h, GameObject* instigator) {
 }
 
 void Health::SetHealth(float h) {
-    CurrentHealth = h;
+    CurrentHealth = (0 <= h && h <= MaximumHealth) ? h : (0 <= h ? MaximumHealth : 0);
     UpdateHealthBar(false);
     OnHealthChanged.invoke(this);
 }

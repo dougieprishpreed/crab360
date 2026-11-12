@@ -285,9 +285,15 @@ public:
 protected:
     void OnAddedLevel(int levelUpRarity);
     void OnLinkedToNewWeapon();
+    void OnUnlinkedFromOldWeapon();
     void DoResetToInitialLevel();
 private:
     void RefreshKnockbackForce();
+    // boss kills count for an achievement (hits are listened to while it is locked)
+    void OnDealtDamage(AAttackHandler*, Health* targetHealth) { OnDamagedEnemy(targetHealth); }
+    void OnDamagedEnemy(Health* targetHealth);
+    void UnlistenToHitDamageable();
+    Ref<AAttackHandler> m_hitHandler;
     float _forceToPushEnemy;
 };
 

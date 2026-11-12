@@ -437,8 +437,14 @@ void CodexSaveDataSnapshot::MarkEnemySeen(int archetype, int shinyState) {
     Enemy_CodexSaveDataEntry& e = EnemyCodexMappings[archetype];
     e.Archetype = archetype;
     if (shinyState == Shiny_Shiny) {
-        if (!e.HasSeenShiny) IsDirty = true;
+        // a first shiny (outside exploration runs): two achievements count them
+        if (e.HasSeenShiny || RuntimeDataManager::IsInExplorationModeRun()) return;
         e.HasSeenShiny = true;
+        if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) {
+            arm->AddProgress(912, 1, false);
+            arm->AddProgress(913, 1, false);
+        }
+        IsDirty = true;
     } else {
         if (!e.HasSeenRegular) IsDirty = true;
         e.HasSeenRegular = true;

@@ -1,3 +1,4 @@
+#include "../../../meta/achievements.h"
 #include "../../mapgen/seeds.h"
 #include "../../../save/save_manager.h"
 #include "../../../meta/genetics.h"
@@ -1013,6 +1014,10 @@ void EnemyDirector::load(LoadContext& ctx, const Node& d) {
         kCT("_courtedTargetControllerPrefab"), kFW("_fightingAreaGridCellsWidth"), kFH("_fightingAreaGridCellsHeight"),
         kBFR("_bossFruitDropRadius"), kLA("_pursueDynamicLookAheadLimitedRangeDuringBossCombat"), kPMP("_playerMovementPredictionStrength");
     _playerMovementPredictionStrength = d[kPMP].asFloat();
+    static const Key kOnScreen("_enemiesOnScreenRTPC");
+    _enemiesOnScreenRTPC.load(d[kOnScreen]);
+    _timeSinceLastCalculatingOnScreenEnemies = 0;
+    m_enemiesOnScreenCount = 0;
     _fightingAreaGridCellsWidth = d[kFW].asInt(9);
     _fightingAreaGridCellsHeight = d[kFH].asInt(9);
     _bossFruitDropRadius = d[kBFR].asFloat(1);
@@ -1433,7 +1438,30 @@ void EnemyDirector::update() {
     float interval = s_timeBetweenAiUpdatesOverride >= 0 ? s_timeBetweenAiUpdatesOverride : _timeBetweenAiUpdates;
     BehaviorManager::get().update(interval, 5);
     UpdateBossTimer();
+    _timeSinceLastCalculatingOnScreenEnemies += Time::deltaTime;
+    if (_timeSinceLastCalculatingOnScreenEnemies >= 0.2f) CalculateTotalEnemiesOnScreen();
     TickActiveBossUpdate();
+}
+
+// the living enemies of active regions inside the camera: seen in the codex (a shiny boss counts for an achievement),
+// their number for the audio
+void EnemyDirector::CalculateTotalEnemiesOnScreen() {
+    _timeSinceLastCalculatingOnScreenEnemies = 0;
+    int count = 0;
+    CodexSaveDataSnapshot& codex = SaveManager::Instance().CurrentCodexSaveData;
+    for (int i = (int)m_active.size() - 1; i >= 0; --i) {
+        BasicEnemyCharacter* e = m_active[i].get();
+        if (!e || !e->health() || !(0 < e->health()->CurrentHealth)) continue;
+        if (!IsEnemyOnScreen(e)) continue;
+        ++count;
+        AIDetectionController* ai = e->detection();
+        if (!ai) continue;
+        codex.MarkEnemySeen(ai->EnemyArchetype(), ai->ShinyState());
+        if (ai->ShinyState() == 1 && ai->IsBossOrBabyBoss())
+            if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) arm->AddProgress(913, 1, false);
+    }
+    m_enemiesOnScreenCount = count;
+    _enemiesOnScreenRTPC.set((float)count);      // SetGlobalValue
 }
 
 // ======================================================================= boss fights
@@ -1748,6 +1776,9 @@ private:
                 WorldEvents::BossSpawned.invoke(boss);
             }
             if (m_cb) m_cb(boss, m_user);
+            // a group 10 boss spawning counts for an achievement
+            if (BossTierData::GetBossGroupForBoss(boss->BossArchetype()) == 10)
+                if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) arm->AddProgress(1100, 1, false);
         }
         m_instance.reset();
         ++m_i;

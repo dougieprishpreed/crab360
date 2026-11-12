@@ -1,4 +1,8 @@
 #include "attack_evolutions.h"
+#include <math.h>
+#include "../bosses/boss_tier_data.h"
+#include "../bosses/boss_entity.h"
+#include "../../meta/achievements.h"
 #include "passive_evolutions.h"
 #include "../characters/stat_character.h"
 #include "../characters/enemies/enemies.h"
@@ -345,7 +349,39 @@ void Antlers_EvoAbility::DoResetToInitialLevel() {
 CRAB_DEFINE_COMPONENT(Trunk_EvoAbility, AAttackEvolutionAbility)
 CRAB_REGISTER_SCRIPT(Trunk_EvoAbility, "World.Evolutions.Abilities.Attacks.Trunk_EvoAbility")
 
-// C#-ok: OnLinkedToNewWeapon, OnUnlinkedFromOldWeapon, OnDamagedEnemy, UnlistenToHitDamageable (achievement tracking only: damaging a boss group 13 boss counts toward achievement 952; no achievements on the console)
+void Trunk_EvoAbility::OnLinkedToNewWeapon() {
+    AAttackEvolutionAbility::OnLinkedToNewWeapon();
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm || arm->IsUnlocked(952)) return;
+    UnlistenToHitDamageable();
+    if (AAttackHandler* h = LinkedHandler()) {
+        h->OnDealtDamage.add<Trunk_EvoAbility, &Trunk_EvoAbility::OnDealtDamage>(this);
+        m_hitHandler = h;
+    }
+}
+
+void Trunk_EvoAbility::OnUnlinkedFromOldWeapon() {
+    AAttackEvolutionAbility::OnUnlinkedFromOldWeapon();
+    UnlistenToHitDamageable();
+}
+
+void Trunk_EvoAbility::UnlistenToHitDamageable() {
+    if (AAttackHandler* h = m_hitHandler.get()) h->OnDealtDamage.remove<Trunk_EvoAbility, &Trunk_EvoAbility::OnDealtDamage>(this);
+    m_hitHandler.reset();
+}
+
+// a group 13 boss killed by the trunk's hit
+void Trunk_EvoAbility::OnDamagedEnemy(Health* targetHealth) {
+    if (!targetHealth || targetHealth->IsAlive() || !(0 < targetHealth->LastDamageActuallyTaken)) return;
+    AIDetectionController* ai = targetHealth->getComponentInParent<AIDetectionController>();
+    if (!ai || !ai->IsBossOrBabyBoss() || ai->EnemyArchetype() == 0) return;
+    if (BossTierData::GetBossGroupForBoss(ai->EnemyArchetype()) != 13) return;
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm) return;
+    arm->AddProgress(952, 1, false);
+    if (arm->IsUnlocked(952)) UnlistenToHitDamageable();
+}
+
 void Trunk_EvoAbility::OnAddedLevel(int rarity) {
     static const Key k("_feedingDistanceIncreasePerLevel");
     AAttackEvolutionAbility::OnAddedLevel(rarity);
@@ -775,9 +811,10 @@ void Stoner_EvoAbility::OnLinkedToNewWeapon() {
     if (statCharacter()) {
         bindFeedingDistance();
         OnFeedingDistanceChanged();
-        // C#-ok: AchievementsRuntimeManager (PENDING the achievements: without a specialisation, hits are only listened
-        // to while the stone achievements are locked; the port has none unlocked)
-        ListenToHitDamageable();
+        // without a specialisation, hits are only listened to while the stone achievements are locked
+        AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+        if (!arm || !arm->IsUnlocked(19) || !arm->IsUnlocked(707) || !arm->IsUnlocked(955) || SpecializationAbilityId() != 0)
+            ListenToHitDamageable();
     }
 }
 
@@ -838,9 +875,19 @@ void Stoner_EvoAbility::SetSpecializationData() {
 }
 
 void Stoner_EvoAbility::OnDamagedEnemy(Health* targetHealth) {
-    // C#-ok: AchievementsRuntimeManager, get_LastDamage (PENDING the achievements: a 200 damage stone, a kill with an
-    // unaware target, a kill at full charge)
+    // the achievements: a stone hit of 200 or more; a regular (not wild) boss killed by a stone; a kill at full charge
     if (!targetHealth) return;
+    if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) {
+        if (!arm->IsUnlocked(707) && 199 < (int)ceilf(targetHealth->LastDamage)) arm->AddProgress(707, 1, false);
+        if (!arm->IsUnlocked(19) && !targetHealth->IsAlive())
+            if (BossEntity* boss = targetHealth->getComponentInParent<BossEntity>())
+                if (!boss->IsWildBoss()) arm->AddProgress(19, 1, false);
+        if (!arm->IsUnlocked(955) && !targetHealth->IsAlive()) {
+            EICCharacterAttack* w = CurrentLinkedWeapon();
+            if (w && w->typeInfo()->isA(&CharacterChargedRangedAttack::s_type) && static_cast<CharacterChargedRangedAttack*>(w)->IsMaxCharged())
+                arm->AddProgress(955, 1, false);
+        }
+    }
     if (SpecializationAbilityId() == SpecId_Stoner_Training && !targetHealth->IsAlive()) {
         // Training: each kill adds to both base damages
         PlayerStats* entityStats = PlayerStats::Instance();

@@ -123,6 +123,9 @@ public:
     // TimeToPercentageBasedXpContributionImpact at the extinction level
     float CalculatePercentageBasedXPGainMultiplier() const;
     float LastStandChanceDifficultyMultiplier, CooldownsBetweenLastStand;
+    // the chance a lethal hit leaves the player at 1-2 HP: by the share of max HP the hit took and by the overkill
+    AnimationCurve _chanceToLastStandBasedOnNormalizedHealthLostCurve, _chanceToLastStandBasedOnHowMuchOverkillHappenedCurve;
+    float CalculateChanceOfActivatingLastStand(float normalizedHpLost, float overkillAmount) const;
     // boss fights (set by difficulties and challenges)
     float HealthMultiplierOfMainBossOnLastRegularBossFight, HealthMultiplierOfExtraBossesOnLastRegularBossFight;
     float BossMinimumAllowedAggroToPlayerDuringFight;

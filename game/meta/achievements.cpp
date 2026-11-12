@@ -149,6 +149,12 @@ bool AchievementsRuntimeManager::IsStatBasedUnlockableRequirement(int achievemen
     return data->_unlockableRequirement && !strcmp(data->_unlockableRequirement->ClassName(), "StatValueReached_UnlockableRequirement");
 }
 
+const StatValueReachedData* AchievementsRuntimeManager::StatBasedUnlockableRequirement(int achievement) const {
+    if (!IsStatBasedUnlockableRequirement(achievement)) return 0;
+    AchievementUnlockableInfoEntry* data = GetData(achievement);
+    return data && data->_unlockableRequirement ? data->_unlockableRequirement->StatToReachData() : 0;
+}
+
 // C#-ok: _noisyAchievements (which progress isn't logged)
 void AchievementsRuntimeManager::LogProgress(int achievement, int amount, int previousProgress, int currentProgress) {
     AUnlockableRuntimeManager<AchievementsRuntimeManager, AchievementUnlockableInfoEntry, AchievementSavableData>::LogProgress(achievement, amount, previousProgress, currentProgress);

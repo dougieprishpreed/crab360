@@ -1,3 +1,4 @@
+#include "../meta/achievements.h"
 #include "../meta/run_id_tracker.h"
 #include "end_results.h"
 #include "../meta/runtime_data.h"
@@ -203,7 +204,8 @@ void EndResultsScreenUI::Show(int winReason) {
 }
 
 // the largest of the player's own damage (attacks or mushrooms), the terrain's, the cataclysm's and the enemy type that
-// hurt it most.  PENDING the meta package: the achievements it unlocks (the self-damage and impervious ones)
+// hurt it most.  A run where the player's own attacks hurt it most counts for an achievement; a win without any
+// damage taken for another (and for a third without any damage dealt either)
 int EndResultsScreenUI::GetHighestDamageInstigator(float& damage) const {
     TrackRunData* tr = TrackRunData::instance();
     damage = 0;
@@ -212,8 +214,10 @@ int EndResultsScreenUI::GetHighestDamageInstigator(float& damage) const {
     float highest = 0, selfDamage = 0;
     std::string selfName;
     if (tr->TryGetBiggestSelfDamage(selfName, selfDamage)) {
-        instigator = selfName == "Mushrooms" ? Instigator_Self_Mushrooms : Instigator_Self_Attacks;
-        highest = selfDamage;
+        if (0 < selfDamage) {
+            instigator = selfName == "Mushrooms" ? Instigator_Self_Mushrooms : Instigator_Self_Attacks;
+            highest = selfDamage;
+        }
     } else {
         selfDamage = 0;
     }
@@ -229,11 +233,21 @@ int EndResultsScreenUI::GetHighestDamageInstigator(float& damage) const {
         instigator = Instigator_Cataclysm;
         highest = tr->CataclysmDamage();
     }
+    float total = tr->CataclysmDamage() + tr->TerrainDamageSnow() + tr->TerrainDamageSand() + selfDamage;
     int archetype = 0, rank = 0;
     float enemyDamage = 0;
-    if (tr->IdentifyEnemyTypeWhichDamagedPlayerTheMost(archetype, rank, enemyDamage) && highest < enemyDamage) {
+    bool foundEnemy = tr->IdentifyEnemyTypeWhichDamagedPlayerTheMost(archetype, rank, enemyDamage);
+    if (foundEnemy) total += enemyDamage;
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (foundEnemy && highest < enemyDamage) {
         instigator = Instigator_Enemy;
         highest = enemyDamage;
+    } else if (instigator == Instigator_Self_Attacks && arm) {
+        arm->AddProgress(316, 1, false);            // UnlockImperviousAchievement
+    }
+    if (total <= 0 && !_isDeathScreen && arm) {    // TryUnlockDamageAchievements
+        arm->AddProgress(914, 1, false);
+        if (!arm->IsUnlocked(944) && tr->GetTotalDamageDealtByPlayer() <= 0) arm->AddProgress(944, 1, false);
     }
     damage = highest;
     return instigator;

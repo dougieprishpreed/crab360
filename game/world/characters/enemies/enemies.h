@@ -535,6 +535,11 @@ private:
     Vec2 _predictedPlayerTargetLocation;
     bool _isSpawnListDirty;
     std::vector<Ref<BasicEnemyCharacter> > m_active;
+    // CalculateTotalEnemiesOnScreen (every 0.2 s): the enemies on screen, the codex's seen enemies, the audio's count
+    void CalculateTotalEnemiesOnScreen();
+    AkRtpcRef _enemiesOnScreenRTPC;
+    float _timeSinceLastCalculatingOnScreenEnemies;
+    int m_enemiesOnScreenCount;
     // EnemyDirector.EnemySpawnInfoWithCallback
     struct EnemySpawnRequest {
         EnemySpawnInfo info;

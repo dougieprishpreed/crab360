@@ -1,4 +1,5 @@
 #include "../../meta/genetics.h"
+#include "../../meta/achievements.h"
 #include "dashes.h"
 #include "../characters/stat_character.h"
 #include "../characters/enemies/enemies.h"
@@ -790,7 +791,9 @@ void HideDashCharacterAbility::TryStunEnemy(const HitResponseInfo& hit) {
     if (stats && sc->IsPlayerCharacter()) stun *= static_cast<PlayerStats*>(stats)->StunDurationMultiplier.value();
     StatCharacter* target = attacker->EntityStatCharacter();
     if (!target || !target->Status().AddStatusForTime(Status_Stunned, this, stun, target)) return;
-    // achievements are not on the console
+    // TryUnlockAchievement: the player stunning an attacker from hiding
+    if (sc->IsPlayerCharacter())
+        if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) arm->AddProgress(958, 1, false);
     if (_hasPlayedStunVfx) return;
     _hasPlayedStunVfx = true;
     if (_parrySfx.valid()) _parrySfx.post(sc->gameObject());
@@ -1175,7 +1178,7 @@ void LeapDashCharacterAbility::HeavyLanding() {
 }
 
 // physical damage x heavy multiplier x falloff from the centre, and a push away from it
-void LeapDashCharacterAbility::ApplyDamage(IAttackableEntity*, Health* enemyHealth, const Vec2& ownPos) {
+void LeapDashCharacterAbility::ApplyDamage(IAttackableEntity* attackableEntity, Health* enemyHealth, const Vec2& ownPos) {
     Vec3 e3 = enemyHealth->transform()->position();
     Vec2 enemyPos(e3.x, e3.y);
     float radius = _effectArea ? _effectArea->GetAreaRadius() : 0.0f;
@@ -1200,7 +1203,11 @@ void LeapDashCharacterAbility::ApplyDamage(IAttackableEntity*, Health* enemyHeal
         Vec2 push = (enemyPos - ownPos).normalized();
         c2d->Impact(Vec3(push.x, push.y, 0), _forceToPushEnemy * distanceMultiplier);
     }
-    // achievements are not on the console
+    // a 30-32 archetype killed by the landing counts for an achievement
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm || arm->IsUnlocked(959) || enemyHealth->IsAlive() || !attackableEntity) return;
+    int archetype = attackableEntity->EnemyArchetype();
+    if ((unsigned)(archetype - 30) < 2u || archetype == 32) arm->AddProgress(959, 1, false);
 }
 
 // ======================================================================= LeapEvoAbilityDash

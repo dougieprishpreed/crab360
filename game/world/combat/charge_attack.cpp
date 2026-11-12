@@ -1,4 +1,8 @@
 #include "charge_attack.h"
+#include "../characters/attackable.h"
+#include "../bosses/boss_tier_data.h"
+#include "../bosses/boss_entity.h"
+#include "../../meta/achievements.h"
 #include "../characters/stat_character.h"
 #include "../characters/enemies/enemies.h"
 #include "../items/items.h"
@@ -44,7 +48,7 @@ CRAB_REGISTER_SCRIPT(CharacterChargeAttack, "World.Evolutions.Abilities.Attacks.
 CharacterChargeAttack::CharacterChargeAttack()
     : _existingDamageArea(0), _chargeDuration(2), _chargeDistance(8), _stunDurationAfterHittingObstacle(1), _selfDamageIfCollidingWithTrees(1, 5),
       _attackAudioDriver(0), _attackBoolToSet(0), _usingAnimDrivenAnimatorControls(false), _chargeStartFinishedAnimatorDataKeyword("ChargeStart"),
-      _chargeEndFinishedAnimatorDataKeyword("ChargeEnd"), _damageAreaCollider2D(0), _attackInProgress(false), _hasHitObstacleDuringCharge(0),
+      _chargeEndFinishedAnimatorDataKeyword("ChargeEnd"), _damageAreaCollider2D(0), _attackInProgress(false), m_boundTookHit(false), _hasHitObstacleDuringCharge(0),
       __isCharging(false), _distancePerSecondToCharge(0), _totalChargeDistanceSoFarInTheory(0), _totalChargeTimeSoFar(0),
       _chargeStartAnimationComplete(false), _chargeEndAnimationComplete(false), _damageOnTouch(0), _ownerRigidbody(0),
       m_boundPlayerAttackArea(false) {
@@ -107,7 +111,17 @@ void CharacterChargeAttack::Initialization() {
             h->OnDeath.add<CharacterChargeAttack, &CharacterChargeAttack::OnOwnerDied>(this);
             m_boundHealth = h;
         }
-        // (the Opportunistic achievement hook on the boss's health is not ported: no achievements on this platform)
+        // C#-ok: TryUnlockOpportunistic (nothing calls it)
+        AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+        Health* h = owner->CharacterHealth;
+        if (arm && h && !arm->IsUnlocked(941)) {
+            BossEntity* boss = h->getComponentInParent<BossEntity>();
+            if (boss && !boss->IsWildBoss() && BossTierData::GetBossGroupForBoss(boss->BossArchetype()) == 10) {
+                h->OnTookHitInfo.remove<CharacterChargeAttack, &CharacterChargeAttack::OnTookHit>(this);
+                h->OnTookHitInfo.add<CharacterChargeAttack, &CharacterChargeAttack::OnTookHit>(this);
+                m_boundTookHit = true;
+            }
+        }
     }
     GameObject* area = _damageArea.get();
     if (!area) return;
@@ -127,7 +141,11 @@ void CharacterChargeAttack::UnbindOwner() {
         recv->OnStateExitEvent.remove<CharacterChargeAttack, &CharacterChargeAttack::OnAnimatorStateExitEvent>(this);
     }
     m_boundReceiver.reset();
-    if (Health* h = m_boundHealth.get()) h->OnDeath.remove<CharacterChargeAttack, &CharacterChargeAttack::OnOwnerDied>(this);
+    if (Health* h = m_boundHealth.get()) {
+        h->OnDeath.remove<CharacterChargeAttack, &CharacterChargeAttack::OnOwnerDied>(this);
+        if (m_boundTookHit) h->OnTookHitInfo.remove<CharacterChargeAttack, &CharacterChargeAttack::OnTookHit>(this);
+    }
+    m_boundTookHit = false;
     m_boundHealth.reset();
     if (StatCharacter* sc = m_boundCollisionOwner.get())
         sc->OnCollidedWithObject.remove<CharacterChargeAttack, &CharacterChargeAttack::OnOwnerCollidedWithObject>(this);
@@ -304,6 +322,16 @@ void CharacterChargeAttack::StopCharging() {
     if (!_ownerRigidbody) return;
     _ownerRigidbody->velocity = Vec2(0, 0);
     SetOwnerMovementEnabled(true);
+}
+
+void CharacterChargeAttack::OnTookHit(const HitResponseInfo& hitResponseInfo) {
+    if (!__isCharging || !_attackInProgress || !hitResponseInfo.Instigator || hitResponseInfo.DamageMode == 1) return;
+    IAttackableEntity* e = 0;
+    for (Transform* t = hitResponseInfo.Instigator->transform(); t && !e; t = t->parent())
+        e = t->gameObject()->getInterface<IAttackableEntity>();
+    StatCharacter* sc = e ? e->EntityStatCharacter() : 0;
+    if (sc && sc->IsPlayerCharacter())
+        if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) arm->AddProgress(941, 1, false);
 }
 
 void CharacterChargeAttack::OnOwnerDied(Health*) {

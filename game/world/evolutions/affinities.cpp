@@ -1,3 +1,4 @@
+#include "../../meta/achievements.h"
 #include "affinities.h"
 #include "evolution.h"
 #include "../stats/world_stats.h"
@@ -201,8 +202,11 @@ void AffinityPointsSnapshot::AddAffinityScoresRange(const Node& additionalAffini
         AddAffinityScore(keys.i32(i), vals.at(i)[kGrowth].asInt() * mappings->_scoreMultiplierPerEvoStatDrivenAffinityGrowth);
 }
 
-void AffinityPointsSnapshot::TryUnlockAchievements(int, int) {
-    // C#-ok: AchievementsRuntimeManager (PENDING the achievements: the five primary affinities' point totals)
+// the five primary affinities' point totals (EAchievement 710-714)
+void AffinityPointsSnapshot::TryUnlockAchievements(int affinity, int value) {
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm || affinity < 1 || affinity > 5) return;
+    arm->AddProgress(709 + affinity, value, false);
 }
 
 void AffinityPointsSnapshot::ResetStatsToDefault() {

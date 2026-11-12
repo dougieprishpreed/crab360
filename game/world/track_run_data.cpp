@@ -1,4 +1,13 @@
 #include "track_run_data.h"
+#include <string.h>
+#include <math.h>
+#include "characters/enemies/enemies.h"
+#include "bosses/boss_entity.h"
+#include "bosses/boss_tier_data.h"
+#include "ai/ai_detection.h"
+#include "../save/save_manager.h"
+#include "../meta/genetics.h"
+#include "../meta/achievements.h"
 #include "world_events.h"
 #include "characters/stat_character.h"
 #include "characters/attackable.h"
@@ -47,6 +56,7 @@ void TrackRunData::start() {
     WorldEvents::DamageCausedByTerrain.add<TrackRunData, &TrackRunData::OnTerrainDamage>(this);
     WorldEvents::PlayerLost.add<TrackRunData, &TrackRunData::OnPlayerDeath>(this);
     WorldEvents::PlayerWon.add<TrackRunData, &TrackRunData::OnPlayerWon>(this);
+    WorldEvents::BossKilled.add<TrackRunData, &TrackRunData::OnBossKilled>(this);
     MMDamageTakenEvent::Listeners.add<TrackRunData, &TrackRunData::OnMMEvent>(this);
     m_bound = true;
     if (PlayerCharacter* p = PlayerCharacter::Instance()) OnPlayerSpawnedOrSwapped(p);
@@ -63,6 +73,7 @@ void TrackRunData::continueOnDestroy() {
     WorldEvents::DamageCausedByTerrain.remove<TrackRunData, &TrackRunData::OnTerrainDamage>(this);
     WorldEvents::PlayerLost.remove<TrackRunData, &TrackRunData::OnPlayerDeath>(this);
     WorldEvents::PlayerWon.remove<TrackRunData, &TrackRunData::OnPlayerWon>(this);
+    WorldEvents::BossKilled.remove<TrackRunData, &TrackRunData::OnBossKilled>(this);
     MMDamageTakenEvent::Listeners.remove<TrackRunData, &TrackRunData::OnMMEvent>(this);
 }
 
@@ -70,13 +81,39 @@ void TrackRunData::OnPlayerSpawnedOrSwapped(PlayerCharacter* playerCharacter) { 
 
 bool TrackRunData::IsAWinningRun() const { return m_runEndReason != RunEndReason_None && m_runEndReason != RunEndReason_Died; }
 
-// C#: OnPoiInteractedWith (counted when a POI's choice is used)
-void TrackRunData::OnPoiUsed(int, APointOfInterestChoiceData*) { ++_numPointOfInterestsInteractedWith; }
+// C#: OnPoiInteractedWith (counted when a POI's choice is used; an achievement counts them)
+void TrackRunData::OnPoiUsed(int, APointOfInterestChoiceData*) {
+    ++_numPointOfInterestsInteractedWith;
+    if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) arm->AddProgress(708, 1, false);
+}
 
-// mutagen gained while the run is going (C#-ok: the mutagen achievements)
+// mutagen gained while the run is going; the mutagen held reaching the achievements' amounts (not with the Simple
+// genetic)
 void TrackRunData::OnNumMutagenPointsChanged(int previousNumMutagen, int currentNumMutagen) {
     if (!WorldEvents::TriggerWhenPlayerExistsEvent.IsReady() || !WorldEvents::TriggerWhenGameReady.IsReady()) return;
-    if (0 < currentNumMutagen - previousNumMutagen) _numCollectedMutagenPoints += currentNumMutagen - previousNumMutagen;
+    TimeManager* tm = TimeManager::instance();
+    if (!tm || !(0 < tm->ProgressTime_TimePassedSoFar) || !(0 < currentNumMutagen - previousNumMutagen)) return;
+    _numCollectedMutagenPoints += currentNumMutagen - previousNumMutagen;
+    if (GeneticsRuntimeManager::exists() && GeneticsRuntimeManager::IsUsingGenetic(Genetic_Simple)) return;
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm || arm->IsUnlocked(702)) return;
+    arm->SetProgressIfHigher(700, currentNumMutagen);
+    arm->SetProgressIfHigher(701, currentNumMutagen);
+    arm->SetProgressIfHigher(702, currentNumMutagen);
+}
+
+// a boss of group 11 finished off by a crawlee the player charmed
+void TrackRunData::OnBossKilled(BossEntity* boss) {
+    if (!boss) return;
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm || arm->IsUnlocked(953) || BossTierData::GetBossGroupForBoss(boss->BossArchetype()) != 11) return;
+    BasicEnemyCharacter* sc = boss->StatCharacter();
+    Health* health = sc ? sc->health() : 0;
+    GameObject* instigator = health ? health->LastDamageInstigator.get() : 0;
+    IAttackableEntity* entity = instigator ? try_get_attackable(instigator) : 0;
+    if (!entity || !entity->IsCharmedByPlayer()) return;
+    int archetype = entity->EnemyArchetype();
+    if (archetype >= 2000 && archetype < 2003) arm->AddProgress(953, 1, false);     // EEnemyArchetypeExt.IsCrawlee
 }
 
 void TrackRunData::OnTerrainDamage(int terrainType, Health* healthAffected, float damage) {
@@ -116,6 +153,8 @@ void TrackRunData::OnPlayerWon(int winReason) {
     EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
     if (!eh || (winReason != RunEndReason_WonByKillingBoss && winReason != RunEndReason_WonBySurviving)) return;
     const std::vector<AEvolutionAbility*>& abilities = eh->UnlockedAbilities();
+    // a win with every evolution at epic rarity or better counts for an achievement
+    bool allEpic = true;
     for (u32 i = 0; i < abilities.size(); ++i) {
         AEvolutionAbility* a = abilities[i];
         if (!a) continue;
@@ -123,7 +162,10 @@ void TrackRunData::OnPlayerWon(int winReason) {
         if (!eh->TryGetRarityForAbility(a->EvolutionAbilityId(), rarity)) continue;
         codex.MarkWonWithEvolution(a->EvolutionAbilityId(), winReason);
         if (a->SpecializationAbilityId() != 0) codex.MarkWonWithSpecialization(a->SpecializationAbilityId(), winReason);
+        if (rarity < 3) allEpic = false;
     }
+    if (allEpic && !abilities.empty())
+        if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) arm->AddProgress(945, 1, false);
 }
 
 // the mode's win streak (C#-ok: RunEndedEvent, AnalyticsService: analytics)
@@ -292,10 +334,48 @@ void TrackRunData::TrackPlayerDamageToEnemy(const MMDamageTakenEvent& e, Health*
     EnemiesData::DamageFromPlayerData& d = data.DamageFromPlayer[attack];
     d.PlayerAttack = attack;
     d.TotalDamage += e.HitResponseInfo.FinalDamage;
+    TryUnlockDamageAchievements(e.HitResponseInfo.FinalDamage, e.HitResponseInfo.DamageMode);
     if (!(0 < e.CurrentHealth)) {
         ++data.KilledByPlayer;
         ++d.Kills;
+        // a kill: the codex's kill tally; the alpha, the 30-32 archetypes and the shiny kill achievements
+        int archetype = target->EnemyArchetype(), rank = target->EnemyRank();
+        AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+        if (arm) {
+            if (rank == 2 && !(archetype >= 1000 && archetype < 2000)) arm->AddProgress(11, 1, false);
+            if ((unsigned)(archetype - 30) < 2u || archetype == 32) arm->AddProgress(948, 1, false);
+        }
+        if (archetype != 0)
+            if (AIDetectionController* ai = dynamic_cast<AIDetectionController*>(target)) {
+                SaveManager::Instance().CurrentCodexSaveData.MarkKilledEnemy(archetype, ai->ShinyState());
+                if (ai->ShinyState() == 1 && arm) arm->AddProgress(911, 1, false);
+            }
     }
+}
+
+// the single hit damage achievements (their progress is the best hit) and the total damage ones (poison counts too)
+void TrackRunData::TryUnlockDamageAchievements(float finalCalculatedDamageToDeal, int damageMode) {
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm) return;
+    int rounded = (int)ceilf(finalCalculatedDamageToDeal);
+    TryUpdateBonkAchievement(21, rounded);
+    TryUpdateBonkAchievement(906, rounded);
+    TryUpdateBonkAchievement(907, rounded);
+    int whole = (int)floorf(finalCalculatedDamageToDeal);
+    if (whole <= 0) return;
+    arm->AddProgress(915, whole, false);
+    arm->AddProgress(916, whole, false);
+    arm->AddProgress(917, whole, false);
+    if (damageMode == 1) arm->AddProgress(312, whole, false);
+}
+
+void TrackRunData::TryUpdateBonkAchievement(int achievement, int finalCalculatedDamageToDeal) {
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm || arm->IsUnlocked(achievement)) return;
+    AchievementUnlockableInfoEntry* data = arm->GetData(achievement);
+    if (!data || !data->_unlockableRequirement || strcmp(data->_unlockableRequirement->ClassName(), "DealDamageInSingleHit_UnlockableRequirement")) return;
+    int progress = arm->GetProgress(achievement);
+    if (progress < finalCalculatedDamageToDeal) arm->AddProgress(achievement, finalCalculatedDamageToDeal - progress, false);
 }
 
 void TrackRunData::TrackSelfDamage(const MMDamageTakenEvent& e, GameObject* instigator) {

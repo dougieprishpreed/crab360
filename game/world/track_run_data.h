@@ -76,6 +76,9 @@ private:
     void OnTerrainDamage(int terrainType, Health* healthAffected, float damage);
     void OnPlayerDeath(int reason);
     void OnPlayerWon(int winReason);
+    void OnBossKilled(BossEntity* boss);
+    void TryUnlockDamageAchievements(float finalCalculatedDamageToDeal, int damageMode);
+    void TryUpdateBonkAchievement(int achievement, int finalCalculatedDamageToDeal);
     void UnlockCodexAtFirstRunEnd();
     void RecordRunEndedEvent();
     void UpdateRunRecords(CoreSaveDataSnapshot& saveDataSnapshot, PersonalRunRecords* runRecords);

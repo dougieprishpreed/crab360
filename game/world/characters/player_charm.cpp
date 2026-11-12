@@ -1,3 +1,4 @@
+#include "../../meta/achievements.h"
 #include "../../meta/genetics.h"
 #include "player_charm.h"
 #include "passive_charm.h"
@@ -184,8 +185,33 @@ bool PlayerCharmController::DoCharmEnemy(AIDetectionController* enemy) {
     return true;
 }
 
+// the ally achievements: 12 allies at once; allies of the 40, 50, 70 and 110 families together; 10 of the 30 family;
+// 5 or more allies none of which can attack (the 40 and 70 families never count as attackers)
 void PlayerCharmController::TryUnlockAchievements() {
-    // C#-ok: AchievementsRuntimeManager (PENDING the achievements: 12 allies at once, the ally archetype sets)
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm) return;
+    if (11 < CurrentNumCharmedEnemies()) arm->AddProgress(910, 1, false);
+    int count = (int)_currentCharmedAllies.size();
+    bool checkPacifists = 5 <= count && !arm->IsUnlocked(960);
+    if (!checkPacifists && arm->IsUnlocked(954) && arm->IsUnlocked(956)) return;
+    bool has40 = false, has50 = false, has70 = false, has110 = false, foundAttacker = false;
+    int num30 = 0;
+    for (int i = 0; i < count; ++i) {
+        AIDetectionController* ally = _currentCharmedAllies[i];
+        if (!ally) continue;
+        int archetype = ally->EnemyArchetype();
+        if (checkPacifists && ally->CanAttack() && !(archetype >= 40 && archetype < 43) && !(archetype >= 70 && archetype < 73))
+            foundAttacker = true;
+        if (archetype < 43) {
+            if ((unsigned)(archetype - 30) < 3u) ++num30;
+            else if ((unsigned)(archetype - 40) < 3u) has40 = true;
+        } else if ((unsigned)(archetype - 50) < 3u) has50 = true;
+        else if ((unsigned)(archetype - 70) < 3u) has70 = true;
+        else if ((unsigned)(archetype - 110) < 2u) has110 = true;
+    }
+    if (has40 && has50 && has70 && has110) arm->AddProgress(954, 1, false);
+    if (9 < num30) arm->AddProgress(956, 1, false);
+    if (checkPacifists && !foundAttacker) arm->AddProgress(960, 1, false);
 }
 
 void PlayerCharmController::OnLostCharmedAlly(AIDetectionController* enemy) {

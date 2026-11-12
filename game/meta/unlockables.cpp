@@ -83,6 +83,7 @@ struct StatValueReached_UnlockableRequirement : AUnlockableRequirement {
     bool IsRequirementMet(int progress) const { return progress >= 1; }
     int GetProgressNeeded() const { return 1; }
     const char* ClassName() const { return "StatValueReached_UnlockableRequirement"; }
+    const StatValueReachedData* StatToReachData() const { return &_statToReachData; }
 };
 
 // Unlockables.UnlockRequirements.BeatHighestDifficulty_UnlockableRequirement

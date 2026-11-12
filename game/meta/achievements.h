@@ -45,6 +45,8 @@ public:
     int GetAchievements(int category, std::vector<int>& unlockedAchievements) const;
     bool HasFinalisedAllAchievements(int& numFinalised, int& numAvailable) const;
     bool IsStatBasedUnlockableRequirement(int achievement) const;
+    // C#: IsStatBasedUnlockableRequirement(achievement, out requirement): the stat to reach (0 when not stat based)
+    const StatValueReachedData* StatBasedUnlockableRequirement(int achievement) const;
     void TryShowNextToast();
 protected:
     void ContinueAwake();

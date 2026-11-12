@@ -95,6 +95,7 @@ void WorldStats::load(const Node& d) {
     F(_dodgePityChanceIncrease, 0); F(_dodgePityMaxBonusChance, 0);
     MushroomIdentificationChanceMultiplier = MushroomDamageLethalityMultiplier = MushroomHealingPotencyMultiplier = 1;
     C(_mushroomPerRegionDiminishingReturns);
+    C(_chanceToLastStandBasedOnNormalizedHealthLostCurve); C(_chanceToLastStandBasedOnHowMuchOverkillHappenedCurve);
     MaxHpGainPerLevel = 1;
     F(ChanceToUpgradeFoodRarityDropsIncreasePerCarcinisationPoint, 0);
     CarcinisationEvolutionsBonus = 0;
@@ -219,6 +220,11 @@ int WorldStats::GetMaxCharmCap(int endlessLevel) const {
 // the vegetation spawning bonus and the mushroom density, through the diminishing returns
 float WorldStats::CalculateNumberOfMushroomsPerRegion() const {
     return _mushroomPerRegionDiminishingReturns.evaluate((VegetationSpawningPercentageIncrease.percentageValue() + 1.0f) * NumMushroomsPerRegionToSpawnMultiplier);
+}
+
+float WorldStats::CalculateChanceOfActivatingLastStand(float normalizedHpLost, float overkillAmount) const {
+    return _chanceToLastStandBasedOnHowMuchOverkillHappenedCurve.evaluate(overkillAmount)
+         * _chanceToLastStandBasedOnNormalizedHealthLostCurve.evaluate(normalizedHpLost) * LastStandChanceDifficultyMultiplier;
 }
 
 float WorldStats::CalculatePercentageBasedXPGainMultiplier() const {

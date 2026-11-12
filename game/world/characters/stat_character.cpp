@@ -1,3 +1,5 @@
+#include <math.h>
+#include "../../meta/achievements.h"
 #include "../../meta/run_id_tracker.h"
 #include "../../meta/genetics.h"
 #include "stat_character.h"
@@ -667,7 +669,8 @@ Event1<PlayerCharacter*> PlayerCharacter::OnPlayerDied;
 
 PlayerCharacter::PlayerCharacter()
     : _evolutionHandler(0), _edibleItemConsumer(0), _deathAnimator(0), _minMaxVisualSizeRange(0.4f, 3.0f),
-      _visualController(0), _numUnsuccessfulConsecutiveDodges(0), _timeToMakeInvisibleToEnemiesAtStartOfRun(5), m_dead(false) {
+      _visualController(0), _numUnsuccessfulConsecutiveDodges(0), _timeToMakeInvisibleToEnemiesAtStartOfRun(5),
+      _timeLastActivatedLastStand(-3.4028235e+38f), m_dead(false) {
     CharacterType = Player;
 }
 
@@ -730,6 +733,7 @@ void PlayerCharacter::Initialization() {
     if (CharacterHealth) {
         CharacterHealth->OnTryAvoidHit = this;
         CharacterHealth->OnTookHit.add<PlayerCharacter, &PlayerCharacter::onTookHit>(this);
+        CharacterHealth->OnTookHitInfo.add<PlayerCharacter, &PlayerCharacter::OnTookHitInfo>(this);
         CharacterHealth->OnDeath.add<PlayerCharacter, &PlayerCharacter::onHealthDeath>(this);
     }
     // (in Awake, so the death visuals' AkEvent never starts with the living player)
@@ -868,6 +872,30 @@ bool PlayerCharacter::OnTryAvoidHitCheck(float damage, GameObject* instigator, c
 }
 
 void PlayerCharacter::onTookHit(float damage, GameObject* instigator) { (void)damage; (void)instigator; }
+
+void PlayerCharacter::OnTookHitInfo(const HitResponseInfo& hitResponseInfo) {
+    float now = Time::time;
+    float damage = hitResponseInfo.DamageActuallyTaken;
+    if (hitResponseInfo.DamageMode == 1) {
+        TryUnlockResistant(damage);
+        return;
+    }
+    if (!(0 < damage) || !CharacterHealth || 0 < CharacterHealth->CurrentHealth) return;
+    WorldStats* ws = WorldStats::Instance();
+    if (!ws || now < _timeLastActivatedLastStand + ws->CooldownsBetweenLastStand) return;
+    float chance = ws->CalculateChanceOfActivatingLastStand(damage / CharacterHealth->MaximumHealth,
+                                                            hitResponseInfo.FinalDamage - damage);
+    if (chance <= 0 || chance < Random::value()) return;      // ChanceHelpers.PureRandom
+    _timeLastActivatedLastStand = now;
+    CharacterHealth->SetHealth((float)Random::range(1, 3));
+}
+
+// poison damage taken (rounded up) counts toward an achievement
+void PlayerCharacter::TryUnlockResistant(float damage) {
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm || !(0 < damage) || arm->IsUnlocked(310)) return;
+    arm->AddProgress(310, (int)ceilf(damage), false);
+}
 
 void PlayerCharacter::onHealthDeath(Health*) {}
 

@@ -1,4 +1,5 @@
 #include "ultimate_evolutions.h"
+#include "../../meta/achievements.h"
 #include "evolution.h"
 #include "../characters/stat_character.h"
 #include "../mapgen/map_generator.h"
@@ -945,8 +946,9 @@ void Moulting_EvoAbility::OnAfterAttack(EICCharacterAttack* attack) {
     ChangeStunState(true);
     IsMoulting = true;
     PlayAnimation();
-    // C#-ok: TryUnlockCoatsAchievement (_numTimesMoultingUsed; no achievements on this platform)
-    ++_numTimesMoultingUsed;
+    // TryUnlockCoatsAchievement: the tenth moult counts for an achievement
+    if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance())
+        if (!arm->IsUnlocked(947) && 9 < ++_numTimesMoultingUsed) arm->AddProgress(947, 1, false);
     refresh_player_visuals();
     PlayerCharacter* p = PlayerCharacter::Instance();
     if (p && p->IsInBurrow()) {
@@ -1036,7 +1038,33 @@ void PistolPincer_EvoAbility::OnAddedLevel(int levelUpRarity) {
 void PistolPincer_EvoAbility::OnLinkedToNewWeapon() {
     AUltimateAttackEvolutionAbility::OnLinkedToNewWeapon();
     RefreshKnockbackForce();
-    // C#-ok: ListenForHitHealthDamageable(OnDamagedEnemy) only counts boss kills for the YEET achievement (none on this platform)
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm || arm->IsUnlocked(951)) return;
+    UnlistenToHitDamageable();
+    if (AAttackHandler* h = LinkedHandler()) {
+        h->OnDealtDamage.add<PistolPincer_EvoAbility, &PistolPincer_EvoAbility::OnDealtDamage>(this);
+        m_hitHandler = h;
+    }
+}
+
+void PistolPincer_EvoAbility::OnUnlinkedFromOldWeapon() {
+    AUltimateAttackEvolutionAbility::OnUnlinkedFromOldWeapon();
+    UnlistenToHitDamageable();
+}
+
+void PistolPincer_EvoAbility::UnlistenToHitDamageable() {
+    if (AAttackHandler* h = m_hitHandler.get()) h->OnDealtDamage.remove<PistolPincer_EvoAbility, &PistolPincer_EvoAbility::OnDealtDamage>(this);
+    m_hitHandler.reset();
+}
+
+void PistolPincer_EvoAbility::OnDamagedEnemy(Health* targetHealth) {
+    if (!targetHealth || targetHealth->IsAlive() || !(0 < targetHealth->LastDamageActuallyTaken)) return;
+    AIDetectionController* ai = targetHealth->getComponentInParent<AIDetectionController>();
+    if (!ai || !ai->IsBossOrBabyBoss()) return;
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm) return;
+    arm->AddProgress(951, 1, false);
+    if (arm->IsUnlocked(951)) UnlistenToHitDamageable();
 }
 
 void PistolPincer_EvoAbility::DoResetToInitialLevel() {

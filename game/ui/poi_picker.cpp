@@ -1,3 +1,4 @@
+#include "../meta/achievements.h"
 #include "../../engine/ui/ui_layout.h"
 #include "../save/save_manager.h"
 #include "../meta/genetics.h"
@@ -303,6 +304,8 @@ void PoiChoicePickerUI::Show(APointOfInterest* pointOfInterest, std::vector<APoi
     }
     if (!_useableCards.empty()) EventSystem::get().setSelectedGameObject(_useableCards[0]->gameObject());
     WorldEvents::PoiScreenShown.invoke();
+    // each POI screen counts for an achievement
+    if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) arm->AddProgress(317, 1, false);
 }
 
 void PoiChoicePickerUI::OnCardChosen(PoiChoiceCardUI* card) {
