@@ -480,9 +480,11 @@ TileBase* BlockingBramble_BossVariants::GetRuleTile(int bossGroup) const {
 // (WaitForTerraformFrameToCoverMap: 0.3 s, once the dust hides the ground) the box is retiled
 class TerraformTask : public Task {
 public:
-    TerraformTask(MapGenerator* mg, const TerraformPatternData* pattern, const GridCellId& center, int w, int h, const ObjRef& vfx)
-        : m_mg(mg), m_pattern(pattern), m_center(center), m_bottomLeft(center.X - w, center.Y - h), m_topRight(center.X + w, center.Y + h),
-          m_wait(0.3f), m_started(false) {
+    // ownsSegments: the segments were made for this terraform (TerraformSingleCell) and go with it
+    TerraformTask(MapGenerator* mg, const std::vector<ALandMassSegment*>& segments, bool ownsSegments, int defaultTerrain,
+                  const GridCellId& center, int w, int h, const ObjRef& vfx)
+        : m_mg(mg), m_segments(segments), m_ownsSegments(ownsSegments), m_defaultTerrain(defaultTerrain), m_center(center),
+          m_bottomLeft(center.X - w, center.Y - h), m_topRight(center.X + w, center.Y + h), m_wait(0.3f), m_started(false) {
         SpawningPoolManager* pool = SpawningPoolManager::instance();
         if (!pool || vfx.isNull()) return;
         for (int x = m_bottomLeft.X; x <= m_topRight.X; ++x)
@@ -497,14 +499,20 @@ public:
         m_wait -= dt;
         if (m_wait > 0) return false;
         if (MapGenerator* mg = m_mg.get()) {
-            mg->DoTerraform(m_pattern, m_bottomLeft, m_topRight, m_center);
+            mg->DoTerraform(m_segments, m_defaultTerrain, m_bottomLeft, m_topRight, m_center);
             mg->FinishTerraform();
         }
         return true;
     }
+    ~TerraformTask() {
+        if (m_ownsSegments)
+            for (u32 i = 0; i < m_segments.size(); ++i) delete m_segments[i];
+    }
 private:
     Ref<MapGenerator> m_mg;
-    const TerraformPatternData* m_pattern;
+    std::vector<ALandMassSegment*> m_segments;
+    bool m_ownsSegments;
+    int m_defaultTerrain;
     GridCellId m_center, m_bottomLeft, m_topRight;
     float m_wait;
     bool m_started;
@@ -518,24 +526,35 @@ bool MapGenerator::Terraform(const TerraformPatternData* terraformPatternData, c
     }
     m_terraformingStartedSfx.post(gameObject());
     ++m_numTerraformsRunning;
-    start_coroutine(new TerraformTask(this, terraformPatternData, centerGridCell, numGridCellsWidth, numGridCellsHeight, m_terrainTerraformingVfxPrefab));
+    start_coroutine(new TerraformTask(this, terraformPatternData->LandMassSegments(), false, terraformPatternData->DefaultTerrainType(),
+                                      centerGridCell, numGridCellsWidth, numGridCellsHeight, m_terrainTerraformingVfxPrefab));
     return true;
+}
+
+// one LandMassAreaSegment of the terrain at the cell's coordinates, size 0, over a default of the same terrain: the
+// cell's box (0 cells either way) all turns to that terrain
+void MapGenerator::TerraformSingleCell(const GridCellId& gridCellId, int terrainType) {
+    std::vector<ALandMassSegment*> segments;
+    segments.push_back(new LandMassAreaSegment(terrainType, gridCellId.X, gridCellId.Y, 0, 0));
+    m_terraformingStartedSfx.post(gameObject());
+    ++m_numTerraformsRunning;
+    start_coroutine(new TerraformTask(this, segments, true, terrainType, gridCellId, 0, 0, m_terrainTerraformingVfxPrefab));
 }
 
 // the pattern's blobs (Dry Age / Ice Age turn the non-default ones to sand / snow) over the default terrain; the box and
 // a ring of one cell around it lose their borders and decorations, the box is retiled and its water depth recalculated,
 // map elements on it go, and every cell gets its borders again
-void MapGenerator::DoTerraform(const TerraformPatternData* pattern, const GridCellId& bottomLeft, const GridCellId& topRight,
-                               const GridCellId& centerGridCell) {
-    int defaultTerrain = pattern->DefaultTerrainType();
+void MapGenerator::DoTerraform(const std::vector<ALandMassSegment*>& landMassSegments, int defaultTileTerrainType, const GridCellId& bottomLeft,
+                               const GridCellId& topRight, const GridCellId& centerGridCell) {
+    int defaultTerrain = defaultTileTerrainType;
     int forcedTerrain = 0;
     if (ChallengeRuntimeManager::IsInChallenge(Challenge_IceAge)) forcedTerrain = TT_Snow;
     else if (ChallengeRuntimeManager::IsInChallenge(Challenge_DryAge)) forcedTerrain = TT_Sand;
     std::map<GridCellId, int> terrainPerCell;
     std::vector<LandMassTerrainBlob> blobs;
-    for (u32 s = 0; s < pattern->LandMassSegments().size(); ++s) {
+    for (u32 s = 0; s < landMassSegments.size(); ++s) {
         blobs.clear();
-        pattern->LandMassSegments()[s]->GetLandMassTerrainBlobs(blobs);
+        landMassSegments[s]->GetLandMassTerrainBlobs(blobs);
         for (u32 i = 0; i < blobs.size(); ++i) {
             int terrain = blobs[i].TerrainType;
             if (terrain != defaultTerrain && forcedTerrain) terrain = forcedTerrain;
@@ -1874,10 +1893,12 @@ void WorldMapGridCellTrackable::awake() {
     GameObject* root = transform()->root()->gameObject();
     m_isPlayer = root->compareTag("Player") || root->getComponentByScript("World.Characters.PlayerCharacter") != 0;
     if (m_isPlayer) g_playerTrackable = this;
+    WorldEvents::TerraformComplete.add<WorldMapGridCellTrackable, &WorldMapGridCellTrackable::OnTerraformComplete>(this);
 }
 
 void WorldMapGridCellTrackable::onDestroy() {
     if (g_playerTrackable.get() == this) g_playerTrackable.reset();
+    WorldEvents::TerraformComplete.remove<WorldMapGridCellTrackable, &WorldMapGridCellTrackable::OnTerraformComplete>(this);
 }
 
 const TerrainTileMapData* WorldMapGridCellTrackable::CurrentTerrainTileData() const {

@@ -1,0 +1,16 @@
+# Aquaconda tail slam on land (crab360 <GameData> --headless --script tests/scripts/aquaconda_slam.txt)
+# title -> new run -> a boss request for the Aquaconda (its arena is mostly water); the player steps onto the one-cell
+# island below the start and stays there (god mode: the slams deal no damage). A tail slam that misses on land turns
+# its cell to water under terraform dust (MapGenerator.TerraformSingleCell) and scatters 1-3 throwable stones on the
+# land cells around it (none here); the log shows "[Aquaconda] tail slam on land" and the island is gone in the
+# last shot.
+70 tap A
+170 newrun
+500 god
+520 bossreq 1020
+2400 stick 0 -1
+2440 stick 0 0
+2450 shot aquaconda_island.png
+4000 shot aquaconda_slam.png
+4010 enemystate
+4020 quit

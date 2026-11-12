@@ -140,12 +140,14 @@ private:
     void OnDamagedEntity(Health* damagedObject);
     void OnLinkedHandlerDealtDamage(AAttackHandler* handler, Health* damagedObject);
     void BindLinkedAttackHits();
+    void CreateNeighbouringStones(const GridCellId& destroyedLandGridCellId);
     bool _didDamageAnything;
     CharacterDeployableAttack* _linkedAttack;
     CharacterRangedAttack* _waveAttack;
     Vec2 _numStonesToSpawnOnDestroyingLandRange;    // Vector2Int
     int _maxNumStonesToSpawnPerGridCell;
     Vec2 _paddingToSpawnStonesWithin;
+    std::map<GridCellId, int> _stonesSpawnedOnGridCells;
     Ref<AAttackHandler> m_hitHandler;
     bool m_stateBound;
 };

@@ -22,6 +22,14 @@ class CodexManager;
 class AnimationStateChangedEventReceiver;
 struct AnimatorStateEventInfo;
 
+// PlatformRoadmapAndDiscordHelpers: the main menu's community links.  Opening one unlocks the Thank You achievement
+// (and with it the Pacifist genetic).  C#-ok: OpenRoadmap, OpenDiscordServer, OpenQQServer, OpenSteamPage,
+// OpenEpicPage, OpenStovePage, OpenCurrentStorePage, OpenInPlatformSpecificClientIfPossible (the console has no
+// browser: the buttons only unlock it)
+struct PlatformRoadmapAndDiscordHelpers {
+    static void TryUnlockPacifist();
+};
+
 // World.UI.MainMenuScreen.EMainMenuState
 enum EMainMenuState { MainMenuState_MainMenu = 0, MainMenuState_Challenges = 1, MainMenuState_Codex = 2, MainMenuState_DifficultySelector = 3,
                       MainMenuState_LoadingIntoGame = 4 };
@@ -48,6 +56,12 @@ public:
     void BTN_CreditsPressed();
     void BTN_ChallengesHovered();
     void BTN_CodexHovered();
+    // the roadmap, Discord and QQ links (TryUnlockPacifist)
+    void BTN_OpenRoadmapPressed();
+    void BTN_JoinDiscordPressed();
+    void BTN_JoinQQPressed();
+    // Roadmap shown, Discord outside Simplified Chinese, QQ in it; refreshed when the language changes
+    void RefreshMainMenuButtons();
     // MainMenuShortcuts (New Run, a hold of X) and PanelShortcuts (B closes the quit popup)
     void OnNewRun(const InputCallbackContext& context);
     void OnClose();
@@ -59,9 +73,9 @@ public:
     void Challenges_TransitionToNextPage();
     void Challenges_TransitionToPreviousPage();
     // the settings panel closed (the selection goes back to its button)
-    // C#-ok: OnSelectedLocaleChanged, RefreshMainMenuButtons, RefreshPatchNotesUpdate, BTN_OpenPatchNotes,
-    // GeneratePatchNotesPreferenceId, BTN_QuitPressed, OnQuitConfirmed, BTN_OpenRoadmapPressed, BTN_OpenSteamPagePressed,
-    // BTN_OpenEpicPagePressed, BTN_OpenStovePagePressed, BTN_JoinDiscordPressed, BTN_JoinQQPressed, BTN_ReportFeedbackPressed,
+    // C#-ok: OnSelectedLocaleChanged (update polls the language), RefreshPatchNotesUpdate, BTN_OpenPatchNotes,
+    // GeneratePatchNotesPreferenceId, BTN_QuitPressed, OnQuitConfirmed, BTN_OpenSteamPagePressed,
+    // BTN_OpenEpicPagePressed, BTN_OpenStovePagePressed, BTN_ReportFeedbackPressed,
     // BTN_ConnectToTwitchPressed, BTN_QuitDiscordPressed, BTN_QuitSteamPressed, BTN_QuitGamePressed, BTN_QuitClosePopupPressed,
     // GiveOptInConsent, RefuseOptInConsent, OnMoreInformation, OnPreviousPage, OnNextPage, MoveToPickGeneticsScene (the PC's
     // web links, quitting, patch notes, Twitch, bug reports and analytics consent; the menu's shortcuts the console has no
@@ -85,6 +99,10 @@ private:
     GenericTooltip* _codexTooltip;
     Button* _settingsButton;
     Button* _creditsButton;
+    Button* _openRoadmapButton;
+    Button* _joinDiscordButton;
+    Button* _joinQQButton;
+    u32 m_localeVersion;
     std::vector<GameObject*> m_pcOnly;
     GameObject* _quitPopupRoot;
     SettingsPanel* _settingsPanel;

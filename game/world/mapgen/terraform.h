@@ -43,6 +43,8 @@ private:
 class LandMassAreaSegment : public ALandMassSegment {
 public:
     LandMassAreaSegment() : _terrainType(0), _positionX(0), _positionY(0), _sizeX(0), _sizeY(0) {}
+    LandMassAreaSegment(int terrainType, int positionX, int positionY, int sizeX, int sizeY)
+        : _terrainType(terrainType), _positionX(positionX), _positionY(positionY), _sizeX(sizeX), _sizeY(sizeY) {}
     void load(const Node& d);
     void GetLandMassTerrainBlobs(std::vector<LandMassTerrainBlob>& out) const;
 private:

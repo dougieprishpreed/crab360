@@ -67,7 +67,9 @@ void Animator::load(LoadContext& ctx, const Node& d) {
     setController(d[kCtrl].asRef());
 }
 
+// runtimeAnimatorController: assigning the controller it already plays changes nothing (no rebind, the parameters stay)
 void Animator::setController(const ObjRef& ref) {
+    if (m_ctrl && ref == m_ctrlRef) return;
     m_ctrlRef = ref;
     m_ctrl = 0;
     m_override = 0;
@@ -97,6 +99,7 @@ void Animator::setController(const ObjRef& ref) {
             L.transElapsed = L.transDuration = 0;
             L.weight = i == 0 ? 1.0f : m_ctrl->layers[i].weight;
             L.started = false;
+            L.played = false;
         }
     }
     if (gameObject() && isActiveAndEnabled()) bind();
@@ -109,10 +112,12 @@ void Animator::onEnable() {
         v.push_back(this);
     }
     if (!m_bound) bind();
-    if (!keepStateOnDisable) resetToDefaultState();
 }
 
+// keepAnimatorStateOnDisable off: the state and the parameters go back to their defaults when the animator is
+// disabled, so parameters its owner sets while enabling it again (Alive) hold
 void Animator::onDisable() {
+    if (!keepStateOnDisable) resetToDefaultState();
     std::vector<Animator*>& v = animator_list();
     if (m_listIndex >= 0) {
         Animator* last = v.back();
@@ -134,6 +139,7 @@ void Animator::resetToDefaultState() {
         L.next = -1;
         L.ntime = L.prevNtime = 0;
         L.started = false;
+        L.played = false;
         L.weight = i == 0 ? 1.0f : m_ctrl->layers[i].weight;
     }
 }
@@ -608,6 +614,11 @@ void Animator::advanceLayer(int li, float dt) {
         }
         return;
     }
+    // Animator.Play takes effect on the next update (Play then Update(0) only sets the state)
+    if (L.played) {
+        L.played = false;
+        return;
+    }
     // transitions: any-state first, then the current state's
     for (int pass = 0; pass < 2; ++pass) {
         const std::vector<AnimTransition>& ts = pass == 0 ? m.any : st.trans;
@@ -664,6 +675,7 @@ void Animator::play(u32 h, int layer, float nt) {
         }
         L.next = -1;
         enterState(li, s, nt);
+        L.played = true;
         return;
     }
 }

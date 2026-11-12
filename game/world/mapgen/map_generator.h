@@ -75,6 +75,7 @@ struct RectInt {
 
 class BasicEnemyCharacter;
 class TerraformPatternData;
+class ALandMassSegment;
 class EdibleItem;
 
 class Region {
@@ -224,10 +225,12 @@ public:
     // of terraform dust; false (nothing started) without a pattern.  IsTerraforming() until it is done.
     bool Terraform(const TerraformPatternData* terraformPatternData, const GridCellId& centerGridCell, int numGridCellsWidth,
                    int numGridCellsHeight);
+    // TerraformSingleCell: the cell alone turns to the terrain, under the same dust (the Aquaconda's tail slam on land)
+    void TerraformSingleCell(const GridCellId& gridCellId, int terrainType);
     bool IsTerraforming() const { return m_numTerraformsRunning > 0; }
     // DoTerraform once the dust covers the box
-    void DoTerraform(const TerraformPatternData* terraformPatternData, const GridCellId& bottomLeft, const GridCellId& topRight,
-                     const GridCellId& centerGridCell);
+    void DoTerraform(const std::vector<ALandMassSegment*>& landMassSegments, int defaultTileTerrainType, const GridCellId& bottomLeft,
+                     const GridCellId& topRight, const GridCellId& centerGridCell);
     void FinishTerraform() { --m_numTerraformsRunning; }
     void ClearOverlaysAndBorders(const GridCellId& gridCellId);
     void DestroyBlockingBramble(u32 blockingBrambleId);
@@ -404,6 +407,8 @@ public:
     void update();
     int updateFlags() const { return WANT_UPDATE; }
     void RefreshPosition(bool force);
+    // WorldEvents.TerraformComplete: the cell may have changed terrain under it
+    void OnTerraformComplete() { RefreshPosition(true); }
     const GridCellId& CurrentGridCellId() const { return m_cell; }
     const RegionId& CurrentRegionId() const { return m_region; }
     int CurrentTerrainType() const { return m_terrainType; }

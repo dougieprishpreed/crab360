@@ -127,6 +127,7 @@ private:
         float transElapsed, transDuration;
         float weight;
         bool started;
+        bool played;        // Play() entered the state: the next update applies it without looking at transitions
     };
     struct Motion { AnimationClip* clip; float weight; float ntime; bool loop; };
 

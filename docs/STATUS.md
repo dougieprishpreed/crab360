@@ -11,9 +11,9 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 
 | Area | Share | Notes |
 |---|---|---|
-| gameplay | 76% | 8,775 reachable methods, 5,736 ported, 391 waived; most of the rest is engine work the port does its own way (nav mesh building, localization, events, priority updates) |
+| gameplay | 76% | 8,775 reachable methods, 5,760 ported, 391 waived; most of the rest is engine work the port does its own way (nav mesh building, localization, events, priority updates) |
 | engine | 28% | Low share by design: the port replaces Unity, BehaviorDesigner and Feel internals (waivers in `tools/dev/audit_waivers.txt`) |
-| ui | 72% | all screens; what's left is PC-only (login, virtual mouse, intro splash) and mouse hover / drag handling |
+| ui | 73% | all screens; what's left is PC-only (login, virtual mouse, intro splash) and mouse hover / drag handling |
 | audio | 59% | the rest is AudioManager code the port inlines and methods nothing in the game calls |
 | meta | 79% | saves, codex, genetics, challenges, pressures, achievements, cosmetics, tutorial; Steam sinks and Lycanthrope (not in the game's genetics) left out |
 
@@ -23,22 +23,23 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 | Converter (`tools/crabconv`) | objects (COB), textures, sprites, animation clips/controllers, localization (14 locales), Wwise audio → Ogg + event table, BehaviorDesigner trees |
 | Engine | COB data, asset DB, scene graph/prefabs/lifecycle, Ref<T>, 2D renderer + Unity sort order on one Vulkan renderer (Windows and console), URP-style full-screen passes and camera render targets, physics2d, particles, Animator, tilemaps + RuleTiles, uGUI + TextMeshPro + localization, audio mixer + interactive music, nav grid + NavMeshAgent |
 | Game flow | boot → title → main menu → pressure / genetics / challenge selection → run (tutorial run too) → evolution picker → pause → death/results → progress screen → main menu / retry / endless |
-| Meta | the game's save data (core, codex, settings, rebinding), run IDs and save scumming, genetics, challenges, pressures, achievements and their unlocks, cosmetics, the codex (bestiary, evolutions, creations, my stats), settings panel, gamepad rebinding, credits, endless mode with its extinction levels |
+| Meta | the game's save data (core, codex, settings, rebinding), run IDs and save scumming, genetics, challenges, pressures, achievements and their unlocks, cosmetics, the codex (bestiary, evolutions, creations, my stats), settings panel, gamepad rebinding, credits, endless mode with its extinction levels; the main menu's Roadmap and Discord (QQ) buttons unlock the Thank You achievement and its Pacifist genetic (the console opens no pages) |
 | Music | gameplay intensity per boss fight, the countdown-to-boss music whose user cues start the countdown and the boss, boss fight music by boss group, picker music and its reveal cues, endless music |
 | Sound | the listener follows the player; terrain ambience mixed by the terrain around the player; the player's terrain switch and audio states, movement loop, speed RTPC; evolution level RTPCs; the day/night RTPC; the Deafening mushroom's muffled mix |
 | Map | generation from the run seed, regions, terrain and water, food, trees, burrows, the 12 points of interest and the POI picker, mushrooms (seeded secret effects, all 14 effect logics) |
 | Weather and night | rain, heatwaves and snowstorms with the game's biome weather pass (rebuilt from its compiled shader), raindrops and sizzles, mirages; night's tint and darkness closing in on the player, the night eyes |
 | Player | stats, health/plating, eating + XP, evolution flow with affinities, specialisations and the apex level, charming and courting, burrowing |
 | Evolutions | all attack evolutions, all 7 ultimates, the passives' own behaviour (Cheek Pouch, Detachable Tail, Fungoid included) |
-| Enemies | BehaviorDesigner runtime + AI tasks, EnemyDirector spawning, melee/ranged/charge/deployable attacks, projectiles and splines, bosses (Aquaconda arenas terraformed, Krabken tentacles), burrow hunters, pooling, eating, facing and walking state, the crabbybara's moods, spiderfrog camouflage, Crabby Bramble walls |
+| Enemies | BehaviorDesigner runtime + AI tasks, EnemyDirector spawning, melee/ranged/charge/deployable attacks, projectiles and splines, bosses (Aquaconda arenas terraformed and its tail slams turning land to water, Krabken tentacles), burrow hunters, pooling, eating, facing and walking state, the crabbybara's moods, spiderfrog camouflage, Crabby Bramble walls |
 | Pickers | evolution picker (it pauses the game) with the game's card descriptions, keyword tooltips, affinity stats and carcinisation preview, each card's bans and unlocks; POI picker with keyword tooltips; specialisation picker with its tooltips; floating damage text |
 | HUD / screens | HudUIManager (progress bar boss indicators, boss bars, mutagen counter, thermometer), HUD ability slots with Xbox prompts, charm counter, temporary modifiers, WorldGuiManager as the game's IGuiManager, pause screen with the game's confirm popups, character screen (stats, affinity star, evolutions, carcinisation meter, the creature), end results screen with the run's statistics (TrackRunData), contextual death tips and the predator / prey portraits, POI and mushroom trackers, the temporary resistance mark, TooltipManager |
-| Saves | `crab360.sav`: the game's SaveManager data (little-endian + CRC-32), see `game/save/save_manager.h` |
+| Saves | `crab360.sav`: the game's SaveManager data (little-endian + CRC-32), see `game/save/save_manager.h`; written through a temporary file, which loading falls back to if a write was cut off |
 
 ## Known gaps, in porting order
 1. **Mouse-only UI:** hover tooltips and drag handling the gamepad never reaches (genetic icons, the locked Endless
    button, the evolution picker's slot drag).
-2. **Left out on purpose:** PC-only screens (login, virtual mouse, intro splash, Steam GIF capture), Steam and Twitch,
+2. **Left out on purpose:** PC-only screens (login, virtual mouse, intro splash, Steam GIF capture), the menu's
+   keyboard-only barrel roll code (R O L L Enter; the Konami code works on the pad), Steam and Twitch,
    the teaser trailer, and code nothing in the game calls (the enemy priority mix, the ambience samplers).
 
 Shaders the game compiled (biome weather, night, mirage fade) are rebuilt from their Vulkan programs: Unity keeps

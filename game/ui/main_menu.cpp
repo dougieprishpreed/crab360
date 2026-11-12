@@ -10,6 +10,7 @@
 #include "../flow/game_flow.h"
 #include "../save/save_manager.h"
 #include "../meta/challenges.h"
+#include "../meta/achievements.h"
 #include "../helpers/animation_events.h"
 #include "../../engine/anim/animator.h"
 #include "../../engine/audio/audio.h"
@@ -27,7 +28,8 @@ bool MainMenuScreenUI::ShouldShowWelcomeWaitingScreen = true;
 MainMenuScreenUI::MainMenuScreenUI()
     : _animator(0), _isWaitingOnInitialInteraction(false), _doomsdayClock(0), _versionTmp(0), _conferenceModeTmp(0), _startRunButton(0),
       _startRunShortcutHint(0), _challengesButton(0), _challengesNewContent(0), _challengesTooltip(0), _codexButton(0), _codexNewContent(0),
-      _codexTooltip(0), _settingsButton(0), _creditsButton(0), _quitPopupRoot(0), _settingsPanel(0), _challengesSelectionScreenUI(0), _codexManager(0),
+      _codexTooltip(0), _settingsButton(0), _creditsButton(0), _openRoadmapButton(0), _joinDiscordButton(0), _joinQQButton(0), m_localeVersion(0),
+      _quitPopupRoot(0), _settingsPanel(0), _challengesSelectionScreenUI(0), _codexManager(0),
       _difficultySelectorScreenUI(0), _menuAnimator(0), _menuAnimatorStateChangedEventReceiver(0), _currentState(MainMenuState_MainMenu),
       m_receiverBound(false), m_inputGate(false), m_newRunPerformed(false), m_newRunHeld(0) {}
 
@@ -41,9 +43,12 @@ void MainMenuScreenUI::load(LoadContext& ctx, const Node& d) {
         kFromChallenges("_transitionChallengesToMainMenuSfx"), kToPressure("_transitionMainMenuToPressureSelectorSfx"),
         kFromPressure("_transitionPressureSelectorToMainMenuSfx"), kToGenetics("_transitionPressureSelectorToGeneticsSfx"), kMenuAnim("_menuAnimator"),
         kReceiver("_menuAnimatorStateChangedEventReceiver");
-    // the PC's buttons (quitting, web links, patch notes, Twitch, bug reports)
-    static const Key kPcOnly[] = { Key("_quitButton"), Key("_reportFeedbackButton"), Key("_openRoadmapButton"), Key("_joinDiscordButton"), Key("_joinQQButton"),
-                                   Key("_patchNotesUpdateButton"), Key("_twitchButton") };
+    // the PC's buttons (quitting, patch notes, Twitch, bug reports)
+    static const Key kPcOnly[] = { Key("_quitButton"), Key("_reportFeedbackButton"), Key("_patchNotesUpdateButton"), Key("_twitchButton") };
+    static const Key kRoadmap("_openRoadmapButton"), kDiscord("_joinDiscordButton"), kQQ("_joinQQButton");
+    _openRoadmapButton = ctx.get<Button>(d[kRoadmap]);
+    _joinDiscordButton = ctx.get<Button>(d[kDiscord]);
+    _joinQQButton = ctx.get<Button>(d[kQQ]);
     _animator = ctx.get<Animator>(d[kAnim]);
     _doomsdayClock = ctx.get<Component>(d[kDoomsday]);
     _versionTmp = ctx.get<Component>(d[kVersion]);
@@ -89,8 +94,9 @@ void MainMenuScreenUI::awake() {
     if (_conferenceModeTmp) _conferenceModeTmp->gameObject()->setActive(false);
     if (_doomsdayClock) _doomsdayClock->gameObject()->setActive(false);
     for (u32 i = 0; i < m_pcOnly.size(); ++i) m_pcOnly[i]->setActive(false);
+    RefreshMainMenuButtons();
     GameObject* root = gameObject();
-    // the bottom right keeps Credits (its links, patch notes and version are PC only)
+    // the bottom right keeps Credits and the community links (patch notes and the version are PC only)
     ui_set_active(root, "PatchNotesAndVersion", false);
     ui_set_active(root, "ConferenceMode", false);
     if (_startRunButton) ui_close_gaps(_startRunButton->transform()->parent()->gameObject(), m_column);
@@ -160,12 +166,38 @@ bool MainMenuScreenUI::onMessage(const char* fn, const Node& param) {
     else if (!strcmp(fn, "BTN_CreditsPressed")) BTN_CreditsPressed();
     else if (!strcmp(fn, "BTN_ChallengesHovered")) BTN_ChallengesHovered();
     else if (!strcmp(fn, "BTN_CodexHovered")) BTN_CodexHovered();
+    else if (!strcmp(fn, "BTN_OpenRoadmapPressed")) BTN_OpenRoadmapPressed();
+    else if (!strcmp(fn, "BTN_JoinDiscordPressed")) BTN_JoinDiscordPressed();
+    else if (!strcmp(fn, "BTN_JoinQQPressed")) BTN_JoinQQPressed();
     else return Component::onMessage(fn, param);
     return true;
 }
 
+// C#-ok: Config.IsConferenceModeEnabled (off), the patch notes button (PC only)
+void MainMenuScreenUI::RefreshMainMenuButtons() {
+    m_localeVersion = loc().version();
+    bool simplifiedChinese = loc().locale() == "zh-CN";      // ESupportedLocales.zh_CN
+    if (_openRoadmapButton) _openRoadmapButton->gameObject()->setActive(true);
+    if (_joinDiscordButton) _joinDiscordButton->gameObject()->setActive(!simplifiedChinese);
+    if (_joinQQButton) _joinQQButton->gameObject()->setActive(simplifiedChinese);
+}
+
+void MainMenuScreenUI::BTN_OpenRoadmapPressed() { PlatformRoadmapAndDiscordHelpers::TryUnlockPacifist(); }
+void MainMenuScreenUI::BTN_JoinDiscordPressed() { PlatformRoadmapAndDiscordHelpers::TryUnlockPacifist(); }
+void MainMenuScreenUI::BTN_JoinQQPressed() { PlatformRoadmapAndDiscordHelpers::TryUnlockPacifist(); }
+
+// the Thank You achievement (Genetic_ThankYou), saved straight away
+void PlatformRoadmapAndDiscordHelpers::TryUnlockPacifist() {
+    static const int Genetic_ThankYou = 24;       // EAchievement
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    if (!arm || arm->IsUnlocked(Genetic_ThankYou)) return;
+    arm->AddProgress(Genetic_ThankYou, 1, true);
+    SaveManager::Instance().Save();
+}
+
 // InputSystem.onAnyButtonPress (once) while waiting; then the menu's shortcuts
 void MainMenuScreenUI::update() {
+    if (m_localeVersion != loc().version()) RefreshMainMenuButtons();     // C#: OnSelectedLocaleChanged
     if (_isWaitingOnInitialInteraction) {
         const GamepadState& p = input().pad();
         if (p.buttons != 0 || p.lt > 0.5f || p.rt > 0.5f) OnAnyButtonPressed();

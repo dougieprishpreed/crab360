@@ -700,6 +700,9 @@ void BasicEnemyCharacter::start() {
         if (EnemyDirector* d = EnemyDirector::instance()) d->RegisterEnemy(this);
 }
 
+// AEnemyCharacter.IDLE_ANIM_STATE
+static const u32 IDLE_ANIM_STATE = crc32_str("Idle");
+
 // C#: BasicEnemyCharacter.OnEnable (and AEnemyCharacter's): back on the map, on the navmesh (one that isn't, unless a
 // boss, goes back to its pool), its animator at the start, alpha and boss markers, walking, its tree to finish setting up
 void BasicEnemyCharacter::onEnable() {
@@ -724,7 +727,7 @@ void BasicEnemyCharacter::onEnable() {
         }
     }
     if (Animator* a = animator()) {
-        a->resetToDefaultState();
+        a->play(IDLE_ANIM_STATE);       // C#: Animator.Play(IDLE_ANIM_STATE), Update(0): the parameters stay
         a->step(0);
     }
     if (_aiDetectionController) {
@@ -767,7 +770,7 @@ void BasicEnemyCharacter::OnPulledFromSpawningPool() {
         h->Revive();
     }
     if (Animator* a = animator()) {
-        a->resetToDefaultState();
+        a->play(IDLE_ANIM_STATE);       // C#: Animator.Play(IDLE_ANIM_STATE), Update(0): the parameters stay
         a->step(0);
     }
     if (EnemyDirector* d = EnemyDirector::instance()) d->RegisterEnemy(this);
@@ -777,7 +780,7 @@ void BasicEnemyCharacter::OnPulledFromSpawningPool() {
 // stopped, no longer an active enemy
 void BasicEnemyCharacter::OnReturnedBackToSpawningPool() {
     if (Animator* a = animator()) {
-        a->resetToDefaultState();
+        a->play(IDLE_ANIM_STATE);       // C#: Animator.Play(IDLE_ANIM_STATE), Update(0): the parameters stay
         a->step(0);
     }
     if (EnemyDirector* d = EnemyDirector::instance()) {

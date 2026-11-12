@@ -4,6 +4,7 @@
 #include "../characters/stat_character.h"
 #include "../characters/enemies/enemies.h"
 #include "../ai/ai_detection.h"
+#include "../mapgen/throwable_stone.h"
 #include "../../helpers/bezier.h"
 #include "../../helpers/auto_return_to_pool.h"
 #include "../../audio/audio_manager.h"
@@ -588,7 +589,7 @@ void WaveFollowupAttackReactor_TailAttack_Aquaconda::OnDamagedEntity(Health* dam
         if (t->gameObject()->getInterface<IAttackableEntity>()) { _didDamageAnything = true; return; }
 }
 
-// A tail slam that hit nothing: on land it would turn the cell into water and scatter stones around it; in water it
+// A tail slam that hit nothing: on land it turns the cell into water and scatters stones around it; in water it
 // sends the wave from the slam towards the target (to the right without one).
 void WaveFollowupAttackReactor_TailAttack_Aquaconda::OnFinishedAttack() {
     if (_didDamageAnything || !MapGenerator::exists()) return;
@@ -614,15 +615,50 @@ void WaveFollowupAttackReactor_TailAttack_Aquaconda::OnFinishedAttack() {
     MapGenerator* map = MapGenerator::instance();
     GridCellId cell = map->GetGridCellIdFromWorldPos(pos);
     if (map->GetTerrainTypeAtGridCell(cell) != TT_Water) {
-        // PENDING terraforming: MapGenerator.TerraformSingleCell(cell, water), then CreateNeighbouringStones scatters
-        // Random(_numStonesToSpawnOnDestroyingLandRange) ThrowableStoneGenerator stones over the neighbouring land
-        // cells (at most _maxNumStonesToSpawnPerGridCell each, _paddingToSpawnStonesWithin from their edges)
+        CRAB_LOG("[Aquaconda] tail slam on land: cell %d %d turns to water\n", cell.X, cell.Y);
+        map->TerraformSingleCell(cell, TT_Water);
+        CreateNeighbouringStones(cell);
         return;
     }
     _waveAttack->ForceSpawnPosition(&pos);
     if (!_waveAttack->weaponAim()) return;
     _waveAttack->weaponAim()->SetCurrentAim(Vec3(dir.x, dir.y, 0), false);
     _waveAttack->WeaponInputStart();
+}
+
+
+// Random(_numStonesToSpawnOnDestroyingLandRange) stones on the eight cells around the destroyed one that are land, each
+// at a random spot within the cell less _paddingToSpawnStonesWithin; a cell takes at most _maxNumStonesToSpawnPerGridCell
+void WaveFollowupAttackReactor_TailAttack_Aquaconda::CreateNeighbouringStones(const GridCellId& destroyedLandGridCellId) {
+    MapGenerator* map = MapGenerator::instance();
+    std::vector<GridCellId> cells;
+    for (int x = destroyedLandGridCellId.X - 1; x <= destroyedLandGridCellId.X + 1; ++x)
+        for (int y = destroyedLandGridCellId.Y - 1; y <= destroyedLandGridCellId.Y + 1; ++y) {
+            GridCellId c(x, y);
+            if (c == destroyedLandGridCellId) continue;
+            int terrain = map->GetTerrainTypeAtGridCell(c);
+            if (terrain != TT_Water && terrain != TT_Invalid) cells.push_back(c);
+        }
+    // UnityRandomExtensions.GetRandomValueInRange (inclusive)
+    int numStones = Random::range((int)_numStonesToSpawnOnDestroyingLandRange.x, (int)_numStonesToSpawnOnDestroyingLandRange.y + 1);
+    // C#: GridCellIdExt.GetRandomPositionWithinWorldBounds: half the cell size, less the padding when there is one
+    float halfX = map->GridCellSize() * 0.5f, halfY = halfX;
+    if (_paddingToSpawnStonesWithin.sqrLength() >= 9.9999994e-11f) {
+        halfX -= _paddingToSpawnStonesWithin.x;
+        halfY -= _paddingToSpawnStonesWithin.y;
+    }
+    for (; numStones > 0 && !cells.empty(); --numStones) {
+        int index = Random::range(0, (int)cells.size());
+        GridCellId c = cells[index];
+        Vec2 center = map->GetWorldPosFromGridCellId(c, true);
+        Vec3 pos(Random::range(center.x - halfX, center.x + halfX), Random::range(center.y - halfY, center.y + halfY), 0);
+        ThrowableStone* stone = 0;
+        throwable_stone_try_generate(pos, stone);
+        int& spawned = _stonesSpawnedOnGridCells[c];
+        ++spawned;
+        if (spawned >= _maxNumStonesToSpawnPerGridCell) cells.erase(cells.begin() + index);
+    }
+    _stonesSpawnedOnGridCells.clear();
 }
 
 } // namespace crab

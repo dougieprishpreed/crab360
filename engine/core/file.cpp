@@ -255,6 +255,11 @@ bool file_write_all_save(const char* rel, const void* data, u32 size) {
     return ok;
 }
 
-bool file_read_all_save(const char* rel, u8** data, u32* size) { return read_abs(file_save_path(rel), data, size); }
+// a write cut off between removing the old file and renaming the new one leaves the save in the .tmp (the game's
+// SaveManager keeps a backup for the same case)
+bool file_read_all_save(const char* rel, u8** data, u32* size) {
+    std::string path = file_save_path(rel);
+    return read_abs(path, data, size) || read_abs(path + ".tmp", data, size);
+}
 
 } // namespace crab

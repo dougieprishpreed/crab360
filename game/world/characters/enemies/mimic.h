@@ -73,6 +73,7 @@ public:
 private:
     bool HasInitialisedBt() const;
     void OnAiBtReady();
+    void OnTerraformed();
     void OnTookHit(const HitResponseInfo& hitResponseInfo);
     void StartHidingAsAPack();
     void StartHidingAsAnIndividual();
@@ -102,6 +103,7 @@ private:
     Ref<Health> m_boundHealth;
     Ref<CharacterAttackManager> m_boundAttackManager;
     bool m_readyBound;
+    bool m_terraformBound;
 };
 
 } // namespace crab

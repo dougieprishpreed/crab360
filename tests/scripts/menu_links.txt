@@ -1,0 +1,19 @@
+# Main menu community links (crab360 <GameData> --headless --script tests/scripts/menu_links.txt)
+# main menu: the Roadmap and Discord buttons sit with Credits (QQ instead of Discord in Simplified Chinese). The
+# console can't open the pages, so a press only unlocks the Thank You achievement (and the Pacifist genetic with it):
+# Settings -> right lands on Discord, up on Roadmap (pressed: genetics [0] -> [0,4]), up again on Credits.
+60 tap A
+170 tap DOWN
+180 tap DOWN
+190 tap DOWN
+200 tap RIGHT
+210 log
+220 tap UP
+230 log
+240 meta
+250 tap A
+260 meta
+270 shot menu_links_01_pressed.png
+280 tap UP
+290 log
+300 quit

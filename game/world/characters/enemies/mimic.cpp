@@ -10,6 +10,8 @@
 #include "../../statuses/status_controller.h"
 #include "../../combat/combat.h"
 #include "../../combat/thief_attacks.h"
+#include "../../mapgen/map_generator.h"
+#include "../../world_events.h"
 #include "../../../ai/bd/bd.h"
 #include "../../../../engine/anim/animator.h"
 #include "../../../../engine/physics2d/physics2d.h"
@@ -49,7 +51,7 @@ CRAB_REGISTER_SCRIPT(MimicAsFruit, "World.Characters.Enemies.Mimic.MimicAsFruit"
 MimicAsFruit::MimicAsFruit()
     : _packEntity(0), _aiDetectionController(0), _navMeshAgent(0), _mimicAsFruitData(0), _physicalCollider(0), _shadow(0),
       _timeToNextEvaluateHiding(0), _isHidingBT(0), _timeStartedHiding(0), _timeToStopHiding(0), _rarity(0), _temperatureChangerData(0),
-      _temperatureCloakingPriority(100), m_readyBound(false) {
+      _temperatureCloakingPriority(100), m_readyBound(false), m_terraformBound(false) {
     AbilityPermitted = true;
 }
 
@@ -70,10 +72,10 @@ void MimicAsFruit::load(LoadContext& ctx, const Node& d) {
     _temperatureCloakingPriority = d[kPrio].asInt(100);
 }
 
-// PENDING WorldEvents.TerraformComplete: terraforming is not ported, so a hidden mimic is never dropped by a cell
-// turning to water under it (OnTerraformed)
 void MimicAsFruit::Initialization() {
     CharacterAbility::Initialization();
+    if (!m_terraformBound) WorldEvents::TerraformComplete.add<MimicAsFruit, &MimicAsFruit::OnTerraformed>(this);
+    m_terraformBound = true;
     BasicEnemyCharacter* e = _aiDetectionController ? _aiDetectionController->EnemyCharacter() : 0;
     if (CharacterAttackManager* m = e ? e->AttackManager() : 0) {
         if (!m_boundAttackManager.valid()) m->OnBeforeAttack.add<MimicAsFruit, &MimicAsFruit::OnBeforeAttack>(this);
@@ -94,6 +96,19 @@ void MimicAsFruit::Unbind() {
     if (m_readyBound && _aiDetectionController)
         _aiDetectionController->TriggerWhenBehaviourTreeReady.Unsubscribe<MimicAsFruit, &MimicAsFruit::OnAiBtReady>(this);
     m_readyBound = false;
+    if (m_terraformBound) WorldEvents::TerraformComplete.remove<MimicAsFruit, &MimicAsFruit::OnTerraformed>(this);
+    m_terraformBound = false;
+}
+
+// a hiding fruit nobody carries whose cell turned to water drops its disguise there (TryPutdown)
+void MimicAsFruit::OnTerraformed() {
+    if (!isActiveAndEnabled()) return;
+    if (!_isHidingBT || !_isHidingBT->b || PickedUpBy()) return;
+    WorldMapGridCellTrackable* trackable = _aiDetectionController ? _aiDetectionController->EntityGridCellTrackable() : 0;
+    MapGenerator* map = MapGenerator::instance();
+    if (!trackable || !map) return;
+    if (map->GetTerrainTypeAtGridCell(trackable->CurrentGridCellId()) != TT_Water) return;
+    TryPutdown(0);
 }
 
 void MimicAsFruit::onDestroy() {
