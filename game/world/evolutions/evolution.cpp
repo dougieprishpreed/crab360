@@ -880,6 +880,21 @@ AEvolutionAbility* EvolutionHandler::TryGetEvolutionAbility(int id) const {
     return 0;
 }
 
+void EvolutionHandler::ResetFinalBossEvolutionsToDefaultState() {
+    static const int kIds[2] = { 1540, 1541 };
+    for (int k = 0; k < 2; ++k) {
+        if (!HasEvolution(kIds[k])) continue;
+        AEvolutionAbility* a = TryGetEvolutionAbility(kIds[k]);
+        if (!a) continue;
+        a->ResetToInitialLevel();
+        for (u32 i = 0; i < m_unlocked.size(); ++i)
+            if (m_unlocked[i] == a) {
+                m_unlocked.erase(m_unlocked.begin() + i);
+                break;
+            }
+    }
+}
+
 int EvolutionHandler::GetCurrentEvolutionAbilityLevel(int id) const {
     AEvolutionAbility* a = TryGetEvolutionAbility(id);
     return a ? a->CurrentLevel() : 0;

@@ -74,6 +74,7 @@ public:
     void Hide();
     void BTN_ReplayButtonClicked();
     void BTN_EndlessButtonClicked();
+    Button* EndlessButton() const { return _endlessButton; }
     void OnMainMenu();
 private:
     void OnContinue(const struct InputCallbackContext& context);

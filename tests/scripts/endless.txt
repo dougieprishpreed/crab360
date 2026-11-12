@@ -1,0 +1,20 @@
+# Endless check (crab360 <GameData> --headless --script tests/scripts/endless.txt)
+# title -> new run (pressure 10) -> unlock endless -> win -> the win screen's Endless button: a short meteor shower
+# around the invulnerable player, the cream fade with "Extinction 1", then the run goes on; the next win goes straight
+# on to the following extinction level.
+70 tap A
+170 newrun 10
+510 god
+520 unlock endless
+600 win
+700 endless
+900 shot endless_shower.png
+1330 uiinfo ExtinctionLevelText
+1330 shot endless_title.png
+1600 shot endless_running.png
+1610 log
+1620 win
+1700 log
+2000 uiinfo ExtinctionLevelText
+2400 log
+2410 quit

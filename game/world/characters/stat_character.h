@@ -379,7 +379,21 @@ private:
     Vec2 _minMaxVisualSizeRange;
     AkRtpcRef _playerSizeRtpc;
     int _numUnsuccessfulConsecutiveDodges;
-    float _timeToMakeInvisibleToEnemiesAtStartOfRun;
+    float _timeToMakeInvisibleToEnemiesAtStartOfRun, _timeToMakeInvisibleToEnemiesAtStartOfExtinction;
+    AkEventRef _playerSpawnSfx;
+    std::vector<Ref<CharacterAbility> > _endscreenDeactivatedAbilities;
+    bool m_gameStartedBound;
+    // C#: CoMakeInvisibleToEnemiesAtStartOfRun: enemies don't see the player for a while
+    void MakeInvisibleToEnemiesFor(float duration);
+    void EndStartInvisibility();
+public:
+    // the game is ready: the spawn animation and sound, a while invisible to enemies
+    void OnGameStarted();
+    // the end screen: the abilities, movement and collider off, no more evolution points, invulnerable
+    void DisablePlayerOnEndScreen();
+    // the next extinction level: all of it back (the final boss evolutions reset), a while invisible to enemies
+    void ReenablePlayerOnEndless();
+private:
     bool m_dead;
     mutable std::vector<APreventBeingAttackedOnSight*> m_preventers;
 };

@@ -670,6 +670,7 @@ Event1<PlayerCharacter*> PlayerCharacter::OnPlayerDied;
 PlayerCharacter::PlayerCharacter()
     : _evolutionHandler(0), _edibleItemConsumer(0), _deathAnimator(0), _minMaxVisualSizeRange(0.4f, 3.0f),
       _visualController(0), _numUnsuccessfulConsecutiveDodges(0), _timeToMakeInvisibleToEnemiesAtStartOfRun(5),
+      _timeToMakeInvisibleToEnemiesAtStartOfExtinction(3), m_gameStartedBound(false),
       _timeLastActivatedLastStand(-3.4028235e+38f), m_dead(false) {
     CharacterType = Player;
 }
@@ -718,6 +719,9 @@ void PlayerCharacter::load(LoadContext& ctx, const Node& d) {
     _playerSizeToAreaModifier.load(d[kPSA]);
     _minMaxVisualSizeRange = d[kMMV].asVec2(Vec2(0.4f, 3.0f));
     _timeToMakeInvisibleToEnemiesAtStartOfRun = d[kInv].asFloat(5);
+    static const Key kInvExt("_timeToMakeInvisibleToEnemiesAtStartOfExtinction"), kSpawnSfx("_playerSpawnSfx");
+    _timeToMakeInvisibleToEnemiesAtStartOfExtinction = d[kInvExt].asFloat(3);
+    _playerSpawnSfx.load(d[kSpawnSfx]);
     _movementController = ctx.get<AMovementController>(d[kMC]);
 }
 
@@ -747,9 +751,61 @@ void PlayerCharacter::start() {
     if (CosmeticsRuntimeManager* crm = CosmeticsRuntimeManager::instance())
         if (ws) crm->SetupEquippedCosmeticsToFactDb(*ws->factDB());
     OnPlayerSpawned.invoke(this);
+    WorldEvents::TriggerWhenGameReady.TriggerWhenReady<PlayerCharacter, &PlayerCharacter::OnGameStarted>(this);
+    m_gameStartedBound = true;
+}
+
+void PlayerCharacter::OnGameStarted() {
+    if (m_animator) m_animator->play("Spawn");
+    if (_playerSpawnSfx.valid()) _playerSpawnSfx.post(gameObject());
+    if (0 < _timeToMakeInvisibleToEnemiesAtStartOfRun) MakeInvisibleToEnemiesFor(_timeToMakeInvisibleToEnemiesAtStartOfRun);
+}
+
+void PlayerCharacter::MakeInvisibleToEnemiesFor(float duration) {
+    RegisterVisibilityCloaker(&_timeToMakeInvisibleToEnemiesAtStartOfRun);
+    world().invoke(this, &PlayerCharacter::EndStartInvisibility, duration);
+}
+
+void PlayerCharacter::EndStartInvisibility() { UnregisterVisibilityCloaker(&_timeToMakeInvisibleToEnemiesAtStartOfRun); }
+
+// C#-ok: MMCameraEvent StopFollowing (the player can't move while the screen is up)
+void PlayerCharacter::DisablePlayerOnEndScreen() {
+    const std::vector<CharacterAbility*>& abilities = this->abilities();
+    for (u32 i = 0; i < abilities.size(); ++i) {
+        CharacterAbility* a = abilities[i];
+        if (!a || !a->enabled()) continue;
+        _endscreenDeactivatedAbilities.push_back(Ref<CharacterAbility>(a));
+        a->setEnabled(false);
+    }
+    if (!_movementController) return;
+    _movementController->DisableMovement(this);
+    if (!_physicalCollider) return;
+    _physicalCollider->setEnabled(false);
+    if (!_evolutionHandler) return;
+    _evolutionHandler->CanAddEvoPoints = false;
+    if (CharacterHealth) CharacterHealth->Invulnerable = true;
+}
+
+// C#-ok: MMCameraEvent StartFollowing, EventSystem.sendNavigationEvents (the port never turns it off)
+void PlayerCharacter::ReenablePlayerOnEndless() {
+    for (u32 i = 0; i < _endscreenDeactivatedAbilities.size(); ++i)
+        if (CharacterAbility* a = _endscreenDeactivatedAbilities[i].get()) a->setEnabled(true);
+    _endscreenDeactivatedAbilities.clear();
+    if (!_evolutionHandler) return;
+    _evolutionHandler->ResetFinalBossEvolutionsToDefaultState();
+    if (!_movementController) return;
+    _movementController->TryEnableMovement(this);
+    if (!_physicalCollider) return;
+    _physicalCollider->setEnabled(true);
+    _evolutionHandler->CanAddEvoPoints = true;
+    if (0 < _timeToMakeInvisibleToEnemiesAtStartOfExtinction) MakeInvisibleToEnemiesFor(_timeToMakeInvisibleToEnemiesAtStartOfExtinction);
 }
 
 void PlayerCharacter::onDestroy() {
+    if (m_gameStartedBound) {
+        WorldEvents::TriggerWhenGameReady.Unsubscribe<PlayerCharacter, &PlayerCharacter::OnGameStarted>(this);
+        m_gameStartedBound = false;
+    }
     if (PlayerStats* s = Stats())
         s->DamageReductionPercentage.OnChanged.remove<PlayerCharacter, &PlayerCharacter::OnGeneralPermanentResistanceChanged>(this);
     StatCharacter::onDestroy();

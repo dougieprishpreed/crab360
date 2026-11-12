@@ -1,4 +1,5 @@
 #include "../meta/achievements.h"
+#include "../world/bosses/final_boss_cataclysm.h"
 #include "../meta/run_id_tracker.h"
 #include "end_results.h"
 #include "../meta/runtime_data.h"
@@ -173,6 +174,17 @@ void EndResultsScreenUI::Show(int winReason) {
     CoreSaveDataSnapshot baseSnapshot = RunIDTracker::HasCoreSaveDataSnapshotAtStartOfRun ? RunIDTracker::CoreSaveDataSnapshotAtStartOfRun
                                                                                            : save.LastKnownCoreSavedData;
     _progressionFromRun = save.GenerateProgressionSnapshot(baseSnapshot);
+    if (!_progressionFromRun.CosmeticsUnlocked.empty()) save.CurrentCoreSaveData.NewContentNotifications_.NewCosmeticsAvailable = true;
+    if (PlayerCharacter::IsSpawned()) PlayerCharacter::Instance()->DisablePlayerOnEndScreen();
+    // a win in endless mode (but ending it) goes straight on to the next extinction level
+    if (!_isDeathScreen && winReason != RunEndReason_ManuallyEndedEndless) {
+        TimeManager* tm = TimeManager::instance();
+        if (tm && tm->IsInEndlessMode()) {
+            save.Save();
+            if (CataclysmManager* cm = CataclysmManager::instance()) cm->StartEndlessCataclysm();
+            return;
+        }
+    }
     // the run's creature kept for the codex's last runs
     if (PlayerCharacter::IsSpawned())
         if (EvolutionHandler* eh = PlayerCharacter::Instance()->evolutionHandler()) eh->RecordCurrentCreatureInSaveData();
@@ -181,7 +193,7 @@ void EndResultsScreenUI::Show(int winReason) {
     ui_show(_captureGifSpecificRoot, false);
     ui_show(_importantCDTIcon, false);
     if (_endlessButton) _endlessButton->setInteractable(false);
-    ui_show(_endlessButton, false);
+    ui_show(_endlessButton, false);       // SetupWinSpecificInfo shows it on a win
     ui_show(_captureGifButton, false);
     gameObject()->setActive(true);
     if (!_isDeathScreen) SetupWinSpecificInfo(false);
@@ -465,6 +477,16 @@ void EndResultsScreenUI::SetupWinSpecificInfo(bool hasBeatenEndlessBestTime) {
         key = RuntimeDataManager::Run().Difficulty == HighestDifficulty ? _finalDifficultyWinLocKey : _nonFinalDifficultyWinLocKey;
     }
     if (_winInfoLocHandler) _winInfoLocHandler->setReference(key);
+    // Endless: unlocked by the save and at a pressure the endless achievement (924) allows; hidden after ending endless
+    // (C#-ok: the locked button's tooltip on mouse hover, the store review request)
+    if (_endlessButton) {
+        bool interactable = false;
+        if (SaveManager::Instance().CurrentCoreSaveData.HasUnlockedEndless)
+            if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance())
+                interactable = arm->GetProgressNeeded(924) <= RuntimeDataManager::Run().Difficulty;
+        _endlessButton->setInteractable(interactable);
+        ui_show(_endlessButton, !(tm && tm->ManuallyExitedEndless));
+    }
 }
 
 bool EndResultsScreenUI::onMessage(const char* fn, const Node& param) {
@@ -526,12 +548,10 @@ void EndResultsScreenUI::BTN_ReplayButtonClicked() {
     GameFlowController::TriggerPlayAgainFlow();
 }
 
+// the shower around the player, then the next extinction level (CataclysmManager's endless flow)
 void EndResultsScreenUI::BTN_EndlessButtonClicked() {
+    if (CataclysmManager* cm = CataclysmManager::instance()) cm->StartEndlessCataclysm();
     Hide();
-    if (WorldGuiManager* gui = WorldGuiManager::instance()) {
-        gui->SetHUDActive(true);
-        gui->StartEndless();
-    }
 }
 
 // C#: BTN_MainMenuButtonClicked / OnMainMenu: EICLevelSelector.LoadMainMenu

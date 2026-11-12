@@ -325,6 +325,8 @@ public:
     void ResetToDefaultState();
 
     AEvolutionAbility* TryGetEvolutionAbility(int id) const;
+    // endless: the final boss evolutions (1540, 1541) go back to their initial level and out of the unlocked ones
+    void ResetFinalBossEvolutionsToDefaultState();
     int GetCurrentEvolutionAbilityLevel(int id) const;
     bool HasEvolution(int id) const { return GetCurrentEvolutionAbilityLevel(id) > 0; }
     // ESpecializationAbilityId picked at evolution upgrades

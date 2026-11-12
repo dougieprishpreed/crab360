@@ -8,13 +8,16 @@
 //                             enragement), stops it when Krabken goes and tells the EnemyDirector whether a meteor
 //                             killed Krabken (the run is then won by surviving)
 //
-// PENDING endless: CataclysmManager.StartEndlessCataclysm / CoEndlessFlow / ReenablePlayer (the end screen's Endless
-// button: a short shower around the invulnerable player, the fade, the extinction level title, then the next
-// extinction level) come with endless mode.
+// Endless: the end screen's Endless button (and every later win in endless) starts a short shower around the
+// invulnerable player, then CoEndlessFlow fades out, starts the next extinction level, shows its title and fades back.
 #ifndef CRAB_FINAL_BOSS_CATACLYSM_H
 #define CRAB_FINAL_BOSS_CATACLYSM_H
 
 #include "../../tde/tde.h"
+#include "../../../engine/audio/ak_components.h"
+#include "../../../engine/ui/ui_text.h"
+#include "../../../engine/ui/ui.h"
+#include "../../feedbacks/mmf.h"
 #include "../../core/csharp.h"
 #include "../../../engine/ui/localization.h"
 
@@ -55,7 +58,23 @@ public:
     // the shower starts with a first meteor right away; a shower already falling carries on
     void StartCataclysm(StatCharacter* statCharacter);
     void StopCataclysm();
+    void StartEndlessCataclysm();
 private:
+    // C#: CoEndlessFlow (its steps, waits on scaled time) and the fader's fades (MMFadeInEvent / MMFadeOutEvent)
+    void UpdateEndlessFlow(float dt);
+    void UpdateFade(float dt);
+    void StartFade(float toAlpha, float duration);
+    Canvas* _extinctionTitle;
+    LocalizeStringEvent* _extinctionTitleLocHandler;
+    Image* _faderImage;
+    Color _faderColour, _faderOriginalColour;
+    MMTweenType _fadeCurve;
+    float _fadeInDuration, _exctinctionHeaderDelay, _fadeOutDuration, _endlessCataclysmDuration;
+    AkEventRef _transitionToEndlessSfx;
+    int m_flowStep;          // -1: no flow running
+    float m_flowWait;
+    float m_fadeFrom, m_fadeTo, m_fadeDuration, m_fadeTime;
+    bool m_fading;
     void SpawnMeteor();
     // a random cell some distance left or right and above or below the player's cell (the owner's once the player is dead)
     bool GeneratePositionForMeteor(Vec2& position) const;

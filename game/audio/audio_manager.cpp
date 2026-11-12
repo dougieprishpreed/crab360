@@ -39,6 +39,9 @@ void AudioManager::load(LoadContext& ctx, const Node& d) {
     _userMixEvolutionPickerReveal.load(d[kE]);
     _enemyAlphaRtpc.load(d[kAlpha]);
     _startMusicEvent.load(d[kStart]);
+    static const Key kStartEndless("_startMusicEndlessEvent"), kStopEndless("_stopMusicEndlessEvent");
+    _startMusicEndlessEvent.load(d[kStartEndless]);
+    _stopMusicEndlessEvent.load(d[kStopEndless]);
     _stopMusicEvent.load(d[kStop]);
     _stopAllSfxEvent.load(d[kStopSfx]);
     _gameplayPausedGameState.load(d[kPaused]);
@@ -158,6 +161,15 @@ void AudioManager::OnAudioEvent(const char* userCueName) {
     } else {
         CRAB_LOG("[AudioManager] OnAudioEvent: Unhandled user cue: %s\n", userCueName);
     }
+}
+
+void AudioManager::StartMusicEndless() {
+    if (_startMusicEndlessEvent.valid()) m_musicPlayingId = _startMusicEndlessEvent.post(0);
+}
+
+void AudioManager::StopMusicEndless() {
+    post(_stopMusicEndlessEvent);
+    post(_stopMusicEvent);
 }
 
 void AudioManager::OnGeneticsRequested() { SetValueWithLogging(&_geneticsMusicState); }

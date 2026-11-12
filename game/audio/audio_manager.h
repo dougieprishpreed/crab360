@@ -16,7 +16,7 @@ class StatCharacter;
 // and switches the STGR_GameState / STGR_Music states for pause, evolution picker, death and end screens.
 // The gameplay music's intensity rises with each boss fight; a boss request plays the countdown-to-boss state, whose
 // music user cues start the boss countdown and the boss; boss fights override the music (BossMusicChanger).
-// Not ported: endless, deafening, enemy priority (see the PENDING notes).
+// Not ported: deafening, enemy priority (see the PENDING notes).
 class BossMusicChanger;
 
 class AudioManager : public Singleton<AudioManager> {
@@ -50,6 +50,9 @@ public:
     void StartMiniBossMusic(State minibossAppearedState, State diedDuringMinibossState);
     void PlayMinibossDeathMusicState(State winJingle) { SetValueWithLogging(winJingle); }
     void ClearMinibossMusic();
+    // endless: the next extinction level's music (posted with user cue callbacks); its stop also stops the music
+    void StartMusicEndless();
+    void StopMusicEndless();
     // the music's user cues: the boss countdown and the boss start (EnemyDirector), the evolution picker's reveals
     Event0 OnBossCountdownStarted, OnBossStartTriggered;
     Event1<int> OnEvolutionScreenRarityTriggered;   // ERarity
@@ -86,7 +89,8 @@ private:
     State _currentMinibossMusicOverrideState, _currentKilledByMinibossOverrideState;
     std::string _bossCountdownStartEventCueName, _spawnBossEventCueName;
     std::map<std::string, int> _evolutionScreenCallbackMarkersMeaning;   // cue name -> ERarity
-    u32 m_musicPlayingId;                     // the playing id of the music posted with user cue callbacks
+    u32 m_musicPlayingId;
+    AkEventRef _startMusicEndlessEvent, _stopMusicEndlessEvent;                     // the playing id of the music posted with user cue callbacks
     bool _isInEvolutionPickerOrPoiPickerScreenState;
     bool m_combatMusicPending;                // Start() coroutine: StartCombatMusic one frame later
 };

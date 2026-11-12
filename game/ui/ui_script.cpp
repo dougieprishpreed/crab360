@@ -361,6 +361,21 @@ bool ui_script_pre_frame(int frame) {
             // unlock challenges: the main menu's challenges page (a regular win above pressure 1 opens it)
             SaveManager::Instance().CurrentCoreSaveData.HasUnlockedChallenges = true;
             CRAB_LOG("script[%d]: unlock challenges\n", frame);
+        } else if (c.cmd == "unlock" && c.args.size() == 1 && c.args[0] == "endless") {
+            // unlock endless: the end screen's Endless button (the endless achievement unlocks it)
+            SaveManager::Instance().CurrentCoreSaveData.HasUnlockedEndless = true;
+            CRAB_LOG("script[%d]: unlock endless\n", frame);
+        } else if (c.cmd == "endless") {
+            // endless: the shown win screen's Endless button is pressed (its state logged)
+            std::vector<EndResultsScreenUI*> screens;
+            world().findObjectsOfType<EndResultsScreenUI>(screens);
+            EndResultsScreenUI* shown = 0;
+            for (u32 i = 0; i < screens.size(); ++i)
+                if (screens[i]->gameObject()->activeInHierarchy()) shown = screens[i];
+            Button* b = shown ? shown->EndlessButton() : 0;
+            CRAB_LOG("script[%d]: endless button %s%s\n", frame, b ? (b->gameObject()->activeInHierarchy() ? "shown" : "hidden") : "missing",
+                     b && b->interactable() ? " interactable" : "");
+            if (shown) shown->BTN_EndlessButtonClicked();
         } else if (c.cmd == "unlock" && c.args.size() == 1 && c.args[0] == "codex") {
             // unlock codex: the main menu's and the pause screen's codex (the first run's end opens it)
             SaveManager::Instance().CurrentCoreSaveData.HasUnlockedCodex = true;
