@@ -5,6 +5,9 @@
 #include "../../audio/audio.h"
 #include <windows.h>
 #include <xaudio2.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 namespace crab {
 
@@ -31,12 +34,29 @@ static FeedCallback* g_cb = 0;
 static HANDLE g_thread = 0;
 static volatile LONG g_running = 0;
 static s16 g_buffers[NUM_BUFFERS][BUFFER_FRAMES * 2];
+// muted runs: CRAB_AUDIO_WAV=<file> writes the mix to a 48 kHz stereo WAV (diagnostics, off by default)
+static FILE* g_wav = 0;
+static u32 g_wavBytes = 0;
+
+static void wav_header(FILE* f, u32 dataBytes) {
+    u8 h[44];
+    memcpy(h, "RIFF", 4); store_le32(h + 4, 36 + dataBytes); memcpy(h + 8, "WAVEfmt ", 8); store_le32(h + 16, 16);
+    store_le16(h + 20, 1); store_le16(h + 22, 2); store_le32(h + 24, audio::OUTPUT_RATE); store_le32(h + 28, audio::OUTPUT_RATE * 4);
+    store_le16(h + 32, 4); store_le16(h + 34, 16); memcpy(h + 36, "data", 4); store_le32(h + 40, dataBytes);
+    fseek(f, 0, SEEK_SET);
+    fwrite(h, 1, 44, f);
+    fseek(f, 0, SEEK_END);
+}
 
 static DWORD WINAPI feed_thread(LPVOID) {
     int next = 0;
     while (g_running) {
         if (!g_source) {
             audio::mix(g_buffers[0], BUFFER_FRAMES);     // the same mixer load, nothing played
+            if (g_wav) {
+                fwrite(g_buffers[0], 1, BUFFER_FRAMES * 4, g_wav);
+                g_wavBytes += BUFFER_FRAMES * 4;
+            }
             Sleep(BUFFER_FRAMES * 1000 / audio::OUTPUT_RATE);
             continue;
         }
@@ -98,6 +118,8 @@ bool audio_backend_init() {
         g_xa = 0;
     }
     CRAB_LOG("audio: %s\n", g_source ? "XAudio2, 48 kHz stereo" : "muted (mixing without a device)");
+    const char* wav = getenv("CRAB_AUDIO_WAV");
+    if (!g_source && wav && *wav && (g_wav = fopen(wav, "wb")) != 0) wav_header(g_wav, 0);
     g_running = 1;
     g_thread = CreateThread(0, 0, feed_thread, 0, 0, 0);
     if (g_thread) SetThreadPriority(g_thread, THREAD_PRIORITY_ABOVE_NORMAL);
@@ -111,6 +133,11 @@ void audio_backend_shutdown() {
         WaitForSingleObject(g_thread, INFINITE);
         CloseHandle(g_thread);
         g_thread = 0;
+    }
+    if (g_wav) {
+        wav_header(g_wav, g_wavBytes);
+        fclose(g_wav);
+        g_wav = 0;
     }
     if (g_source) {
         g_source->Stop(0);

@@ -1,0 +1,8 @@
+# Main menu shortcut (crab360 <GameData> --headless --script tests/scripts/menu_hold_new_run.txt)
+# title -> menu -> holding X (the New Run shortcut) opens the pressure selector.
+70 tap A
+160 pad X
+260 pad
+330 shot menu_hold_new_run.png
+335 log
+340 quit

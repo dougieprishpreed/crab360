@@ -2,6 +2,7 @@
 #ifndef CRAB_WORLD_H
 #define CRAB_WORLD_H
 
+#include <map>
 #include "scene.h"
 
 namespace crab {
@@ -106,6 +107,15 @@ public:
     // Hooks called by tick (physics, animation, rendering)
     typedef void (*Hook)(float dt);
     void setPhysicsHook(Hook h) { m_physicsHook = h; }
+    // --profile: the tick's phases and each component class's update / fixed update / late update time (ms, summed)
+    struct Profile {
+        bool enabled;
+        double fixedMs, physicsMs, updateMs, tasksMs, animMs, lateMs, startMs;
+        std::map<const char*, double> perType;
+        Profile() : enabled(false) { reset(); }
+        void reset() { fixedMs = physicsMs = updateMs = tasksMs = animMs = lateMs = startMs = 0; perType.clear(); }
+    };
+    Profile profile;
     void setAnimationHook(Hook h) { m_animHook = h; }
 
     // internal (component lifecycle)

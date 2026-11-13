@@ -29,3 +29,6 @@ __pycache__/
 *.pyc
 # build_x360.bat output
 /build.log
+
+# console logs and saves copied from the USB (work/rpNN)
+/work/

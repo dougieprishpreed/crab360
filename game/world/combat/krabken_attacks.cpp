@@ -352,8 +352,8 @@ void FungalBreath_Krabken::CreateDamageArea() {
     _damageOnTouch = _existingDamageArea;
     _damageOnTouch->ContextualDeathTip = _contextualDeathTip;
     if (CanDamageOwner || !Owner()) return;
-    // Owner.CharacterModel: TopDownEngine ignores the owner's model object
-    if (GameObject* model = Owner()->CharacterModel.get()) _damageOnTouch->IgnoreGameObject(model);
+    // the owner's Health object (Character.CharacterHealth)
+    if (Owner()->CharacterHealth) _damageOnTouch->IgnoreGameObject(Owner()->CharacterHealth->gameObject());
 }
 
 void FungalBreath_Krabken::EnableDamageArea() {

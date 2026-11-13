@@ -289,6 +289,9 @@ private:
     void SetRegionsToState(const std::vector<RegionId>& regions, ERegionState state);
     void DoSetRegionState(const RegionId& regionId, ERegionState state);
     void UpdateRegions();
+    // IPriorityUpdatable: one piece of the pending map work (a region's state, the navmesh after new regions, a cell's
+    // visuals, else the regions' repopulation): 1 = did some (call again), 2 = done for this frame, 0 = nothing to do
+    int RunPriorityBasedUpdate(int numUpdatesThisFrame);
     friend class Region;
     void InitializeRegion(Region* r);
     void RefreshKnownGridCellsAndTerrainTypesInRegion(Region* r);

@@ -1,6 +1,7 @@
 #include "../../meta/run_id_tracker.h"
 #include "../../meta/tutorial.h"
 #include "map_generator.h"
+#include "../../settings/fps_manager.h"
 #include "../../tde/tde.h"
 #include "../characters/stat_character.h"
 #include "map_elements.h"
@@ -1860,26 +1861,43 @@ void MapGenerator::update() {
         return;
     }
     if (!TrackedTarget()) return;
-    // RunPriorityBasedUpdate, time-sliced by the game's PriorityUpdateManager: the pending region states (one a
-    // frame here), then the navmesh of the new regions, the cell visuals, and with nothing else to do the regions'
-    // repopulation
-    CheckNeedsToExpandRegions(false);
+    // C#: DynamicPriorityUpdater.PriorityUpdateManager's time slice (its MapGenerator part): RunPriorityBasedUpdate
+    // again while it has more to do, up to 100 times, within the frame's milliseconds (10 at 30 fps, 7 at 60, 5 at
+    // 90, 4 at 120 and up; the scene's PriorityUpdateManager values, at least 2)
+    int fps = FpsManager::FPS();
+    double msAllowed = fps == 30 ? 10 : fps == 60 ? 7 : fps == 90 ? 5 : 4;
+    double start = platform_time();
+    for (int n = 0; n < 100; ++n) {
+        int r = RunPriorityBasedUpdate(n);
+        if (r != 1 || (platform_time() - start) * 1000.0 >= msAllowed) break;
+    }
+}
+
+int MapGenerator::RunPriorityBasedUpdate(int numUpdatesThisFrame) {
+    if (!m_isMapInitialized || !PlayerCharacter::IsSpawned()) return 0;
+    if (numUpdatesThisFrame == 0 && CheckNeedsToExpandRegions(false)) return 1;
     if (!m_pendingStates.empty()) {
         std::pair<RegionId, int> s = m_pendingStates.front();
         m_pendingStates.erase(m_pendingStates.begin());
         DoSetRegionState(s.first, (ERegionState)s.second);
-    } else if (m_needsRebuildingNavMeshAfterCreatingRegions) {
-        ForceRebuildNavMesh.invoke();
-        m_needsRebuildingNavMeshAfterCreatingRegions = false;
+        return 1;
     }
-    int budget = 400;
-    while (budget-- > 0 && !m_visualCellsToCreate.empty()) {
+    if (m_needsRebuildingNavMeshAfterCreatingRegions) {
+        if (numUpdatesThisFrame == 0) {
+            ForceRebuildNavMesh.invoke();
+            m_needsRebuildingNavMeshAfterCreatingRegions = false;
+        }
+        return 2;
+    }
+    if (!m_visualCellsToCreate.empty()) {
         GridCellId c = m_visualCellsToCreate.back();
         m_visualCellsToCreate.pop_back();
         const CellInfo* ci = m_cells.find(c.pack());
         if (ci) DoCreateCellVisualsFromKnownData(c, ci->terrain, ci->tile);
+        return 1;
     }
-    if (m_pendingStates.empty() && m_visualCellsToCreate.empty()) UpdateRegions();
+    UpdateRegions();
+    return 0;
 }
 
 // ======================================================================== trackable

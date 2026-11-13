@@ -1,3 +1,4 @@
+#include "../platform/platform.h"
 #include "world.h"
 #include <algorithm>
 
@@ -500,7 +501,10 @@ void World::tick(float unscaledDt) {
     Time::unscaledTime += unscaledDt;
     ++Time::frameCount;
 
+    const bool prof = profile.enabled;
+    double t0 = prof ? platform_time() : 0, t1 = 0;
     startPending();
+    if (prof) profile.startMs += (platform_time() - t0) * 1000.0;
     // fixed update
     m_fixedAccum += Time::deltaTime;
     int steps = 0;
@@ -509,19 +513,52 @@ void World::tick(float unscaledDt) {
         Time::fixedTime += Time::fixedDeltaTime;
         Time::inFixedUpdate = true;
         std::vector<Component*>& fu = m_updates[2];
-        for (u32 i = 0; i < fu.size(); ++i)
-            if (fu[i]) fu[i]->fixedUpdate();
+        if (prof) t0 = platform_time();
+        for (u32 i = 0; i < fu.size(); ++i) {
+            if (!fu[i]) continue;
+            if (!prof) {
+                fu[i]->fixedUpdate();
+                continue;
+            }
+            const char* type = fu[i]->typeInfo()->name;
+            double c0 = platform_time();
+            fu[i]->fixedUpdate();
+            profile.perType[type] += (platform_time() - c0) * 1000.0;
+        }
+        if (prof) {
+            t1 = platform_time();
+            profile.fixedMs += (t1 - t0) * 1000.0;
+        }
         if (m_physicsHook) m_physicsHook(Time::fixedDeltaTime);
+        if (prof) profile.physicsMs += (platform_time() - t1) * 1000.0;
         Time::inFixedUpdate = false;
         ++steps;
     }
     if (steps == 4) m_fixedAccum = 0;
     Time::time += Time::deltaTime;
 
+    if (prof) t0 = platform_time();
     startPending();
+    if (prof) {
+        t1 = platform_time();
+        profile.startMs += (t1 - t0) * 1000.0;
+    }
     std::vector<Component*>& up = m_updates[0];
-    for (u32 i = 0; i < up.size(); ++i)
-        if (up[i]) up[i]->update();
+    for (u32 i = 0; i < up.size(); ++i) {
+        if (!up[i]) continue;
+        if (!prof) {
+            up[i]->update();
+            continue;
+        }
+        const char* type = up[i]->typeInfo()->name;
+        double c0 = platform_time();
+        up[i]->update();
+        profile.perType[type] += (platform_time() - c0) * 1000.0;
+    }
+    if (prof) {
+        t0 = platform_time();
+        profile.updateMs += (t0 - t1) * 1000.0;
+    }
 
     // tasks / delayed calls
     if (!m_tasks.empty()) {
@@ -542,12 +579,34 @@ void World::tick(float unscaledDt) {
         }
         ++i;
     }
+    if (prof) {
+        t1 = platform_time();
+        profile.tasksMs += (t1 - t0) * 1000.0;
+    }
     if (m_animHook) m_animHook(Time::deltaTime);
+    if (prof) {
+        t0 = platform_time();
+        profile.animMs += (t0 - t1) * 1000.0;
+    }
     // objects made during Update or a coroutine start before their first LateUpdate (Unity never runs one before Start)
     startPending();
+    if (prof) {
+        t1 = platform_time();
+        profile.startMs += (t1 - t0) * 1000.0;
+    }
     std::vector<Component*>& lu = m_updates[1];
-    for (u32 i = 0; i < lu.size(); ++i)
-        if (lu[i]) lu[i]->lateUpdate();
+    for (u32 i = 0; i < lu.size(); ++i) {
+        if (!lu[i]) continue;
+        if (!prof) {
+            lu[i]->lateUpdate();
+            continue;
+        }
+        const char* type = lu[i]->typeInfo()->name;
+        double c0 = platform_time();
+        lu[i]->lateUpdate();
+        profile.perType[type] += (platform_time() - c0) * 1000.0;
+    }
+    if (prof) profile.lateMs += (platform_time() - t1) * 1000.0;
     flushDestroyed();
 }
 

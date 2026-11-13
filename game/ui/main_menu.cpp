@@ -210,7 +210,7 @@ void MainMenuScreenUI::update() {
         EventSystem::get().inputEnabled = true;
         if (_startRunButton) EventSystem::get().setSelectedGameObject(_startRunButton->gameObject());
     }
-    OnNewRun(input_hold_context(input().action("MainMenuShortcuts", "NewRun"), m_newRunHeld, m_newRunPerformed));
+    OnNewRun(input_hold_context(input().action("MainMenuShortcuts", "New Run"), m_newRunHeld, m_newRunPerformed));
     if (PanelShortcuts::ClosePressedFor(this)) OnClose();
 }
 

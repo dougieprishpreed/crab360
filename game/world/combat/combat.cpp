@@ -319,18 +319,16 @@ void CharacterMeleeAttack::CreateDamageArea() {
     _damageAreaCollider2D = ExistingDamageArea->getComponent<Collider2D>();
     _damageOnTouch = ExistingDamageArea;
     _damageOnTouch->ContextualDeathTip = _contextualDeathTip;
-    GameObject* ownerModel = !CanDamageOwner && Owner() && Owner()->CharacterModel.valid() ? Owner()->CharacterModel.get() : 0;
-    if (!CanDamageOwner && Owner()) {
-        // Owner.CharacterModel: TopDownEngine ignores the owner's model object
-        if (ownerModel) _damageOnTouch->IgnoreGameObject(ownerModel);
-    }
+    // the owner's Health object (Character.CharacterHealth) is ignored unless the attack can damage its owner
+    GameObject* ownerHealth = !CanDamageOwner && Owner() && Owner()->CharacterHealth ? Owner()->CharacterHealth->gameObject() : 0;
+    if (ownerHealth) _damageOnTouch->IgnoreGameObject(ownerHealth);
     _additionalDamageAreaColliders2D.clear();
     for (u32 i = 0; i < _additionalDamageOnTouchPoints.size(); ++i) {
         DamageOnTouch* p = _additionalDamageOnTouchPoints[i];
         p->ContextualDeathTip = _contextualDeathTip;
         if (Collider2D* c = p->getComponent<Collider2D>()) {
             _additionalDamageAreaColliders2D.push_back(c);
-            if (ownerModel) p->IgnoreGameObject(ownerModel);
+            if (ownerHealth) p->IgnoreGameObject(ownerHealth);
         }
     }
 }

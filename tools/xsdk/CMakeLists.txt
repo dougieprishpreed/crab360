@@ -20,8 +20,9 @@ set(CMAKE_C_COMPILER_LAUNCHER python3 "${CMAKE_CURRENT_LIST_DIR}/record_forms.py
 set(CMAKE_CXX_COMPILER_LAUNCHER python3 "${CMAKE_CURRENT_LIST_DIR}/record_forms.py")
 
 # char is signed as on the PC (PowerPC GCC's is unsigned), no strict aliasing, and no fused multiply-adds, so
-# floats come out as on the Windows binary.
-set(COMMON_FLAGS -O2 -fsigned-char -fno-strict-aliasing -ffp-contract=off -ffunction-sections -fdata-sections)
+# floats come out as on the Windows binary.  No counted (bdnz) loops: xSDK's GCC 15.3 gets the "runs once" guard of
+# some wrong (stb_vorbis's inverse_mdct and start_decoder among them), as found in Cuphead360.
+set(COMMON_FLAGS -O2 -fsigned-char -fno-strict-aliasing -ffp-contract=off -fno-branch-count-reg -ffunction-sections -fdata-sections)
 
 file(GLOB_RECURSE ENGINE_SOURCES "${ROOT}/engine/*.cpp" "${ROOT}/engine/*.c")
 list(FILTER ENGINE_SOURCES EXCLUDE REGEX ".*/platform/win32/.*")

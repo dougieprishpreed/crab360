@@ -15,6 +15,7 @@
 #include "flow/game_flow.h"
 #include "world/navigation/nav_grid.h"
 #include "ui/ui_script.h"
+#include <algorithm>
 #include "../engine/ui/ui_select.h"
 
 namespace crab {
@@ -66,6 +67,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         else if (strcmp(argv[i], "--audio-debug") == 0) audio::setDebug(true);
         else if (strcmp(argv[i], "--audio-null") == 0) g_audioNullOutput = true;          // test: mix but don't output
         else if (strcmp(argv[i], "--realtime") == 0) realtime = true;
+        else if (strcmp(argv[i], "--profile") == 0) world().profile.enabled = true;   // a frame time summary every 10 s
     }
     if (!platform_init(cfg)) return 1;
     if (saveDir) file_set_save_root(saveDir);
@@ -84,27 +86,42 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
     if (script) platform_start_watchdog(&s_frameCount, &g_mainStage, 5.0f, &watchdog_report);
     double last = platform_time();
     int frame = 0;
+    // --profile: the main loop's stages, summed over 10 s of frames
+    double profStart = last, profAudio = 0, profRender = 0, profPresent = 0, profInput = 0, profFlow = 0, profWorst = 0;
+    int profFrames = 0;
     while (platform_pump() && !GameFlowController::QuitRequested) {
         ++s_frameCount;
         double now = platform_time();
         float dt = frames >= 0 ? 1.0f / 60.0f : (float)(now - last);
         last = now;
+        const bool prof = world().profile.enabled;
+        double p0 = prof ? platform_time() : 0;
         g_mainStage = "GameFlowController::Update";
         GameFlowController::Update();
+        if (prof) profFlow += (platform_time() - p0) * 1000.0;
         g_mainStage = "script";
         if (script && !ui_script_pre_frame(frame)) break;
+        if (prof) p0 = platform_time();
         g_mainStage = "input";
         input().update();
         GameInput::UpdateRebinding();
+        if (prof) profInput += (platform_time() - p0) * 1000.0;
         if (platform_system_ui_active()) dt = 0;   // Xbox guide open: freeze the game
         g_mainStage = "world tick";
         world().tick(dt);
+        if (prof) p0 = platform_time();
         g_mainStage = "audio::update";
         audio::update(dt);
+        if (prof) {
+            double p1 = platform_time();
+            profAudio += (p1 - p0) * 1000.0;
+            p0 = p1;
+        }
         g_mainStage = "render";
         rhi()->beginFrame(Color(0, 0, 0, 1));
         RenderSystem::get().render(rhi()->width(), rhi()->height());
         rhi()->endFrame();
+        if (prof) profRender += (platform_time() - p0) * 1000.0;
         g_mainStage = "script shots";
         if (script && !ui_script_post_frame(frame, &save_shot)) break;
         if (frames >= 0 && ++frame >= frames) {
@@ -112,7 +129,40 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
             break;
         }
         g_mainStage = "present";
+        if (prof) p0 = platform_time();
         platform_present();
+        if (prof) {
+            double p1 = platform_time();
+            profPresent += (p1 - p0) * 1000.0;
+            double frameMs = (p1 - now) * 1000.0;
+            if (frameMs > profWorst) profWorst = frameMs;
+            ++profFrames;
+            if (p1 - profStart >= 10.0 && profFrames > 0) {
+                World::Profile& wp = world().profile;
+                double n = (double)profFrames;
+                CRAB_LOG("perf: %d frames in %.1f s (%.1f fps), worst %.1f ms; avg ms: flow %.2f input %.2f start %.2f fixed %.2f physics %.2f "
+                         "update %.2f tasks %.2f anim %.2f late %.2f audio %.2f render %.2f present %.2f\n",
+                         profFrames, p1 - profStart, n / (p1 - profStart), profWorst, profFlow / n, profInput / n, wp.startMs / n, wp.fixedMs / n,
+                         wp.physicsMs / n, wp.updateMs / n, wp.tasksMs / n, wp.animMs / n, wp.lateMs / n, profAudio / n, profRender / n,
+                         profPresent / n);
+                // the costliest component classes (update + fixed update + late update)
+                std::vector<std::pair<double, const char*> > top;
+                for (std::map<const char*, double>::const_iterator it = wp.perType.begin(); it != wp.perType.end(); ++it)
+                    top.push_back(std::make_pair(it->second, it->first));
+                std::sort(top.begin(), top.end());
+                std::string line;
+                for (int k = (int)top.size() - 1, shown = 0; k >= 0 && shown < 10; --k, ++shown) {
+                    char buf[96];
+                    crab_snprintf(buf, sizeof(buf), "%s %.2f  ", top[k].second, top[k].first / n);
+                    line += buf;
+                }
+                CRAB_LOG("perf: top classes (ms/frame): %s\n", line.c_str());
+                wp.reset();
+                profStart = p1;
+                profAudio = profRender = profPresent = profInput = profFlow = profWorst = 0;
+                profFrames = 0;
+            }
+        }
         if (frames >= 0 && realtime) {
             double wait = (now + 1.0 / 60.0) - platform_time();
             if (wait > 0.0005) platform_sleep(wait);
