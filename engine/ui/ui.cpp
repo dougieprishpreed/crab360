@@ -547,12 +547,15 @@ void RawImage::draw(SpriteBatch& b, const UIDrawState& st) {
     u32 base = b.reserve(4, 6, tex, sh, bm);
     float xs[4] = { r.x, r.xMax(), r.xMax(), r.x }, ys[4] = { r.y, r.y, r.yMax(), r.yMax() };
     float us[4] = { uvRect.x, uvRect.xMax(), uvRect.xMax(), uvRect.x }, vs[4] = { uvRect.y, uvRect.y, uvRect.yMax(), uvRect.yMax() };
+    // a render texture's rows run top down (cameras draw y up to the top row), a texture's bottom up as in Unity:
+    // Unity's uvs (v up) read a render texture flipped
+    bool target = !texture;
     u32 col = c.toRGBA8();
     for (int i = 0; i < 4; ++i) {
         Vertex* v = b.vtx(base + i);
         Vec2 w = m.transformPoint2(xs[i], ys[i]);
         v->x = w.x; v->y = w.y; v->z = m.m[14];
-        v->u = us[i]; v->v = vs[i];
+        v->u = us[i]; v->v = target ? 1.0f - vs[i] : vs[i];
         v->color = col; v->tint = 0;
         fillAux(v);
     }

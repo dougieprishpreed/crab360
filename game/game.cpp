@@ -3,6 +3,8 @@
 #include "../engine/scene/world.h"
 #include "../engine/render/renderer2d.h"
 #include "../engine/physics2d/physics2d.h"
+#include "../engine/core/perf.h"
+#include "../engine/platform/platform.h"
 #include "../engine/particles/particles.h"
 #include "../engine/anim/animator.h"
 #include "../engine/tilemap/tilemap.h"
@@ -67,7 +69,10 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         else if (strcmp(argv[i], "--audio-debug") == 0) audio::setDebug(true);
         else if (strcmp(argv[i], "--audio-null") == 0) g_audioNullOutput = true;          // test: mix but don't output
         else if (strcmp(argv[i], "--realtime") == 0) realtime = true;
-        else if (strcmp(argv[i], "--profile") == 0) world().profile.enabled = true;   // a frame time summary every 10 s
+        else if (strcmp(argv[i], "--profile") == 0) world().profile.enabled = g_perfZones = true;
+#if defined(_WIN32) && !defined(CRAB_XSDK)
+        else if (strcmp(argv[i], "--sample") == 0) sampler_start();   // stack samples, reported at exit
+#endif   // a frame time summary every 10 s
     }
     if (!platform_init(cfg)) return 1;
     if (saveDir) file_set_save_root(saveDir);
@@ -157,6 +162,24 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
                     line += buf;
                 }
                 CRAB_LOG("perf: top classes (ms/frame): %s\n", line.c_str());
+                Physics2D& ph = physics2d();
+                audio::Stats as = audio::stats();
+                CRAB_LOG("perf: physics %u colliders %u bodies %u contacts; per frame %.1f steps %.1f grid builds %.0f queries %.0f "
+                         "narrow %.0f awake %.0f cells %.0f items (cell %.1f, %dx%d); audio %d voices %d instances %u emitters\n",
+                         ph.colliderCount(), ph.bodyCount(), ph.pairCount(), ph.counters.steps / n, ph.counters.gridBuilds / n,
+                         ph.counters.queries / n, ph.counters.narrow / n, ph.counters.awake / n, ph.counters.cells / n, ph.counters.items / n, ph.cellSize(), ph.gridW(), ph.gridH(), as.voices, as.instances, as.emitters);
+                memset(&ph.counters, 0, sizeof(ph.counters));
+                line.clear();
+                for (PerfZone* z = perf_zones(); z; z = z->next) {
+                    if (z->ms / n >= 0.01) {
+                        char buf[128];
+                        crab_snprintf(buf, sizeof(buf), "%s %.2f (%.1fx)  ", z->name, z->ms / n, z->calls / n);
+                        line += buf;
+                    }
+                    z->ms = 0;
+                    z->calls = 0;
+                }
+                CRAB_LOG("perf: zones (ms/frame): %s\n", line.c_str());
                 wp.reset();
                 profStart = p1;
                 profAudio = profRender = profPresent = profInput = profFlow = profWorst = 0;
@@ -174,6 +197,9 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
             if (wait > 0.0005) platform_sleep(wait);
         }
     }
+#if defined(_WIN32) && !defined(CRAB_XSDK)
+    sampler_report();
+#endif
     audio_backend_shutdown();
     audio::shutdown();
     platform_shutdown();

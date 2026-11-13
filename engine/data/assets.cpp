@@ -1,4 +1,5 @@
 #include "assets.h"
+#include "../core/perf.h"
 #include "../core/file.h"
 
 namespace crab {
@@ -24,6 +25,7 @@ bool Texture::init() {
 TexHandle Texture::handle() {
     if (m_loaded) return m_handle;
     m_loaded = true;
+    CRAB_PERF_ZONE("assets: texture loads");
     u8* buf = 0;
     u32 size = 0;
     if (!file_read_all(m_file.c_str(), &buf, &size) || size < 12 || memcmp(buf, "CTX1", 4) != 0) {

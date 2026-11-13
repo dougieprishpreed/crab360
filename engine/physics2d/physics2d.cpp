@@ -1,4 +1,5 @@
 #include "physics2d.h"
+#include "../core/perf.h"
 #include "../scene/world.h"
 #include "../core/hashmap.h"
 #include <algorithm>
@@ -227,8 +228,8 @@ static void ensure_ccw(ConvexShape& s) {
 
 // ======================================================================= colliders
 Collider2D::Collider2D()
-    : isTrigger(false), includeLayers(0), excludeLayers(0), layerOverridePriority(0), m_index(-1), m_shapeVersion(0), m_rbCache(0),
-      m_rbCacheValid(false) {}
+    : isTrigger(false), includeLayers(0), excludeLayers(0), layerOverridePriority(0), m_index(-1), m_shapeVersion(0), m_localKey(0),
+      m_rbCache(0), m_rbCacheValid(false), m_builds(0), m_stepBuilds(0), m_stepSig(0), m_fresh(true) {}
 
 void Collider2D::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
@@ -273,8 +274,11 @@ Rigidbody2D* Collider2D::attachedRigidbody() const {
 
 const std::vector<ConvexShape>& Collider2D::shapes() const {
     u32 v = transform()->version();
-    if (v != m_shapeVersion) {
+    float key = localKey();
+    if (v != m_shapeVersion || key != m_localKey) {
         m_shapeVersion = v;
+        m_localKey = key;
+        ++m_builds;
         m_world.clear();
         buildLocal(m_world);
         const Mat4& m = transform()->localToWorld();
@@ -522,6 +526,8 @@ Physics2D& Physics2D::get() {
 
 Physics2D::Physics2D() : queriesHitTriggers(true), gravity(0, -9.81f), m_gridValid(false), m_gridW(0), m_gridH(0), m_cellSize(4.0f) {
     for (int i = 0; i < 32; ++i) m_matrix[i] = 0xFFFFFFFFu;
+    memset(&counters, 0, sizeof(counters));
+    m_inContacts = false;
 }
 
 void Physics2D::loadSettings() {
@@ -546,6 +552,7 @@ void Physics2D::setIgnoreLayerCollision(int a, int b, bool ignore) {
 void Physics2D::addCollider(Collider2D* c) {
     if (c->m_index >= 0) return;
     c->m_index = (int)m_colliders.size();
+    c->m_fresh = true;
     m_colliders.push_back(c);
     g_colliderById.insert(c->instanceId(), c);
     m_gridValid = false;
@@ -601,6 +608,7 @@ void Physics2D::removeBody(Rigidbody2D* b) {
 }
 
 void Physics2D::ignoreCollision(Collider2D* a, Collider2D* b, bool ignore) {
+    a->m_fresh = b->m_fresh = true;     // their contact is looked at again
     std::pair<u32, u32> p(crab_min(a->instanceId(), b->instanceId()), crab_max(a->instanceId(), b->instanceId()));
     for (u32 i = 0; i < m_ignored.size(); ++i)
         if (m_ignored[i] == p) {
@@ -610,9 +618,16 @@ void Physics2D::ignoreCollision(Collider2D* a, Collider2D* b, bool ignore) {
     if (ignore) m_ignored.push_back(p);
 }
 
+// Broadphase: a grid of 4-unit cells, and coarser ones (8 and 64 times wider) for the colliders that would cover more
+// than LEVEL_CELLS cells of a finer one (area triggers, region bounds), so a query looks at few entries per cell.
+// A collider too big even for the coarsest level goes in a list every query checks.
+static const int LEVEL_CELLS = 16;
+
 void Physics2D::buildGrid() const {
     if (m_gridValid) return;
     m_gridValid = true;
+    ++counters.gridBuilds;
+    CRAB_PERF_ZONE("physics: grid build");
     Vec2 mn(FLT_MAX, FLT_MAX), mx(-FLT_MAX, -FLT_MAX);
     u32 n = (u32)m_colliders.size();
     for (u32 i = 0; i < n; ++i) {
@@ -621,34 +636,77 @@ void Physics2D::buildGrid() const {
         mn.x = crab_min(mn.x, a.x); mn.y = crab_min(mn.y, a.y);
         mx.x = crab_max(mx.x, b.x); mx.y = crab_max(mx.y, b.y);
     }
-    if (n == 0) { m_gridW = m_gridH = 0; m_cellStart.clear(); m_cellItems.clear(); return; }
+    m_large.clear();
+    m_boxes.resize(n * 2);
+    m_colInfo.resize(n);
+    if (n == 0) {
+        m_gridW = m_gridH = 0;
+        for (int l = 0; l < GRID_LEVELS; ++l) m_levels[l].w = m_levels[l].h = 0;
+        return;
+    }
     m_gridMin = mn;
     m_gridW = crab_clamp((int)((mx.x - mn.x) / m_cellSize) + 1, 1, 512);
     m_gridH = crab_clamp((int)((mx.y - mn.y) / m_cellSize) + 1, 1, 512);
     float cw = (mx.x - mn.x) / m_gridW + 1e-3f, ch = (mx.y - mn.y) / m_gridH + 1e-3f;
     const_cast<Physics2D*>(this)->m_cellSize = crab_max(m_cellSize, crab_max(cw, ch));
-    m_gridW = crab_clamp((int)((mx.x - mn.x) / m_cellSize) + 1, 1, 512);
-    m_gridH = crab_clamp((int)((mx.y - mn.y) / m_cellSize) + 1, 1, 512);
-    std::vector<int> counts(m_gridW * m_gridH + 1, 0);
+    float size = m_cellSize;
+    for (int l = 0; l < GRID_LEVELS; ++l, size *= 8.0f) {
+        GridLevel& L = m_levels[l];
+        L.cell = size;
+        L.w = crab_clamp((int)((mx.x - mn.x) / size) + 1, 1, 512);
+        L.h = crab_clamp((int)((mx.y - mn.y) / size) + 1, 1, 512);
+        L.counts.assign(L.w * L.h + 1, 0);
+    }
+    m_gridW = m_levels[0].w;
+    m_gridH = m_levels[0].h;
+    // each collider's level and cell span
+    m_colLevel.resize(n);
     for (u32 pass = 0; pass < 2; ++pass) {
         if (pass == 1) {
-            m_cellStart.assign(m_gridW * m_gridH + 1, 0);
-            for (int c = 0; c < m_gridW * m_gridH; ++c) m_cellStart[c + 1] = m_cellStart[c] + counts[c];
-            m_cellItems.assign(m_cellStart[m_gridW * m_gridH], 0);
-            std::fill(counts.begin(), counts.end(), 0);
+            for (int l = 0; l < GRID_LEVELS; ++l) {
+                GridLevel& L = m_levels[l];
+                int cells = L.w * L.h;
+                L.start.assign(cells + 1, 0);
+                for (int c = 0; c < cells; ++c) L.start[c + 1] = L.start[c] + L.counts[c];
+                L.items.assign(L.start[cells], 0);
+                std::fill(L.counts.begin(), L.counts.end(), 0);
+            }
         }
         for (u32 i = 0; i < n; ++i) {
-            Vec2 a, b;
-            m_colliders[i]->bounds(a, b);
-            int x0 = crab_clamp((int)((a.x - mn.x) / m_cellSize), 0, m_gridW - 1);
-            int x1 = crab_clamp((int)((b.x - mn.x) / m_cellSize), 0, m_gridW - 1);
-            int y0 = crab_clamp((int)((a.y - mn.y) / m_cellSize), 0, m_gridH - 1);
-            int y1 = crab_clamp((int)((b.y - mn.y) / m_cellSize), 0, m_gridH - 1);
+            int l = 0, x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+            if (pass == 0) {
+                Vec2 a, b;
+                m_colliders[i]->bounds(a, b);
+                m_boxes[i * 2] = a;
+                m_boxes[i * 2 + 1] = b;
+                m_colInfo[i] = ((u32)m_colliders[i]->gameObject()->layer() & 31) | (m_colliders[i]->includeLayers ? 0x100u : 0);
+                for (l = 0; l < GRID_LEVELS; ++l) {
+                    const GridLevel& L = m_levels[l];
+                    x0 = crab_clamp((int)((a.x - mn.x) / L.cell), 0, L.w - 1);
+                    x1 = crab_clamp((int)((b.x - mn.x) / L.cell), 0, L.w - 1);
+                    y0 = crab_clamp((int)((a.y - mn.y) / L.cell), 0, L.h - 1);
+                    y1 = crab_clamp((int)((b.y - mn.y) / L.cell), 0, L.h - 1);
+                    if ((x1 - x0 + 1) * (y1 - y0 + 1) <= LEVEL_CELLS) break;
+                }
+                ColSpan& s = m_colLevel[i];
+                s.level = l;
+                s.x0 = x0; s.x1 = x1; s.y0 = y0; s.y1 = y1;
+                if (l == GRID_LEVELS) {
+                    m_large.push_back((int)i);
+                    continue;
+                }
+            } else {
+                const ColSpan& s = m_colLevel[i];
+                l = s.level;
+                if (l == GRID_LEVELS) continue;
+                x0 = s.x0; x1 = s.x1; y0 = s.y0; y1 = s.y1;
+            }
+            GridLevel& L = m_levels[l];
             for (int y = y0; y <= y1; ++y)
                 for (int x = x0; x <= x1; ++x) {
-                    int c = y * m_gridW + x;
-                    if (pass == 1) m_cellItems[m_cellStart[c] + counts[c]] = (int)i;
-                    ++counts[c];
+                    int c = y * L.w + x;
+                    if (pass == 1) L.items[L.start[c] + L.counts[c]] = (int)i;
+                    ++L.counts[c];
                 }
         }
     }
@@ -658,28 +716,55 @@ template <class F>
 void Physics2D::queryAabb(const Vec2& a, const Vec2& b, F& f) const {
     buildGrid();
     if (!m_gridW) return;
+    ++counters.queries;
     static std::vector<u32> stamp;
     static u32 stampId = 0;
     if (stamp.size() < m_colliders.size()) stamp.resize(m_colliders.size() * 2, 0);
     ++stampId;
-    int x0 = crab_clamp((int)((a.x - m_gridMin.x) / m_cellSize), 0, m_gridW - 1);
-    int x1 = crab_clamp((int)((b.x - m_gridMin.x) / m_cellSize), 0, m_gridW - 1);
-    int y0 = crab_clamp((int)((a.y - m_gridMin.y) / m_cellSize), 0, m_gridH - 1);
-    int y1 = crab_clamp((int)((b.y - m_gridMin.y) / m_cellSize), 0, m_gridH - 1);
-    for (int y = y0; y <= y1; ++y)
-        for (int x = x0; x <= x1; ++x) {
-            int c = y * m_gridW + x;
-            for (int k = m_cellStart[c]; k < m_cellStart[c + 1]; ++k) {
-                int i = m_cellItems[k];
-                if (i >= (int)m_colliders.size() || stamp[i] == stampId) continue;
-                stamp[i] = stampId;
-                Collider2D* col = m_colliders[i];
-                Vec2 mn, mx;
-                col->bounds(mn, mx);
-                if (mx.x < a.x || mn.x > b.x || mx.y < a.y || mn.y > b.y) continue;
-                f(col);
+    for (u32 k = 0; k < m_large.size(); ++k) {
+        int i = m_large[k];
+        if (i >= (int)m_colliders.size()) continue;
+        Collider2D* col = m_colliders[i];
+        Vec2 mn, mx;
+        col->bounds(mn, mx);
+        if (mx.x < a.x || mn.x > b.x || mx.y < a.y || mn.y > b.y) continue;
+        f(col);
+    }
+    for (int l = 0; l < GRID_LEVELS; ++l) {
+        const GridLevel& L = m_levels[l];
+        if (L.items.empty()) continue;
+        int x0 = crab_clamp((int)((a.x - m_gridMin.x) / L.cell), 0, L.w - 1);
+        int x1 = crab_clamp((int)((b.x - m_gridMin.x) / L.cell), 0, L.w - 1);
+        int y0 = crab_clamp((int)((a.y - m_gridMin.y) / L.cell), 0, L.h - 1);
+        int y1 = crab_clamp((int)((b.y - m_gridMin.y) / L.cell), 0, L.h - 1);
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) {
+                int c = y * L.w + x;
+                ++counters.cells;
+                counters.items += L.start[c + 1] - L.start[c];
+                for (int k = L.start[c]; k < L.start[c + 1]; ++k) {
+                    int i = L.items[k];
+                    if (i >= (int)m_colliders.size() || stamp[i] == stampId) continue;
+                    stamp[i] = stampId;
+                    if (m_inContacts) {
+                        // the grid was built for this pass: its boxes, and the layer matrix (a layer the querying
+                        // collider doesn't touch is out unless the candidate names include layers)
+                        const Vec2& bmn = m_boxes[i * 2];
+                        const Vec2& bmx = m_boxes[i * 2 + 1];
+                        if (bmx.x < a.x || bmn.x > b.x || bmx.y < a.y || bmn.y > b.y) continue;
+                        u32 info = m_colInfo[i];
+                        if (!(m_queryLayers >> (info & 31) & 1) && !(info & 0x100u)) continue;
+                        f(m_colliders[i]);
+                        continue;
+                    }
+                    Collider2D* col = m_colliders[i];
+                    Vec2 mn, mx;
+                    col->bounds(mn, mx);
+                    if (mx.x < a.x || mn.x > b.x || mx.y < a.y || mn.y > b.y) continue;
+                    f(col);
+                }
             }
-        }
+    }
 }
 
 // ----------------------------------------------------------------- callbacks
@@ -728,9 +813,52 @@ struct PairCollector {
 };
 
 static bool pair_less(const std::pair<u32, u32>& a, const std::pair<u32, u32>& b) { return a < b; }
+static bool pair_key_less(const Physics2D::Pair& x, const Physics2D::Pair& y) { return x.a != y.a ? x.a < y.a : x.b < y.b; }
+
+// The narrowphase of a pair (a has the body), and for a solid contact the push apart; true = touching
+bool Physics2D::contact(Collider2D* a, Collider2D* b, Rigidbody2D* ra, Rigidbody2D* rb, bool trig, bool aDyn, bool bDyn) {
+    const std::vector<ConvexShape>& sa = a->shapes();
+    const std::vector<ConvexShape>& sb = b->shapes();
+    ++counters.narrow;
+    Vec2 nrm;
+    float depth = 0;
+    bool hit = false;
+    for (u32 x = 0; x < sa.size() && !(trig && hit); ++x)
+        for (u32 y = 0; y < sb.size(); ++y) {
+            Vec2 nn;
+            float dd;
+            if (shape_overlap(sa[x], sb[y], nn, dd)) {
+                if (!hit || dd > depth) { nrm = nn; depth = dd; }
+                hit = true;
+                if (trig) break;
+            }
+        }
+    if (!hit || trig) return hit;
+    // resolve: push dynamic bodies apart along nrm (from a to b)
+    float wa = aDyn ? 1.0f / crab_max(ra->mass, 0.001f) : 0.0f;
+    float wb = bDyn ? 1.0f / crab_max(rb->mass, 0.001f) : 0.0f;
+    float tot = wa + wb;
+    if (tot <= 0) return true;
+    float push = depth + 0.001f;
+    if (aDyn) {
+        Transform* t = ra->transform();
+        t->setPosition2(t->position2() - nrm * (push * wa / tot));
+        float vn = ra->velocity.dot(nrm);
+        if (vn > 0) ra->velocity -= nrm * vn;
+    }
+    if (bDyn) {
+        Transform* t = rb->transform();
+        t->setPosition2(t->position2() + nrm * (push * wb / tot));
+        float vn = rb->velocity.dot(nrm);
+        if (vn < 0) rb->velocity -= nrm * vn;
+    }
+    return true;
+}
 
 void Physics2D::step(float dt) {
+    ++counters.steps;
     // 1. integrate bodies
+    CRAB_PERF_ZONE("physics: integrate");
     for (u32 i = 0; i < m_bodies.size(); ++i) {
         Rigidbody2D* b = m_bodies[i];
         if (!b->simulated || b->bodyType == Rigidbody2D::STATIC) { b->m_hasMoveTarget = false; continue; }
@@ -752,96 +880,128 @@ void Physics2D::step(float dt) {
         b->m_force = Vec2();
     }
     m_gridValid = false;
-    // 2. contacts (dynamic/kinematic bodies against everything)
+    // 2. contacts. Like Box2D's sleeping bodies, only colliders that changed since the last step (moved, resized,
+    // enabled, another layer, trigger or body state, an ignore change) look for contacts; the contacts between
+    // unchanged colliders carry over.
     std::sort(m_ignored.begin(), m_ignored.end(), pair_less);
     m_curPairs.clear();
     std::vector<Collider2D*> cand;
     u32 n = (u32)m_colliders.size();
-    for (int iter = 0; iter < 2; ++iter) {
-        m_gridValid = false;
-        for (u32 i = 0; i < n && i < m_colliders.size(); ++i) {
-            Collider2D* a = m_colliders[i];
-            Rigidbody2D* ra = a->attachedRigidbody();
-            if (!ra || !ra->simulated) continue;
-            Vec2 mn, mx;
-            a->bounds(mn, mx);
-            cand.clear();
-            PairCollector pc;
-            pc.phys = this;
-            pc.self = a;
-            pc.out = &cand;
+    m_awake.assign(n, 0);
+    CRAB_PERF_ZONE("physics: changed colliders");
+    for (u32 i = 0; i < n; ++i) {
+        Collider2D* c = m_colliders[i];
+        c->shapes();
+        Rigidbody2D* rb = c->attachedRigidbody();
+        u32 sig = (u32)c->gameObject()->layer() | (c->isTrigger ? 0x100u : 0) | (rb ? 0x200u : 0) |
+                  (rb && rb->simulated ? 0x400u : 0) | (rb ? (u32)rb->bodyType << 12 : 0);
+        if (c->m_fresh || c->m_builds != c->m_stepBuilds || sig != c->m_stepSig) m_awake[i] = 1;
+        c->m_fresh = false;
+        c->m_stepBuilds = c->m_builds;
+        c->m_stepSig = sig;
+    }
+    // contacts of two unchanged colliders: still touching (the layer and ignore rules are checked again)
+    CRAB_PERF_ZONE("physics: kept contacts");
+    for (u32 k = 0; k < m_prevPairs.size(); ++k) {
+        const Pair& p = m_prevPairs[k];
+        Collider2D** ca = g_colliderById.find(p.a);
+        Collider2D** cb = g_colliderById.find(p.b);
+        if (!ca || !cb) continue;
+        Collider2D* a = *ca;
+        Collider2D* b = *cb;
+        if (a->m_index < 0 || b->m_index < 0 || m_awake[a->m_index] || m_awake[b->m_index]) continue;
+        if (!colliders_contact(*this, a, b, a->gameObject()->layer(), b->gameObject()->layer())) continue;
+        std::pair<u32, u32> key(p.a, p.b);
+        if (!m_ignored.empty() && std::binary_search(m_ignored.begin(), m_ignored.end(), key, pair_less)) continue;
+        Pair q = p;
+        q.trigger = a->isTrigger || b->isTrigger;
+        m_curPairs.push_back(q);
+    }
+    CRAB_PERF_ZONE("physics: new contacts");
+    m_inContacts = true;
+    // the first pass finds the contacts; the second pushes the solid ones apart again (the pairs the first one
+    // found, without new queries)
+    m_solid.clear();
+    m_gridValid = false;
+    for (u32 i = 0; i < n && i < m_colliders.size(); ++i) {
+        if (!m_awake[i]) continue;
+        Collider2D* self = m_colliders[i];
+        Vec2 mn, mx;
+        self->bounds(mn, mx);
+        cand.clear();
+        PairCollector pc;
+        pc.phys = this;
+        pc.self = self;
+        pc.out = &cand;
+        {
+            CRAB_PERF_ZONE("physics: contact queries");
+            m_queryLayers = self->includeLayers ? ~0u : m_matrix[self->gameObject()->layer() & 31];
             queryAabb(mn, mx, pc);
-            for (u32 k = 0; k < cand.size(); ++k) {
-                Collider2D* b = cand[k];
-                Rigidbody2D* rb = b->attachedRigidbody();
-                if (rb == ra) continue;
-                // each pair once: if both have bodies, process from the lower instance id
-                if (rb && rb->simulated && b->instanceId() < a->instanceId()) continue;
-                int la = a->gameObject()->layer(), lb = b->gameObject()->layer();
-                if (!colliders_contact(*this, a, b, la, lb)) continue;
-                std::pair<u32, u32> key(crab_min(a->instanceId(), b->instanceId()), crab_max(a->instanceId(), b->instanceId()));
-                if (!m_ignored.empty() && std::binary_search(m_ignored.begin(), m_ignored.end(), key, pair_less)) continue;
-                bool trig = a->isTrigger || b->isTrigger;
-                bool aDyn = ra->bodyType == Rigidbody2D::DYNAMIC;
-                bool bDyn = rb && rb->simulated && rb->bodyType == Rigidbody2D::DYNAMIC;
-                if (!trig && !aDyn && !bDyn) {
-                    // kinematic vs static/kinematic: no contact (useFullKinematicContacts off)
-                    continue;
-                }
-                const std::vector<ConvexShape>& sa = a->shapes();
-                const std::vector<ConvexShape>& sb = b->shapes();
-                Vec2 nrm;
-                float depth = 0;
-                bool hit = false;
-                for (u32 x = 0; x < sa.size() && !(trig && hit); ++x)
-                    for (u32 y = 0; y < sb.size(); ++y) {
-                        Vec2 nn;
-                        float dd;
-                        if (shape_overlap(sa[x], sb[y], nn, dd)) {
-                            if (!hit || dd > depth) { nrm = nn; depth = dd; }
-                            hit = true;
-                            if (trig) break;
-                        }
-                    }
-                if (!hit) continue;
-                if (iter == 0) {
-                    Pair p;
-                    p.a = key.first;
-                    p.b = key.second;
-                    p.trigger = trig;
-                    m_curPairs.push_back(p);
-                }
-                if (trig) continue;
-                // resolve: push dynamic bodies apart along nrm (from a to b)
-                float wa = aDyn ? 1.0f / crab_max(ra->mass, 0.001f) : 0.0f;
-                float wb = bDyn ? 1.0f / crab_max(rb->mass, 0.001f) : 0.0f;
-                float tot = wa + wb;
-                if (tot <= 0) continue;
-                float push = depth + 0.001f;
-                if (aDyn) {
-                    Transform* t = ra->transform();
-                    t->setPosition2(t->position2() - nrm * (push * wa / tot));
-                    float vn = ra->velocity.dot(nrm);
-                    if (vn > 0) ra->velocity -= nrm * vn;
-                }
-                if (bDyn) {
-                    Transform* t = rb->transform();
-                    t->setPosition2(t->position2() + nrm * (push * wb / tot));
-                    float vn = rb->velocity.dot(nrm);
-                    if (vn < 0) rb->velocity -= nrm * vn;
-                }
-            }
         }
+        ++counters.awake;
+        CRAB_PERF_ZONE("physics: contact pairs");
+        for (u32 k = 0; k < cand.size(); ++k) {
+            Collider2D* a = self;
+            Collider2D* b = cand[k];
+            Rigidbody2D* ra = a->attachedRigidbody();
+            Rigidbody2D* rb = b->attachedRigidbody();
+            bool aBody = ra && ra->simulated, bBody = rb && rb->simulated;
+            if (!aBody && !bBody) continue;          // static against static
+            if (ra == rb) continue;
+            // each pair once: from the changed one, from the lower instance id when both changed
+            if (b->m_index >= 0 && b->m_index < (int)n && m_awake[b->m_index] && b->instanceId() < a->instanceId()) continue;
+            // the pair is handled from its body's side
+            if (!aBody) {
+                Collider2D* t = a; a = b; b = t;
+                Rigidbody2D* tr = ra; ra = rb; rb = tr;
+            }
+            int la = a->gameObject()->layer(), lb = b->gameObject()->layer();
+            if (!colliders_contact(*this, a, b, la, lb)) continue;
+            std::pair<u32, u32> key(crab_min(a->instanceId(), b->instanceId()), crab_max(a->instanceId(), b->instanceId()));
+            if (!m_ignored.empty() && std::binary_search(m_ignored.begin(), m_ignored.end(), key, pair_less)) continue;
+            bool trig = a->isTrigger || b->isTrigger;
+            bool aDyn = ra->bodyType == Rigidbody2D::DYNAMIC;
+            bool bDyn = rb && rb->simulated && rb->bodyType == Rigidbody2D::DYNAMIC;
+            if (!trig && !aDyn && !bDyn) {
+                // kinematic vs static/kinematic: no contact (useFullKinematicContacts off)
+                continue;
+            }
+            if (!trig) m_solid.push_back(std::make_pair(a, b));
+            bool hit = contact(a, b, ra, rb, trig, aDyn, bDyn);
+            if (!hit) continue;
+            Pair p;
+            p.a = key.first;
+            p.b = key.second;
+            p.trigger = trig;
+            m_curPairs.push_back(p);
+        }
+    }
+    for (u32 k = 0; k < m_solid.size(); ++k) {
+        Collider2D* a = m_solid[k].first;
+        Collider2D* b = m_solid[k].second;
+        Rigidbody2D* ra = a->attachedRigidbody();
+        Rigidbody2D* rb = b->attachedRigidbody();
+        if (!ra) continue;
+        bool aDyn = ra->bodyType == Rigidbody2D::DYNAMIC;
+        bool bDyn = rb && rb->simulated && rb->bodyType == Rigidbody2D::DYNAMIC;
+        contact(a, b, ra, rb, false, aDyn, bDyn);
     }
     m_gridValid = false;
     // 3. callbacks
+    m_inContacts = false;
+    CRAB_PERF_ZONE("physics: callbacks");
     std::vector<Pair> prev;
     prev.swap(m_prevPairs);
+    std::sort(prev.begin(), prev.end(), pair_key_less);
+    std::vector<u8> seen(prev.size(), 0);
     for (u32 i = 0; i < m_curPairs.size(); ++i) {
         const Pair& p = m_curPairs[i];
         bool existed = false;
-        for (u32 k = 0; k < prev.size(); ++k)
-            if (prev[k].a == p.a && prev[k].b == p.b) { existed = true; prev[k].a = 0; break; }
+        std::vector<Pair>::iterator it = std::lower_bound(prev.begin(), prev.end(), p, pair_key_less);
+        if (it != prev.end() && it->a == p.a && it->b == p.b) {
+            existed = true;
+            seen[it - prev.begin()] = 1;
+        }
         m_prevPairs.push_back(p);
         Collider2D** ca = g_colliderById.find(p.a);
         Collider2D** cb = g_colliderById.find(p.b);
@@ -859,7 +1019,7 @@ void Physics2D::step(float dt) {
         }
     }
     for (u32 k = 0; k < prev.size(); ++k) {
-        if (prev[k].a == 0) continue;
+        if (seen[k]) continue;
         Collider2D** ca = g_colliderById.find(prev[k].a);
         Collider2D** cb = g_colliderById.find(prev[k].b);
         if (!ca || !cb) continue;

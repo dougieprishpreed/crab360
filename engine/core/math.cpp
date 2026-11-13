@@ -21,7 +21,10 @@ Vec3 Quat::toEulerDeg() const {
     return Vec3(ex, ey, ez);
 }
 
+// Unity's Quaternion.Slerp / Lerp: t is clamped to [0, 1] (the game's rotation speeds times deltaTime go far over 1:
+// a weapon's 1000 a second would otherwise extrapolate to a random angle each frame)
 Quat Quat::slerp(const Quat& a, const Quat& b0, float t) {
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
     Quat b = b0;
     float d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
     if (d < 0) { d = -d; b = Quat(-b.x, -b.y, -b.z, -b.w); }

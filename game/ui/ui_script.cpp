@@ -20,6 +20,8 @@
 //   useburrow            debug: interact with the nearest burrow (enter it, or leave the one the player is in)
 //   nearenemy            debug: put the player 1.5 left of the nearest living enemy (remembered for "enemy")
 //   enemy                debug: print the remembered enemy's health, stun, charm, whether it is the courted ally, position
+//   audiodump            debug: log the playing audio instances and their voices
+//   sampleclear          debug (--sample): drop the stack samples taken so far
 //   quit                 end the run
 //   pointer X Y          debug: the virtual mouse at screen pixel X Y (bottom-left origin), driven as if by the stick
 //   hover                print the virtual mouse (shown, pointer mode, position) and what it hovers
@@ -60,6 +62,8 @@
 #include "../world/characters/player_charm.h"
 #include "../feedbacks/mmf.h"
 #include "../../engine/core/file.h"
+#include "../../engine/audio/audio.h"
+#include "../../engine/platform/platform.h"
 #include "../../engine/scene/world.h"
 #include "../meta/runtime_data.h"
 #include "../meta/achievements.h"
@@ -496,6 +500,12 @@ bool ui_script_pre_frame(int frame) {
             // (read at load: the boot shows the first launch's language screen)
         } else if (c.cmd == "log") {
             log_state(frame);
+        } else if (c.cmd == "audiodump") {
+            audio::debugDump();
+#if defined(_WIN32) && !defined(CRAB_XSDK)
+        } else if (c.cmd == "sampleclear") {
+            sampler_clear();
+#endif
         } else if (c.cmd == "charm") {
             log_charm(frame);
         } else if (c.cmd == "offercharm") {

@@ -361,6 +361,10 @@ private:
     int m_forcedStartingArea;
     int m_forcedTerrainType;
     bool m_isMapInitialized;
+    // the first build after the map is created: its frames and milliseconds of work (logged once)
+    int m_buildFrames;
+    double m_buildMs;
+    bool m_buildLogged;
     int m_requestGeneticsFrames;          // Start: a frame (the GC), then RequestGenetics
     bool m_geneticsBound;
     void RequestGenetics();

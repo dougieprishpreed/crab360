@@ -54,10 +54,17 @@ public:
     int physicsIndex() const { return m_index; }
 protected:
     virtual void buildLocal(std::vector<ConvexShape>& out) const = 0;
+    // a value that changes with the local shape (size, radius, offset): scripts set those fields directly
+    virtual float localKey() const { return offset.x * 7.0f + offset.y * 13.0f; }
     friend class Physics2D;
     int m_index;
     mutable std::vector<ConvexShape> m_world;
     mutable u32 m_shapeVersion;
+    mutable float m_localKey;
+    // sleeping: shape rebuilds, and the state the last physics step saw
+    mutable u32 m_builds;
+    u32 m_stepBuilds, m_stepSig;
+    bool m_fresh;
     mutable Vec2 m_min, m_max;
     mutable Rigidbody2D* m_rbCache;
     mutable bool m_rbCacheValid;
@@ -72,6 +79,7 @@ public:
     float worldRadius() const;
 protected:
     void buildLocal(std::vector<ConvexShape>& out) const;
+    float localKey() const { return Collider2D::localKey() + radius * 31.0f; }
 };
 
 class BoxCollider2D : public Collider2D {
@@ -83,6 +91,7 @@ public:
     float edgeRadius;
 protected:
     void buildLocal(std::vector<ConvexShape>& out) const;
+    float localKey() const { return Collider2D::localKey() + size.x * 31.0f + size.y * 37.0f + edgeRadius * 41.0f; }
 };
 
 class CapsuleCollider2D : public Collider2D {
@@ -94,6 +103,7 @@ public:
     bool vertical;
 protected:
     void buildLocal(std::vector<ConvexShape>& out) const;
+    float localKey() const { return Collider2D::localKey() + size.x * 31.0f + size.y * 37.0f + (vertical ? 43.0f : 0.0f); }
 };
 
 class PolygonCollider2D : public Collider2D {
@@ -182,19 +192,48 @@ public:
     void ignoreCollision(Collider2D* a, Collider2D* b, bool ignore);
     // visit colliders whose bounds overlap [mn, mx]
     template <class F> void queryAabb(const Vec2& mn, const Vec2& mx, F& f) const;
+    // --profile counters (summed since the last reset)
+    struct Counters { u32 steps, gridBuilds, queries, narrow, awake, cells, items; };
+    mutable Counters counters;
+    u32 colliderCount() const { return (u32)m_colliders.size(); }
+    u32 bodyCount() const { return (u32)m_bodies.size(); }
+    u32 pairCount() const { return (u32)m_prevPairs.size(); }
+    float cellSize() const { return m_cellSize; }
+    int gridW() const { return m_gridW; }
+    int gridH() const { return m_gridH; }
 private:
     Physics2D();
     void buildGrid() const;
+    bool contact(Collider2D* a, Collider2D* b, Rigidbody2D* ra, Rigidbody2D* rb, bool trig, bool aDyn, bool bDyn);
+    std::vector<std::pair<Collider2D*, Collider2D*> > m_solid;   // the step's solid candidate pairs
     std::vector<Collider2D*> m_colliders;
     std::vector<Rigidbody2D*> m_bodies;
     u32 m_matrix[32];
+public:
     // contact tracking
     struct Pair { u32 a, b; bool trigger; };
+private:
     std::vector<Pair> m_prevPairs, m_curPairs;
+    std::vector<u8> m_awake;      // per collider: changed since the last step
     std::vector<std::pair<u32, u32> > m_ignored;
     // broadphase grid
-    mutable std::vector<int> m_cellStart;
-    mutable std::vector<int> m_cellItems;
+    enum { GRID_LEVELS = 3 };
+    struct GridLevel {
+        float cell;
+        int w, h;
+        std::vector<int> start, items, counts;
+        GridLevel() : cell(4), w(0), h(0) {}
+    };
+    struct ColSpan { int level, x0, x1, y0, y1; };
+    mutable GridLevel m_levels[GRID_LEVELS];
+    mutable std::vector<ColSpan> m_colLevel;
+    mutable std::vector<int> m_large;      // colliders too big for the coarsest level: checked by every query
+    // the colliders' bounds when the grid was built: the contact phase (which rebuilds the grid each pass) tests
+    // these before the colliders' own (a collider's memory is far, and these sit together)
+    mutable std::vector<Vec2> m_boxes;
+    mutable std::vector<u32> m_colInfo;   // layer | 0x100 when the collider names include layers
+    bool m_inContacts;
+    u32 m_queryLayers;                     // contact phase: the layers the querying collider may touch
     mutable bool m_gridValid;
     mutable Vec2 m_gridMin;
     mutable int m_gridW, m_gridH;

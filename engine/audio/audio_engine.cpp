@@ -1,6 +1,7 @@
 // Audio engine: interprets the converted Wwise hierarchy (events, actions,
 // containers, buses, states, RTPCs, interactive music) on top of the mixer.
 #include "audio_internal.h"
+#include "../core/perf.h"
 #include "../data/cob.h"
 #include "../core/hashmap.h"
 #include "../scene/scene.h"
@@ -14,7 +15,7 @@ namespace audio {
 enum HircType {
     HT_STATE = 1, HT_SOUND = 2, HT_ACTION = 3, HT_EVENT = 4, HT_RANSEQ = 5, HT_SWITCH = 6, HT_ACTORMIXER = 7,
     HT_BUS = 8, HT_LAYER = 9, HT_MUSICSEGMENT = 10, HT_MUSICTRACK = 11, HT_MUSICSWITCH = 12, HT_MUSICRANSEQ = 13,
-    HT_AUXBUS = 18, HT_GLOBALS = 1000, HT_NAMES = 1001
+    HT_ATTENUATION = 14, HT_AUXBUS = 18, HT_GLOBALS = 1000, HT_NAMES = 1001
 };
 
 static inline u32 U(s32 v) { return (u32)v; }
@@ -38,7 +39,8 @@ static const Key kChildren("children"), kParent("parent"), kBus("bus"), kParentB
     kSync("sync"), kPostExit("postExit"), kEntry("entry"), kJumpType("jumpType"), kTransObj("transObj"), kSeg("seg"),
     kArgs("args"), kTree("tree"), kKey("key"), kNode("node"), kMeter("meter"), kTempo("tempo"), kNum("num"),
     kGrid("grid"), kGridOff("gridOff"), kOverride("override"), kWeight("weight"), kInTime("inTime"),
-    kOutTime("outTime"), kFlags("flags"), kLayers("layers"), kAssocs("assocs"), kChild("child"), kRtpcId("rtpcId");
+    kOutTime("outTime"), kFlags("flags"), kLayers("layers"), kAssocs("assocs"), kChild("child"), kRtpcId("rtpcId"),
+    kAtten("atten"), kBits3d("bits3d"), kUse("use"), kCurves("curves");
 
 static const u32 ENTRY_CUE = 43573010u, EXIT_CUE = 1539036744u;
 static const Key kMarkerName("name");
@@ -55,6 +57,7 @@ struct NodeData {
     float volMin, volMax, pitchMin, pitchMax;
     bool hasStates, hasRtpc;
     bool pos3d, posOvr;
+    u32 atten;               // the 3D positioning's attenuation (0 = none or disabled)
 };
 
 static CobFile* g_db = 0;
@@ -114,6 +117,8 @@ static NodeData* node(u32 id) {
         d->hasRtpc = n[kRtpc].valid();
         d->pos3d = n[kPos3d].asBool();
         d->posOvr = n[kPosOvr].asBool();
+        // uBits3d bit 0: attenuation enabled (set on every node that names an attenuation)
+        d->atten = d->pos3d && (n[kBits3d].asInt() & 1) ? U(n[kAtten].asInt()) : 0;
     }
     g_nodes.insert(id, d);
     return d;
@@ -131,8 +136,11 @@ struct Emitter {
     Vec2 pos;
     HashMap<u32, u32> switches;
     HashMap<u32, float> rtpc;
+    u32 gen;                 // changes with its RTPCs (voices cache their parameters against it)
 };
 static HashMap<void*, Emitter*> g_emitters;
+// voices' cached parameters: g_paramGen changes with the states and global RTPCs, an emitter's gen with its RTPCs
+static u32 g_paramGen = 1, g_emitterGen = 1;
 
 static Emitter* emitter(GameObject* go, bool create) {
     if (!go) return 0;
@@ -141,6 +149,7 @@ static Emitter* emitter(GameObject* go, bool create) {
     if (!create) return 0;
     Emitter* n = new Emitter();
     n->go = go;
+    n->gen = ++g_emitterGen;
     g_emitters.insert((void*)go, n);
     return n;
 }
@@ -248,10 +257,11 @@ static void add_dynamic(const NodeData* d, Emitter* em, Accum& a) {
 }
 
 // Accumulate properties along the actor-mixer chain, then the bus chain.
-static void accumulate(u32 nodeId, Emitter* em, Accum& a, bool* pos3d) {
+static void accumulate(u32 nodeId, Emitter* em, Accum& a, bool* pos3d, u32* atten = 0) {
     u32 bus = 0;
     bool posDecided = false;
     if (pos3d) *pos3d = false;
+    if (atten) *atten = 0;
     u32 prev = 0;
     for (int depth = 0; nodeId && depth < 32; ++depth) {
         NodeData* d = node(nodeId);
@@ -280,7 +290,11 @@ static void accumulate(u32 nodeId, Emitter* em, Accum& a, bool* pos3d) {
         a.hpf += d->hpf;
         add_dynamic(d, em, a);
         if (!bus && d->bus) bus = d->bus;
-        if (pos3d && !posDecided && d->posOvr) { *pos3d = d->pos3d; posDecided = true; }
+        if (pos3d && !posDecided && d->posOvr) {
+            *pos3d = d->pos3d;
+            if (atten) *atten = d->atten;
+            posDecided = true;
+        }
         nodeId = d->parent;
     }
     for (int depth = 0; bus && depth < 16; ++depth) {
@@ -314,6 +328,13 @@ struct PlayVoice {
     u32 handle;
     u32 sound;
     float randVol, randPitch;
+    // accumulate()'s result, valid while g_paramGen and the emitter's gen are unchanged
+    u32 cacheGen, cacheEmGen;
+    float volDb, pitchCents, lpf, hpf;
+    bool pos3d;
+    u32 atten;
+    PlayVoice() : handle(0), sound(0), randVol(0), randPitch(0), cacheGen(0), cacheEmGen(0), volDb(0), pitchCents(0), lpf(0), hpf(0),
+                  pos3d(false), atten(0) {}
 };
 
 struct ContState {
@@ -363,20 +384,52 @@ static Vec2 pan_gains(bool pos3d, Emitter* em) {
     return Vec2(cosf(ang), sinf(ang));
 }
 
-static void voice_params(const PlayVoice& pv, Emitter* em, float& gain, Vec2& pan, float& pitch, float& lpf, float& hpf) {
-    Accum a;
-    bool pos3d = false;
-    accumulate(pv.sound, em, a, &pos3d);
-    gain = db2lin(a.volDb + pv.randVol);
-    pan = pan_gains(pos3d, em);
-    pitch = powf(2.0f, (a.pitch + pv.randPitch) / 1200.0f);
-    lpf = crab_clamp(a.lpf, 0.0f, 100.0f);
-    hpf = crab_clamp(a.hpf, 0.0f, 100.0f);
+// an attenuation's curve for one property (0 volume dry, 3 low pass, 4 high pass) at a distance; false = no curve
+static bool atten_curve(u32 attenId, int prop, float dist, float& out) {
+    NodeData* a = node(attenId);
+    if (!a || a->type != HT_ATTENUATION) return false;
+    Node use = a->n[kUse];
+    if ((u32)prop >= use.size()) return false;
+    int idx = use.i32(prop);
+    Node curves = a->n[kCurves];
+    if (idx < 0 || (u32)idx >= curves.size()) return false;
+    Node c = curves.at((u32)idx);
+    out = eval_curve(c[kPts], dist, c[kScale].asInt());
+    return true;
+}
+
+static void voice_params(PlayVoice& pv, Emitter* em, float& gain, Vec2& pan, float& pitch, float& lpf, float& hpf) {
+    u32 emGen = em ? em->gen : 0;
+    if (pv.cacheGen != g_paramGen || pv.cacheEmGen != emGen || g_trace) {
+        Accum a;
+        accumulate(pv.sound, em, a, &pv.pos3d, &pv.atten);
+        pv.volDb = a.volDb;
+        pv.pitchCents = a.pitch;
+        pv.lpf = a.lpf;
+        pv.hpf = a.hpf;
+        pv.cacheGen = g_paramGen;
+        pv.cacheEmGen = emGen;
+    }
+    float volDb = pv.volDb, lp = pv.lpf, hp = pv.hpf;
+    // C#-ok: Wwise's distance attenuation (the emitter's distance to the listener on the attenuation's curves)
+    if (pv.pos3d && pv.atten && em) {
+        float dist = (em->pos - g_listenerPos).length();
+        float v;
+        if (atten_curve(pv.atten, 0, dist, v)) volDb += v;
+        if (atten_curve(pv.atten, 3, dist, v)) lp += v;
+        if (atten_curve(pv.atten, 4, dist, v)) hp += v;
+    }
+    gain = db2lin(volDb + pv.randVol);
+    pan = pan_gains(pv.pos3d, em);
+    pitch = powf(2.0f, (pv.pitchCents + pv.randPitch) / 1200.0f);
+    lpf = crab_clamp(lp, 0.0f, 100.0f);
+    hpf = crab_clamp(hp, 0.0f, 100.0f);
 }
 
 static void play_node(Instance& inst, u32 nodeId, double delaySec, u32 fadeMs, int depth, std::vector<u32>* outHandles);
 
 static u32 start_sound(Instance& inst, u32 soundId, double delaySec, u32 fadeMs) {
+    CRAB_PERF_ZONE("audio: start_sound");
     NodeData* d = node(soundId);
     if (!d) return 0;
     u32 src = U(d->n[kSrc].asInt());
@@ -387,8 +440,6 @@ static u32 start_sound(Instance& inst, u32 soundId, double delaySec, u32 fadeMs)
     }
     PlayVoice pv;
     pv.sound = soundId;
-    pv.randVol = 0;
-    pv.randPitch = 0;
     double initDelay = 0;
     for (u32 id = soundId, k = 0; id && k < 32; ++k) {
         NodeData* n = node(id);
@@ -421,6 +472,7 @@ static u32 start_sound(Instance& inst, u32 soundId, double delaySec, u32 fadeMs)
 }
 
 static u32 pick_child(NodeData* d, Emitter* em) {
+    CRAB_PERF_ZONE("audio: pick_child");
     Node pl = d->n[kPlaylist];
     u32 n = pl.size() / 2;
     if (n == 0) {
@@ -1349,6 +1401,7 @@ void setState(u32 group, u32 state) {
     u32* cur = g_stateValues.find(group);
     if (cur && *cur == state) return;
     g_stateValues[group] = state;
+    ++g_paramGen;
     if (g_debug) CRAB_LOG("audio: setState %s = %s\n", name_of(group), name_of(state));
     u32* t = g_stateTransMs.find(group);
     g_stateRamp = ms2frames(t ? *t : 0);
@@ -1366,18 +1419,28 @@ void setSwitch(u32 group, u32 value, GameObject* go) {
 void setRTPC(u32 r, float v, GameObject* go) {
     if (go) {
         Emitter* em = emitter(go, true);
+        float* cur = em->rtpc.find(r);
+        if (cur && *cur == v) return;
         em->rtpc[r] = v;
+        em->gen = ++g_emitterGen;
     } else {
+        float* cur = g_rtpcGlobal.find(r);
+        if (cur && *cur == v) return;
         g_rtpcGlobal[r] = v;
+        ++g_paramGen;
     }
 }
 
 void resetRTPC(u32 r, GameObject* go) {
     if (go) {
         Emitter* em = emitter(go, false);
-        if (em) em->rtpc.erase(r);
+        if (em) {
+            em->rtpc.erase(r);
+            em->gen = ++g_emitterGen;
+        }
     } else {
         g_rtpcGlobal.erase(r);
+        ++g_paramGen;
     }
 }
 
@@ -1410,6 +1473,7 @@ void setMasterVolume(float g) {
 void update(float dt) {
     if (!g_inited) return;
     g_updateStage = "emitters";
+    CRAB_PERF_ZONE("audio: emitters");
     g_time += dt;
     GameObject* lis = g_listener.get();
     if (lis && lis->transform()) g_listenerPos = lis->transform()->position2();
@@ -1422,6 +1486,7 @@ void update(float dt) {
     }
     // delayed actions
     g_updateStage = "delayed actions";
+    CRAB_PERF_ZONE("audio: delayed actions");
     for (u32 i = 0; i < g_pending.size(); ++i) {
         if (g_pending[i].time > g_time) continue;
         PendingAction p = g_pending[i];
@@ -1434,35 +1499,41 @@ void update(float dt) {
     }
     // containers / music
     g_updateStage = "containers";
+    CRAB_PERF_ZONE("audio: containers");
     for (u32 i = 0; i < g_instances.size(); ++i) update_conts(*g_instances[i]);
     g_updateStage = "music";
+    CRAB_PERF_ZONE("audio: music");
     for (u32 i = 0; i < g_music.size(); ++i) {
         Instance* in = find_instance(g_music[i]->playingId);
         if (in) update_music(*g_music[i], *in);
     }
     // refresh voice parameters (states, RTPCs, positions) and drop finished voices
     g_updateStage = "voice parameters";
+    CRAB_PERF_ZONE("audio: voice parameters");
     u32 ramp = g_stateRamp > g_rampFrames ? g_stateRamp : g_rampFrames;
     g_stateRamp = 0;
-    for (u32 i = 0; i < g_instances.size(); ++i) {
-        Instance& in = *g_instances[i];
-        Emitter* em = emitter((GameObject*)in.key, false);
-        for (u32 v = 0; v < in.voices.size(); ++v) {
-            PlayVoice& pv = in.voices[v];
-            float gain, pitch, lpf, hpf;
-            Vec2 pan;
-            voice_params(pv, em, gain, pan, pitch, lpf, hpf);
-            ScopedLock lock(audio_mutex());
-            if (!mixer_alive(pv.handle)) {
-                in.voices.erase(in.voices.begin() + v);
-                --v;
-                continue;
+    {
+        ScopedLock lock(audio_mutex());
+        for (u32 i = 0; i < g_instances.size(); ++i) {
+            Instance& in = *g_instances[i];
+            Emitter* em = emitter((GameObject*)in.key, false);
+            for (u32 v = 0; v < in.voices.size(); ++v) {
+                PlayVoice& pv = in.voices[v];
+                if (!mixer_alive(pv.handle)) {
+                    in.voices.erase(in.voices.begin() + v);
+                    --v;
+                    continue;
+                }
+                float gain, pitch, lpf, hpf;
+                Vec2 pan;
+                voice_params(pv, em, gain, pan, pitch, lpf, hpf);
+                mixer_set(pv.handle, gain, pan.x, pan.y, pitch, lpf, hpf, ramp);
             }
-            mixer_set(pv.handle, gain, pan.x, pan.y, pitch, lpf, hpf, ramp);
         }
     }
     // drop finished instances / music players
     g_updateStage = "drop finished";
+    CRAB_PERF_ZONE("audio: drop finished");
     for (u32 i = 0; i < g_music.size(); ++i) {
         MusicPlayer* mp = g_music[i];
         if (mp->segs.empty() && (mp->stopping || !mp->active)) {
@@ -1502,6 +1573,7 @@ void update(float dt) {
     }
     // the music user cues, outside the locks (the handlers post events)
     g_updateStage = "user cues";
+    CRAB_PERF_ZONE("audio: user cues");
     if (!g_userCues.empty()) {
         std::vector<UserCue> cues;
         cues.swap(g_userCues);
@@ -1535,9 +1607,15 @@ void debugDump() {
         CRAB_LOG("  #%u %s: %u voices, %u containers, %d pending\n", in.playingId, name_of(in.eventId), (u32)in.voices.size(),
                  (u32)in.conts.size(), in.pendingActions);
         ScopedLock lock(audio_mutex());
-        for (u32 v = 0; v < in.voices.size(); ++v)
-            CRAB_LOG("     sound %u alive %d remaining %u\n", in.voices[v].sound, (int)mixer_alive(in.voices[v].handle),
-                     mixer_remaining(in.voices[v].handle));
+        for (u32 v = 0; v < in.voices.size(); ++v) {
+            u32 media = 0;
+            float gain = 0;
+            bool pcm = false;
+            int loops = 0;
+            bool alive = mixer_debug(in.voices[v].handle, media, gain, pcm, loops);
+            CRAB_LOG("     sound %u alive %d media %u gain %.4f pcm %d loops %d remaining %u\n", in.voices[v].sound, (int)alive, media,
+                     gain, (int)pcm, loops, mixer_remaining(in.voices[v].handle));
+        }
     }
 }
 
@@ -1546,6 +1624,7 @@ Stats stats() {
     ScopedLock lock(audio_mutex());
     s.voices = mixer_active_voices();
     s.instances = (int)g_instances.size();
+    s.emitters = g_emitters.size();
     s.mediaBytes = media_bytes();
     s.pcmBytes = media_pcm_bytes();
     s.framesMixed = mixer_now();

@@ -25,7 +25,7 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 | Game flow | boot → (first launch: language choice) → title → main menu → pressure / genetics / challenge selection → run (tutorial run too) → evolution picker → pause → death/results → progress screen → main menu / retry / endless |
 | Meta | the game's save data (core, codex, settings, rebinding), run IDs and save scumming, genetics, challenges, pressures, achievements and their unlocks, cosmetics, the codex (bestiary, evolutions, creations, my stats), settings panel, gamepad rebinding, credits, endless mode with its extinction levels; the main menu's Roadmap and Discord (QQ) buttons unlock the Thank You achievement and its Pacifist genetic (the console opens no pages) |
 | Music | gameplay intensity per boss fight, the countdown-to-boss music whose user cues start the countdown and the boss, boss fight music by boss group, picker music and its reveal cues, endless music |
-| Sound | the listener follows the player; terrain ambience mixed by the terrain around the player; the player's terrain switch and audio states, movement loop, speed RTPC; evolution level RTPCs; the day/night RTPC; the Deafening mushroom's muffled mix |
+| Sound | the listener follows the player; distance attenuation (the banks' attenuation curves: volume and filters by the emitter's distance), voices under -80 dB virtual as in Wwise; terrain ambience mixed by the terrain around the player; the player's terrain switch and audio states, movement loop, speed RTPC; evolution level RTPCs; the day/night RTPC; the Deafening mushroom's muffled mix |
 | Map | generation from the run seed, regions, terrain and water, food, trees, burrows, the 12 points of interest and the POI picker, mushrooms (seeded secret effects, all 14 effect logics) |
 | Weather and night | rain, heatwaves and snowstorms with the game's biome weather pass (rebuilt from its compiled shader), raindrops and sizzles, mirages; night's tint and darkness closing in on the player, the night eyes |
 | Player | stats, health/plating, eating + XP, evolution flow with affinities, specialisations and the apex level, charming and courting, burrowing |
@@ -68,6 +68,11 @@ The loop:
 2. Before a commit: the xSDK build in WSL (`tools/xsdk/build.sh`).
 3. Before a console run: the pre-console checks on Windows, then `tools/dev/stage_console.py --xex`.
 4. Console runs are the user's.
+
+Performance: `--profile` logs every 10 s the frame's stages, the costliest component classes, physics and audio
+counts and the `CRAB_PERF_ZONE` zones (`engine/core/perf.h`); on the console it comes from `crab360_args.txt`
+beside the XEX. `--sample` (Windows) samples the main thread's stacks every millisecond and logs the hottest
+functions and their callers at exit; a script's `sampleclear` drops the samples taken until then.
 
 There's no Xenia step: it can't run xSDK titles.
 

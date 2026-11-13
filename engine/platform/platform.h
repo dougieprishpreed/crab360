@@ -45,6 +45,12 @@ bool platform_system_ui_active();
 // (Xbox 360, where a hung run in Xenia has no debugger attached; no-op elsewhere)
 // (and calls report() from the watchdog thread each time, for more details)
 void platform_start_watchdog(const volatile int* frame, const char* const volatile* stage, float seconds, void (*report)());
+#if defined(_WIN32) && !defined(CRAB_XSDK)
+// --sample (Windows test build): stack samples of the calling thread every millisecond, reported at exit
+void sampler_start();
+void sampler_clear();       // drop the samples so far (the script's "sampleclear")
+void sampler_report();
+#endif
 
 } // namespace crab
 

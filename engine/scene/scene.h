@@ -26,6 +26,8 @@ struct TypeInfo {
             if (p == t) return true;
         return false;
     }
+    // a bit standing for the type in GameObject::m_typeMask (types share bits: a set bit means "maybe")
+    u32 maskBit() const { return 1u << ((u32)(((size_t)this >> 3) * 2654435761u) >> 27); }
 };
 
 #define CRAB_DECLARE_COMPONENT(Class)                                   \
@@ -259,10 +261,12 @@ private:
     bool m_activeInHierarchy;
     Transform* m_transform;
     std::vector<Component*> m_components;
+    u32 m_typeMask;           // the maskBit of every type (and base type) a component ever had here: a clear bit = none
     ObjRef m_source;
     class World* m_world;
 };
 
+inline Transform* Component::transform() const { return m_go ? m_go->transform() : 0; }
 template <class T> T* Component::getComponent() const { return m_go->getComponent<T>(); }
 template <class T> T* Component::getComponentInChildren(bool inc) const { return m_go->getComponentInChildren<T>(inc); }
 template <class T> T* Component::getComponentInParent() const { return m_go->getComponentInParent<T>(); }

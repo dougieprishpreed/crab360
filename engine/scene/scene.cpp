@@ -39,7 +39,6 @@ Component::Component() : m_go(0), m_script(""), m_enabled(true), m_awoken(false)
 
 Component::~Component() {}
 
-Transform* Component::transform() const { return m_go ? m_go->transform() : 0; }
 const char* Component::name() const { return m_go ? m_go->name().c_str() : ""; }
 
 bool Component::isActiveAndEnabled() const { return m_enabled && m_go && m_go->activeInHierarchy(); }
@@ -79,9 +78,9 @@ void Transform::load(LoadContext& ctx, const Node& d) {
 
 void Transform::markDirty() {
     ++m_version;
-    if (m_dirty) {
-        // children may still be clean if they were evaluated after we got dirty
-    }
+    // a dirty transform's children are dirty too (a child's evaluation evaluates its parent first), and their
+    // versions changed since anything cached them: nothing more to mark
+    if (m_dirty) return;
     m_dirty = true;
     for (u32 i = 0; i < m_children.size(); ++i) m_children[i]->markDirty();
 }
@@ -216,7 +215,7 @@ Transform* Transform::root() const {
 
 // ---------------------------------------------------------------- GameObject
 GameObject::GameObject(const char* name)
-    : m_name(name), m_tag("Untagged"), m_layer(0), m_activeSelf(true), m_activeInHierarchy(false), m_transform(0), m_world(0) {}
+    : m_name(name), m_tag("Untagged"), m_layer(0), m_activeSelf(true), m_activeInHierarchy(false), m_transform(0), m_typeMask(0), m_world(0) {}
 
 GameObject::~GameObject() {
     for (u32 i = 0; i < m_components.size(); ++i) delete m_components[i];
@@ -225,6 +224,7 @@ GameObject::~GameObject() {
 Component* GameObject::addComponent(Component* c) {
     c->m_go = this;
     m_components.push_back(c);
+    for (const TypeInfo* t = c->typeInfo(); t; t = t->base) m_typeMask |= t->maskBit();
     if (!m_transform && c->typeInfo()->isA(&Transform::s_type)) m_transform = static_cast<Transform*>(c);
     if (m_activeInHierarchy && m_world) {
         c->m_awoken = true;
@@ -239,6 +239,7 @@ Component* GameObject::addComponent(Component* c) {
 }
 
 Component* GameObject::getComponent(const TypeInfo* t) const {
+    if (!(m_typeMask & t->maskBit())) return 0;
     for (u32 i = 0; i < m_components.size(); ++i)
         if (!m_components[i]->isDestroyed() && m_components[i]->typeInfo()->isA(t)) return m_components[i];
     return 0;

@@ -640,8 +640,9 @@ def read_positioning(r):
     has3d = False
     if has_pos:
         has3d = (bits >> 1) & 1
+    bits3d = 0
     if has_pos and has3d:
-        r.u8()  # uBits3d
+        bits3d = r.u8()  # uBits3d: bit 3 bEnableAttenuation
         pos_type = (bits >> 5) & 3
         if pos_type != 0:
             r.u8()       # ePathMode
@@ -651,7 +652,7 @@ def read_positioning(r):
             npl = r.u32()
             r.skip(npl * 8)
             r.skip(npl * 12)
-    return bool(has3d), bool(has_pos)
+    return bool(has3d), bool(has_pos), bits3d
 
 
 def read_node_base(r, out):
@@ -673,9 +674,11 @@ def read_node_base(r, out):
     props = read_props(r)
     rng = read_ranged(r)
     out.update(props_to_dict(props, rng))
-    has3d, override_pos = read_positioning(r)
+    has3d, override_pos, bits3d = read_positioning(r)
     out['pos3d'] = has3d
     out['posOvr'] = override_pos
+    if has3d:
+        out['bits3d'] = bits3d
     # AuxParams
     ab = r.u8()
     if (ab >> 3) & 1:
@@ -1075,6 +1078,26 @@ def parse_hirc_object(t, oid, r, ver):
         pl = []
         read_playlist(r, 1, pl)
         o['playlist'] = pl
+    elif t == 14:   # Attenuation (v140: CAkAttenuation::SetInitialValues)
+        r.u8()                       # bIsHeightSpreadEnabled (v>136)
+        cone = r.u8()                # bIsConeEnabled
+        if cone & 1:
+            r.skip(20)               # inside / outside degrees, outside volume, low pass, high pass
+        # curve used per property (-1 none): volume dry, game aux send, user aux send, low pass, high pass,
+        # spread, focus
+        o['use'] = cob.I32Array([struct.unpack('b', bytes([r.u8()]))[0] for _ in range(7)])
+        curves = []
+        for _ in range(r.u8()):
+            scaling = r.u8()
+            npts = r.u16()
+            pts = []
+            for _k in range(npts):
+                pts.extend((r.f32(), r.f32(), float(r.u32())))
+            curves.append({'scale': scaling, 'pts': cob.F32Array(pts)})
+        o['curves'] = curves
+        rt = read_rtpcs(r)
+        if rt:
+            o['rtpc'] = rt
     else:
         return None
     return o

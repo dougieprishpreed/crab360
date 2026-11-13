@@ -221,6 +221,9 @@ private:
     Frame m_frames[FRAMES];
     int m_frame;
     bool m_inFrame;
+    // updateTexture between frames (game code changing a texture in its update): applied at the next beginFrame
+    // with that frame's uploads, instead of a submit and a wait for the GPU each time
+    std::vector<std::pair<TexHandle, std::vector<u8> > > m_pendingTex;
 
     VkRenderPass m_scenePass, m_outputPass, m_readbackPass;
     // two scene images: a full-screen pass that samples the scene draws the other one, and drawing goes on there
@@ -1385,6 +1388,11 @@ TexHandle RHI_Vk::createTexture(int w, int h, TexFormat fmt, int mips, const voi
 void RHI_Vk::destroyTexture(TexHandle h) {
     VkTex* t = m_tex.find(h);
     if (!t) return;
+    for (u32 k = 0; k < m_pendingTex.size(); ++k)
+        if (m_pendingTex[k].first == h) {
+            m_pendingTex.erase(m_pendingTex.begin() + k);
+            break;
+        }
     // frames in flight may still sample it: freed once this frame's fence passes
     m_frames[m_frame].deadTex.push_back(*t);
     if (VkDescriptorSet* ms = m_maskedSets.find(h)) {
@@ -1484,6 +1492,9 @@ void RHI_Vk::beginFrame(const Color& c) {
     m_sceneOpen = false;
     m_target = INVALID_TEX;
     m_clear = c;
+    for (u32 k = 0; k < m_pendingTex.size(); ++k)
+        if (!m_pendingTex[k].second.empty()) updateTexture(m_pendingTex[k].first, &m_pendingTex[k].second[0]);
+    m_pendingTex.clear();
 }
 
 static void clear_attachment(VkCommandBuffer cmd, const Color& c, int w, int h) {
@@ -1704,6 +1715,14 @@ void RHI_Vk::updateTexture(TexHandle h, const void* rgba) {
     VkTex* t = m_tex.find(h);
     if (!t || (t->fmt != TF_RGBA8 && t->fmt != TF_RGBA8_DATA) || t->fb) return;
     VkDeviceSize n = level_size(t->fmt, t->w, t->h);
+    if (!m_inFrame) {
+        // the latest contents wait for the next frame
+        u32 k = 0;
+        while (k < m_pendingTex.size() && m_pendingTex[k].first != h) ++k;
+        if (k == m_pendingTex.size()) m_pendingTex.push_back(std::make_pair(h, std::vector<u8>()));
+        m_pendingTex[k].second.assign((const u8*)rgba, (const u8*)rgba + (size_t)n);
+        return;
+    }
     Frame& f = m_frames[m_frame];
     Buffer own;
     const Buffer* staging = &f.staging;

@@ -102,6 +102,8 @@ bool mixer_alive(u32 h);
 bool mixer_started(u32 h);
 // output frames until the voice finishes (estimate; 0xFFFFFFFF if infinite/unknown)
 u32 mixer_remaining(u32 h);
+// debug: a voice's media id, gain, whether it plays from decoded PCM, loops (0 = infinite)
+bool mixer_debug(u32 h, u32& media, float& gain, bool& pcm, int& loops);
 u64 mixer_now();
 int mixer_active_voices();
 void mixer_set_master(float g);

@@ -85,7 +85,7 @@ void setUserCueHandler(UserCueHandler handler);
 void mix(s16* out, int frames);
 
 // Stats for debugging
-struct Stats { int voices; int instances; u32 mediaBytes; u32 pcmBytes; u64 framesMixed; };
+struct Stats { int voices; int instances; u32 emitters; u32 mediaBytes; u32 pcmBytes; u64 framesMixed; };
 Stats stats();
 void debugDump();      // log playing instances
 // Watchdog probe, read without the lock: where audio::update and the mixer thread are, frames mixed
