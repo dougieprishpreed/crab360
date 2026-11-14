@@ -146,6 +146,8 @@ public:
     virtual void onDeselect() {}
     virtual void onSubmit() {}
     virtual bool onMove(int dx, int dy) { (void)dx; (void)dy; return false; }
+    // Selectable.DoStateTransition's override point: called when the state changes (and on enable, instantly)
+    virtual void onStateTransition(State state, bool instant) { (void)state; (void)instant; }
     State currentState() const;
     void pressFlash() { m_pressTimer = 0.12f; }
     // the pointer is over it (OnPointerEnter / OnPointerExit: highlighted)

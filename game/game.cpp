@@ -138,6 +138,27 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
             if (shot) save_shot(shot);
             break;
         }
+        // Back + RB pressed together: the frame as the display gets it, crab360_shot_NNN.png beside the XEX (console
+        // looks to compare with the PC's)
+        {
+            static u32 s_prevShotPad = 0;
+            static int s_shotIndex = 0;
+            u32 b = platform_pad(0).buttons;
+            bool combo = (b & PAD_BACK) && (b & PAD_RB), was = (s_prevShotPad & PAD_BACK) && (s_prevShotPad & PAD_RB);
+            s_prevShotPad = b;
+            if (combo && !was && !script) {
+                char name[64];
+                for (;;) {      // the next free number (earlier sessions' shots stay)
+                    crab_snprintf(name, sizeof(name), "crab360_shot_%03d.png", s_shotIndex++);
+                    FILE* f = fopen(name, "rb");
+                    if (!f || s_shotIndex > 999) break;
+                    fclose(f);
+                }
+                g_mainStage = "screenshot";
+                save_shot(name);
+                CRAB_LOG("shot: %s\n", name);
+            }
+        }
         g_mainStage = "present";
         if (prof) p0 = platform_time();
         platform_present();

@@ -279,9 +279,12 @@ void MimicAsFruit::ProcessAbility() {
             if (!dir->IsEnemyOnScreen(e)) StopHidingAsAPack(0, 1);
         }
         if (now < _timeStartedHiding + 0.5f || !e) return;
-        // PENDING AEnemyCharacter.IsWalking (movement audio state): not ported, only the path check below
-        if (!_navMeshAgent) return;
-        if (_navMeshAgent->isOnNavMesh() && !_navMeshAgent->isStopped && _navMeshAgent->hasPath()) StopHidingAsAnIndividual(0, 1);
+        // a mimic that walks (or is set on a path) while disguised gives itself away
+        if (!e->IsWalking()) {
+            if (!_navMeshAgent) return;
+            if (!_navMeshAgent->isOnNavMesh() || _navMeshAgent->isStopped || !_navMeshAgent->hasPath()) return;
+        }
+        StopHidingAsAnIndividual(0, 1);
         return;
     }
     if (!e || !e->IsVisibleToEnemies() || now < _timeToNextEvaluateHiding) return;

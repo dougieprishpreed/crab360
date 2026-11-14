@@ -226,6 +226,8 @@ void BossEntity::TickActiveBossUpdate(float normalizedBrambleEnclosedTime) {
     if (stages && _nextEnragementIndexToTrigger < (int)stages->size() &&
         normalizedBrambleEnclosedTime >= (*stages)[_nextEnragementIndexToTrigger]._normalizedTimeToTrigger && CanMoveToNextEnragementStage()) {
         const EnragementData& stage = (*stages)[_nextEnragementIndexToTrigger++];
+        CRAB_LOG("boss: %s enrages (stage %d of %u, %u effects)\n", name(), _nextEnragementIndexToTrigger, (u32)stages->size(),
+                 (u32)stage._effects.size());
         for (u32 i = 0; i < stage._effects.size(); ++i) stage._effects[i]->Trigger(this);
         SpawningPoolManager* pool = SpawningPoolManager::instance();
         if (pool && _enragedTransform) {

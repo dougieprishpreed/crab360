@@ -6,6 +6,7 @@
 #include "../../world/characters/enemies/enemies.h"
 #include "../../world/items/items.h"
 #include "../../world/navigation/nav_grid.h"
+#include "../../world/mapgen/map_generator.h"
 #include "../../world/burrows/burrows.h"
 #include "../../../engine/anim/animator.h"
 #include <float.h>
@@ -398,7 +399,10 @@ private:
 };
 BD_DEFINE_TASK(EIC_CircleTarget, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_CircleTarget")
 
-// Simplified flocking: steer towards the pack's centre / heading, keep separation
+// EIC_Flocking (an AEICNavmeshGroupMovement): one tree steers every agent of the pack. Each agent heads, from where
+// it stands, along its neighbours' (within m_NeighborDistance) mean heading, towards their centre and away from them
+// (the three weighted), for the look-ahead times that sum's length but at least twice the owner's radius; where the
+// navmesh refuses that point, the other way.
 class EIC_Flocking : public EICMovement {
     BD_TASK(EIC_Flocking, EICMovement)
 public:
@@ -414,46 +418,115 @@ public:
         m_sep = l.var(f, "m_SeparationWeight", SV_FLOAT);
     }
     TaskStatus OnUpdate() {
-        Vec2 pos = transform->position2();
-        Vec2 align, centre, sep;
-        int n = 0;
-        for (u32 i = 0; i < m_agents->list.size(); ++i) {
-            GameObject* g = m_agents->list[i].get();
-            if (!g || g == gameObject) continue;
-            Vec2 p = go_pos(g);
-            Vec2 d = p - pos;
-            if (d.length() > m_neigh->f) continue;
-            align += go_velocity(g);
-            centre += p;
-            if (d.sqrLength() > 1e-4f) sep -= d / d.sqrLength();
-            ++n;
+        const std::vector<Ref<GameObject> >& agents = m_agents->list;
+        float minDistance = selfRadius() * 2.0f;
+        for (u32 i = 0; i < agents.size(); ++i) {
+            GameObject* g = agents[i].get();
+            if (!g) continue;
+            Vec2 alignment, cohesion, separation;
+            DetermineFlockParameters(i, alignment, cohesion, separation);
+            Vec2 sum = alignment * m_align->f + cohesion * m_coh->f + separation * m_sep->f;
+            float distance = crab_max(sum.length() * m_look->f, minDistance);
+            Vec2 dir = normalized_or_zero(sum);
+            Vec2 pos = go_pos(g);
+            if (!SetAgentDestination(g, pos + dir * distance)) SetAgentDestination(g, pos - dir * distance);
         }
-        if (!n) return Failure;
-        centre = centre / (float)n - pos;
-        Vec2 dir = align.normalized() * m_align->f + centre.normalized() * m_coh->f + sep.normalized() * m_sep->f;
-        if (dir.sqrLength() > 1e-4f) follow(pos + dir.normalized() * m_look->f);
         return Running;
     }
 private:
+    static Vec2 normalized_or_zero(const Vec2& v) {
+        float l = v.length();
+        return l > 1e-5f ? v / l : Vec2();
+    }
+    void DetermineFlockParameters(u32 index, Vec2& alignment, Vec2& cohesion, Vec2& separation) {
+        alignment = cohesion = separation = Vec2();
+        const std::vector<Ref<GameObject> >& agents = m_agents->list;
+        Vec2 pos = go_pos(agents[index].get());
+        int n = 0;
+        for (u32 j = 0; j < agents.size(); ++j) {
+            GameObject* other = agents[j].get();
+            if (j == index || !other) continue;
+            Vec2 p = go_pos(other);
+            if ((p - pos).length() >= m_neigh->f) continue;
+            alignment += go_velocity(other);
+            cohesion += p;
+            separation += p - pos;
+            ++n;
+        }
+        if (!n) return;
+        alignment = normalized_or_zero(alignment / (float)n);
+        cohesion = normalized_or_zero(cohesion / (float)n - pos);
+        separation = normalized_or_zero(separation / (float)n * -1.0f);
+    }
+    // AEICNavmeshGroupMovement.SetDestination: the agent's own NavMeshController, in this task's movement state
+    bool SetAgentDestination(GameObject* agent, const Vec2& p) {
+        NavMeshController* nav = agent->getComponent<NavMeshController>();
+        if (!nav) return false;
+        nav->SetMovementType(m_state->i);
+        Vec2 q;
+        if (!walkable(p, q)) return false;
+        return nav->SetDestination(this, q, 0);
+    }
     SharedVar *m_agents, *m_neigh, *m_look, *m_align, *m_coh, *m_sep;
 };
 BD_DEFINE_TASK(EIC_Flocking, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_Flocking")
 
-// Krabaroo strafing: approximated by circling the attack target briefly
+// FancyFootwork_Krabaroo: the Krabaroo dances around its target for TimeToRunBeforeReturningControl seconds, heading
+// for a point at a random angle (MinMaxAngleOfPositionChange, either sign) and range (MinMaxRangeFromTarget) from it;
+// a new point every UpdateTimeFrequency seconds, when the target changes cell, or when the path goes stale or ends.
 class FancyFootwork_Krabaroo : public EICMovement {
     BD_TASK(FancyFootwork_Krabaroo, EICMovement)
 public:
-    void OnStart() { m_end = Time::time + Random::range(0.5f, 1.2f); m_retryAt = 0; }
+    void load(TaskLoader& l, const Node& f) {
+        EICMovement::load(l, f);
+        m_freq = l.var(f, "UpdateTimeFrequency", SV_FLOAT);
+        m_runTime = l.var(f, "TimeToRunBeforeReturningControl", SV_FLOAT);
+        m_angles = l.var(f, "MinMaxAngleOfPositionChange", SV_VEC2);
+        m_ranges = l.var(f, "MinMaxRangeFromTarget", SV_VEC2);
+        m_target = l.var(f, "Target", SV_GAMEOBJECT);
+    }
+    void OnStart() {
+        if (m_nav) m_nav->SetMovementType(m_state->i);
+        _nextUpdateTime = Time::time;
+        _whenToGiveUpControl = Time::time + m_runTime->f;
+        _haveLastCell = false;
+    }
     TaskStatus OnUpdate() {
-        if (Time::time >= m_end) return Success;
-        GameObject* g = m_char && m_char->detection() ? m_char->detection()->AttackTarget() : 0;
-        if (!g) return Success;
-        Vec2 off = transform->position2() - go_pos(g);
-        follow(go_pos(g) + rotate(off, 40.0f));
+        GameObject* target = m_target->gameObject();
+        if (!target) return Failure;
+        if (_whenToGiveUpControl <= Time::time) return Success;
+        MapGenerator* map = MapGenerator::instance();
+        GridCellId cell = map ? map->GetGridCellIdFromWorldPos(go_pos(target)) : GridCellId();
+        bool recalc = _nextUpdateTime <= Time::time || !_haveLastCell || cell != _lastKnownTargetGridCellId;
+        if (!recalc && m_nav) recalc = m_nav->IsPathStale() || m_nav->RemainingDistance() <= m_nav->StoppingDistance();
+        if (recalc && !CalculateNewPath(target, cell)) return Failure;
         return Running;
     }
 private:
-    float m_end;
+    bool CalculateNewPath(GameObject* target, const GridCellId& cell) {
+        _lastKnownTargetGridCellId = cell;
+        _haveLastCell = true;
+        _nextUpdateTime = Time::time + m_freq->f;
+        Vec2 angles(m_angles->v.x, m_angles->v.y), ranges(m_ranges->v.x, m_ranges->v.y);
+        float angle = Random::range(angles.x, angles.y) * (Random::range(0, 2) == 0 ? -1.0f : 1.0f);
+        if (angle >= 360.0f) angle -= 360.0f;
+        else if (angle < 0.0f) angle += 360.0f;
+        float range = Random::range(ranges.x, ranges.y);
+        float r = angle * 0.0174532925f;
+        Vec2 p = go_pos(target) + Vec2(cosf(r), sinf(r)) * range;
+        // AEICNavmeshMovement.SamplePosition within 10 units
+        NavGrid& g = NavGrid::get();
+        if (g.valid()) {
+            NavHit h;
+            if (!g.samplePosition(p, 10.0f, 0xFFFFFFFFu, h)) return false;
+            p = h.position;
+        }
+        return m_nav && m_nav->SetDestination(this, p, m_arrive->f);
+    }
+    SharedVar *m_freq, *m_runTime, *m_angles, *m_ranges, *m_target;
+    GridCellId _lastKnownTargetGridCellId;
+    bool _haveLastCell;
+    float _nextUpdateTime, _whenToGiveUpControl;
 };
 BD_DEFINE_TASK(FancyFootwork_Krabaroo, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.FancyFootwork_Krabaroo")
 

@@ -226,7 +226,9 @@ void Selectable::applyTransition(bool instant) {
         }
         im->overrideSprite = sp;
     }
+    bool changed = m_lastState != (int)s;
     m_lastState = s;
+    if (changed) onStateTransition(s, instant);
 }
 
 static Vec2 rect_center(Selectable* s) {

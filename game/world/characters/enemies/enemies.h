@@ -79,7 +79,6 @@ enum EMovementState { Move_Wander = 0, Move_Flee = 1, Move_Chase = 2, Move_PostA
 
 // IAttackableEntity helpers: any StatCharacter (player or enemy) can be a target
 StatCharacter* ai_stat_character(GameObject* go);
-int ai_apex_rank(StatCharacter* c);           // current apex rank (player: evolution based)
 int ai_archetype(StatCharacter* c);           // -1 for the player
 bool ai_is_alive(StatCharacter* c);
 

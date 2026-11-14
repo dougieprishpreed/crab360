@@ -102,8 +102,19 @@ void GainExp_PoiChoiceData::load(const Node& d) {
 }
 
 std::string GainExp_PoiChoiceData::GenerateDescription() const {
-    // PENDING the percentage of the level shown by the PercentageOfProgressRemainingInLevel description (its {0})
-    return APointOfInterestChoiceData::GenerateDescription();
+    // C#: PercentageOfProgressRemainingInLevel shows the share it grants, scaled as gains are:
+    //     _percentageRemainingGainValue * CalculatePercentageBasedXPGainMultiplier()
+    //     * TimeToAllXpContributionImpact.Evaluate(ProgressTimeWithExtinction_NormalizedTimePassedSoFar) * 100, ToString("0")
+    if (_typeExpGain != PercentageOfProgressRemainingInLevel) return APointOfInterestChoiceData::GenerateDescription();
+    WorldStats* ws = WorldStats::Instance();
+    TimeManager* tm = TimeManager::instance();
+    if (!ws || !tm) return std::string();
+    float value = ws->CalculatePercentageBasedXPGainMultiplier() * _percentageRemainingGainValue
+        * ws->TimeToAllXpContributionImpact.evaluate(tm->ProgressTimeWithExtinction_NormalizedTimePassedSoFar()) * 100.0f;
+    char num[32];
+    crab_snprintf(num, sizeof(num), "%.0f", value < 0.0f ? -floorf(-value + 0.5f) : floorf(value + 0.5f));
+    std::vector<std::string> args(1, num);
+    return loc_format(loc().get(_descriptionLocKey), args);
 }
 
 void GainExp_PoiChoiceData::DoApply() {
@@ -1243,8 +1254,15 @@ void FrozenSpecimen_Poi::GetChoiceData(std::vector<APointOfInterestChoiceData*>&
 
 // C#: Random (Lazy<SeedIndexBased_SeedDrivenRandomValue>)
 static SeedIndexRandom& frozen_specimen_random() {
-    // PENDING the seed placement indices (a static array blob of the game): unseeded meanwhile
+    // C#: the indices are <PrivateImplementationDetails>.2AB3D855...; the Random is made on first use from the run's
+    // seed and kept for the session (a static Lazy, as in the game)
+    static const int k_seedPlacementIndices[] = { 12, 94, 21, 939 };
     static SeedIndexRandom s_random;
+    static bool s_made = false;
+    if (!s_made) {
+        s_random.init(RunSeed::current(), k_seedPlacementIndices, 4);
+        s_made = true;
+    }
     return s_random;
 }
 

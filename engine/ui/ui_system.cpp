@@ -423,7 +423,7 @@ void register_ui_components() {
     ComponentRegistry::add("UnityEngine.UI.AspectRatioFitter", &component_factory<AspectRatioFitter>);
     ComponentRegistry::add("UnityEngine.UI.Selectable", &component_factory<Selectable>);
     ComponentRegistry::add("UnityEngine.UI.Button", &component_factory<Button>);
-    ComponentRegistry::add("Button_ODD", &component_factory<Button>);   // game subclass; gameplay may override
+    ComponentRegistry::addFallback("Button_ODD", &component_factory<Button>);   // the game's subclass (game/ui) wins
     ComponentRegistry::add("UnityEngine.UI.Toggle", &component_factory<Toggle>);
     ComponentRegistry::add("UnityEngine.UI.Slider", &component_factory<Slider>);
     ComponentRegistry::add("UnityEngine.UI.Scrollbar", &component_factory<Scrollbar>);

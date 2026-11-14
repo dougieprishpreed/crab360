@@ -44,22 +44,6 @@ StatCharacter* ai_stat_character(GameObject* go) {
     return s;
 }
 
-int ai_apex_rank(StatCharacter* c) {
-    if (!c) return 0;
-    if (c->IsPlayerCharacter()) {
-        // EvolutionHandler.EvolutionApexLevel accumulates affinity apex scores per evolution;
-        // approximated by the number of evolutions gained (level - 1).
-        EvolutionHandler* eh = static_cast<PlayerCharacter*>(c)->evolutionHandler();
-        int lvl = eh ? eh->EvolutionLevel : 1;
-        return crab_max(0, lvl - 1);
-    }
-    if (c->typeInfo()->isA(&BasicEnemyCharacter::s_type)) {
-        AIDetectionController* d = static_cast<BasicEnemyCharacter*>(c)->detection();
-        return d ? d->ApexRank() : 0;
-    }
-    return 0;
-}
-
 int ai_archetype(StatCharacter* c) {
     if (c && c->typeInfo()->isA(&BasicEnemyCharacter::s_type)) return static_cast<BasicEnemyCharacter*>(c)->Archetype();
     return -1;

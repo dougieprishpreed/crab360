@@ -22,6 +22,7 @@
 //   enemy                debug: print the remembered enemy's health, stun, charm, whether it is the courted ally, position
 //   audiodump            debug: log the playing audio instances and their voices
 //   reroll               debug: give mutagen points and reroll the evolution picker's choices
+//   hurtboss F           debug: the player hits the active boss for F times its maximum health
 //   renderersat X Y      debug: log the renderers whose bounds hold screen pixel X Y (top-left origin)
 //   sampleclear          debug (--sample): drop the stack samples taken so far
 //   quit                 end the run
@@ -508,6 +509,18 @@ bool ui_script_pre_frame(int frame) {
             log_state(frame);
         } else if (c.cmd == "audiodump") {
             audio::debugDump();
+        } else if (c.cmd == "hurtboss" && c.args.size() >= 1) {
+            // debug: a hit from the player taking this share of the active boss's maximum health (enragements, deaths)
+            EnemyDirector* dir = EnemyDirector::instance();
+            float share = (float)atof(c.args[0].c_str());
+            for (u32 i = 0; dir && i < dir->ActiveEnemies().size(); ++i) {
+                BasicEnemyCharacter* e = dir->ActiveEnemies()[i].get();
+                if (!e || !e->health() || !e->health()->IsAlive() || !e->detection() || !e->detection()->IsBossOrBabyBoss()) continue;
+                Health* h = e->health();
+                h->Damage(h->MaximumHealth * share, p ? p->gameObject() : 0, 0, 0, Vec3());
+                CRAB_LOG("script[%d]: hurtboss %s to %.0f / %.0f\n", frame, e->gameObject()->name().c_str(), h->CurrentHealth, h->MaximumHealth);
+                break;
+            }
         } else if (c.cmd == "reroll") {
             // debug: the evolution picker's reroll, with the mutagen points it costs given first
             EvolutionPickerUI* picker = world().findObjectOfType<EvolutionPickerUI>();
@@ -630,7 +643,10 @@ bool ui_script_pre_frame(int frame) {
             // countdown (and its screen shake) and then the boss fight against EBoss A
             std::vector<BossSpawnInfo> bosses;
             bosses.push_back(BossSpawnInfo(atoi(c.args[0].c_str())));
-            if (EnemyDirector* dir = EnemyDirector::instance()) dir->RequestSpawnRealBosses(bosses, 0, 120.0f);
+            // (bossreq A R T: the fight's timeout-or-death result R, 3 for the final boss, and its timeout T seconds)
+            int result = c.args.size() > 1 ? atoi(c.args[1].c_str()) : 0;
+            float timeout = c.args.size() > 2 ? (float)atof(c.args[2].c_str()) : 120.0f;
+            if (EnemyDirector* dir = EnemyDirector::instance()) dir->RequestSpawnRealBosses(bosses, result, timeout);
             CRAB_LOG("script[%d]: bossreq %s\n", frame, c.args[0].c_str());
         } else if (c.cmd == "shake") {
             // shake: the camera's impulse correction this frame (the boss countdown's screen shake)

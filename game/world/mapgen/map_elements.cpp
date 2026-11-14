@@ -60,9 +60,15 @@ float AMapElement::PrefabRadiusOfSpaceToNextObjectNeeded(const ObjRef& prefab) {
     if (!strcmp(s, "World.MapGeneration.MapElements.EmptyMapElement") || !strcmp(s, "World.Burrows.Burrow")) return 3.0f;
     static const Key kReal("_realMapElement");
     if (!strcmp(s, "World.Biomes.Mirage")) return PrefabRadiusOfSpaceToNextObjectNeeded(o->root[kReal].asRef());
-    // PENDING POIs / EdibleMushroom: their getters (the POI's own radius, the mushroom's circle collider)
-    if (strncmp(s, "World.POIs.", 11) && strncmp(s, "World.Mushrooms.", 16))
-        CRAB_LOG("AMapElement: no spawning clear radius known for %s\n", s);
+    // C#: APointOfInterest.get_RadiusOfSpaceToNextObjectNeeded (_minRadiusToNextObject),
+    //     EdibleMushroom.get_RadiusOfSpaceToNextObjectNeeded (its circle collider's radius)
+    static const Key kMinRadius("_minRadiusToNextObject"), kCol("_circleCollider2D"), kColRadius("m_Radius");
+    if (!strncmp(s, "World.POIs.", 11) && o->root.has(kMinRadius)) return o->root[kMinRadius].asFloat();
+    if (!strcmp(s, "World.Mushrooms.EdibleMushroom")) {
+        const CobObject* c = assets().object(o->root[kCol].asRef());
+        return c ? c->root[kColRadius].asFloat(0.5f) : 0.0f;
+    }
+    CRAB_LOG("AMapElement: no spawning clear radius known for %s\n", s);
     return 0;
 }
 

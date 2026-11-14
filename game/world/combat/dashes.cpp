@@ -875,7 +875,7 @@ static int round_to_int(double v) {
 LeapDashCharacterAbility::LeapDashCharacterAbility()
     : _splineXPercentageLandingPoint(0.6f), _splineYVerticalOffsetFromLandingPoint(5.5f), _minProgressNeededToEarlyTerminateLeap(0.15f),
       _ownerRigidbody(0), _shadowSpriteRenderer(0), _ownerSortingGroup(0), _effectArea(0), _waterLevelController(0),
-      _distanceToTravelToLandingPointPerSecond(0), _recoveryDuration(0), _dashDistance(0), _dashInProgress(false), _wasKinematic(false),
+      _distanceToTravelToLandingPointPerSecond(0), _recoveryDuration(0), _dashDistance(0), _dashInProgress(false), m_brambleBound(false), _wasKinematic(false),
       _ownerSortingLayerIndex(0), _ownerSortingLayerOrder(0), _currentTotalProgress(0), _progressPerSecond(0), _hasHeavyDamageMultiplierCurve(false),
       _currentHeavyDamageMultiplier(0), _forceToPushEnemy(0), _damageMultiplier(0), _bounceWindow(0), _jumpCount(0), _bounceWindowEndTime(0),
       _chargeState(Charge_None), _normalizedControlPointProgress(0), _hasAdjustedJump(false), m_sizeBoundStats(0) {}
@@ -903,8 +903,12 @@ void LeapDashCharacterAbility::start() {
     StatCharacter* sc = m_statCharacter.get();
     if (!sc) return;
     _waterLevelController = sc->gameObject()->getComponentInChildren<WaterLevelController>(true);
-    // PENDING CrabbyBramble: MapGenerator's "blocking bramble created" event re-targets a leap in progress
-    // (OnBlockingBrambleCreated); no blocking bramble is created mid-run yet
+    // a boss arena's bramble closing in mid-leap moves the landing point inside it
+    MapGenerator* map = MapGenerator::instance();
+    if (map && !m_brambleBound) {
+        map->BlockingBrambleCreated.add<LeapDashCharacterAbility, &LeapDashCharacterAbility::OnBlockingBrambleCreatedEvent>(this);
+        m_brambleBound = true;
+    }
 }
 
 void LeapDashCharacterAbility::unbindSpecialization() {
@@ -915,6 +919,9 @@ void LeapDashCharacterAbility::unbindSpecialization() {
 
 void LeapDashCharacterAbility::onDestroy() {
     ADashCharacterAbility::onDestroy();
+    if (m_brambleBound)
+        if (MapGenerator* map = MapGenerator::instance()) map->BlockingBrambleCreated.remove<LeapDashCharacterAbility, &LeapDashCharacterAbility::OnBlockingBrambleCreatedEvent>(this);
+    m_brambleBound = false;
     m_statCharacter.reset();
     _waterLevelController = 0;
     unbindSpecialization();

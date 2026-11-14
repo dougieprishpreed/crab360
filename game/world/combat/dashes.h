@@ -251,6 +251,7 @@ protected:
 private:
     void AdjustLandingParameters(const Vec2& ownerPos);
     void OnBlockingBrambleCreated();
+    void OnBlockingBrambleCreatedEvent(u32) { OnBlockingBrambleCreated(); }
     bool TryFindLandingPositionWithinBramble(MapGenerator* mapGenerator, const GridCellId& landingCellId);
     void SetColliderEnabledState(bool enabled);
     void ReturnLeapSplinePrefabInstanceToPool();
@@ -270,7 +271,7 @@ private:
     EffectArea* _effectArea;
     WaterLevelController* _waterLevelController;
     float _distanceToTravelToLandingPointPerSecond, _recoveryDuration, _dashDistance;
-    bool _dashInProgress;
+    bool _dashInProgress, m_brambleBound;
     Vec2 _ownerStartingPosition, _landingPosition, _controlPosition;
     bool _wasKinematic;
     int _ownerSortingLayerIndex, _ownerSortingLayerOrder;
