@@ -7,7 +7,8 @@ namespace crab {
 CRAB_DEFINE_COMPONENT(EvolutionRuntimeManager, Component)
 CRAB_REGISTER_SCRIPT(EvolutionRuntimeManager, "Unlockables.Evolutions.EvolutionRuntimeManager")
 
-// C#-ok: SharedSimulatedEvoHandler (the codex's simulated handler: PENDING the codex), GenerateEvolutionInfo (the same)
+// C#-ok: SharedSimulatedEvoHandler, GenerateEvolutionInfo (the shared stand-in creature for descriptions outside a run:
+// the codex keeps its own simulated handlers; reward tooltips describe without one)
 void EvolutionRuntimeManager::load(LoadContext&, const Node& d) {
     static const Key kPrefab("_playerCharacterPrefab"), kMystery("_mysteryLocKey"), kLocked("_lockedLocKey"), kNewEvo("_newEvolutionRewardTitle"),
         kNewSpec("_newSpecialisationRewardTitle");

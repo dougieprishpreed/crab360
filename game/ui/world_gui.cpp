@@ -175,7 +175,6 @@ void WorldGuiManager::OnGeneticsRequested() {
 
 bool WorldGuiManager::IsOnCombatScreen() const { return ScreenManagement::ActiveScreenCount() == 0 && Time::timeScale > 0; }
 
-// C#-ok: CodexManager.IsShowing (PENDING the codex)
 bool WorldGuiManager::IsPauseOrCharacterScreenOrCodexOpen() const {
     return IsShowingPauseScreen() || IsShowingCharacterScreen() || CodexManager::IsShowing();
 }

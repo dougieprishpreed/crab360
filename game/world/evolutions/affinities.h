@@ -92,7 +92,8 @@ public:
         // C#-ok: _affinityModifiers (the copy)
         return *this;
     }
-    // PENDING the run save: GenerateSerializableValues, GenerateFromSerializedState
+    // C#-ok: GenerateSerializableValues, GenerateFromSerializedState (a saved creature's scores: written by
+    // SaveableCreature::GenerateSavableCreature, read back by the codex's creations)
     void ResetStatsToDefault();
 private:
     int MinRange() const;

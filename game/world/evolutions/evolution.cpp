@@ -1476,7 +1476,6 @@ void VisualController::load(LoadContext& ctx, const Node& d) {
         _additionalConstraints.push_back(ctx.get<ActivateOnPlayerConstraint>(it.value()));
 }
 
-// PENDING cosmetics: CosmeticsRuntimeManager.OnCosmeticEquipped also refreshes the visuals
 void VisualController::awake() {
     // C#-ok: _eventBinder, _owningVisualStatCharacter (one owner serves both)
 
