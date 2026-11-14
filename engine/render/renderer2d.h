@@ -157,6 +157,7 @@ public:
     typedef void (*OverlayFn)(int screenW, int screenH);
     void setOverlay(OverlayFn f) { m_overlay = f; }
     std::vector<Camera*>& cameras() { return m_cameras; }
+    const std::vector<Renderer*>& renderers() const { return m_renderers; }
     // camera being rendered (valid inside Renderer::draw), else 0
     Camera* currentCamera() const { return m_current; }
     // Full-screen passes after a screen camera has drawn (URP renderer features), in order of injection point
@@ -165,6 +166,8 @@ public:
     void removeCameraPost(CameraPostFn f, void* owner);
     // the RHI target of a RenderTexture asset (made on first use, its m_Width x m_Height)
     TexHandle renderTarget(const ObjRef& renderTexture);
+    // what stands in for a RenderTexture asset (a VideoPlayer's clip while it plays; INVALID_TEX ends it)
+    void setTargetOverride(const ObjRef& renderTexture, TexHandle t);
     // RenderTexture.GetTemporary / ReleaseTemporary: a target of the asset's size of its own
     TexHandle getTemporaryTarget(const ObjRef& descriptorFrom);
     void releaseTemporaryTarget(TexHandle t);
@@ -174,6 +177,7 @@ private:
     struct CameraPost { int point; CameraPostFn fn; void* owner; };
     std::vector<CameraPost> m_posts;
     std::map<s64, TexHandle> m_targets;
+    std::map<s64, TexHandle> m_targetOverrides;
     std::vector<Renderer*> m_renderers;
     std::vector<Camera*> m_cameras;
     u32 m_seq;

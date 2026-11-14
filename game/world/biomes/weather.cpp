@@ -147,6 +147,7 @@ WeatherController::WeatherController()
     memset(_heatwaveBiomeDepthToOpacityCached, 0, sizeof(_heatwaveBiomeDepthToOpacityCached));
     memset(_snowstormBiomeDepthToOpacityCached, 0, sizeof(_snowstormBiomeDepthToOpacityCached));
     memset(_rainBiomeDepthToOpacityCached, 0, sizeof(_rainBiomeDepthToOpacityCached));
+    m_maskMax[0] = m_maskMax[1] = m_maskMax[2] = 0;
 }
 
 void WeatherController::load(LoadContext& ctx, const Node& d) {
@@ -280,6 +281,7 @@ void WeatherController::UpdateBiomeMask(const GridCellId& centerGridCellId) {
     bool snowstorm = 0.0f < __snowstormStrength;
     GridCellId prev(origin.X - 100, origin.Y - 100);
     u32 colour = 0;
+    m_maskMax[0] = m_maskMax[1] = m_maskMax[2] = 0;
     for (int row = 0; row < BIOME_MASK_HEIGHT; ++row) {
         float y = (float)row * (bounds.extents.y * 2.0f / 63.0f) + minY;
         int cellY = (int)floorf((y - originPos.y) / cellSize) + origin.Y;
@@ -313,6 +315,9 @@ void WeatherController::UpdateBiomeMask(const GridCellId& centerGridCellId) {
                     if (!seen) _cellsWithSnowInLastCheck.push_back(cell);
                 }
                 colour = r | (g << 8) | (bl << 16) | 0xFF000000u;     // Color32 bytes r, g, b, a
+                if (r > m_maskMax[0]) m_maskMax[0] = r;
+                if (g > m_maskMax[1]) m_maskMax[1] = g;
+                if (bl > m_maskMax[2]) m_maskMax[2] = bl;
                 prev = cell;
             }
             _pixels[row * BIOME_MASK_WIDTH + col] = colour;
@@ -405,9 +410,12 @@ void WeatherController::DrawBiomePass(void* owner, Camera* cam, int screenW, int
     const Material* m = w->_originalRealBiomeMaterial;
     if (!cc || cam != cc->GetCamera() || !m || !w->_biomeMaskTex || !rhi()) return;
     const BiomeWeatherMaterial& v = w->m_material;
-    bool heat = v.GlobalHeatwaveShimmerStrengthMultiplier * v.HeatwaveStrength > 0.0f || v.GlobalHallucinogenic > 0.0f;
-    bool snow = v.SnowstormBackgroundStrength > 0.0f || v.SnowstormMidgroundStrength > 0.0f || v.SnowstormForegroundStrength > 0.0f;
-    bool rain = v.RainStrength > 0.0f;
+    // each effect's pass only while it can show: on (and, but for the hallucinogen's, with its terrain in view)
+    float shimmerX = w->m_maskMax[0] / 255.0f * v.GlobalHeatwaveShimmerStrengthMultiplier;
+    bool heat = (v.GlobalHeatwaveShimmerStrengthMultiplier * v.HeatwaveStrength > 0.0f && shimmerX > 0.001f) || v.GlobalHallucinogenic > 0.001f;
+    bool snow = (v.SnowstormBackgroundStrength > 0.0f || v.SnowstormMidgroundStrength > 0.0f || v.SnowstormForegroundStrength > 0.0f) &&
+                w->m_maskMax[2] > 0;
+    bool rain = v.RainStrength > 0.0f && w->m_maskMax[1] > 0;
     if (!heat && !snow && !rain) return;
     BiomeWeatherUniforms u;
     memset(&u, 0, sizeof(u));
@@ -446,8 +454,16 @@ void WeatherController::DrawBiomePass(void* owner, Camera* cam, int screenW, int
     set4(u.rainForeA, m->getFloat("_RainForeStrength", 0), m->getFloat("_RainForeDensity", 0), m->getFloat("_RainForeSpeed", 0), m->getFloat("_RainForeScale", 1));
     set4(u.rainForeB, m->getFloat("_RainForeRow", 0), m->getFloat("_RainForeSpeedVariance", 0));
     set_colour(u.rainForeColor, m, "_RainForeColor");
-    TexHandle tex[3] = { w->_biomeMaskTex, w->m_snowTex ? w->m_snowTex->handle() : INVALID_TEX, w->m_rainTex ? w->m_rainTex->handle() : INVALID_TEX };
-    rhi()->drawPost(PS_BIOME_WEATHER, tex, 3, &u, sizeof(u));
+    // C#-ok: the material's one pass as three (heat, then the snow and the rain blended over it, the original's order)
+    if (heat) rhi()->drawPost(PS_BIOME_HEAT, &w->_biomeMaskTex, 1, &u, sizeof(u));
+    if (snow) {
+        TexHandle tex[2] = { w->_biomeMaskTex, w->m_snowTex ? w->m_snowTex->handle() : INVALID_TEX };
+        rhi()->drawPost(PS_BIOME_SNOW, tex, 2, &u, sizeof(u));
+    }
+    if (rain) {
+        TexHandle tex[2] = { w->_biomeMaskTex, w->m_rainTex ? w->m_rainTex->handle() : INVALID_TEX };
+        rhi()->drawPost(PS_BIOME_RAIN, tex, 2, &u, sizeof(u));
+    }
 }
 
 

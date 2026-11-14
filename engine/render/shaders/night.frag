@@ -48,7 +48,7 @@ void main() {
     col.r += texture(u_eyes, v_uv).r;
     vec2 d = uv - u.b.zw;
     d.x *= u.a.z;
-    float dist = length(d);
+    float dist = sqrt(dot(d, d));                   // (xost's optimiser gets length() wrong here: all dark)
     float outer = min(smooth01(dist / (u.b.x + u.b.y)) * step(u.a.w, dist), 1.0);
     float closing = smooth01((dist - (1.0 - u.c.y)) / u.b.x);
     o_col = vec4(col, outer * closing);

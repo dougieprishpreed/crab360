@@ -851,6 +851,9 @@ public:
     std::vector<ObjRef> PlayerPrefabs;
     CheckPoint* InitialSpawnPoint;
     float RespawnDelay, DelayBeforeDeathScreen;
+    float IntroFadeDuration;
+    int FaderID;
+    MMTweenType FadeCurve;
     Event1<Character*> OnPlayerSpawned;
 private:
     std::vector<Ref<Character> > m_players;

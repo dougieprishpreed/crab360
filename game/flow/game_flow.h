@@ -15,6 +15,7 @@ enum GameScene {
 class GameFlowController {
 public:
     static void Boot();                         // load Preload, then the startup flow
+    static bool PlayIntroVideos;          // the SplashScreen scene's logos at boot
     static void GotoStartupScreenScene();
     static void ProgressWithStartupFlow(bool allowSkippingLoginScreen = true);
     static void GotoMainMenuScene();

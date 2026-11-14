@@ -21,6 +21,8 @@
 //   nearenemy            debug: put the player 1.5 left of the nearest living enemy (remembered for "enemy")
 //   enemy                debug: print the remembered enemy's health, stun, charm, whether it is the courted ally, position
 //   audiodump            debug: log the playing audio instances and their voices
+//   reroll               debug: give mutagen points and reroll the evolution picker's choices
+//   renderersat X Y      debug: log the renderers whose bounds hold screen pixel X Y (top-left origin)
 //   sampleclear          debug (--sample): drop the stack samples taken so far
 //   quit                 end the run
 //   pointer X Y          debug: the virtual mouse at screen pixel X Y (bottom-left origin), driven as if by the stick
@@ -30,6 +32,7 @@
 #include "virtual_mouse.h"
 #include "../../engine/ui/ui_system.h"
 #include "genetics_ui.h"
+#include "evolution_picker.h"
 #include "../meta/tutorial.h"
 #include "../world/world_events.h"
 #include "world_gui.h"
@@ -59,10 +62,13 @@
 #include "../world/mapgen/map_generator.h"
 #include "../world/time/time_manager.h"
 #include "../world/stats/stats.h"
+#include "../world/stats/world_stats.h"
 #include "../world/characters/player_charm.h"
 #include "../feedbacks/mmf.h"
 #include "../../engine/core/file.h"
 #include "../../engine/audio/audio.h"
+#include "../../engine/render/renderer2d.h"
+#include "../../engine/render/rhi.h"
 #include "../../engine/platform/platform.h"
 #include "../../engine/scene/world.h"
 #include "../meta/runtime_data.h"
@@ -502,6 +508,35 @@ bool ui_script_pre_frame(int frame) {
             log_state(frame);
         } else if (c.cmd == "audiodump") {
             audio::debugDump();
+        } else if (c.cmd == "reroll") {
+            // debug: the evolution picker's reroll, with the mutagen points it costs given first
+            EvolutionPickerUI* picker = world().findObjectOfType<EvolutionPickerUI>();
+            WorldStats* ws = WorldStats::Instance();
+            if (picker && ws) {
+                ws->SetCurrentNumMutagenPoints(ws->CurrentNumMutagenPoints + 50);
+                picker->BTN_RerollEvolutions();
+            }
+        } else if (c.cmd == "renderersat" && c.args.size() >= 2) {
+            // the renderers whose bounds hold screen pixel X Y (top-left origin): path, type, sprite, material, colour
+            Camera* cam = Camera::main();
+            if (cam && rhi()) {
+                Vec2 wp = cam->screenToWorld(Vec2((float)atof(c.args[0].c_str()), (float)atof(c.args[1].c_str())), rhi()->width(), rhi()->height());
+                CRAB_LOG("script[%d]: renderers at world (%.2f, %.2f)\n", frame, wp.x, wp.y);
+                const std::vector<Renderer*>& rs = RenderSystem::get().renderers();
+                for (u32 i = 0; i < rs.size(); ++i) {
+                    Renderer* r = rs[i];
+                    Vec2 mn, mx;
+                    if (!r->isActiveAndEnabled() || !r->getBounds(mn, mx)) continue;
+                    if (wp.x < mn.x || wp.x > mx.x || wp.y < mn.y || wp.y > mx.y) continue;
+                    std::string path;
+                    for (Transform* t = r->transform(); t; t = t->parent()) path = "/" + t->gameObject()->name() + path;
+                    SpriteRenderer* sr = r->typeInfo()->isA(&SpriteRenderer::s_type) ? static_cast<SpriteRenderer*>(r) : 0;
+                    Color col = sr ? sr->color() : Color(1, 1, 1, 1);
+                    CRAB_LOG("   %s %s sprite %s material %s colour %.2f %.2f %.2f %.2f layer %d order %d mask %d\n", path.c_str(), r->typeInfo()->name,
+                             sr && sr->sprite() ? sr->sprite()->name() : "-", r->material() ? r->material()->name() : "-", col.r, col.g, col.b, col.a,
+                             r->sortingLayer(), r->sortingOrder(), sr ? sr->maskInteraction() : -1);
+                }
+            }
 #if defined(_WIN32) && !defined(CRAB_XSDK)
         } else if (c.cmd == "sampleclear") {
             sampler_clear();

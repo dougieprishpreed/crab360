@@ -177,6 +177,8 @@ public:
     // every region unloaded without keeping its elements (they go back to their pools)
     void NukeMapElements();
     bool IsMapInitialized() const { return m_isMapInitialized; }
+    // the map's first build around the spawned player is done, a few frames ago (MMFader waits for it)
+    bool IsReadyAroundPlayer() const { return m_isMapInitialized && m_builtFrames >= 3; }
     // The map follows this target (normally the player).  If unset the generator looks for
     // a WorldMapGridCellTrackable registered as the player.
     void SetTrackedTarget(Transform* t) { m_target = t; }
@@ -365,6 +367,7 @@ private:
     int m_buildFrames;
     double m_buildMs;
     bool m_buildLogged;
+    int m_builtFrames;      // frames since the first build finished (-1 before)
     int m_requestGeneticsFrames;          // Start: a frame (the GC), then RequestGenetics
     bool m_geneticsBound;
     void RequestGenetics();

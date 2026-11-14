@@ -1,4 +1,5 @@
 #include "tde.h"
+#include "../ui/mm_fader.h"
 #include "../ui/health_bars.h"
 #include "temporary_damage_resistance.h"
 #include "../world/world_events.h"
@@ -1837,10 +1838,16 @@ void CheckPoint::load(LoadContext& ctx, const Node& d) {
     CheckPointOrder = d[kO].asInt();
 }
 
-LevelManager::LevelManager() : InitialSpawnPoint(0), RespawnDelay(2), DelayBeforeDeathScreen(1), m_allowSpawningCharacter(false), m_spawned(false) {}
+LevelManager::LevelManager()
+    : InitialSpawnPoint(0), RespawnDelay(2), DelayBeforeDeathScreen(1), IntroFadeDuration(1), FaderID(0), m_allowSpawningCharacter(false),
+      m_spawned(false) {}
 
 void LevelManager::load(LoadContext& ctx, const Node& d) {
-    static const Key kPP("PlayerPrefabs"), kISP("InitialSpawnPoint"), kRD("RespawnDelay"), kDBDS("DelayBeforeDeathScreen");
+    static const Key kPP("PlayerPrefabs"), kISP("InitialSpawnPoint"), kRD("RespawnDelay"), kDBDS("DelayBeforeDeathScreen"),
+        kIntro("IntroFadeDuration"), kFader("FaderID"), kCurve("FadeCurve");
+    IntroFadeDuration = d[kIntro].asFloat(1);
+    FaderID = d[kFader].asInt();
+    FadeCurve.load(d[kCurve]);
     PlayerPrefabs.clear();
     for (Node::Iter it = d[kPP].iter(); it.valid(); it.next()) PlayerPrefabs.push_back(it.value().asRef());
     InitialSpawnPoint = ctx.get<CheckPoint>(d[kISP]);
@@ -1855,6 +1862,8 @@ void LevelManager::update() {
     if (m_spawned || !m_allowSpawningCharacter) return;
     m_spawned = true;
     SpawnPlayers();
+    // C#: InitializationCoroutine's MMFadeOutEvent after the spawn
+    MMFader::TriggerFadeOut(IntroFadeDuration, FadeCurve, FaderID, true);
 }
 
 void LevelManager::SpawnPlayers() {

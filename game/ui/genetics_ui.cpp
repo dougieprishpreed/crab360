@@ -1,4 +1,5 @@
 #include "genetics_ui.h"
+#include "mm_fader.h"
 #include "tooltips.h"
 #include "../meta/genetics.h"
 #include "../meta/challenges.h"
@@ -855,9 +856,9 @@ void GeneticsManagerUI::StartGame(int initialGenetic, const NullableInt& secondG
     StartGame();
 }
 
-// C#-ok: MMFadeOutEvent.Trigger (the gameplay scene's MMFader starts inactive: nothing to fade)
 void GeneticsManagerUI::StartGame() {
     _stopGeneticsAmbienceSfx.post(gameObject());
+    MMFader::TriggerFadeOut(0.5f, _fadeCurve, 0, true);
     WorldEvents::GeneticsConfirmed.invoke();
     world().destroy(gameObject());
 }

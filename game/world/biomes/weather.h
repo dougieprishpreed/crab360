@@ -232,6 +232,7 @@ private:
     std::vector<u32> _pixels;
     GridCellId _maskOriginTile;
     Vec2 m_maskCameraPos;
+    u32 m_maskMax[3];             // the biome mask's highest r, g, b (a pass whose channel is all 0 is skipped)
     float m_maskOrthoSize, m_maskAspect;
     std::vector<GridCellId> _cellsWithGrassInLastCheck, _cellsWithSandInLastCheck, _cellsWithSnowInLastCheck, _cellsWithWaterInLastCheck;
     ObjRef _raindropVfxPrefab, _sizzlingVfxPrefab;

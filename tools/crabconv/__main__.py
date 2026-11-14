@@ -14,7 +14,7 @@ def main():
     ap.add_argument('--dummy-dll', help='optional Il2CppDumper DummyDll folder (for other game versions)')
     ap.add_argument('--no-compress', action='store_true', help='keep textures uncompressed (uses ~4x the memory)')
     ap.add_argument('--no-mips', action='store_true', help='do not generate texture mipmaps')
-    ap.add_argument('--only', choices=['objects', 'audio', 'loc'], help='run one step only')
+    ap.add_argument('--only', choices=['objects', 'audio', 'loc', 'video'], help='run one step only')
     a = ap.parse_args()
     from . import unity, export
     from . import plugins  # noqa: F401  (registers specialised converters)
@@ -25,6 +25,9 @@ def main():
     if a.only in (None, 'audio'):
         from . import audio
         audio.convert(a.game, a.out)
+    if a.only in (None, 'video'):
+        from . import video
+        video.convert(a.game, a.out)
     if a.only == 'loc':
         from . import loc
         loc.run_only(unity.load(a.game, dummy_dll=a.dummy_dll), a.out)

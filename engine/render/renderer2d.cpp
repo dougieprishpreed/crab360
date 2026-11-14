@@ -475,9 +475,17 @@ void RenderSystem::removeCameraPost(CameraPostFn f, void* owner) {
         }
 }
 
+void RenderSystem::setTargetOverride(const ObjRef& renderTexture, TexHandle t) {
+    s64 key = renderTexture.pathId * 64 + renderTexture.file;
+    if (t == INVALID_TEX) m_targetOverrides.erase(key);
+    else m_targetOverrides[key] = t;
+}
+
 TexHandle RenderSystem::renderTarget(const ObjRef& renderTexture) {
     if (renderTexture.isNull()) return INVALID_TEX;
     s64 key = renderTexture.pathId * 64 + renderTexture.file;
+    std::map<s64, TexHandle>::iterator ov = m_targetOverrides.find(key);
+    if (ov != m_targetOverrides.end()) return ov->second;
     std::map<s64, TexHandle>::iterator it = m_targets.find(key);
     if (it != m_targets.end()) return it->second;
     Node rt = assets().node(renderTexture);

@@ -936,9 +936,11 @@ bool RHI_Vk::makePostPipelines() {
     pli.pSetLayouts = &m_postSetLayout;
     if (vkCreatePipelineLayout(m_device, &pli, 0, &m_postLayout) != VK_SUCCESS) return false;
     // indexed by PostShaderId, with the blending each material's pass uses
-    static const u32* const FS[PS_COUNT] = { SPV_biome_weather_frag, SPV_night_tint_frag, SPV_night_frag };
-    static const size_t FS_BYTES[PS_COUNT] = { sizeof(SPV_biome_weather_frag), sizeof(SPV_night_tint_frag), sizeof(SPV_night_frag) };
-    static const BlendMode BLEND[PS_COUNT] = { BM_OPAQUE, BM_MULTIPLY, BM_ALPHA };
+    static const u32* const FS[PS_COUNT] = { SPV_biome_heat_frag, SPV_biome_snow_frag, SPV_biome_rain_frag, SPV_night_tint_frag,
+                                             SPV_night_frag };
+    static const size_t FS_BYTES[PS_COUNT] = { sizeof(SPV_biome_heat_frag), sizeof(SPV_biome_snow_frag), sizeof(SPV_biome_rain_frag),
+                                               sizeof(SPV_night_tint_frag), sizeof(SPV_night_frag) };
+    static const BlendMode BLEND[PS_COUNT] = { BM_OPAQUE, BM_ALPHA, BM_ALPHA, BM_MULTIPLY, BM_ALPHA };
     for (int s = 0; s < PS_COUNT; ++s) {
         m_postPipelines[s] = makePipeline(SPV_encode_vert, sizeof(SPV_encode_vert), FS[s], FS_BYTES[s], PK_POST, BLEND[s]);
         if (!m_postPipelines[s]) return false;
@@ -1614,7 +1616,7 @@ void RHI_Vk::drawPost(PostShaderId sh, const TexHandle* textures, int ntex, cons
     openScene();
     VkDescriptorImageInfo imgs[POST_TEXTURES];
     int k = 0;
-    if (sh == PS_BIOME_WEATHER) {
+    if (sh == PS_BIOME_HEAT) {
         vkCmdEndRenderPass(f.cmd);
         imgs[k].sampler = m_samplers[0];
         imgs[k].imageView = m_sceneView[m_scene];
@@ -1713,7 +1715,7 @@ VkDescriptorSet RHI_Vk::maskedSet(TexHandle h, VkTex& t) {
 
 void RHI_Vk::updateTexture(TexHandle h, const void* rgba) {
     VkTex* t = m_tex.find(h);
-    if (!t || (t->fmt != TF_RGBA8 && t->fmt != TF_RGBA8_DATA) || t->fb) return;
+    if (!t || (t->fmt != TF_RGBA8 && t->fmt != TF_RGBA8_DATA && t->fmt != TF_DXT1) || t->fb) return;
     VkDeviceSize n = level_size(t->fmt, t->w, t->h);
     if (!m_inFrame) {
         // the latest contents wait for the next frame

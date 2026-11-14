@@ -1,4 +1,6 @@
 #include "mmf.h"
+#include "../tde/tde.h"
+#include "../world/world_helpers.h"
 #include <set>
 #include <string.h>
 #include "../../engine/render/renderer2d.h"
@@ -548,28 +550,45 @@ CRAB_REGISTER_MMF(MMF_ImageAlpha, "MMF_ImageAlpha")
 CRAB_REGISTER_MMF(MMF_TMPAlpha, "MMF_TMPAlpha")
 CRAB_REGISTER_MMF(MMF_TMPColor, "MMF_TMPColor")
 
+// MMF_TopDownEngineFloatingText: the text is the feedback's own Value, or by ValueToShowType the target Health's last
+// damage (0) or heal (1), or the GenericFloatingTextInfo's current text (2: stat popups, mushroom identifications)
 class MMF_TopDownEngineFloatingText : public MMF_Feedback {
 public:
+    enum { Value_LastDamage = 0, Value_LastHealed = 1, Value_FloatingTextInfo = 2 };
     std::string Value;
     bool UseIntensityAsValue;
     int Channel;
     Gradient color;
     Node data;
-    MMF_TopDownEngineFloatingText() : UseIntensityAsValue(false), Channel(0) {}
+    Health* TargetHealth;
+    GenericFloatingTextInfo* FloatingTextInfo;
+    int ValueToShowType;
+    MMF_TopDownEngineFloatingText() : UseIntensityAsValue(false), Channel(0), TargetHealth(0), FloatingTextInfo(0), ValueToShowType(-1) {}
     void load(LoadContext& ctx, const Node& d) {
         MMF_Feedback::load(ctx, d);
-        static const Key kV("Value"), kU("UseIntensityAsValue"), kC("Channel"), kG("AnimateColorGradient");
+        static const Key kV("Value"), kU("UseIntensityAsValue"), kC("Channel"), kG("AnimateColorGradient"), kH("TargetHealth"),
+            kInfo("FloatingTextInfo"), kType("ValueToShowType");
         Value = d[kV].asString();
         UseIntensityAsValue = d[kU].asBool();
         Channel = d[kC].asInt();
         color.load(d[kG]);
+        TargetHealth = ctx.get<Health>(d[kH]);
+        FloatingTextInfo = ctx.get<GenericFloatingTextInfo>(d[kInfo]);
+        ValueToShowType = d[kType].valid() ? d[kType].asInt() : -1;
         data = d;
     }
     void customPlay(const Vec3& p, float i) {
         if (!feedback_hooks().floatingText) return;
         char buf[32];
         const char* v = Value.c_str();
-        if (UseIntensityAsValue) {
+        if (ValueToShowType == Value_FloatingTextInfo) {
+            if (!FloatingTextInfo) return;
+            v = FloatingTextInfo->Text().c_str();
+        } else if (TargetHealth && (ValueToShowType == Value_LastDamage || ValueToShowType == Value_LastHealed)) {
+            float n = ValueToShowType == Value_LastDamage ? TargetHealth->LastDamage : TargetHealth->LastHealed;
+            crab_snprintf(buf, sizeof(buf), "%d", (int)floorf(n + 0.5f));
+            v = buf;
+        } else if (UseIntensityAsValue) {
             crab_snprintf(buf, sizeof(buf), "%d", (int)floorf(i + 0.5f));
             v = buf;
         }

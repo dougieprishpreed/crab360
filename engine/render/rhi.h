@@ -30,7 +30,9 @@ enum BlendMode { BM_ALPHA = 0, BM_ADDITIVE, BM_PREMULTIPLIED, BM_MULTIPLY, BM_OP
 // own uniform block (std140, binding 0) and up to POST_TEXTURES textures (bindings 1..). A pass that samples the
 // scene gets it as its first texture and replaces it (drawing goes on over the result); the others blend over it.
 enum PostShaderId {
-    PS_BIOME_WEATHER = 0,   // samples the scene; textures: biome mask, snow atlas, rain atlas
+    PS_BIOME_HEAT = 0,      // samples the scene; texture: biome mask
+    PS_BIOME_SNOW,          // alpha over the scene; textures: biome mask, snow atlas
+    PS_BIOME_RAIN,          // alpha over the scene; textures: biome mask, rain atlas
     PS_NIGHT_TINT,          // multiplies the scene
     PS_NIGHT,               // alpha over the scene; texture: the night eyes camera's target
     PS_COUNT
@@ -65,7 +67,8 @@ public:
     virtual void draw(const Vertex* v, int nv, const u16* idx, int ni, TexHandle tex, ShaderId sh, BlendMode bm) = 0;
     // the second texture of the SH_MIRAGE_FADE sprite shader (the MirageFade material's _NoiseTex)
     virtual void setSpriteMask(TexHandle t) { (void)t; }
-    // Replaces level 0 of a TF_RGBA8 / TF_RGBA8_DATA texture (w * h * 4 bytes, rows as createTexture takes them).
+    // Replaces level 0 of a TF_RGBA8 / TF_RGBA8_DATA texture (w * h * 4 bytes, rows as createTexture takes them), or of a
+    // TF_DXT1 one (its blocks).
     virtual void updateTexture(TexHandle t, const void* rgba) { (void)t; (void)rgba; }
     // A texture cameras render into (Camera.targetTexture), sampled like any other once drawn.
     virtual TexHandle createRenderTarget(int w, int h) { (void)w; (void)h; return INVALID_TEX; }

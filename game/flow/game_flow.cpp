@@ -42,10 +42,13 @@ void GameFlowController::Boot() {
     GotoStartupScreenScene();
 }
 
+// the SplashScreen scene's two logos (PlayIntroSplashScreen), which go on with ProgressWithStartupFlow; script runs
+// (tests) skip them unless asked (--intro)
+bool GameFlowController::PlayIntroVideos = true;
+
 void GameFlowController::GotoStartupScreenScene() {
-    // The PC version plays two intro videos in the SplashScreen scene and then
-    // shows the Steam/Stove login.  Neither applies to the console port.
-    ProgressWithStartupFlow(true);
+    if (PlayIntroVideos) GotoScene(SCENE_SPLASH);
+    else ProgressWithStartupFlow(true);
 }
 
 // the first launch's language screen, then the main menu (C#-ok: the PC's login screen, DRM and cheating checks)

@@ -960,6 +960,16 @@ static void music_begin_node(MusicPlayer& mp, Instance& inst, u32 nodeId, u64 at
         mp.cursor = mp.saved[nodeId];
         u32 seg = mp.savedSeg[nodeId];
         offset = mp.savedOffset[nodeId];
+        // a segment left at (or past) its exit cue had finished: the playlist goes on with its next segment, from the
+        // entry cue (the evolution picker's reveal music after a reroll, its rarity cues again)
+        if (NodeData* sd = seg ? node(seg) : 0) {
+            double entryMs, exitMs;
+            seg_cues(sd, entryMs, exitMs);
+            if (offset >= exitMs - entryMs - 1.0) {
+                seg = cursor_next(mp.cursor);
+                offset = 0;
+            }
+        }
         if (seg) {
             schedule_segment(mp, inst, seg, nodeId, at, offset, fadeInMs);
             return;
@@ -1601,11 +1611,14 @@ DebugProbe debugProbe() {
 }
 
 void debugDump() {
-    CRAB_LOG("audio: %u instances, %u music players\n", (u32)g_instances.size(), (u32)g_music.size());
+    CRAB_LOG("audio: %u instances, %u music players, listener at (%.1f, %.1f)\n", (u32)g_instances.size(), (u32)g_music.size(),
+             g_listenerPos.x, g_listenerPos.y);
     for (u32 i = 0; i < g_instances.size(); ++i) {
         Instance& in = *g_instances[i];
-        CRAB_LOG("  #%u %s: %u voices, %u containers, %d pending\n", in.playingId, name_of(in.eventId), (u32)in.voices.size(),
-                 (u32)in.conts.size(), in.pendingActions);
+        Emitter* em = emitter((GameObject*)in.key, false);
+        float dist = em ? (em->pos - g_listenerPos).length() : -1.0f;
+        CRAB_LOG("  #%u %s: %u voices, %u containers, %d pending, %.1f from the listener\n", in.playingId, name_of(in.eventId),
+                 (u32)in.voices.size(), (u32)in.conts.size(), in.pendingActions, dist);
         ScopedLock lock(audio_mutex());
         for (u32 v = 0; v < in.voices.size(); ++v) {
             u32 media = 0;
@@ -1613,8 +1626,8 @@ void debugDump() {
             bool pcm = false;
             int loops = 0;
             bool alive = mixer_debug(in.voices[v].handle, media, gain, pcm, loops);
-            CRAB_LOG("     sound %u alive %d media %u gain %.4f pcm %d loops %d remaining %u\n", in.voices[v].sound, (int)alive, media,
-                     gain, (int)pcm, loops, mixer_remaining(in.voices[v].handle));
+            CRAB_LOG("     sound %u alive %d media %u gain %.4f pcm %d loops %d remaining %u 3d %d atten %u\n", in.voices[v].sound, (int)alive,
+                     media, gain, (int)pcm, loops, mixer_remaining(in.voices[v].handle), (int)in.voices[v].pos3d, in.voices[v].atten);
         }
     }
 }

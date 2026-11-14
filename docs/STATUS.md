@@ -20,9 +20,9 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 ## What works (Windows binary)
 | Area | State |
 |---|---|
-| Converter (`tools/crabconv`) | objects (COB), textures, sprites, animation clips/controllers, localization (14 locales), Wwise audio → Ogg + event table, BehaviorDesigner trees |
+| Converter (`tools/crabconv`) | objects (COB), textures, sprites, animation clips/controllers, localization (14 locales), Wwise audio → Ogg + event table and attenuations, BehaviorDesigner trees, the logo videos → DXT1 block-patch clips (`video/*.cvd`, ffmpeg) |
 | Engine | COB data, asset DB, scene graph/prefabs/lifecycle, Ref<T>, 2D renderer + Unity sort order on one Vulkan renderer (Windows and console), URP-style full-screen passes and camera render targets, physics2d, particles, Animator, tilemaps + RuleTiles, uGUI (raycasts, Unity's pointer events per handler interface: hover, press, click, drag and drop, EventTrigger) + TextMeshPro + localization, audio mixer + interactive music, nav grid + NavMeshAgent |
-| Game flow | boot → (first launch: language choice) → title → main menu → pressure / genetics / challenge selection → run (tutorial run too) → evolution picker → pause → death/results → progress screen → main menu / retry / endless |
+| Game flow | boot → the two studio logos (a button skips each) → (first launch: language choice) → title → main menu → pressure / genetics / challenge selection → run (tutorial run too) → evolution picker → pause → death/results → progress screen → main menu / retry / endless |
 | Meta | the game's save data (core, codex, settings, rebinding), run IDs and save scumming, genetics, challenges, pressures, achievements and their unlocks, cosmetics, the codex (bestiary, evolutions, creations, my stats), settings panel, gamepad rebinding, credits, endless mode with its extinction levels; the main menu's Roadmap and Discord (QQ) buttons unlock the Thank You achievement and its Pacifist genetic (the console opens no pages) |
 | Music | gameplay intensity per boss fight, the countdown-to-boss music whose user cues start the countdown and the boss, boss fight music by boss group, picker music and its reveal cues, endless music |
 | Sound | the listener follows the player; distance attenuation (the banks' attenuation curves: volume and filters by the emitter's distance), voices under -80 dB virtual as in Wwise; terrain ambience mixed by the terrain around the player; the player's terrain switch and audio states, movement loop, speed RTPC; evolution level RTPCs; the day/night RTPC; the Deafening mushroom's muffled mix |
@@ -37,8 +37,7 @@ code (decompiled lines, waivers excluded) that has a ported counterpart.
 | Saves | `crab360.sav`: the game's SaveManager data (little-endian + CRC-32), see `game/save/save_manager.h`; written through a temporary file, which loading falls back to if a write was cut off |
 
 ## Left out on purpose
-PC-only screens (login, Steam GIF capture), the two studio logo videos before the title (Odd Dreams Digital, Secret
-Mode: no video decoding on the console for now), the menu's keyboard-only barrel roll code (R O L L Enter; the Konami
+PC-only screens (login, Steam GIF capture), the menu's keyboard-only barrel roll code (R O L L Enter; the Konami
 code works on the pad), the mouse's wheel and right button, Steam and Twitch, the teaser trailer, and code nothing in
 the game calls (the enemy priority mix, the ambience samplers).
 

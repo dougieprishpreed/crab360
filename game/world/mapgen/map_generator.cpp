@@ -44,7 +44,7 @@ MapGenerator::MapGenerator()
     : ForceStartingSafeAreaToBeGrass(true), m_brambleMap(0), m_patchesDensity(0.6f), m_numCellsAboveBelow(10), m_numCellsToSides(16), m_regionWidth(15), m_regionHeight(10),
       m_halfRegionWidth(7), m_halfRegionHeight(5), m_foodSpawnerParent(0), m_poiParent(0), m_decorationsDensity(0.075f),
       m_heatScale(73), m_humidityScale(43), m_heatPower(1), m_humidityPower(1), m_safetyMin(11), m_safetyMax(20),
-      m_numSquaresOfSafety(0), m_forcedStartingArea(0), m_forcedTerrainType(0), m_isMapInitialized(false), m_buildFrames(0), m_buildMs(0), m_buildLogged(true), m_requestGeneticsFrames(-1), m_geneticsBound(false), m_haveLastRegion(false), m_numBlockingBrambles(0), m_numTerraformsRunning(0),
+      m_numSquaresOfSafety(0), m_forcedStartingArea(0), m_forcedTerrainType(0), m_isMapInitialized(false), m_buildFrames(0), m_buildMs(0), m_buildLogged(true), m_builtFrames(-1), m_requestGeneticsFrames(-1), m_geneticsBound(false), m_haveLastRegion(false), m_numBlockingBrambles(0), m_numTerraformsRunning(0),
       m_lastUsedBlockingBrambleId(0), m_blockingBrambleBossVariants(0), m_needsRebuildingNavMeshAfterCreatingRegions(false),
       m_poiPityTimerSpawnChanceBuff(0) {
     memset(m_groundMaps, 0, sizeof(m_groundMaps));
@@ -1848,6 +1848,7 @@ void MapGenerator::RecreateMap(bool newSeed) {
     m_buildFrames = 0;
     m_buildMs = 0;
     m_buildLogged = false;
+    m_builtFrames = -1;
     CRAB_LOG("mapgen: map created (seed %s, %u cells, %u regions)\n", m_seed.toString().c_str(), m_cells.size(),
              (u32)m_regions.size());
     OnMapRecreated.invoke();
@@ -1875,12 +1876,13 @@ void MapGenerator::update() {
         r = RunPriorityBasedUpdate(n);
         if (r != 1 || (platform_time() - start) * 1000.0 >= msAllowed) break;
     }
+    if (m_builtFrames >= 0 && m_builtFrames < 1000) ++m_builtFrames;
     if (!m_buildLogged && PlayerCharacter::IsSpawned()) {
         ++m_buildFrames;
         m_buildMs += (platform_time() - start) * 1000.0;
-        if (r == 0 && m_pendingStates.empty() && m_visualCellsToCreate.empty() && !m_needsRebuildingNavMeshAfterCreatingRegions &&
-            m_buildMs > 0.5) {
+        if (r == 0 && m_pendingStates.empty() && m_visualCellsToCreate.empty() && !m_needsRebuildingNavMeshAfterCreatingRegions) {
             m_buildLogged = true;
+            m_builtFrames = 0;
             CRAB_LOG("mapgen: the map around the player built in %d frames, %.0f ms of work\n", m_buildFrames, m_buildMs);
         }
     }

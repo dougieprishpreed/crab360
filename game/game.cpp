@@ -2,6 +2,7 @@
 #include "game.h"
 #include "../engine/scene/world.h"
 #include "../engine/render/renderer2d.h"
+#include "../engine/render/video_player.h"
 #include "../engine/physics2d/physics2d.h"
 #include "../engine/core/perf.h"
 #include "../engine/platform/platform.h"
@@ -42,6 +43,7 @@ static void save_shot(const char* path) {
 // Registration of engine builtin components (script components self-register).
 static void register_all() {
     register_render_components();
+    register_video_components();
     register_physics_components();
     register_particle_components();
     register_anim_components();
@@ -58,6 +60,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
     const char* script = 0;
     const char* saveDir = 0;
     int frames = -1;
+    bool playIntro = false;    // --intro: a script run plays the logo videos too
     bool realtime = false;     // test: fixed steps paced at 60 a second (music cues keep up with the game)
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--scene") == 0 && i + 1 < argc) startScene = argv[++i];
@@ -69,6 +72,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         else if (strcmp(argv[i], "--audio-debug") == 0) audio::setDebug(true);
         else if (strcmp(argv[i], "--audio-null") == 0) g_audioNullOutput = true;          // test: mix but don't output
         else if (strcmp(argv[i], "--realtime") == 0) realtime = true;
+        else if (strcmp(argv[i], "--intro") == 0) playIntro = true;         // the logo videos in a script run too
         else if (strcmp(argv[i], "--profile") == 0) world().profile.enabled = g_perfZones = true;
 #if defined(_WIN32) && !defined(CRAB_XSDK)
         else if (strcmp(argv[i], "--sample") == 0) sampler_start();   // stack samples, reported at exit
@@ -85,6 +89,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
     EventSystem::get().padOverride = &input().pad();     // UI follows the active (or scripted) pad
     if (script && !ui_script_load(script)) return 1;
     if (script && frames < 0) frames = 1 << 30;            // fixed steps; the script ends the run
+    GameFlowController::PlayIntroVideos = !script || playIntro;
     if (startScene) world().loadScene(startScene);
     else GameFlowController::Boot();
 
