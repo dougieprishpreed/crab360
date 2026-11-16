@@ -779,7 +779,10 @@ void AIDetectionController::SetAttackTarget(IAttackableEntity* entity) {
     sv_set_go(_currentAttackTarget, entity->EntityGameObject());
     RecalculateDynamicPostAttackBehaviours();
     OnAttackTargetChanged.invoke(this, CurrentAttackTarget());
-    if (entity->IsPlayer()) WorldEvents::EnemyStartedTargettingPlayer.invoke(this);
+    if (entity->IsPlayer()) {
+        if (s_log) CRAB_LOG("[ai] %s#%u targets the player\n", gameObject()->name().c_str(), gameObject()->instanceId());
+        WorldEvents::EnemyStartedTargettingPlayer.invoke(this);
+    }
 }
 
 void AIDetectionController::ReleaseAttackTarget() {

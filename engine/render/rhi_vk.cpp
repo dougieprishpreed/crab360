@@ -828,6 +828,16 @@ bool RHI_Vk::makePipelines() {
     if (vkCreatePipelineLayout(m_device, &pli, 0, &m_maskedLayout) != VK_SUCCESS) return false;
 
     // indexed by ShaderId
+    // the console's sprites dither soft alpha into the thirds its 2_10_10_10 target blends with (sprite_dither.frag)
+#ifdef CRAB_XSDK
+    static const u32* const FS[SH_COUNT] = { SPV_sprite_dither_frag, SPV_sprite_fill_frag, SPV_water_level_frag,
+                                             SPV_greyscale_frag, SPV_sdf_text_frag, SPV_alpha_texture_frag,
+                                             SPV_color_frag, SPV_mirage_fade_frag, SPV_hologram_frag };
+    static const size_t FS_BYTES[SH_COUNT] = { sizeof(SPV_sprite_dither_frag), sizeof(SPV_sprite_fill_frag),
+                                               sizeof(SPV_water_level_frag), sizeof(SPV_greyscale_frag),
+                                               sizeof(SPV_sdf_text_frag), sizeof(SPV_alpha_texture_frag),
+                                               sizeof(SPV_color_frag), sizeof(SPV_mirage_fade_frag), sizeof(SPV_hologram_frag) };
+#else
     static const u32* const FS[SH_COUNT] = { SPV_sprite_frag, SPV_sprite_fill_frag, SPV_water_level_frag,
                                              SPV_greyscale_frag, SPV_sdf_text_frag, SPV_alpha_texture_frag,
                                              SPV_color_frag, SPV_mirage_fade_frag, SPV_hologram_frag };
@@ -835,6 +845,7 @@ bool RHI_Vk::makePipelines() {
                                                sizeof(SPV_water_level_frag), sizeof(SPV_greyscale_frag),
                                                sizeof(SPV_sdf_text_frag), sizeof(SPV_alpha_texture_frag),
                                                sizeof(SPV_color_frag), sizeof(SPV_mirage_fade_frag), sizeof(SPV_hologram_frag) };
+#endif
     for (int s = 0; s < SH_COUNT; ++s)
         for (int bm = 0; bm < BM_COUNT; ++bm) {
             m_pipelines[s][bm] = makePipeline(SPV_sprite_vert, sizeof(SPV_sprite_vert), FS[s], FS_BYTES[s],
@@ -940,7 +951,8 @@ bool RHI_Vk::makePostPipelines() {
                                              SPV_night_frag };
     static const size_t FS_BYTES[PS_COUNT] = { sizeof(SPV_biome_heat_frag), sizeof(SPV_biome_snow_frag), sizeof(SPV_biome_rain_frag),
                                                sizeof(SPV_night_tint_frag), sizeof(SPV_night_frag) };
-    static const BlendMode BLEND[PS_COUNT] = { BM_OPAQUE, BM_ALPHA, BM_ALPHA, BM_MULTIPLY, BM_ALPHA };
+    // PS_NIGHT blends in its shader, from a copy of the scene (the console's target rounds blended alpha to 2 bits)
+    static const BlendMode BLEND[PS_COUNT] = { BM_OPAQUE, BM_ALPHA, BM_ALPHA, BM_MULTIPLY, BM_OPAQUE };
     for (int s = 0; s < PS_COUNT; ++s) {
         m_postPipelines[s] = makePipeline(SPV_encode_vert, sizeof(SPV_encode_vert), FS[s], FS_BYTES[s], PK_POST, BLEND[s]);
         if (!m_postPipelines[s]) return false;
@@ -1616,7 +1628,7 @@ void RHI_Vk::drawPost(PostShaderId sh, const TexHandle* textures, int ntex, cons
     openScene();
     VkDescriptorImageInfo imgs[POST_TEXTURES];
     int k = 0;
-    if (sh == PS_BIOME_HEAT) {
+    if (sh == PS_BIOME_HEAT || sh == PS_NIGHT) {
         vkCmdEndRenderPass(f.cmd);
         imgs[k].sampler = m_samplers[0];
         imgs[k].imageView = m_sceneView[m_scene];

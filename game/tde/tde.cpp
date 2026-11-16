@@ -590,8 +590,9 @@ void CharacterOrientation2D::Initialization() {
     case Character::North: _lastDirectionX = 0; _lastDirectionY = 1; break;
     case Character::South: _lastDirectionX = 0; _lastDirectionY = -1; break;
     }
-    // C#: _characterHandleWeapon comes from the base PreInitialization (FindAbility)
-    _characterHandleWeapon = _character ? _character->FindAbility<CharacterHandleWeapon>() : 0;
+    // C#: Awake's gameObject.GetComponentInParent<CharacterHandleWeapon>() (the object and its parents only; the
+    // player's attack handlers sit on child objects, so the player faces the way it moves, never its aim)
+    _characterHandleWeapon = gameObject()->getComponentInParent<CharacterHandleWeapon>();
     InitializeAnimatorParameters();
 }
 

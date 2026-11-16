@@ -1,7 +1,9 @@
 #version 450
 // PS_NIGHT: the game's Night Shader (a Shader Graph, alpha-blended over the scene): darkness closing in on the player
-// as night falls, a pixelated noise overlaid on the tint, with the night eyes camera's picture (texture 1) showing red
-// through it. The noise is Shader Graph's Simple Noise with a float hash in place of its integer one (out of reach
+// as night falls, a pixelated noise overlaid on the tint, with the night eyes camera's picture (texture 2) showing red
+// through it. The blend over the scene is done here, from a copy of the scene (texture 1), and written opaque: the
+// console's 2_10_10_10 target rounds a blended fragment's alpha to 2 bits, which drew the darkness's edge as three
+// hard rings. The noise is Shader Graph's Simple Noise with a float hash in place of its integer one (out of reach
 // of Xenos pixel shaders): the same kind of noise, a different pattern.
 layout(set = 0, binding = 0, std140) uniform Night {
     vec4 a;             // x = _Noise_Pixelate_Factor, y = _Screen_Ratio, z = _Visible_Viewport_Ratio, w = _Visibe_Viewport_Radius
@@ -9,7 +11,8 @@ layout(set = 0, binding = 0, std140) uniform Night {
     vec4 tint;          // rgb = _Tint (linear)
     vec4 c;             // x = _Noise_speed, y = _Night_Progress, z = time
 } u;
-layout(set = 0, binding = 1) uniform sampler2D u_eyes;
+layout(set = 0, binding = 1) uniform sampler2D u_scene;
+layout(set = 0, binding = 2) uniform sampler2D u_eyes;
 layout(location = 0) in vec2 v_uv;
 layout(location = 0) out vec4 o_col;
 
@@ -51,5 +54,7 @@ void main() {
     float dist = sqrt(dot(d, d));                   // (xost's optimiser gets length() wrong here: all dark)
     float outer = min(smooth01(dist / (u.b.x + u.b.y)) * step(u.a.w, dist), 1.0);
     float closing = smooth01((dist - (1.0 - u.c.y)) / u.b.x);
-    o_col = vec4(col, outer * closing);
+    float a = outer * closing;
+    vec3 scene = texture(u_scene, v_uv).rgb;
+    o_col = vec4(scene + (col - scene) * a, 1.0);
 }

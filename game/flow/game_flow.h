@@ -30,6 +30,10 @@ public:
     static int MainMenuStateOverrideRequest;
     // Performs a pending scene change.  Called by the main loop between frames.
     static void Update();
+    // the loading screen's black stays up over a new scene's first frame (its scripts start then: the gameplay scene's
+    // genetics screen or start fade, the menu's own screens), as the game's loading screen fades out after the load;
+    // true once per held frame
+    static bool ConsumeLoadingHoldFrame() { return s_holdFrames > 0 ? (--s_holdFrames, true) : false; }
     static Event0 OnSceneChangeStarted;
     static Event0 OnSceneChangeFinished;
     static bool QuitRequested;
@@ -41,6 +45,7 @@ private:
     static int s_current;
     static int s_pending;
     static int s_loadingFrames;
+    static int s_holdFrames;
 };
 
 const char* scene_file(int scene);

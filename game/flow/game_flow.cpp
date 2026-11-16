@@ -7,6 +7,7 @@ namespace crab {
 int GameFlowController::s_current = -1;
 int GameFlowController::s_pending = -1;
 int GameFlowController::s_loadingFrames = 0;
+int GameFlowController::s_holdFrames = 0;
 int GameFlowController::MainMenuStateOverrideRequest = 0;
 bool GameFlowController::QuitRequested = false;
 bool GameFlowController::LanguageChosen = false;
@@ -87,6 +88,7 @@ void GameFlowController::Update() {
     world().loadScene(scene_file(target));
     assets().unloadTextures();      // textures reload lazily for the new scene
     s_current = target;
+    s_holdFrames = 1;
     Time::timeScale = 1;            // a pause / level-up picker may have frozen time when leaving
     OnSceneChangeFinished.invoke();
 }

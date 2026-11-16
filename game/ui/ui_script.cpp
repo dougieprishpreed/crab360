@@ -380,22 +380,27 @@ bool ui_script_pre_frame(int frame) {
                 GameObject* go = stack.back();
                 stack.pop_back();
                 if (!go) continue;
-                if (go->name() == c.args[0]) {
+                // (a pooled object's name goes on with " #n")
+                const std::string& nm = go->name();
+                if (nm == c.args[0] || (nm.compare(0, c.args[0].size(), c.args[0]) == 0 && nm.compare(c.args[0].size(), 2, " #") == 0)) {
                     Vec3 at = go->transform()->position();
-                    CRAB_LOG("script[%d]: pos %s %.2f %.2f\n", frame, c.args[0].c_str(), at.x, at.y);
+                    CRAB_LOG("script[%d]: pos %s %.2f %.2f active %d\n", frame, nm.c_str(), at.x, at.y, go->activeInHierarchy() ? 1 : 0);
                 }
                 Transform* t = go->transform();
                 for (u32 k = 0; t && k < t->childCount(); ++k) stack.push_back(t->child(k)->gameObject());
             }
             if (p) CRAB_LOG("script[%d]: pos player %.2f %.2f\n", frame, p->transform()->position().x, p->transform()->position().y);
         } else if (c.cmd == "uiinfo" && c.args.size() == 1) {
-            // uiinfo <GameObject name>: every object of that name - active, its rect (world space) and its text
+            // uiinfo <GameObject name>: every object of that name ('_' stands for a space) - active, its rect (world
+            // space) and its text; also its world rect, scale and pivot
+            std::string want = c.args[0];
+            for (u32 k = 0; k < want.size(); ++k) if (want[k] == '_' && world().find(c.args[0].c_str()) == 0) want[k] = ' ';
             std::vector<GameObject*> all, stack;
             for (u32 i = 0; i < world().rootCount(); ++i) stack.push_back(world().rootAt(i));
             while (!stack.empty()) {
                 GameObject* g = stack.back();
                 stack.pop_back();
-                if (g->name() == c.args[0]) all.push_back(g);
+                if (g->name() == c.args[0] || g->name() == want) all.push_back(g);
                 for (u32 k = 0; k < g->transform()->childCount(); ++k) stack.push_back(g->transform()->child(k)->gameObject());
             }
             for (u32 i = 0; i < all.size(); ++i) {
@@ -405,6 +410,12 @@ bool ui_script_pre_frame(int frame) {
                 TextMeshProUGUI* tmp = go->getComponent<TextMeshProUGUI>();
                 CRAB_LOG("script[%d]: uiinfo %s #%u active %d rect (%.1f %.1f %.1f %.1f) text '%s' enabled %d\n", frame, c.args[0].c_str(), i,
                          go->activeInHierarchy() ? 1 : 0, r.x, r.y, r.w, r.h, tmp ? tmp->text().c_str() : "-", tmp ? (tmp->enabled() ? 1 : 0) : -1);
+                if (t && t->isRectTransform()) {
+                    RectTransform* rt = static_cast<RectTransform*>(t);
+                    Rect w = rt->worldRect();
+                    CRAB_LOG("script[%d]:   world (%.3f %.3f %.3f %.3f) scale %.3f pivot %.2f %.2f\n", frame, w.x, w.y, w.w, w.h,
+                             t->localScale().x, rt->pivot.x, rt->pivot.y);
+                }
                 if (Selectable* s = go->getComponent<Selectable>()) {
                     Rect w = t->isRectTransform() ? static_cast<RectTransform*>(t)->worldRect() : Rect();
                     Selectable* down = s->findOnDown();
@@ -520,6 +531,14 @@ bool ui_script_pre_frame(int frame) {
                 h->Damage(h->MaximumHealth * share, p ? p->gameObject() : 0, 0, 0, Vec3());
                 CRAB_LOG("script[%d]: hurtboss %s to %.0f / %.0f\n", frame, e->gameObject()->name().c_str(), h->CurrentHealth, h->MaximumHealth);
                 break;
+            }
+        } else if (c.cmd == "hurt" && c.args.size() >= 1) {
+            // debug: a hit from the player taking this share of the last spawned / picked enemy's maximum health
+            BasicEnemyCharacter* e = s_enemy.get();
+            if (e && e->health() && e->health()->IsAlive()) {
+                Health* h = e->health();
+                h->Damage(h->MaximumHealth * (float)atof(c.args[0].c_str()), p ? p->gameObject() : 0, 0, 0, Vec3());
+                CRAB_LOG("script[%d]: hurt %s to %.0f / %.0f\n", frame, e->gameObject()->name().c_str(), h->CurrentHealth, h->MaximumHealth);
             }
         } else if (c.cmd == "reroll") {
             // debug: the evolution picker's reroll, with the mutagen points it costs given first

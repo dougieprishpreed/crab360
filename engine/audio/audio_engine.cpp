@@ -1544,9 +1544,14 @@ void update(float dt) {
     // drop finished instances / music players
     g_updateStage = "drop finished";
     CRAB_PERF_ZONE("audio: drop finished");
+    // a music switch on nothing (its state not set yet, or set to a "nothing" path) keeps playing silently, as Wwise's
+    // does, and starts its music when the state changes; the startup's Play_Music is posted during the intro logos,
+    // before the main menu sets the music state
     for (u32 i = 0; i < g_music.size(); ++i) {
         MusicPlayer* mp = g_music[i];
-        if (mp->segs.empty() && (mp->stopping || !mp->active)) {
+        NodeData* root = node(mp->root);
+        bool waitsForState = root && root->type == HT_MUSICSWITCH && !mp->stopping;
+        if (mp->segs.empty() && (mp->stopping || (!mp->active && !waitsForState))) {
             delete mp;
             g_music.erase(g_music.begin() + i);
             --i;

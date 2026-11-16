@@ -98,6 +98,7 @@ LayoutSizes layout_sizes(RectTransform* rt, int axis);
 float layout_preferred(RectTransform* rt, int axis);
 // Runs layout for one RectTransform subtree (rects + groups + fitters), recursively.
 void layout_apply(RectTransform* rt, const Rect* parentRect);
+void layout_apply_under_transform(Transform* t);     // the RectTransforms under a plain Transform
 
 } // namespace crab
 

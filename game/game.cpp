@@ -3,6 +3,7 @@
 #include "../engine/scene/world.h"
 #include "../engine/render/renderer2d.h"
 #include "../engine/render/video_player.h"
+#include "world/ai/ai_detection.h"
 #include "../engine/physics2d/physics2d.h"
 #include "../engine/core/perf.h"
 #include "../engine/platform/platform.h"
@@ -54,7 +55,7 @@ static void register_all() {
 int game_main(const PlatformConfig& cfg, int argc, char** argv) {
     // dev/test options: --scene levelN, --frames N --shot out.png (fixed 1/60 s steps), --press frame:buttons,
     // --script file, --save-dir dir (saves are only written after a normal boot, not with --scene),
-    // --shot-dir dir (relative --shot / script screenshot paths), --audio-debug (audio event log)
+    // --shot-dir dir (relative --shot / script screenshot paths), --audio-debug (audio event log), --ai-log (enemy AI)
     const char* startScene = 0;
     const char* shot = 0;
     const char* script = 0;
@@ -70,6 +71,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         else if (strcmp(argv[i], "--save-dir") == 0 && i + 1 < argc) saveDir = argv[++i]; // default: ./save
         else if (strcmp(argv[i], "--shot-dir") == 0 && i + 1 < argc) s_shotDir = argv[++i];
         else if (strcmp(argv[i], "--audio-debug") == 0) audio::setDebug(true);
+        else if (strcmp(argv[i], "--ai-log") == 0) AIDetectionController::s_log = true;     // enemy targets and attacks
         else if (strcmp(argv[i], "--audio-null") == 0) g_audioNullOutput = true;          // test: mix but don't output
         else if (strcmp(argv[i], "--realtime") == 0) realtime = true;
         else if (strcmp(argv[i], "--intro") == 0) playIntro = true;         // the logo videos in a script run too
@@ -129,7 +131,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         }
         g_mainStage = "render";
         rhi()->beginFrame(Color(0, 0, 0, 1));
-        RenderSystem::get().render(rhi()->width(), rhi()->height());
+        if (!GameFlowController::ConsumeLoadingHoldFrame()) RenderSystem::get().render(rhi()->width(), rhi()->height());
         rhi()->endFrame();
         if (prof) profRender += (platform_time() - p0) * 1000.0;
         g_mainStage = "script shots";

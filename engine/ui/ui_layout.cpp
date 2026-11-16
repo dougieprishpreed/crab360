@@ -373,8 +373,25 @@ void layout_apply(RectTransform* rt, const Rect* pr) {
     }
     for (u32 i = 0; i < rt->childCount(); ++i) {
         Transform* c = rt->child(i);
-        if (!c->isRectTransform() || !c->gameObject()->activeInHierarchy()) continue;
-        layout_apply(static_cast<RectTransform*>(c), &rt->rect());
+        if (!c->gameObject()->activeInHierarchy()) continue;
+        if (c->isRectTransform()) layout_apply(static_cast<RectTransform*>(c), &rt->rect());
+        else layout_apply_under_transform(c);
+    }
+}
+
+// a plain Transform inside a canvas (the enemy health bars' MMProgressBarContainer): its RectTransform children anchor
+// to a zero-size rect at its origin, as in Unity, so their local position is their anchored position (the prefab's
+// stored m_LocalPosition is stale there)
+void layout_apply_under_transform(Transform* t) {
+    for (u32 i = 0; i < t->childCount(); ++i) {
+        Transform* c = t->child(i);
+        if (!c->gameObject()->activeInHierarchy()) continue;
+        if (!c->isRectTransform()) { layout_apply_under_transform(c); continue; }
+        RectTransform* rt = static_cast<RectTransform*>(c);
+        Vec3 lp = rt->localPosition();
+        if (lp.x != rt->anchoredPosition.x || lp.y != rt->anchoredPosition.y)
+            rt->setLocalPosition(Vec3(rt->anchoredPosition.x, rt->anchoredPosition.y, lp.z));
+        layout_apply(rt, 0);
     }
 }
 

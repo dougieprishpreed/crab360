@@ -34,7 +34,7 @@ enum PostShaderId {
     PS_BIOME_SNOW,          // alpha over the scene; textures: biome mask, snow atlas
     PS_BIOME_RAIN,          // alpha over the scene; textures: biome mask, rain atlas
     PS_NIGHT_TINT,          // multiplies the scene
-    PS_NIGHT,               // alpha over the scene; texture: the night eyes camera's target
+    PS_NIGHT,               // samples the scene (blends in its shader); texture: the night eyes camera's target
     PS_COUNT
 };
 enum { POST_TEXTURES = 4, POST_UNIFORM_BYTES = 1024 };

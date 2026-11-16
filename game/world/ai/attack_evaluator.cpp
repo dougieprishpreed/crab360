@@ -43,7 +43,9 @@ void AttackUtilityEvaluator::load(LoadContext& ctx, const Node& d) {
 bool AttackUtilityEvaluator::TryGetUtilityValue(float& score) {
     score = -FLT_MAX;
     EnemyAttackManager* am = m_attackManager;
-    if (!am || _evaluatorConditions.empty()) return false;
+    // C#-ok: _evaluatorConditions null (Unity serialises an empty array, never null): an attack without conditions
+    // (the Beeware's, Pantther's, Turtoid's and Spiderling's bites, the Crabbybara's pincers) scores 0 and may be used
+    if (!am) return false;
     // another attack in progress, or nothing to attack
     if (am->CurrentActiveAttack() && am->CurrentActiveAttack() != _associatedAttack) return false;
     AIDetectionController* det = am->EnemyCharacter ? am->EnemyCharacter->detection() : 0;

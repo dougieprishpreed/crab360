@@ -399,10 +399,12 @@ private:
 };
 BD_DEFINE_TASK(EIC_CircleTarget, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_CircleTarget")
 
-// EIC_Flocking (an AEICNavmeshGroupMovement): one tree steers every agent of the pack. Each agent heads, from where
-// it stands, along its neighbours' (within m_NeighborDistance) mean heading, towards their centre and away from them
-// (the three weighted), for the look-ahead times that sum's length but at least twice the owner's radius; where the
-// navmesh refuses that point, the other way.
+// EIC_Flocking (an AEICNavmeshGroupMovement): every pack member's tree runs it over the whole pack, and an agent is
+// steered only while its own tree is flocking too (its NavMeshController's IsCurrentlyControllerByGroupMovementBehaviour,
+// set from OnStart to OnEnd): a member that left the flock to chase, flee or eat keeps its own destination. Each agent
+// heads, from where it stands, along its neighbours' (within m_NeighborDistance) mean heading, towards their centre and
+// away from them (the three weighted), for the look-ahead times that sum's length but at least twice the owner's
+// radius; where the navmesh refuses that point, the other way.
 class EIC_Flocking : public EICMovement {
     BD_TASK(EIC_Flocking, EICMovement)
 public:
@@ -416,6 +418,15 @@ public:
         m_align = l.var(f, "m_AlignmentWeight", SV_FLOAT);
         m_coh = l.var(f, "m_CohesionWeight", SV_FLOAT);
         m_sep = l.var(f, "m_SeparationWeight", SV_FLOAT);
+    }
+    // AEICNavmeshGroupMovement.OnStart / OnEnd: the owner is under group movement (in this task's movement state)
+    void OnStart() {
+        if (!m_nav) return;
+        m_nav->IsCurrentlyControllerByGroupMovementBehaviour = true;
+        m_nav->SetMovementType(m_state->i);
+    }
+    void OnEnd() {
+        if (m_nav) m_nav->IsCurrentlyControllerByGroupMovementBehaviour = false;
     }
     TaskStatus OnUpdate() {
         const std::vector<Ref<GameObject> >& agents = m_agents->list;
@@ -458,14 +469,15 @@ private:
         cohesion = normalized_or_zero(cohesion / (float)n - pos);
         separation = normalized_or_zero(separation / (float)n * -1.0f);
     }
-    // AEICNavmeshGroupMovement.SetDestination: the agent's own NavMeshController, in this task's movement state
+    // AEICNavmeshGroupMovement.SetDestination: the agent's own NavMeshController, only while it is under group
+    // movement; a destination it already has counts as set
     bool SetAgentDestination(GameObject* agent, const Vec2& p) {
         NavMeshController* nav = agent->getComponent<NavMeshController>();
-        if (!nav) return false;
-        nav->SetMovementType(m_state->i);
+        if (!nav || !nav->IsCurrentlyControllerByGroupMovementBehaviour) return false;
+        if ((nav->Destination() - p).sqrLength() < 9.9999994e-11f) return true;
         Vec2 q;
-        if (!walkable(p, q)) return false;
-        return nav->SetDestination(this, q, 0);
+        if (!walkable(p, q)) return false;      // C#-ok: NavMeshController.SetDestination fails off the navmesh
+        return nav->SetDestination(this, q);
     }
     SharedVar *m_agents, *m_neigh, *m_look, *m_align, *m_coh, *m_sep;
 };
