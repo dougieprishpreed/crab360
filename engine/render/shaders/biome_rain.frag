@@ -40,7 +40,7 @@ vec4 rain_layer(vec2 world, float t, float frame, vec4 a, vec4 b, vec4 color, fl
 void main() {
     vec2 uv = screen_uv();
     vec2 world = world_at(uv);
-    float mask = texture(u_mask, uv).g;
+    float mask = texture(u_mask, mask_uv(uv)).g;
     float t = floor(u.time.x * u.time.y) / u.time.y;
     float frame = floor(u.time.x * 60.0);
     vec4 r = rain_layer(world, t, frame, u.rainBackA, u.rainBackB, u.rainBackColor, 0.0) +

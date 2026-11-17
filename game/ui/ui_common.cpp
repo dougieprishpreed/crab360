@@ -197,7 +197,8 @@ void MMFloatingTextSpawner::load(LoadContext&, const Node& d) {
     static const Key kCh("Channel"), kCM("ChannelMode"), kCD("MMChannelDefinition"), kPre("PooledSimpleMMFloatingText"), kLife("Lifetime"), kAY("AnimateY"), kAYC("AnimateYCurve"),
         kAS("AnimateScale"), kASC("AnimateScaleCurve"), kAO("AnimateOpacity"), kAOC("AnimateOpacityCurve"), kRY0("RemapYZero"),
         kRY1("RemapYOne"), kRS0("RemapScaleZero"), kRS1("RemapScaleOne"), kRO0("RemapOpacityZero"), kRO1("RemapOpacityOne"),
-        kOMin("SpawnOffsetMin"), kOMax("SpawnOffsetMax"), kIS("IntensityImpactsScale"), kISM("IntensityScaleMultiplier");
+        kOMin("SpawnOffsetMin"), kOMax("SpawnOffsetMax"), kIS("IntensityImpactsScale"), kISM("IntensityScaleMultiplier"),
+        kAC("AnimateColor"), kACG("AnimateColorGradient");
     Channel = d[kCh].asInt();
     m_channelDef = d[kCM].asInt() == 1 ? d[kCD].asRef() : ObjRef();
     m_prefab = d[kPre].asRef();
@@ -215,6 +216,8 @@ void MMFloatingTextSpawner::load(LoadContext&, const Node& d) {
     m_offsetMax = d[kOMax].asVec3();
     m_intensityScale = d[kIS].asBool();
     m_intensityScaleMul = d[kISM].asFloat(1);
+    m_animColor = d[kAC].asBool();
+    m_colorGradient.load(d[kACG]);
 }
 
 void MMFloatingTextSpawner::onEnable() {
@@ -239,7 +242,18 @@ MMFloatingTextSpawner* MMFloatingTextSpawner::ForChannel(int channel, const ObjR
     return 0;
 }
 
-void MMFloatingTextSpawner::Spawn(const char* value, const Vec3& pos, const Color& color, float intensity) {
+// a floating text prefab's text: its MMFloatingTextMeshPro's TargetTextMeshPro, the one text under it ("Text (TMP)" in
+// the damage numbers, "TextMesh" in the stat changes)
+static TextMeshProBase* floating_text_target(GameObject* go) {
+    if (!go) return 0;
+    if (TextMeshProBase* t = tmp_find(go)) return t;
+    Transform* tr = go->transform();
+    for (u32 i = 0; tr && i < tr->childCount(); ++i)
+        if (TextMeshProBase* t = floating_text_target(tr->child(i)->gameObject())) return t;
+    return 0;
+}
+
+void MMFloatingTextSpawner::Spawn(const char* value, const Vec3& pos, float intensity, bool forceColor, const Gradient& forceGradient) {
     if (m_prefab.isNull() || m_live.size() > 48) return;
     Vec3 off(Random::range(m_offsetMin.x, m_offsetMax.x), Random::range(m_offsetMin.y, m_offsetMax.y), 0);
     GameObject* go = world().instantiateAt(m_prefab, pos + off, Quat());
@@ -250,10 +264,15 @@ void MMFloatingTextSpawner::Spawn(const char* value, const Vec3& pos, const Colo
     l.go = go;
     GameObject* mv = ui_find(go, "MovingContainer");
     l.moving = mv ? mv->transform() : 0;
-    GameObject* tgo = ui_find(go, "Text (TMP)");
-    l.text = tgo ? tmp_find(tgo) : 0;
+    l.text = floating_text_target(go);
     if (l.text) l.text->setText(value);
-    l.color = color;
+    // the text's colour: the feedback's gradient when it forces one, else the spawner's when it animates colour, else
+    // the prefab's own, over the text's life
+    l.animColor = forceColor || m_animColor;
+    if (l.animColor) l.gradient = forceColor ? forceGradient : m_colorGradient;
+    l.color = Color(1, 1, 1, 1);
+    if (TextMeshPro3D* t3 = dynamic_cast<TextMeshPro3D*>(l.text)) l.color = t3->m_color;
+    else if (Graphic* g = dynamic_cast<Graphic*>(l.text)) l.color = g->color();
     l.t = 0;
     l.life = Random::range(m_lifetime.x, m_lifetime.y);
     (void)intensity;     // MMF passes the damage value as intensity: the text keeps its unit scale
@@ -281,7 +300,7 @@ void MMFloatingTextSpawner::update() {
             }
         }
         if (l.text) {
-            Color c = l.color;
+            Color c = l.animColor ? l.gradient.evaluate(n) : l.color;
             if (m_animOpacity) c.a *= lerpf(m_remapOpacity.x, m_remapOpacity.y, m_opacityCurve.evaluate(n));
             if (TextMeshPro3D* t3 = dynamic_cast<TextMeshPro3D*>(l.text)) { t3->m_color = c; t3->markDirty(); }   // colour is baked at layout
             else if (Graphic* g = dynamic_cast<Graphic*>(l.text)) g->setColor(c);
@@ -336,12 +355,16 @@ void MMFlash::FlashAll(const Color& c, float duration, float alpha, int id) {
 
 // ------------------------------------------------------------------ hooks
 static void hook_floating_text(const char* value, const Vec3& pos, const Color& color, int channel, float intensity, const Node& data) {
-    static const Key kCM("ChannelMode"), kCD("MMChannelDefinition");
+    (void)color;
+    static const Key kCM("ChannelMode"), kCD("MMChannelDefinition"), kFC("ForceColor"), kG("AnimateColorGradient");
     ObjRef def = data[kCM].asInt() == 1 ? data[kCD].asRef() : ObjRef();
     MMFloatingTextSpawner* s = MMFloatingTextSpawner::ForChannel(channel, def);
     if (!s && !def.isNull()) s = MMFloatingTextSpawner::ForChannel(channel, ObjRef());
     if (!s && !s_spawners.empty()) s = s_spawners[0];
-    if (s) s->Spawn(value, pos, color, intensity);
+    Gradient g;
+    bool force = data[kFC].asBool();
+    if (force) g.load(data[kG]);
+    if (s) s->Spawn(value, pos, intensity, force, g);
 }
 
 // a UI Graphic, or a world-space TextMeshPro (MMF_TMPAlpha / MMF_TMPColor on map text)

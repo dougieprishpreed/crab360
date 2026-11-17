@@ -72,6 +72,8 @@ public:
     bool AreVisualsEnabled() const;
     void SetAreVisualsEnabled(bool value);
     bool IsVirtualMouseActive() const { return _isVirtualMouseActive; }
+    Image* VisualImage() const { return _visualImage; }                 // debug / tests
+    Image* CursorImage() const { return _virtualMouseImage; }
     static const Vec2& LastSetVirtualMousePos() { return s_lastSetVirtualMousePos; }
     static void ForceResetVirtualMousePos(const Vec2& pos) { s_lastSetVirtualMousePos = pos; }
     // the settings' cursor speed (0..1; 0.5 = the default speed)

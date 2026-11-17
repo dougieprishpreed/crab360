@@ -10,7 +10,7 @@
 layout(set = 0, binding = 0, std140) uniform Weather {
     vec4 camera;        // xy = _CameraWorldPos, z = _OrthoSize, w = _Aspect
     vec4 time;          // x = _Time.y, y = _FrameRate, z = _Opacity
-    vec4 texel;         // xy = the mask's texel size, zw = unused
+    vec4 texel;         // xy = the mask's texel size, zw = how far the camera moved since the mask was made
     vec4 atlasTexel;    // xy = _SpriteTex_TexelSize.xy, zw = _RainTex_TexelSize.xy
     vec4 heat;          // x = _GlobalHeatwaveShimmerStrength, y = _HeatwaveStrength, z = _HallucinogenicStrength, w = _HeatwaveIntensity
     vec4 heat2;         // x = _HeatGhostStrength, y = _HeatGhostBlend, z = _HeatTintStrength, w = _HeatContrast
@@ -78,6 +78,17 @@ vec2 half_view() {
     return vec2(u.camera.z * u.camera.w, u.camera.z);
 }
 
+// The camera as it draws: the mask (and the camera values with it) is made in WeatherController's LateUpdate, and the
+// camera may move after it; a slow frame on the console moved it far enough to draw rain over the snow beside grass.
+vec2 camera_now() {
+    return u.camera.xy + u.texel.zw;
+}
+
 vec2 world_at(vec2 uv) {
-    return u.camera.xy + (uv * 2.0 - 1.0) * half_view();
+    return camera_now() + (uv * 2.0 - 1.0) * half_view();
+}
+
+// where a point of the screen lies in the mask
+vec2 mask_uv(vec2 uv) {
+    return uv + u.texel.zw / (2.0 * half_view());
 }

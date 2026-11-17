@@ -45,6 +45,7 @@ public:
     TexFormat format() const { return m_fmt; }
     void unload();
     bool isLoaded() const { return m_loaded; }
+    const std::string& file() const { return m_file; }
     // CPU-side pixel read (for map generation lookups etc.) - decodes RGBA8 only
 private:
     TexHandle m_handle;

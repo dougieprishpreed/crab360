@@ -33,7 +33,7 @@ vec4 snow_layer(vec2 world, float t, vec4 a, vec4 b, vec3 color, vec2 varianceSa
 void main() {
     vec2 uv = screen_uv();
     vec2 world = world_at(uv);
-    float mask = texture(u_mask, uv).b;
+    float mask = texture(u_mask, mask_uv(uv)).b;
     float t = floor(u.time.x * u.time.y) / u.time.y;
     float unusedGlow;
     float glowRandom;

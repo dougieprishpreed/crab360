@@ -25,6 +25,8 @@ class ShortcutHint;
 class GenericTooltip;
 
 class StubbornMpIcon;
+class PollChosenPercentageFeedbackUI;
+class TwitchPollCountdownUI;
 
 class PoiChoiceCardUI : public Component {
     CRAB_DECLARE_COMPONENT(PoiChoiceCardUI)
@@ -69,6 +71,7 @@ private:
     MMFeedbacks* _hideAfterChosenFeedback;
     APointOfInterestChoiceData* m_choiceData;
     Button* _button;
+    PollChosenPercentageFeedbackUI* _pollChosenPercentageFeedbackUI;
     bool _isAbleToAfford;
     bool m_hooked;
 };
@@ -101,7 +104,9 @@ private:
     void OnStubbornHoverEnded();
     void OnCardFinishedHovered(PoiChoiceCardUI* poiChoice);
     void UnbindCards();
+    void CleanupPoll();
     Canvas* _canvas;
+    TwitchPollCountdownUI* _twitchPollCountdownUI;
     LocalizeStringEvent* _poiNameLocHandler;
     std::map<int, Image*> _biomeMappings;
     Transform* _choiceCardParent;

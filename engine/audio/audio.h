@@ -52,6 +52,9 @@ u32 postEvent(u32 eventId, GameObject* emitter = 0);
 u32 postEvent(const char* eventName, GameObject* emitter = 0);
 void stopPlayingId(u32 playingId, float fadeSeconds = 0.0f);
 void stopAll(GameObject* emitter = 0);           // emitter = 0: everything
+// The music's level on top of the mix, faded there over fadeSeconds: the console keeps the menu music out of a new
+// run's long load (GameFlowController).
+void setMusicDuck(float gain, float fadeSeconds);
 bool isPlaying(u32 playingId);
 
 // Game syncs

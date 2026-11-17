@@ -30,6 +30,7 @@
 //   hover                print the virtual mouse (shown, pointer mode, position) and what it hovers
 #include "../world/camera/cinemachine_impulse.h"
 #include "ui_script.h"
+#include "../game.h"
 #include "virtual_mouse.h"
 #include "../../engine/ui/ui_system.h"
 #include "genetics_ui.h"
@@ -289,8 +290,12 @@ bool ui_script_pre_frame(int frame) {
                      best ? best->Variant() : -1, bestDist, eh ? eh->EvolutionLevel : -1, eh ? eh->NumEvolutionPointsInLevel : -1);
             if (best && p) {
                 p->transform()->setPosition(best->transform()->position());
-                best->SetIsFocusedInteractable(true);
-                best->InteractWithPlayer();
+                if (c.args.empty() || c.args[0] != "look") {        // eatmushroom look: stands on it, leaves it be
+                    best->SetIsFocusedInteractable(true);
+                    best->InteractWithPlayer();
+                } else {
+                    CRAB_LOG("script[%d]:   mushroom object %s\n", frame, best->gameObject()->name().c_str());
+                }
             }
         } else if (c.cmd == "tail") {
             // tail: the dropped detachable tails and who targets them
@@ -372,6 +377,21 @@ bool ui_script_pre_frame(int frame) {
             GameObject* h = es.hovered();
             CRAB_LOG("script[%d]: hover shown %d mode %d at %.0f %.0f over '%s'\n", frame, (int)es.pointerActive(), (int)es.pointerMode(),
                      es.pointerPosition().x, es.pointerPosition().y, h ? h->name().c_str() : "");
+            if (VirtualMouseUI* vm = VirtualMouseUI::Instance()) {
+                Image* ims[2] = { vm->CursorImage(), vm->VisualImage() };
+                for (int k = 0; k < 2; ++k) {
+                    Image* im = ims[k];
+                    if (!im) continue;
+                    Sprite* sp = im->activeSprite();
+                    Texture* tx = sp ? sp->texture : 0;
+                    CRAB_LOG("script[%d]:   cursor image %s active %d sprite %s tex %s %dx%d rect %.0f %.0f %.0f %.0f col %.2f %.2f %.2f %.2f mat %s shader %d blend %d\n", frame,
+                             im->gameObject()->name().c_str(), im->gameObject()->activeInHierarchy() ? 1 : 0, sp ? sp->name() : "-",
+                             tx ? tx->file().c_str() : "-", tx ? tx->width() : 0, tx ? tx->height() : 0, sp ? sp->texRect.x : 0, sp ? sp->texRect.y : 0, sp ? sp->texRect.w : 0,
+                             sp ? sp->texRect.h : 0, im->color().r, im->color().g, im->color().b, im->color().a,
+                             im->material() ? im->material()->name() : "-", im->material() ? (int)im->material()->shader : -1,
+                             im->material() ? (int)im->material()->blend : -1);
+                }
+            }
         } else if (c.cmd == "pos" && c.args.size() == 1) {
             // pos <GameObject name>: the world position of every object of that name (and the player's)
             std::vector<GameObject*> stack;
@@ -423,6 +443,64 @@ bool ui_script_pre_frame(int frame) {
                     CRAB_LOG("script[%d]:   selectable mode %d interactable %d world (%.1f %.1f %.1f %.1f) down '%s' up '%s'\n", frame, s->navigation.mode,
                              s->isInteractable() ? 1 : 0, w.x, w.y, w.w, w.h, down ? down->gameObject()->name().c_str() : "",
                              up ? up->gameObject()->name().c_str() : "");
+                }
+            }
+        } else if (c.cmd == "texcheck") {
+            // texcheck: the cursor's and the logo's textures against their files (as a console capture logs them)
+            check_shot_textures();
+        } else if (c.cmd == "tree" && c.args.size() >= 1) {
+            // tree <GameObject name> [depth]: the hierarchy under it ('_' stands for a space): active, components,
+            // and each Graphic's sprite or texture, material and colour
+            std::string want = c.args[0];
+            for (u32 k = 0; k < want.size(); ++k) if (want[k] == '_') want[k] = ' ';
+            int maxDepth = c.args.size() >= 2 ? atoi(c.args[1].c_str()) : 6;
+            std::vector<GameObject*> stack;
+            std::vector<int> depths;
+            for (u32 i = 0; i < world().rootCount(); ++i) { stack.push_back(world().rootAt(i)); depths.push_back(-1); }
+            while (!stack.empty()) {
+                GameObject* g = stack.back();
+                int d = depths.back();
+                stack.pop_back();
+                depths.pop_back();
+                if (!g) continue;
+                // (a pooled object's name goes on with " #n": "tree Mushroom_I" finds "Mushroom_I #1")
+                const std::string& nm = g->name();
+                if (d < 0 && (nm == want || nm == c.args[0] ||
+                              (nm.compare(0, c.args[0].size(), c.args[0]) == 0 && nm.compare(c.args[0].size(), 2, " #") == 0)))
+                    d = 0;
+                if (d >= 0) {
+                    std::string comps;
+                    for (u32 k = 0; k < g->componentCount(); ++k) {
+                        Component* cp = g->componentAt(k);
+                        if (!cp) continue;
+                        comps += " ";
+                        comps += cp->typeInfo()->name;
+                        if (cp->typeInfo()->isA(&ScriptStub::s_type)) {
+                            comps += "(";
+                            comps += cp->scriptClass();
+                            comps += ")";
+                        }
+                        if (cp->typeInfo()->isA(&Graphic::s_type)) {
+                            Graphic* gr = static_cast<Graphic*>(cp);
+                            char buf[256];
+                            Sprite* sp = cp->typeInfo()->isA(&Image::s_type) ? static_cast<Image*>(cp)->activeSprite() : 0;
+                            snprintf(buf, sizeof(buf), "(%s mat %s col %.2f %.2f %.2f %.2f%s)", sp ? sp->name() : "-",
+                                     gr->material() ? gr->material()->name() : "-", gr->color().r, gr->color().g, gr->color().b,
+                                     gr->color().a, cp->enabled() ? "" : " off");
+                            comps += buf;
+                        } else if (cp->typeInfo()->isA(&CanvasGroup::s_type)) {
+                            char buf[64];
+                            snprintf(buf, sizeof(buf), "(alpha %.2f)", static_cast<CanvasGroup*>(cp)->alpha);
+                            comps += buf;
+                        }
+                    }
+                    CRAB_LOG("script[%d]: tree %*s%s%s%s\n", frame, d * 2, "", g->name().c_str(), g->activeSelf() ? "" : " [off]", comps.c_str());
+                }
+                if (d >= maxDepth) continue;
+                Transform* t = g->transform();
+                for (u32 k = t ? t->childCount() : 0; k-- > 0;) {
+                    stack.push_back(t->child(k)->gameObject());
+                    depths.push_back(d >= 0 ? d + 1 : -1);
                 }
             }
         } else if (c.cmd == "reenable" && c.args.size() == 1) {
@@ -757,6 +835,34 @@ bool ui_script_pre_frame(int frame) {
                 RegionId to(r.X + atoi(c.args[0].c_str()), r.Y + atoi(c.args[1].c_str()));
                 p->transform()->setPosition2(mg->GetWorldPosFromRegionId(to));
                 CRAB_LOG("script[%d]: warp to region %d %d\n", frame, to.X, to.Y);
+            }
+        } else if (c.cmd == "thermo" && p) {
+            // thermo: the player's temperature state, heat / cold build-up and the damage tick's build-up (the HP bar's
+            // heat or frost overlay)
+            ACharacterThermometer* t = p->Thermometer();
+            if (t && t->typeInfo()->isA(&PlayerThermometer::s_type)) {
+                PlayerThermometer* pt = static_cast<PlayerThermometer*>(t);
+                CRAB_LOG("script[%d]: thermo state %d damage state %d heat %.2f cold %.2f tick %.2f hp %.1f\n", frame, pt->CurrentTemperatureState(),
+                         pt->CurrentTemperatureDamageState(), pt->NormalizedHeatBuildup(), pt->NormalizedColdBuildup(), pt->NormalizedDamageTickBuildup(),
+                         p->health() ? p->health()->CurrentHealth : 0.0f);
+            }
+        } else if (c.cmd == "openpoi" && p) {
+            // openpoi: the player at the nearest unused interactable point of interest, interacting with it (its picker)
+            std::vector<AInteractablePoi*> pois;
+            world().findObjectsOfType<AInteractablePoi>(pois);
+            AInteractablePoi* best = 0;
+            float bestDist = 1e30f;
+            for (u32 i = 0; i < pois.size(); ++i) {
+                if (!pois[i]->CanInteract()) continue;
+                float d = (pois[i]->transform()->position2() - p->transform()->position2()).length();
+                if (d < bestDist) { bestDist = d; best = pois[i]; }
+            }
+            CRAB_LOG("script[%d]: openpoi %s type %d at %.1f\n", frame, best ? best->gameObject()->name().c_str() : "none", best ? best->PoiType() : -1,
+                     bestDist);
+            if (best) {
+                p->transform()->setPosition(best->transform()->position());
+                best->SetIsFocusedInteractable(true);
+                best->InteractWithPlayer();
             }
         } else if (c.cmd == "pois") {
             // pois: the active points of interest by type ("type xN")

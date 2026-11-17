@@ -704,13 +704,16 @@ void PlayerCharacter::load(LoadContext& ctx, const Node& d) {
     static const Key kEH("_evolutionHandler"), kEIC("_edibleItemConsumer"), kDA("_deathAnimator"), kDVR("_deathVisualsRoot"),
         kRDV("_regularDeathVisuals"), kSTM("_sizeToMassCurve"), kPSA("_playerSizeToAreaModifier"), kMMV("_minMaxVisualSizeRange"),
         kInv("_timeToMakeInvisibleToEnemiesAtStartOfRun"), kMC("_movementController"), kEyes("_eyesInBurrowRoot"),
-        kVC("_visualController"), kEnterB("_enteredBurrowEvent"), kExitB("_exitedBurrowEvent"), kSizeRtpc("_playerSizeRtpc");
+        kVC("_visualController"), kEnterB("_enteredBurrowEvent"), kExitB("_exitedBurrowEvent"), kSizeRtpc("_playerSizeRtpc"),
+        kTDV("_toastedDeathVisuals"), kFDV("_frozenDeathVisuals");
     _playerSizeRtpc.load(d[kSizeRtpc]);
     _evolutionHandler = (EvolutionHandler*)ctx.component(d[kEH]);
     _edibleItemConsumer = ctx.component(d[kEIC]);
     _deathAnimator = ctx.get<Animator>(d[kDA]);
     _deathVisualsRoot = ctx.gameObject(d[kDVR]);
     _regularDeathVisuals = ctx.gameObject(d[kRDV]);
+    _toastedDeathVisuals = ctx.gameObject(d[kTDV]);
+    _frozenDeathVisuals = ctx.gameObject(d[kFDV]);
     _eyesInBurrowRoot = ctx.gameObject(d[kEyes]);
     _visualController = ctx.component(d[kVC]);
     _enteredBurrowEvent.load(d[kEnterB]);
@@ -986,18 +989,25 @@ void PlayerCharacter::TryUnlockResistant(float damage) {
 
 void PlayerCharacter::onHealthDeath(Health*) {}
 
+// the death animation in place of the living model: toasted on sand or frozen on snow when the terrain killed the
+// player (no instigator), else the regular one
 void PlayerCharacter::OnDeath() {
     if (m_dead) return;
     m_dead = true;
     StatCharacter::OnDeath();
-    if (StatusController* sc = GetStatusController()) sc->ResetToInitialState();
-    if (m_animator) m_animator->setBool("Alive", false);
-    if (_deathVisualsRoot.valid()) _deathVisualsRoot->setActive(true);
-    if (_regularDeathVisuals.valid()) _regularDeathVisuals->setActive(true);
-    if (_deathAnimator) {
-        _deathAnimator->gameObject()->setActive(true);
-        _deathAnimator->setTrigger("Death");
+    int kind = 0;
+    if (!CharacterHealth || !CharacterHealth->LastDamageInstigator.valid()) {
+        int terrain = _gridCellTrackable ? _gridCellTrackable->CurrentTerrainType() : 0;
+        kind = terrain == 2 ? 1 : terrain == 4 ? 2 : 0;          // ETerrainType Sand / Snow
     }
+    if (_regularDeathVisuals.valid()) _regularDeathVisuals->setActive(kind == 0);
+    if (_toastedDeathVisuals.valid()) _toastedDeathVisuals->setActive(kind == 1);
+    if (_frozenDeathVisuals.valid()) _frozenDeathVisuals->setActive(kind == 2);
+    if (_deathVisualsRoot.valid()) _deathVisualsRoot->setActive(true);
+    if (_deathAnimator) _deathAnimator->setBool("Alive", false);         // C#: IS_ALIVE_ANIM_HASH
+    if (_evolutionHandler) _evolutionHandler->CanAddEvoPoints = false;
+    if (StatusController* sc = GetStatusController()) sc->ResetToInitialState();
+    if (_visualController) _visualController->gameObject()->setActive(false);
     // (the port's fallback in case the "Death" state's exit event doesn't come)
     world().invoke(static_cast<StatCharacter*>(this), &StatCharacter::FinishDeathAnimation, 1.5f);
     RunIDTracker::MarkRunEnded(RunEndReason_Died);

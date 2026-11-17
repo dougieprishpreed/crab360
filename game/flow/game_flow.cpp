@@ -1,6 +1,10 @@
 #include "game_flow.h"
 #include "../meta/runtime_data.h"
 #include "../save/save_manager.h"
+#include "../../engine/audio/audio.h"
+#include "../../engine/ui/ui.h"
+#include "../../engine/render/renderer2d.h"
+#include "../../engine/core/perf.h"
 
 namespace crab {
 
@@ -73,7 +77,43 @@ void GameFlowController::GotoScene(int scene) {
     if (s_pending >= 0) return;
     s_pending = scene;
     s_loadingFrames = 0;
+    // C#-ok: the menu music faded out over a new run's load, which takes seconds on the console (a moment on a PC,
+    // where the game lets it play through); back as the run's scene starts its own
+    if (scene == SCENE_GAMEPLAY) audio::setMusicDuck(0.0f, 0.4f);
     OnSceneChangeStarted.invoke();
+}
+
+// C#-ok: the run scene's sprite and UI textures, the pooled enemies' and the screens not shown yet among them, read
+// during its load: the first level-up loaded 14 MB of card art (0.8 s from the console's USB) the moment its picker
+// opened, and each new enemy or biome atlas (5.6 MB) stalled the game as it came into view
+static void warm_scene_textures() {
+    std::vector<Image*> images;
+    for (u32 i = 0; i < world().rootCount(); ++i) {
+        std::vector<Image*> found;
+        world().rootAt(i)->getComponentsInChildren<Image>(found, true);
+        images.insert(images.end(), found.begin(), found.end());
+    }
+    u32 loaded = 0;
+    double t0 = platform_time();
+    std::vector<SpriteRenderer*> srs;
+    for (u32 i = 0; i < world().rootCount(); ++i) {
+        std::vector<SpriteRenderer*> found;
+        world().rootAt(i)->getComponentsInChildren<SpriteRenderer>(found, true);
+        srs.insert(srs.end(), found.begin(), found.end());
+    }
+    for (u32 i = 0; i < srs.size(); ++i) {
+        Sprite* sp = srs[i]->sprite();
+        if (!sp || !sp->texture || sp->texture->isLoaded()) continue;
+        sp->texture->handle();
+        ++loaded;
+    }
+    for (u32 i = 0; i < images.size(); ++i) {
+        Sprite* sp = images[i]->sprite();
+        if (!sp || !sp->texture || sp->texture->isLoaded()) continue;
+        sp->texture->handle();
+        ++loaded;
+    }
+    CRAB_LOG("flow: %u textures read ahead in %.0f ms\n", loaded, (platform_time() - t0) * 1000.0);
 }
 
 void GameFlowController::Update() {
@@ -89,6 +129,10 @@ void GameFlowController::Update() {
     assets().unloadTextures();      // textures reload lazily for the new scene
     s_current = target;
     s_holdFrames = 1;
+    if (target == SCENE_GAMEPLAY) {
+        warm_scene_textures();
+        audio::setMusicDuck(1.0f, 0.5f);
+    }
     Time::timeScale = 1;            // a pause / level-up picker may have frozen time when leaving
     OnSceneChangeFinished.invoke();
 }

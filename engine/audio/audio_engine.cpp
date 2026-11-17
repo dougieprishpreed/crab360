@@ -73,6 +73,8 @@ static Vec2 g_listenerPos;
 static u32 g_nextPlayingId = 1;
 static u32 g_rampFrames = 960;                     // gain update ramp (20 ms)
 static u32 g_stateRamp = 0;
+static float g_musicDuck = 1.0f;                   // setMusicDuck: the music's gain, and the ramp to it
+static u32 g_musicDuckRamp = 0;
 static Config g_cfg;
 #ifdef _XBOX
 static bool g_debug = false;                     // no environment on the console
@@ -832,6 +834,7 @@ static void schedule_segment(MusicPlayer& mp, Instance& inst, u32 segId, u32 own
             vd.syncLate = true;
             Vec2 pan;
             voice_params(pv, em, vd.gain, pan, vd.pitch, vd.lpf, vd.hpf);
+            vd.gain *= g_musicDuck;
             vd.panL = pan.x;
             vd.panR = pan.y;
             vd.fadeInFrames = ms2frames(fadeInMs);
@@ -1388,6 +1391,11 @@ void stopPlayingId(u32 pid, float fade) {
         }
 }
 
+void setMusicDuck(float gain, float fadeSeconds) {
+    g_musicDuck = gain;
+    g_musicDuckRamp = ms2frames(fadeSeconds * 1000.0f);
+}
+
 void stopAll(GameObject* go) {
     for (u32 i = 0; i < g_instances.size(); ++i)
         if (!go || g_instances[i]->key == (void*)go) stopPlayingId(g_instances[i]->playingId, 0.0f);
@@ -1527,6 +1535,8 @@ void update(float dt) {
         for (u32 i = 0; i < g_instances.size(); ++i) {
             Instance& in = *g_instances[i];
             Emitter* em = emitter((GameObject*)in.key, false);
+            bool music = false;
+            for (u32 k = 0; k < g_music.size() && !music; ++k) music = g_music[k]->playingId == in.playingId;
             for (u32 v = 0; v < in.voices.size(); ++v) {
                 PlayVoice& pv = in.voices[v];
                 if (!mixer_alive(pv.handle)) {
@@ -1537,9 +1547,11 @@ void update(float dt) {
                 float gain, pitch, lpf, hpf;
                 Vec2 pan;
                 voice_params(pv, em, gain, pan, pitch, lpf, hpf);
-                mixer_set(pv.handle, gain, pan.x, pan.y, pitch, lpf, hpf, ramp);
+                if (music) gain *= g_musicDuck;
+                mixer_set(pv.handle, gain, pan.x, pan.y, pitch, lpf, hpf, music && g_musicDuckRamp > ramp ? g_musicDuckRamp : ramp);
             }
         }
+        g_musicDuckRamp = 0;
     }
     // drop finished instances / music players
     g_updateStage = "drop finished";

@@ -421,7 +421,8 @@ void WeatherController::DrawBiomePass(void* owner, Camera* cam, int screenW, int
     memset(&u, 0, sizeof(u));
     set4(u.camera, w->m_maskCameraPos.x, w->m_maskCameraPos.y, w->m_maskOrthoSize, w->m_maskAspect);
     set4(u.time, Time::time, m->getFloat("_FrameRate", 10), m->getFloat("_Opacity", 1));
-    set4(u.texel, 1.0f / BIOME_MASK_WIDTH, 1.0f / BIOME_MASK_HEIGHT);
+    Vec2 moved = cam->transform()->position2() - w->m_maskCameraPos;      // since the mask was made (biome_common.glsl)
+    set4(u.texel, 1.0f / BIOME_MASK_WIDTH, 1.0f / BIOME_MASK_HEIGHT, moved.x, moved.y);
     float sw = w->m_snowTex && w->m_snowTex->width() ? 1.0f / w->m_snowTex->width() : 0, sh = w->m_snowTex && w->m_snowTex->height() ? 1.0f / w->m_snowTex->height() : 0;
     float rw = w->m_rainTex && w->m_rainTex->width() ? 1.0f / w->m_rainTex->width() : 0, rh = w->m_rainTex && w->m_rainTex->height() ? 1.0f / w->m_rainTex->height() : 0;
     set4(u.atlasTexel, sw, sh, rw, rh);

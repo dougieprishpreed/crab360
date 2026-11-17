@@ -137,6 +137,25 @@ static bool intersect(const Rect& a, const Rect& b, Rect& out) {
 static Rect g_cullRect;
 static bool g_cull = false;
 
+// The part of a Mask's rect its graphic covers: a horizontally or vertically filled Image only its filled part, as
+// Unity's stencil mask draws the graphic's own shape (the HP bar's heat and frost overlay, filled with the damage tick's
+// build-up). Radial fills keep the whole rect.
+static Rect mask_rect(RectTransform* rt, Graphic* g) {
+    Rect r = rt->worldRect();
+    if (!g || !g->typeInfo()->isA(&Image::s_type)) return r;
+    Image* im = static_cast<Image*>(g);
+    if (im->type != Image::FILLED || (im->fillMethod != Image::FILL_HORIZONTAL && im->fillMethod != Image::FILL_VERTICAL)) return r;
+    float f = clamp01(im->fillAmount);
+    if (im->fillMethod == Image::FILL_HORIZONTAL) {
+        if (im->fillOrigin == 1) r.x += r.w * (1.0f - f);           // OriginHorizontal.Right
+        r.w *= f;
+    } else {
+        if (im->fillOrigin == 1) r.y += r.h * (1.0f - f);           // OriginVertical.Top (rects go up)
+        r.h *= f;
+    }
+    return r;
+}
+
 static void collect(Transform* t, u32 listIdx, UIDrawState st, std::vector<UIDrawList>& lists, Canvas* listCanvas) {
     GameObject* go = t->gameObject();
     if (!go->activeInHierarchy()) return;
@@ -180,7 +199,7 @@ static void collect(Transform* t, u32 listIdx, UIDrawState st, std::vector<UIDra
     if ((masked || go->getComponent<RectMask2D>()) && t->isRectTransform()) {
         RectMask2D* rm = go->getComponent<RectMask2D>();
         if (masked || (rm && rm->enabled())) {
-            Rect r = static_cast<RectTransform*>(t)->worldRect();
+            Rect r = masked ? mask_rect(static_cast<RectTransform*>(t), g) : static_cast<RectTransform*>(t)->worldRect();
             if (st.scissor) {
                 Rect o;
                 if (!intersect(st.clip, r, o)) return;
@@ -331,7 +350,7 @@ static void collect_raycast(Transform* t, u32 listIdx, bool blocks, bool clip, R
     Mask* mask = go->getComponent<Mask>();
     RectMask2D* rm = go->getComponent<RectMask2D>();
     if (((mask && mask->enabled()) || (rm && rm->enabled())) && t->isRectTransform()) {
-        Rect r = static_cast<RectTransform*>(t)->worldRect();
+        Rect r = mask && mask->enabled() ? mask_rect(static_cast<RectTransform*>(t), g) : static_cast<RectTransform*>(t)->worldRect();
         if (clip) {
             Rect o;
             if (!intersect(clipRect, r, o)) return;

@@ -3,6 +3,7 @@
 #include "../save/save_manager.h"
 #include "../meta/genetics.h"
 #include "evolution_picker.h"
+#include "poll_feedback.h"
 #include "poi_picker.h"
 #include "shortcut_hint.h"
 #include "world_gui.h"
@@ -61,7 +62,7 @@ PoiChoiceCardUI::PoiChoiceCardUI()
     : IsRevealed(false), IsUseable(false), _stubbornMpIcon(0), _dataContainerRoot(0), _useableChoiceCardRoot(0), _choiceImage(0), _choiceNameLocHandler(0),
       _choiceDescription(0), _wipTmp(0), _shortcutHint(0), _unusableChoiceCardRoot(0), _prerequisitesDescriptionLocHandler(0),
       _greyscaleMaterialController(0), _mutagenCostRoot(0), _mutagenCostText(0), _onShowFeedback(0), _onStartHoverFeedback(0),
-      _onFinishedHoverFeedback(0), _onChosenFeedback(0), _hideAfterChosenFeedback(0), m_choiceData(0), _button(0), _isAbleToAfford(false),
+      _onFinishedHoverFeedback(0), _onChosenFeedback(0), _hideAfterChosenFeedback(0), m_choiceData(0), _button(0), _pollChosenPercentageFeedbackUI(0), _isAbleToAfford(false),
       m_hooked(false) {}
 
 void PoiChoiceCardUI::load(LoadContext& ctx, const Node& d) {
@@ -69,7 +70,8 @@ void PoiChoiceCardUI::load(LoadContext& ctx, const Node& d) {
         kDesc("_choiceDescription"), kWip("_wipTmp"), kHint("_shortcutHint"), kUnuse("_unusableChoiceCardRoot"),
         kPre("_prerequisitesDescriptionLocHandler"), kGs("_greyscaleMaterialController"), kCostRoot("_mutagenCostRoot"),
         kCost("_mutagenCostText"), kShow("_onShowFeedback"), kHov("_onStartHoverFeedback"), kHovEnd("_onFinishedHoverFeedback"),
-        kChosen("_onChosenFeedback"), kAfter("_hideAfterChosenFeedback");
+        kChosen("_onChosenFeedback"), kAfter("_hideAfterChosenFeedback"), kPoll("_pollChosenPercentageFeedbackUI");
+    _pollChosenPercentageFeedbackUI = ctx.get<PollChosenPercentageFeedbackUI>(d[kPoll]);
     _dataContainerRoot = ctx.get<Transform>(d[kData]);
     _useableChoiceCardRoot = ctx.gameObject(d[kUse]);
     _choiceImage = ctx.get<Image>(d[kImg]);
@@ -111,7 +113,8 @@ void PoiChoiceCardUI::SetIsAbleToAfford(bool value) {
 
 // the choice's image, name and description; unrevealed choices stay hidden, unusable ones show their prerequisites
 void PoiChoiceCardUI::Show(APointOfInterestChoiceData* choiceData) {
-    // C#-ok: _pollChosenPercentageFeedbackUI (Twitch)
+    // its Twitch poll label hidden (the console has no polls)
+    if (_pollChosenPercentageFeedbackUI) _pollChosenPercentageFeedbackUI->Hide();
     m_choiceData = choiceData;
     if (_stubbornMpIcon) _stubbornMpIcon->HideSeal();
     if (!choiceData) return;
@@ -173,7 +176,7 @@ void PoiChoiceCardUI::OnPointerClick(int button) {
 
 // ======================================================================= PoiChoicePickerUI
 PoiChoicePickerUI::PoiChoicePickerUI()
-    : _canvas(0), _poiNameLocHandler(0), _choiceCardParent(0), _daytimeBackground(0), _delayAfterReactingToChoiceBeforeReactingToMain(0),
+    : _canvas(0), _twitchPollCountdownUI(0), _poiNameLocHandler(0), _choiceCardParent(0), _daytimeBackground(0), _delayAfterReactingToChoiceBeforeReactingToMain(0),
       _delayBeforeHidingUi(0), _layoutGroup(0), _threeCardSpacing(0), _twoCardSpacing(0), _poiType(0), _revealedNumberOfCards(0), m_bound(false),
       m_screenActive(false), _isShowingStubbornTooltip(false) {}
 
@@ -182,6 +185,10 @@ void PoiChoicePickerUI::load(LoadContext& ctx, const Node& d) {
         kDay("_daytimeBackground"), kDelay("_delayAfterReactingToChoiceBeforeReactingToMain"), kHide("_delayBeforeHidingUi"),
         kShowE("_onShowEvent"), kHideE("_onHideEvent"), kLayout("_layoutGroup"), kThree("_threeCardSpacing"), kTwo("_twoCardSpacing");
     _canvas = ctx.get<Canvas>(d[kCanvas]);
+    {
+        static const Key kCountdown("_twitchPollCountdownUI");
+        _twitchPollCountdownUI = ctx.get<TwitchPollCountdownUI>(d[kCountdown]);
+    }
     {
         static const Key kDefault("_defaultPoiPickerTooltips"), kTwo("_twoCardsPoiPickerTooltips");
         Node def = d[kDefault], two = d[kTwo];
@@ -213,7 +220,13 @@ void PoiChoicePickerUI::start() {
     WorldEvents::PlayerWon.add<PoiChoicePickerUI, &PoiChoicePickerUI::OnPlayerWon>(this);
     WorldEvents::PlayerLost.add<PoiChoicePickerUI, &PoiChoicePickerUI::OnPlayerLost>(this);
     m_bound = true;
+    CleanupPoll();
     Hide();
+}
+
+// the Twitch poll's countdown and votes panel hidden (C#-ok: the poll itself, Twitch)
+void PoiChoicePickerUI::CleanupPoll() {
+    if (_twitchPollCountdownUI) _twitchPollCountdownUI->Hide();
 }
 
 void PoiChoicePickerUI::onDestroy() {
@@ -380,7 +393,8 @@ void PoiChoicePickerUI::FinalizeChoice(PoiChoiceCardUI* card) {
 }
 
 void PoiChoicePickerUI::Hide() {
-    // C#-ok: CleanupPoll, _uiDefaultInputActions, Disable, SetCallbacks (Twitch; update follows the pad's selection)
+    // C#-ok: _uiDefaultInputActions, Disable, SetCallbacks (update follows the pad's selection)
+    CleanupPoll();
     StopAllCoroutines();
     UnbindCards();
     for (u32 i = 0; i < _availableCards.size(); ++i)

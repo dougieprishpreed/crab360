@@ -19,6 +19,8 @@
 #include "flow/game_flow.h"
 #include "world/navigation/nav_grid.h"
 #include "ui/ui_script.h"
+#include "ui/virtual_mouse.h"
+#include "../engine/ui/ui.h"
 #include <algorithm>
 #include "../engine/ui/ui_select.h"
 
@@ -39,6 +41,56 @@ static void save_shot(const char* path) {
     std::string p = file_join(s_shotDir, path);
     if (!rhi()->readPixels(&px[0])) CRAB_LOG("shot: %s: this renderer can't read pixels back\n", p.c_str());
     else if (!png_write(p.c_str(), &px[0], rhi()->width(), rhi()->height())) CRAB_LOG("shot: cannot write %s\n", p.c_str());
+}
+
+// A texture as the GPU holds it against its file, level by level (console captures: the cursor came out as a faint
+// square and the title logo with holes, which these tell apart from drawing faults): the differing 16-byte runs and
+// the first one's byte offset.
+static void check_texture(Texture* tex, const char* what) {
+    if (!tex || !tex->isLoaded() || !rhi()) return;
+    u8* buf = 0;
+    u32 size = 0;
+    if (!file_read_all(tex->file().c_str(), &buf, &size) || size < 12 || memcmp(buf, "CTX1", 4) != 0) {
+        free(buf);
+        return;
+    }
+    int mips = buf[9] > 16 ? 16 : buf[9];
+    u32 p = 12;
+    std::string line;
+    std::vector<u8> got;
+    for (int i = 0; i < mips && p + 4 <= size; ++i) {
+        u32 n = load_le32(buf + p);
+        if (n == 0 || p + 4 + n > size) break;
+        got.resize(n);
+        char part[64];
+        if (!rhi()->readTextureLevel(tex->handle(), i, &got[0], n)) {
+            crab_snprintf(part, sizeof(part), " L%d unread", i);
+        } else {
+            u32 bad = 0, first = 0xFFFFFFFFu;
+            for (u32 k = 0; k < n; k += 16) {
+                u32 m = n - k < 16 ? n - k : 16;
+                if (memcmp(&got[k], buf + p + 4 + k, m) != 0) {
+                    if (first == 0xFFFFFFFFu) first = k;
+                    ++bad;
+                }
+            }
+            if (bad) crab_snprintf(part, sizeof(part), " L%d %u/%u bad from %u", i, bad, (n + 15) / 16, first);
+            else crab_snprintf(part, sizeof(part), " L%d ok", i);
+        }
+        line += part;
+        p += 4 + n;
+    }
+    CRAB_LOG("texcheck: %s %s %dx%d:%s\n", what, tex->file().c_str(), tex->width(), tex->height(), line.c_str());
+    free(buf);
+}
+
+void check_shot_textures() {
+    if (VirtualMouseUI* vm = VirtualMouseUI::Instance())
+        if (Image* im = vm->CursorImage())
+            if (im->activeSprite()) check_texture(im->activeSprite()->texture, "cursor");
+    if (GameObject* logo = world().find("Logo"))
+        if (Image* im = logo->getComponent<Image>())
+            if (im->activeSprite()) check_texture(im->activeSprite()->texture, "logo");
 }
 
 // Registration of engine builtin components (script components self-register).
@@ -63,6 +115,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
     int frames = -1;
     bool playIntro = false;    // --intro: a script run plays the logo videos too
     bool realtime = false;     // test: fixed steps paced at 60 a second (music cues keep up with the game)
+    bool softAlpha = false;    // --soft-alpha: faint sprites in the console's two passes (RHI::setSoftAlpha)
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--scene") == 0 && i + 1 < argc) startScene = argv[++i];
         else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frames = atoi(argv[++i]);
@@ -74,6 +127,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
         else if (strcmp(argv[i], "--ai-log") == 0) AIDetectionController::s_log = true;     // enemy targets and attacks
         else if (strcmp(argv[i], "--audio-null") == 0) g_audioNullOutput = true;          // test: mix but don't output
         else if (strcmp(argv[i], "--realtime") == 0) realtime = true;
+        else if (strcmp(argv[i], "--soft-alpha") == 0) softAlpha = true;
         else if (strcmp(argv[i], "--intro") == 0) playIntro = true;         // the logo videos in a script run too
         else if (strcmp(argv[i], "--profile") == 0) world().profile.enabled = g_perfZones = true;
 #if defined(_WIN32) && !defined(CRAB_XSDK)
@@ -81,6 +135,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
 #endif   // a frame time summary every 10 s
     }
     if (!platform_init(cfg)) return 1;
+    if (softAlpha && rhi()) rhi()->setSoftAlpha(true);
     if (saveDir) file_set_save_root(saveDir);
     if (!assets().init()) return 1;
     register_all();
@@ -159,6 +214,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
                 g_mainStage = "screenshot";
                 save_shot(name);
                 CRAB_LOG("shot: %s\n", name);
+                check_shot_textures();
             }
         }
         g_mainStage = "present";

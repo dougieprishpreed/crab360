@@ -82,6 +82,12 @@ public:
     }
     // Optional: read back the last frame as RGBA8 (top-down rows).  For tests.
     virtual bool readPixels(u8* rgba) { (void)rgba; return false; }
+    // Faint alpha-blended sprite batches drawn in two passes that keep the alpha's precision (the console's default:
+    // its 2_10_10_10 target rounds alpha to 2 bits); --soft-alpha turns it on elsewhere to check it.
+    virtual void setSoftAlpha(bool on) { (void)on; }
+    // Optional, for checks: a texture's level as the GPU holds it, in createTexture's layout (size bytes); false when
+    // it can't be read.
+    virtual bool readTextureLevel(TexHandle t, int level, u8* out, u32 size) { (void)t; (void)level; (void)out; (void)size; return false; }
 };
 
 RHI* rhi();

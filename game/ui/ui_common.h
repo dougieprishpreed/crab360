@@ -99,20 +99,22 @@ protected:
 class MMFloatingTextSpawner : public Component {
     CRAB_DECLARE_COMPONENT(MMFloatingTextSpawner)
 public:
-    MMFloatingTextSpawner() : Channel(0), m_registered(false) {}
+    MMFloatingTextSpawner() : Channel(0), m_animColor(false), m_registered(false) {}
     void load(LoadContext& ctx, const Node& d);
     void onEnable();
     void onDisable();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
-    void Spawn(const char* value, const Vec3& pos, const Color& color, float intensity);
+    // forceColor: the feedback's own gradient (forceGradient) over the text's life, in place of the spawner's
+    void Spawn(const char* value, const Vec3& pos, float intensity, bool forceColor, const Gradient& forceGradient);
     static MMFloatingTextSpawner* ForChannel(int channel, const ObjRef& channelDef);
     int Channel;
 private:
-    struct Live { Ref<GameObject> go; Ref<Transform> moving; TextMeshProBase* text; Color color; float t, life; };
+    struct Live { Ref<GameObject> go; Ref<Transform> moving; TextMeshProBase* text; Color color; bool animColor; Gradient gradient; float t, life; };
     ObjRef m_prefab, m_channelDef;
     Vec2 m_lifetime;
-    bool m_animY, m_animScale, m_animOpacity, m_intensityScale;
+    bool m_animY, m_animScale, m_animOpacity, m_intensityScale, m_animColor;
+    Gradient m_colorGradient;
     float m_intensityScaleMul;
     AnimationCurve m_yCurve, m_scaleCurve, m_opacityCurve;
     Vec2 m_remapY, m_remapScale, m_remapOpacity;

@@ -64,6 +64,9 @@ enum {
     MAX_POSTS = 8,                     // full-screen passes a frame
     UNIFORM_ALIGN = 256,               // minUniformBufferOffsetAlignment everywhere we run
     SCENE_FORMAT = VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+    BM_SOFT_COVER = BM_COUNT,          // the two passes of a faint sprite run (RHI_Vk::draw)
+    BM_SOFT_ADD,
+    SOFT_ALPHA_MAX = 87,               // a vertex alpha (of 255) a faint batch keeps to: 0.34
     OUTPUT_FORMAT = VK_FORMAT_B8G8R8A8_UNORM
 };
 
@@ -78,7 +81,7 @@ struct Buffer {
 struct VkTex {
     VkImage image;
     int block;                         // texture memory block (MemBlock), -1 for none
-    VkDeviceSize bytes;
+    VkDeviceSize offset, bytes;        // its place in the block
     VkImageView view;
     int w, h, mips;
     TexFormat fmt;
@@ -87,7 +90,7 @@ struct VkTex {
     VkFramebuffer fb;                  // render targets: drawn through m_scenePass
     VkDeviceMemory own;                // render targets: memory of their own (not in a block)
     VkTex()
-        : image(VK_NULL_HANDLE), block(-1), bytes(0), view(VK_NULL_HANDLE), w(0), h(0), mips(0), fmt(TF_RGBA8), linear(true), wrap(false),
+        : image(VK_NULL_HANDLE), block(-1), offset(0), bytes(0), view(VK_NULL_HANDLE), w(0), h(0), mips(0), fmt(TF_RGBA8), linear(true), wrap(false),
           fb(VK_NULL_HANDLE), own(VK_NULL_HANDLE) {
         memset(sets, 0, sizeof(sets));
     }
@@ -101,6 +104,7 @@ struct MemBlock {
     u32 type;
     VkDeviceSize size, used;
     u32 live;
+    std::vector<std::pair<VkDeviceSize, VkDeviceSize> > ranges;   // the live textures' offsets and sizes (overlap check)
 };
 enum { TEXTURE_BLOCK = 16 << 20 };
 
@@ -172,6 +176,8 @@ public:
     void drawPost(PostShaderId sh, const TexHandle* textures, int ntex, const void* uniforms, u32 bytes);
     void setSpriteMask(TexHandle t);
     bool readPixels(u8* rgba);
+    bool readTextureLevel(TexHandle t, int level, u8* out, u32 size);
+    void setSoftAlpha(bool on) { m_softAlpha = on; }
     void present();
 
 private:
@@ -198,7 +204,7 @@ private:
     void freeBuffer(Buffer& b);
     void freeTex(VkTex& t);
     int allocTextureMemory(const VkMemoryRequirements& req, VkDeviceSize& offset);
-    void releaseTextureMemory(int block, VkDeviceSize bytes);
+    void releaseTextureMemory(int block, VkDeviceSize offset, VkDeviceSize bytes);
     size_t live_blocks() const;
     void freeDead(Frame& f);
     VkDescriptorSet textureSet(VkTex& t);
@@ -253,6 +259,8 @@ private:
     VkDescriptorPool m_descPool;
     VkPipelineLayout m_layout;
     VkPipeline m_pipelines[SH_COUNT][BM_COUNT];
+    VkPipeline m_softPipelines[2][2];  // a faint run's two passes (softAlpha): [SH_MIRAGE_FADE][cover, add]
+    bool m_softAlpha;
     VkPipeline m_encodePipeline;
     VkSampler m_samplers[4];
     Buffer m_encodeVertices;
@@ -304,6 +312,12 @@ RHI_Vk::RHI_Vk(const VkPlatformHooks& hooks, int w, int h)
     memset(m_sceneSet, 0, sizeof(m_sceneSet));
     memset(m_postPipelines, 0, sizeof(m_postPipelines));
     memset(m_pipelines, 0, sizeof(m_pipelines));
+    memset(m_softPipelines, 0, sizeof(m_softPipelines));
+#ifdef CRAB_XSDK
+    m_softAlpha = true;
+#else
+    m_softAlpha = false;
+#endif
     memset(m_samplers, 0, sizeof(m_samplers));
     memset(m_swapImages, 0, sizeof(m_swapImages));
     memset(m_swapViews, 0, sizeof(m_swapViews));
@@ -726,7 +740,7 @@ VkPipeline RHI_Vk::makePipeline(const u32* vs, size_t vsBytes, const u32* fs, si
                            VK_COLOR_COMPONENT_A_BIT;
     blend.colorBlendOp = blend.alphaBlendOp = VK_BLEND_OP_ADD;
     blend.blendEnable = VK_TRUE;
-    switch (bm) {
+    switch ((int)bm) {
     case BM_ALPHA:
         blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
         blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
@@ -744,6 +758,16 @@ VkPipeline RHI_Vk::makePipeline(const u32* vs, size_t vsBytes, const u32* fs, si
     case BM_MULTIPLY:
         blend.srcColorBlendFactor = blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_DST_COLOR;
         blend.dstColorBlendFactor = blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        break;
+    case BM_SOFT_COVER:                            // dst * (1 - src colour); the target's alpha kept
+        blend.srcColorBlendFactor = blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+        blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        break;
+    case BM_SOFT_ADD:                              // dst + src colour; the target's alpha kept
+        blend.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        blend.dstColorBlendFactor = blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
         break;
     default:
         blend.blendEnable = VK_FALSE;
@@ -828,16 +852,6 @@ bool RHI_Vk::makePipelines() {
     if (vkCreatePipelineLayout(m_device, &pli, 0, &m_maskedLayout) != VK_SUCCESS) return false;
 
     // indexed by ShaderId
-    // the console's sprites dither soft alpha into the thirds its 2_10_10_10 target blends with (sprite_dither.frag)
-#ifdef CRAB_XSDK
-    static const u32* const FS[SH_COUNT] = { SPV_sprite_dither_frag, SPV_sprite_fill_frag, SPV_water_level_frag,
-                                             SPV_greyscale_frag, SPV_sdf_text_frag, SPV_alpha_texture_frag,
-                                             SPV_color_frag, SPV_mirage_fade_frag, SPV_hologram_frag };
-    static const size_t FS_BYTES[SH_COUNT] = { sizeof(SPV_sprite_dither_frag), sizeof(SPV_sprite_fill_frag),
-                                               sizeof(SPV_water_level_frag), sizeof(SPV_greyscale_frag),
-                                               sizeof(SPV_sdf_text_frag), sizeof(SPV_alpha_texture_frag),
-                                               sizeof(SPV_color_frag), sizeof(SPV_mirage_fade_frag), sizeof(SPV_hologram_frag) };
-#else
     static const u32* const FS[SH_COUNT] = { SPV_sprite_frag, SPV_sprite_fill_frag, SPV_water_level_frag,
                                              SPV_greyscale_frag, SPV_sdf_text_frag, SPV_alpha_texture_frag,
                                              SPV_color_frag, SPV_mirage_fade_frag, SPV_hologram_frag };
@@ -845,13 +859,22 @@ bool RHI_Vk::makePipelines() {
                                                sizeof(SPV_water_level_frag), sizeof(SPV_greyscale_frag),
                                                sizeof(SPV_sdf_text_frag), sizeof(SPV_alpha_texture_frag),
                                                sizeof(SPV_color_frag), sizeof(SPV_mirage_fade_frag), sizeof(SPV_hologram_frag) };
-#endif
     for (int s = 0; s < SH_COUNT; ++s)
         for (int bm = 0; bm < BM_COUNT; ++bm) {
             m_pipelines[s][bm] = makePipeline(SPV_sprite_vert, sizeof(SPV_sprite_vert), FS[s], FS_BYTES[s],
                                               s == SH_MIRAGE_FADE ? PK_SPRITE_MASKED : PK_SPRITE, (BlendMode)bm);
             if (!m_pipelines[s][bm]) return false;
         }
+    m_softPipelines[0][0] = makePipeline(SPV_sprite_vert, sizeof(SPV_sprite_vert), SPV_sprite_soft_cover_frag,
+                                         sizeof(SPV_sprite_soft_cover_frag), PK_SPRITE, (BlendMode)BM_SOFT_COVER);
+    m_softPipelines[0][1] = makePipeline(SPV_sprite_vert, sizeof(SPV_sprite_vert), SPV_sprite_soft_add_frag,
+                                         sizeof(SPV_sprite_soft_add_frag), PK_SPRITE, (BlendMode)BM_SOFT_ADD);
+    m_softPipelines[1][0] = makePipeline(SPV_sprite_vert, sizeof(SPV_sprite_vert), SPV_mirage_fade_soft_cover_frag,
+                                         sizeof(SPV_mirage_fade_soft_cover_frag), PK_SPRITE_MASKED, (BlendMode)BM_SOFT_COVER);
+    m_softPipelines[1][1] = makePipeline(SPV_sprite_vert, sizeof(SPV_sprite_vert), SPV_mirage_fade_soft_add_frag,
+                                         sizeof(SPV_mirage_fade_soft_add_frag), PK_SPRITE_MASKED, (BlendMode)BM_SOFT_ADD);
+    for (int i = 0; i < 4; ++i)
+        if (!m_softPipelines[i / 2][i % 2]) return false;
     m_encodePipeline = makePipeline(SPV_encode_vert, sizeof(SPV_encode_vert), SPV_encode_frag, sizeof(SPV_encode_frag),
                                     PK_ENCODE, BM_OPAQUE);
     if (!m_encodePipeline) return false;
@@ -1101,6 +1124,8 @@ RHI_Vk::~RHI_Vk() {
     for (int s = 0; s < SH_COUNT; ++s)
         for (int bm = 0; bm < BM_COUNT; ++bm)
             if (m_pipelines[s][bm]) vkDestroyPipeline(m_device, m_pipelines[s][bm], 0);
+    for (int i = 0; i < 4; ++i)
+        if (m_softPipelines[i / 2][i % 2]) vkDestroyPipeline(m_device, m_softPipelines[i / 2][i % 2], 0);
     if (m_encodePipeline) vkDestroyPipeline(m_device, m_encodePipeline, 0);
     for (int i = 0; i < 4; ++i)
         if (m_samplers[i]) vkDestroySampler(m_device, m_samplers[i], 0);
@@ -1141,6 +1166,14 @@ int RHI_Vk::allocTextureMemory(const VkMemoryRequirements& req, VkDeviceSize& of
         if (!b.mem || b.type != (u32)type) continue;
         VkDeviceSize at = align_up(b.used, align);
         if (at + req.size > b.size) continue;
+        for (size_t k = 0; k < b.ranges.size(); ++k)
+            if (at < b.ranges[k].first + b.ranges[k].second && b.ranges[k].first < at + req.size) {
+                static int logged = 0;
+                if (logged++ < 4)
+                    CRAB_LOG("vk: texture memory overlap: block %u at %u (%u bytes) over a texture at %u (%u bytes)\n", (u32)i, (u32)at,
+                             (u32)req.size, (u32)b.ranges[k].first, (u32)b.ranges[k].second);
+            }
+        b.ranges.push_back(std::make_pair(at, req.size));
         b.used = at + req.size;
         ++b.live;
         offset = at;
@@ -1152,6 +1185,7 @@ int RHI_Vk::allocTextureMemory(const VkMemoryRequirements& req, VkDeviceSize& of
     nb.size = crab_max((VkDeviceSize)TEXTURE_BLOCK, align_up(req.size, 64 * 1024));
     nb.used = req.size;
     nb.live = 1;
+    nb.ranges.push_back(std::make_pair((VkDeviceSize)0, req.size));
     VkMemoryAllocateInfo ai;
     memset(&ai, 0, sizeof(ai));
     ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
@@ -1178,11 +1212,17 @@ size_t RHI_Vk::live_blocks() const {
     return n;
 }
 
-void RHI_Vk::releaseTextureMemory(int block, VkDeviceSize bytes) {
+void RHI_Vk::releaseTextureMemory(int block, VkDeviceSize offset, VkDeviceSize bytes) {
     if (block < 0 || block >= (int)m_blocks.size()) return;
     MemBlock& b = m_blocks[block];
     m_texBytes -= bytes;
+    for (size_t k = 0; k < b.ranges.size(); ++k)
+        if (b.ranges[k].first == offset && b.ranges[k].second == bytes) {
+            b.ranges.erase(b.ranges.begin() + k);
+            break;
+        }
     if (--b.live > 0) return;
+    if (!b.ranges.empty()) CRAB_LOG("vk: texture block %d emptied with %u textures still in it\n", block, (u32)b.ranges.size());
     b.used = 0;
     // keep one empty block of each type for the next scene; give the rest back (the console's memory is shared)
     for (size_t i = 0; i < m_blocks.size(); ++i)
@@ -1201,7 +1241,7 @@ void RHI_Vk::freeTex(VkTex& t) {
     if (t.view) vkDestroyImageView(m_device, t.view, 0);
     if (t.image) vkDestroyImage(m_device, t.image, 0);
     if (t.own) vkFreeMemory(m_device, t.own, 0);
-    else releaseTextureMemory(t.block, t.bytes);
+    else releaseTextureMemory(t.block, t.offset, t.bytes);
     t = VkTex();
 }
 
@@ -1309,7 +1349,7 @@ TexHandle RHI_Vk::createTexture(int w, int h, TexFormat fmt, int mips, const voi
     ii.arrayLayers = 1;
     ii.samples = VK_SAMPLE_COUNT_1_BIT;
     ii.tiling = VK_IMAGE_TILING_OPTIMAL;
-    ii.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    ii.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;   // (src: readTextureLevel)
     ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     if (vkCreateImage(m_device, &ii, 0, &t.image) != VK_SUCCESS) {
         CRAB_LOG("vk: vkCreateImage %dx%d format %d failed\n", w, h, (int)fmt);
@@ -1325,6 +1365,7 @@ TexHandle RHI_Vk::createTexture(int w, int h, TexFormat fmt, int mips, const voi
         return INVALID_TEX;
     }
     t.bytes = req.size;
+    t.offset = offset;
     vkBindImageMemory(m_device, t.image, m_blocks[t.block].mem, offset);
     VkImageViewCreateInfo vi;
     memset(&vi, 0, sizeof(vi));
@@ -1782,6 +1823,13 @@ void RHI_Vk::setScissor(bool enable, int x, int y, int w, int h) {
     if (m_inFrame) applyScissor();
 }
 
+// A triangle of a batch whose vertices are all at alpha SOFT_ALPHA_MAX or less (RHI_Vk::draw's faint runs).
+static bool faint_triangle(const Vertex* v, int nv, const u16* tri) {
+    for (int k = 0; k < 3; ++k)
+        if (tri[k] >= nv || ((const u8*)&v[tri[k]].color)[3] > SOFT_ALPHA_MAX) return false;
+    return true;
+}
+
 void RHI_Vk::draw(const Vertex* v, int nv, const u16* idx, int ni, TexHandle tex, ShaderId sh, BlendMode bm) {
     if (!m_inFrame || nv <= 0 || ni < 3) return;
     openScene();
@@ -1793,11 +1841,6 @@ void RHI_Vk::draw(const Vertex* v, int nv, const u16* idx, int ni, TexHandle tex
     }
     memcpy(f.vertices.map + f.vertexUsed * sizeof(Vertex), v, nv * sizeof(Vertex));
     memcpy(f.indices.map + f.indexUsed * 2, idx, ni * 2);
-    VkPipeline p = m_pipelines[sh][bm];
-    if (p != m_boundPipeline) {
-        vkCmdBindPipeline(f.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
-        m_boundPipeline = p;
-    }
     VkTex* t = m_tex.find(tex);
     bool masked = sh == SH_MIRAGE_FADE;
     VkDescriptorSet set = masked ? maskedSet(t ? tex : INVALID_TEX, t ? *t : m_white) : textureSet(t ? *t : m_white);
@@ -1812,7 +1855,34 @@ void RHI_Vk::draw(const Vertex* v, int nv, const u16* idx, int ni, TexHandle tex
         vkCmdPushConstants(f.cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, 64, m_vp.m);
         m_vpDirty = false;
     }
-    vkCmdDrawIndexed(f.cmd, (u32)ni, 1, f.indexUsed, (int32_t)f.vertexUsed, 0);
+    // Faint sprites where the target rounds alpha (softAlpha): an SH_SPRITE or SH_MIRAGE_FADE batch goes in runs of
+    // triangles, in order, a run of faint ones (each vertex at alpha 0.34 or less, so each fragment too) in two passes
+    // that give the blend exactly but where the run's own sprites overlap, off by a1 * a2 of the first one's colour
+    // there (a tenth at most).
+    bool soft = m_softAlpha && (sh == SH_SPRITE || sh == SH_MIRAGE_FADE) && bm == BM_ALPHA && !m_target;
+    int at = 0;
+    while (at < ni) {
+        int end = soft ? at : ni;
+        bool faint = false;
+        if (soft) {
+            faint = faint_triangle(v, nv, idx + at);
+            end = at + 3;
+            while (end + 3 <= ni && faint_triangle(v, nv, idx + end) == faint) end += 3;
+            if (end + 3 > ni) end = ni;
+        }
+        VkPipeline p = faint ? m_softPipelines[masked][0] : m_pipelines[sh][bm];
+        if (p != m_boundPipeline) {
+            vkCmdBindPipeline(f.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+            m_boundPipeline = p;
+        }
+        vkCmdDrawIndexed(f.cmd, (u32)(end - at), 1, f.indexUsed + (u32)at, (int32_t)f.vertexUsed, 0);
+        if (faint) {
+            vkCmdBindPipeline(f.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_softPipelines[masked][1]);
+            m_boundPipeline = m_softPipelines[masked][1];
+            vkCmdDrawIndexed(f.cmd, (u32)(end - at), 1, f.indexUsed + (u32)at, (int32_t)f.vertexUsed, 0);
+        }
+        at = end;
+    }
     f.vertexUsed += (u32)nv;
     f.indexUsed += (u32)ni;
 }
@@ -1988,6 +2058,36 @@ bool RHI_Vk::readPixels(u8* rgba) {
         rgba[i * 4 + 2] = src[i * 4 + 0];
         rgba[i * 4 + 3] = 255;
     }
+    return true;
+}
+
+// A level of a texture copied back through a buffer of its own (checks of what the GPU holds; outside a frame).
+bool RHI_Vk::readTextureLevel(TexHandle h, int level, u8* out, u32 size) {
+    VkTex* t = m_tex.find(h);
+    if (m_inFrame || !t || t->fb || level < 0 || level >= t->mips) return false;
+    int lw = crab_max(1, t->w >> level), lh = crab_max(1, t->h >> level);
+    u32 n = level_size(t->fmt, lw, lh);
+    if (size < n) return false;
+    Buffer b;
+    if (!makeBuffer(b, n, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, VK_MEMORY_PROPERTY_HOST_CACHED_BIT))
+        return false;
+    VkCommandBuffer cmd = beginOneShot();
+    image_barrier(cmd, t->image, (u32)t->mips, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                  VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    VkBufferImageCopy region;
+    memset(&region, 0, sizeof(region));
+    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    region.imageSubresource.mipLevel = (u32)level;
+    region.imageSubresource.layerCount = 1;
+    region.imageExtent.width = (u32)lw;
+    region.imageExtent.height = (u32)lh;
+    region.imageExtent.depth = 1;
+    vkCmdCopyImageToBuffer(cmd, t->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, b.buf, 1, &region);
+    image_barrier(cmd, t->image, (u32)t->mips, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                  VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+    endOneShot(cmd);
+    memcpy(out, b.map, n);
+    freeBuffer(b);
     return true;
 }
 
