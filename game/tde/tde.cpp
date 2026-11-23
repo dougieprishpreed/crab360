@@ -413,7 +413,8 @@ CharacterMovement::CharacterMovement()
     : Movement(0), InputAuthorized(true), AnalogInput(false), ScriptDrivenInput(false), WalkSpeed(6), ShouldSetMovement(true),
       IdleThreshold(0.05f), Acceleration(10), Deceleration(10), InterpolateMovementSpeed(false), MovementSpeed(6),
       MovementForbidden(false), MovementSpeedMaxMultiplier(1e9f), MovementSpeedMultiplier(1), m_movementStateBound(false), _movementSpeed(0),
-      _horizontalMovement(0), _verticalMovement(0), _acceleration(0) {}
+      _horizontalMovement(0), _verticalMovement(0), _acceleration(0), _speedAnimationParameter(0), _walkingAnimationParameter(0),
+      _idleAnimationParameter(0) {}
 
 void CharacterMovement::load(LoadContext& ctx, const Node& d) {
     CharacterAbility::load(ctx, d);
@@ -435,6 +436,10 @@ void CharacterMovement::load(LoadContext& ctx, const Node& d) {
 
 void CharacterMovement::Initialization() {
     CharacterAbility::Initialization();
+    // C#: InitializeAnimatorParameters (RegisterAnimatorParameter: the ones the animator has)
+    _speedAnimationParameter = animator_parameter_if_exists(_animator, "Speed");
+    _walkingAnimationParameter = animator_parameter_if_exists(_animator, "Walking");
+    _idleAnimationParameter = animator_parameter_if_exists(_animator, "Idle");
     ResetSpeed();
     MovementSpeedMultiplier = 1;
     MovementForbidden = false;
@@ -442,6 +447,15 @@ void CharacterMovement::Initialization() {
         _character->MovementState.OnStateChange.add<CharacterMovement, &CharacterMovement::OnMovementStateChanged>(this);
         m_movementStateBound = true;
     }
+}
+
+// the speed, and whether the character walks or stands (the player's walk cycle, its legs among it)
+void CharacterMovement::UpdateAnimator() {
+    if (!_controller || !_animator || !_character) return;
+    int state = (int)_character->MovementState.CurrentState;
+    if (_speedAnimationParameter) _animator->setFloat(_speedAnimationParameter, fabsf(_controller->CurrentMovement.length()));
+    if (_walkingAnimationParameter) _animator->setBool(_walkingAnimationParameter, state == CharacterStates::Walking);
+    if (_idleAnimationParameter) _animator->setBool(_idleAnimationParameter, state == CharacterStates::Idle);
 }
 
 // leaving the walking state stops the movement loop

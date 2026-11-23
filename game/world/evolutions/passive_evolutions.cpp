@@ -1752,7 +1752,8 @@ void Wings_EvoAbility::OnAddedLevel(int levelUpRarity) {
     APassiveEvoAbility::OnAddedLevel(levelUpRarity);   // terrain adaptation and speed (generated part)
 }
 
-// C#: the "Wings" string fact of the run's FactDB (the port keeps it on the ability)
+// the highest primary affinity (the first on ties) as the run's "Wings" string fact (EAffinity's name), which picks
+// the wings the player wears (ActivateOnPlayerConstraint's FactDB_Constraint); kept on the ability for its RTPCs too
 void Wings_EvoAbility::AssignWingsAffinity() {
     WorldStats* ws = WorldStats::Instance();
     if (!ws) return;
@@ -1767,6 +1768,8 @@ void Wings_EvoAbility::AssignWingsAffinity() {
         }
     }
     m_wingsAffinity = bestAffinity;
+    static const char* const NAMES[6] = { "None", "Predator", "Prey", "Trickster", "Imposing", "Gregarious" };
+    if (ws->factDB() && bestAffinity >= 0 && bestAffinity < 6) ws->factDB()->SetStringFact("Wings", NAMES[bestAffinity]);
 }
 
 static const int DASH_ABILITY_HIDE = 403;

@@ -529,9 +529,43 @@ float NavMeshAgent::remainingDistance() const {
     return d;
 }
 
+// C#-ok: Unity's agent avoidance (RVO) as a push apart: agents that avoid (m_ObstacleAvoidanceType above None) and
+// overlap move away from each other, each by half the overlap and at most its speed a second. Without it a pack that
+// gathered on one spot stayed there, as its flocking (separation, cohesion, alignment) adds up to nothing.
+void NavMeshAgent::avoidOthers(float dt) {
+    if (!obstacleAvoidanceType || !updatePosition || dt <= 0) return;
+    Vec2 pos = transform()->position2();
+    float r = radius * fabsf(transform()->lossyScale().x);
+    Vec2 push;
+    const std::vector<NavMeshAgent*>& v = agents();
+    for (u32 i = 0; i < v.size(); ++i) {
+        NavMeshAgent* o = v[i];
+        if (o == this || !o->obstacleAvoidanceType) continue;
+        Vec2 d = pos - o->transform()->position2();
+        float reach = r + o->radius * fabsf(o->transform()->lossyScale().x);
+        float dd = d.sqrLength();
+        if (dd >= reach * reach) continue;
+        float dist = sqrtf(dd);
+        if (dist < 1e-4f) {
+            // on the same spot: apart along a direction of their own
+            float a = (float)(instanceId() % 360u) * 0.0174532925f;
+            d = Vec2(cosf(a), sinf(a));
+            dist = 1.0f;
+            push += d * (reach * 0.5f);
+            continue;
+        }
+        push += d * ((reach - dist) * 0.5f / dist);
+    }
+    float l = push.length(), most = crab_max(speed, 1.0f) * dt;
+    if (l < 1e-5f) return;
+    if (l > most) push = push * (most / l);
+    transform()->setPosition2(pos + push);
+}
+
 void NavMeshAgent::update() {
     float dt = Time::deltaTime;
     if (m_repathTimer > 0) m_repathTimer -= dt;
+    avoidOthers(dt);
     if (m_corners.empty() || isStopped) {
         // decelerate
         velocity = Vec2::lerp(velocity, Vec2(), clamp01(dt * acceleration / crab_max(speed, 0.01f)));

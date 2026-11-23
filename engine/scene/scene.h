@@ -28,7 +28,13 @@ struct TypeInfo {
     }
     // a bit standing for the type in GameObject::m_typeMask (types share bits: a set bit means "maybe")
     u32 maskBit() const { return 1u << ((u32)(((size_t)this >> 3) * 2654435761u) >> 27); }
+    // whether the type's onTriggerStay2D does anything: 0 not known yet, 1 Component's (nothing), 2 its own (physics
+    // sends stays only to these: every trigger pair touching sent one to every component of both objects)
+    mutable unsigned char triggerStayKind;
 };
+
+// set by Component::onTriggerStay2D (the default): Physics2D learns which types keep it
+extern bool g_defaultTriggerStayCalled;
 
 #define CRAB_DECLARE_COMPONENT(Class)                                   \
 public:                                                                 \
@@ -71,7 +77,7 @@ public:
     virtual void onDisable() {}
     virtual void onDestroy() {}
     virtual void onTriggerEnter2D(Collider2D* other) { (void)other; }
-    virtual void onTriggerStay2D(Collider2D* other) { (void)other; }
+    virtual void onTriggerStay2D(Collider2D* other) { (void)other; g_defaultTriggerStayCalled = true; }
     virtual void onTriggerExit2D(Collider2D* other) { (void)other; }
     virtual void onCollisionEnter2D(const Collision2D&) {}
     virtual void onCollisionExit2D(const Collision2D&) {}
@@ -207,6 +213,7 @@ public:
     void setActive(bool a);
 
     u32 componentCount() const { return (u32)m_components.size(); }
+    u32 typeMask() const { return m_typeMask; }
     Component* componentAt(u32 i) const { return m_components[i]; }
     Component* addComponent(Component* c);          // takes ownership
     template <class T> T* addComponent() { return static_cast<T*>(addComponent(new T())); }
@@ -262,6 +269,11 @@ private:
     Transform* m_transform;
     std::vector<Component*> m_components;
     u32 m_typeMask;           // the maskBit of every type (and base type) a component ever had here: a clear bit = none
+public:
+    // Physics2D's note of whether a component here handles onTriggerStay2D, for the components it was taken with
+    mutable u32 m_stayMask, m_stayCount;
+    mutable signed char m_hasTriggerStay;   // -1 not known
+private:
     ObjRef m_source;
     class World* m_world;
 };

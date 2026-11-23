@@ -41,6 +41,8 @@ Component::~Component() {}
 
 const char* Component::name() const { return m_go ? m_go->name().c_str() : ""; }
 
+bool g_defaultTriggerStayCalled = false;
+
 bool Component::isActiveAndEnabled() const { return m_enabled && m_go && m_go->activeInHierarchy(); }
 
 void Component::setEnabled(bool e) {
@@ -215,7 +217,7 @@ Transform* Transform::root() const {
 
 // ---------------------------------------------------------------- GameObject
 GameObject::GameObject(const char* name)
-    : m_name(name), m_tag("Untagged"), m_layer(0), m_activeSelf(true), m_activeInHierarchy(false), m_transform(0), m_typeMask(0), m_world(0) {}
+    : m_name(name), m_tag("Untagged"), m_layer(0), m_activeSelf(true), m_activeInHierarchy(false), m_transform(0), m_typeMask(0), m_stayMask(0), m_stayCount(0), m_hasTriggerStay(-1), m_world(0) {}
 
 GameObject::~GameObject() {
     for (u32 i = 0; i < m_components.size(); ++i) delete m_components[i];

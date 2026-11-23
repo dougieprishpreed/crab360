@@ -637,8 +637,9 @@ void Physics2D::buildGrid() const {
         mx.x = crab_max(mx.x, b.x); mx.y = crab_max(mx.y, b.y);
     }
     m_large.clear();
-    m_boxes.resize(n * 2);
-    m_colInfo.resize(n);
+    m_items.resize(n);
+    for (int l = 0; l < 32; ++l) m_layerItems[l].clear();
+    m_includeItems.clear();
     if (n == 0) {
         m_gridW = m_gridH = 0;
         for (int l = 0; l < GRID_LEVELS; ++l) m_levels[l].w = m_levels[l].h = 0;
@@ -669,6 +670,7 @@ void Physics2D::buildGrid() const {
                 L.start.assign(cells + 1, 0);
                 for (int c = 0; c < cells; ++c) L.start[c + 1] = L.start[c] + L.counts[c];
                 L.items.assign(L.start[cells], 0);
+                L.layers.assign(cells, 0);
                 std::fill(L.counts.begin(), L.counts.end(), 0);
             }
         }
@@ -677,9 +679,12 @@ void Physics2D::buildGrid() const {
             if (pass == 0) {
                 Vec2 a, b;
                 m_colliders[i]->bounds(a, b);
-                m_boxes[i * 2] = a;
-                m_boxes[i * 2 + 1] = b;
-                m_colInfo[i] = ((u32)m_colliders[i]->gameObject()->layer() & 31) | (m_colliders[i]->includeLayers ? 0x100u : 0);
+                GridItem& it = m_items[i];
+                it.x0 = a.x; it.y0 = a.y; it.x1 = b.x; it.y1 = b.y;
+                it.info = ((u32)m_colliders[i]->gameObject()->layer() & 31) | (m_colliders[i]->includeLayers ? 0x100u : 0);
+                it.stamp = 0;
+                m_layerItems[it.info & 31].push_back((int)i);
+                if (it.info & 0x100u) m_includeItems.push_back((int)i);
                 for (l = 0; l < GRID_LEVELS; ++l) {
                     const GridLevel& L = m_levels[l];
                     x0 = crab_clamp((int)((a.x - mn.x) / L.cell), 0, L.w - 1);
@@ -705,7 +710,12 @@ void Physics2D::buildGrid() const {
             for (int y = y0; y <= y1; ++y)
                 for (int x = x0; x <= x1; ++x) {
                     int c = y * L.w + x;
-                    if (pass == 1) L.items[L.start[c] + L.counts[c]] = (int)i;
+                    if (pass == 1) {
+                        // the collider's index, with its layer (and 0x20: names include layers) above it
+                        u32 info = m_items[i].info;
+                        L.items[L.start[c] + L.counts[c]] = (int)(i | (info & 31) << 24 | (info & 0x100u ? 0x20u << 24 : 0u));
+                        L.layers[c] |= (info & 0x100u) ? ~0u : 1u << (info & 31);
+                    }
                     ++L.counts[c];
                 }
         }
@@ -721,9 +731,40 @@ void Physics2D::queryAabb(const Vec2& a, const Vec2& b, F& f) const {
     static u32 stampId = 0;
     if (stamp.size() < m_colliders.size()) stamp.resize(m_colliders.size() * 2, 0);
     ++stampId;
+    if (m_inContacts) {
+        // few colliders on the layers the query takes: those, else the cells (the first level's count as its cost)
+        u32 listed = (u32)m_includeItems.size();
+        for (int l = 0; l < 32; ++l)
+            if (m_queryLayers >> l & 1) listed += (u32)m_layerItems[l].size();
+        const GridLevel& L0 = m_levels[0];
+        int cx = (int)((b.x - a.x) / L0.cell) + 1, cy = (int)((b.y - a.y) / L0.cell) + 1;
+        if ((int)listed < cx * cy) {
+            for (int l = -1; l < 32; ++l) {
+                if (l >= 0 && !(m_queryLayers >> l & 1)) continue;
+                const std::vector<int>& list = l < 0 ? m_includeItems : m_layerItems[l];
+                for (u32 k = 0; k < list.size(); ++k) {
+                    int i = list[k];
+                    if (i >= (int)m_colliders.size()) continue;
+                    GridItem& it = m_items[i];
+                    if (it.stamp == stampId) continue;
+                    it.stamp = stampId;
+                    if (it.x1 < a.x || it.x0 > b.x || it.y1 < a.y || it.y0 > b.y) continue;
+                    f(m_colliders[i]);
+                }
+            }
+            return;
+        }
+    }
     for (u32 k = 0; k < m_large.size(); ++k) {
         int i = m_large[k];
         if (i >= (int)m_colliders.size()) continue;
+        if (m_inContacts && i < (int)m_items.size()) {
+            const GridItem& it = m_items[i];
+            if (!(m_queryLayers >> (it.info & 31) & 1) && !(it.info & 0x100u)) continue;
+            if (it.x1 < a.x || it.x0 > b.x || it.y1 < a.y || it.y0 > b.y) continue;
+            f(m_colliders[i]);
+            continue;
+        }
         Collider2D* col = m_colliders[i];
         Vec2 mn, mx;
         col->bounds(mn, mx);
@@ -740,23 +781,27 @@ void Physics2D::queryAabb(const Vec2& a, const Vec2& b, F& f) const {
         for (int y = y0; y <= y1; ++y)
             for (int x = x0; x <= x1; ++x) {
                 int c = y * L.w + x;
+                if (m_inContacts && !(L.layers[c] & m_queryLayers)) continue;    // nothing here on the query's layers
                 ++counters.cells;
                 counters.items += L.start[c + 1] - L.start[c];
                 for (int k = L.start[c]; k < L.start[c + 1]; ++k) {
-                    int i = L.items[k];
-                    if (i >= (int)m_colliders.size() || stamp[i] == stampId) continue;
-                    stamp[i] = stampId;
+                    u32 packed = (u32)L.items[k];
+                    int i = (int)(packed & 0xFFFFFFu);
+                    if (i >= (int)m_colliders.size()) continue;
                     if (m_inContacts) {
                         // the grid was built for this pass: its boxes, and the layer matrix (a layer the querying
-                        // collider doesn't touch is out unless the candidate names include layers)
-                        const Vec2& bmn = m_boxes[i * 2];
-                        const Vec2& bmx = m_boxes[i * 2 + 1];
-                        if (bmx.x < a.x || bmn.x > b.x || bmx.y < a.y || bmn.y > b.y) continue;
-                        u32 info = m_colInfo[i];
-                        if (!(m_queryLayers >> (info & 31) & 1) && !(info & 0x100u)) continue;
+                        // collider doesn't touch is out unless the candidate names include layers), the layer read
+                        // from the cell's own list
+                        if (!(m_queryLayers >> (packed >> 24 & 31) & 1) && !(packed >> 24 & 0x20u)) continue;
+                        GridItem& it = m_items[i];
+                        if (it.stamp == stampId) continue;
+                        it.stamp = stampId;
+                        if (it.x1 < a.x || it.x0 > b.x || it.y1 < a.y || it.y0 > b.y) continue;
                         f(m_colliders[i]);
                         continue;
                     }
+                    if (stamp[i] == stampId) continue;
+                    stamp[i] = stampId;
                     Collider2D* col = m_colliders[i];
                     Vec2 mn, mx;
                     col->bounds(mn, mx);
@@ -777,13 +822,32 @@ static void send_trigger(Collider2D* self, Collider2D* other, int kind) {
     for (int t = 0; t < 2; ++t) {
         GameObject* g = targets[t];
         if (!g) continue;
+        // a stay goes only to objects with a component that handles it (two of the port's types do)
+        if (kind == 1 && g->m_hasTriggerStay == 0 && g->m_stayMask == g->typeMask() && g->m_stayCount == g->componentCount()) continue;
+        bool anyStay = false;
         for (u32 i = 0; i < g->componentCount(); ++i) {
             Component* c = g->componentAt(i);
             if (c->isDestroyed()) continue;
             if (kind == 0) c->onTriggerEnter2D(other);
-            else if (kind == 1) c->onTriggerStay2D(other);
+            else if (kind == 1) {
+                const TypeInfo* ti = c->typeInfo();
+                if (ti->triggerStayKind == 1) continue;
+                if (ti->triggerStayKind == 0) {
+                    g_defaultTriggerStayCalled = false;
+                    c->onTriggerStay2D(other);
+                    ti->triggerStayKind = g_defaultTriggerStayCalled ? 1 : 2;
+                } else {
+                    c->onTriggerStay2D(other);
+                }
+                if (ti->triggerStayKind == 2) anyStay = true;
+            }
             else c->onTriggerExit2D(other);
             if (other->isDestroyed() || self->isDestroyed()) return;
+        }
+        if (kind == 1) {
+            g->m_hasTriggerStay = anyStay ? 1 : 0;
+            g->m_stayMask = g->typeMask();
+            g->m_stayCount = g->componentCount();
         }
     }
 }
@@ -888,6 +952,8 @@ void Physics2D::step(float dt) {
     std::vector<Collider2D*> cand;
     u32 n = (u32)m_colliders.size();
     m_awake.assign(n, 0);
+    m_stepRb.resize(n);
+    m_stepSig.resize(n);
     CRAB_PERF_ZONE("physics: changed colliders");
     for (u32 i = 0; i < n; ++i) {
         Collider2D* c = m_colliders[i];
@@ -895,6 +961,8 @@ void Physics2D::step(float dt) {
         Rigidbody2D* rb = c->attachedRigidbody();
         u32 sig = (u32)c->gameObject()->layer() | (c->isTrigger ? 0x100u : 0) | (rb ? 0x200u : 0) |
                   (rb && rb->simulated ? 0x400u : 0) | (rb ? (u32)rb->bodyType << 12 : 0);
+        m_stepRb[i] = rb;
+        m_stepSig[i] = sig;
         if (c->m_fresh || c->m_builds != c->m_stepBuilds || sig != c->m_stepSig) m_awake[i] = 1;
         c->m_fresh = false;
         c->m_stepBuilds = c->m_builds;
@@ -940,26 +1008,32 @@ void Physics2D::step(float dt) {
         }
         ++counters.awake;
         CRAB_PERF_ZONE("physics: contact pairs");
+        // (bodies, layers and triggers as the changed colliders pass found them this step)
+        u32 sigSelf = m_stepSig[i];
         for (u32 k = 0; k < cand.size(); ++k) {
             Collider2D* a = self;
             Collider2D* b = cand[k];
-            Rigidbody2D* ra = a->attachedRigidbody();
-            Rigidbody2D* rb = b->attachedRigidbody();
+            int bi = b->m_index;
+            bool bKnown = bi >= 0 && bi < (int)n;
+            Rigidbody2D* ra = m_stepRb[i];
+            Rigidbody2D* rb = bKnown ? m_stepRb[bi] : b->attachedRigidbody();
+            u32 sa = sigSelf, sb = bKnown ? m_stepSig[bi] : ((u32)b->gameObject()->layer() | (b->isTrigger ? 0x100u : 0));
             bool aBody = ra && ra->simulated, bBody = rb && rb->simulated;
             if (!aBody && !bBody) continue;          // static against static
             if (ra == rb) continue;
             // each pair once: from the changed one, from the lower instance id when both changed
-            if (b->m_index >= 0 && b->m_index < (int)n && m_awake[b->m_index] && b->instanceId() < a->instanceId()) continue;
+            if (bKnown && m_awake[bi] && b->instanceId() < a->instanceId()) continue;
             // the pair is handled from its body's side
             if (!aBody) {
                 Collider2D* t = a; a = b; b = t;
                 Rigidbody2D* tr = ra; ra = rb; rb = tr;
+                u32 ts = sa; sa = sb; sb = ts;
             }
-            int la = a->gameObject()->layer(), lb = b->gameObject()->layer();
+            int la = (int)(sa & 0xFF), lb = (int)(sb & 0xFF);
             if (!colliders_contact(*this, a, b, la, lb)) continue;
             std::pair<u32, u32> key(crab_min(a->instanceId(), b->instanceId()), crab_max(a->instanceId(), b->instanceId()));
             if (!m_ignored.empty() && std::binary_search(m_ignored.begin(), m_ignored.end(), key, pair_less)) continue;
-            bool trig = a->isTrigger || b->isTrigger;
+            bool trig = ((sa | sb) & 0x100u) != 0;
             bool aDyn = ra->bodyType == Rigidbody2D::DYNAMIC;
             bool bDyn = rb && rb->simulated && rb->bodyType == Rigidbody2D::DYNAMIC;
             if (!trig && !aDyn && !bDyn) {

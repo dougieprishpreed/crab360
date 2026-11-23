@@ -117,6 +117,8 @@ public:
     bool IsUsable() const { return _associatedDash.valid(); }
     void SetAbility(int dashAbilityId, int specializationAbilityId, ADashCharacterAbility* associatedDashAbility);
     void ClearAbility();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
     int DashAbilityId;
 protected:
     int CurrentAbilityId() const { return DashAbilityId; }

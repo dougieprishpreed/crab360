@@ -215,6 +215,8 @@ public:
 private:
     std::vector<Pair> m_prevPairs, m_curPairs;
     std::vector<u8> m_awake;      // per collider: changed since the last step
+    std::vector<Rigidbody2D*> m_stepRb;   // per collider, this step: its body (attachedRigidbody), and
+    std::vector<u32> m_stepSig;           // its layer | trigger 0x100 | body 0x200 | simulated 0x400 | body type << 12
     std::vector<std::pair<u32, u32> > m_ignored;
     // broadphase grid
     enum { GRID_LEVELS = 3 };
@@ -222,16 +224,26 @@ private:
         float cell;
         int w, h;
         std::vector<int> start, items, counts;
+        std::vector<u32> layers;      // per cell: the layers of its colliders (every bit for one naming include layers)
         GridLevel() : cell(4), w(0), h(0) {}
     };
     struct ColSpan { int level, x0, x1, y0, y1; };
     mutable GridLevel m_levels[GRID_LEVELS];
     mutable std::vector<ColSpan> m_colLevel;
     mutable std::vector<int> m_large;      // colliders too big for the coarsest level: checked by every query
+    // each layer's colliders, and the ones that name include layers: a query whose layers hold few colliders checks
+    // those, not the cells it covers (an enemy's 70 x 70 attacking detection trigger finds the player in a handful)
+    mutable std::vector<int> m_layerItems[32];
+    mutable std::vector<int> m_includeItems;
     // the colliders' bounds when the grid was built: the contact phase (which rebuilds the grid each pass) tests
     // these before the colliders' own (a collider's memory is far, and these sit together)
-    mutable std::vector<Vec2> m_boxes;
-    mutable std::vector<u32> m_colInfo;   // layer | 0x100 when the collider names include layers
+    // a collider's box, its layer (| 0x100 when it names include layers) and the query stamp, side by side: a candidate
+    // costs one cache line
+    struct GridItem {
+        float x0, y0, x1, y1;
+        u32 info, stamp;
+    };
+    mutable std::vector<GridItem> m_items;
     bool m_inContacts;
     u32 m_queryLayers;                     // contact phase: the layers the querying collider may touch
     mutable bool m_gridValid;

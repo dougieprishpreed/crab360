@@ -435,10 +435,14 @@ void TilemapRenderer::draw(SpriteBatch& b) {
                 cellCol = cellCol * Color(cb[0] / 255.0f, cb[1] / 255.0f, cb[2] / 255.0f, cb[3] / 255.0f);
             }
             u32 col = cellCol.toRGBA8();
+            // corners on the sprite's pixel grid: a transition tile's mesh corner a hair inside its cell (the pixel to
+            // unit rounding) left a one-pixel crack between tile rows on the console, the layer below showing through
+            float ppu = s.ppu > 0 ? s.ppu : 100.0f;
             for (int i = 0; i < nv; ++i) {
                 Vertex* v = b.vtx(base + i);
                 Vec2 lp = c->xform.apply(Vec2(s.verts[i * 4], s.verts[i * 4 + 1]));
-                Vec2 w = m.transformPoint2(cc.x + lp.x, cc.y + lp.y);
+                float lx = floorf((cc.x + lp.x) * ppu + 0.5f) / ppu, ly = floorf((cc.y + lp.y) * ppu + 0.5f) / ppu;
+                Vec2 w = m.transformPoint2(lx, ly);
                 v->x = w.x; v->y = w.y; v->z = z;
                 v->u = s.verts[i * 4 + 2];
                 v->v = s.verts[i * 4 + 3];

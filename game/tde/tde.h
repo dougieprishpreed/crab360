@@ -297,6 +297,7 @@ public:
     void OnDeath();
     void OnRespawn();
     void ResetAbility();
+    void UpdateAnimator();
 
     int Movement;
     bool InputAuthorized;
@@ -325,6 +326,7 @@ protected:
     Vec3 _movementVector;
     Vec2 _currentInput, _normalizedInput, _lerpedInput;
     float _acceleration;
+    u32 _speedAnimationParameter, _walkingAnimationParameter, _idleAnimationParameter;
 };
 
 // ------------------------------------------------------------------ CharacterOrientation2D

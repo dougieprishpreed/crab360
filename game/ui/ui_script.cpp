@@ -335,7 +335,8 @@ bool ui_script_pre_frame(int frame) {
                         continue;
                     }
                     Vec2 at = e->transform()->position2();
-                    CRAB_LOG("script[%d]:   %s hp %.0f/%.0f dead %d at %.1f %.1f walking %d tree %d\n", frame, e->gameObject()->name().c_str(),
+                    CRAB_LOG("script[%d]:   %s rank %d status %x movement %d hp %.0f/%.0f dead %d at %.1f %.1f walking %d tree %d\n", frame,
+                             e->gameObject()->name().c_str(), e->Rank(), e->Status().flags(), (int)e->MovementState.CurrentState,
                              e->health() ? e->health()->CurrentHealth : -1.0f, e->health() ? e->health()->MaximumHealth : -1.0f,
                              (int)e->IsDead(), at.x, at.y, (int)e->IsWalking(), e->behaviourTree() ? (int)e->behaviourTree()->isRunning() : -1);
                 }
@@ -488,6 +489,12 @@ bool ui_script_pre_frame(int frame) {
                                      gr->material() ? gr->material()->name() : "-", gr->color().r, gr->color().g, gr->color().b,
                                      gr->color().a, cp->enabled() ? "" : " off");
                             comps += buf;
+                            if (cp->typeInfo()->isA(&Image::s_type) && static_cast<Image*>(cp)->type == Image::FILLED) {
+                                Image* fi = static_cast<Image*>(cp);
+                                snprintf(buf, sizeof(buf), "[fill method %d origin %d cw %d amount %.2f]", fi->fillMethod, fi->fillOrigin,
+                                         fi->fillClockwise ? 1 : 0, fi->fillAmount);
+                                comps += buf;
+                            }
                         } else if (cp->typeInfo()->isA(&CanvasGroup::s_type)) {
                             char buf[64];
                             snprintf(buf, sizeof(buf), "(alpha %.2f)", static_cast<CanvasGroup*>(cp)->alpha);

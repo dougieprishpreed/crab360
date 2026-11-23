@@ -270,6 +270,14 @@ bool HudDashAbilityUI::onMessage(const char* fn, const Node& param) {
     return AHudAbilityUI::onMessage(fn, param);
 }
 
+// the slot's charge refills with the dash's cooldown
+void HudDashAbilityUI::update() {
+    Component* c = _associatedDash.get();
+    if (!c || !c->typeInfo()->isA(&ADashCharacterAbility::s_type)) return;
+    ADashCharacterAbility* dash = static_cast<ADashCharacterAbility*>(c);
+    UpdateChargeFillAmount(dash->NormalizedCooldownTime(), dash->CooldownRefillDuration(), false);
+}
+
 void HudDashAbilityUI::RaiseButtonClicked() { WorldEvents::DashHudAbilityClicked.invoke(this); }
 
 void HudDashAbilityUI::ClearAbility() {

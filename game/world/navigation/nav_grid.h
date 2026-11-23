@@ -154,6 +154,7 @@ public:
     void onEnable();
     void onDisable();
     void update();
+    void avoidOthers(float dt);
     int updateFlags() const { return WANT_UPDATE; }
 
     // Unity API
