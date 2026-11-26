@@ -66,7 +66,13 @@ public:
     void removeObstacle(NavMeshObstacle* o);
     Vec2 origin() const { return m_origin; }
     float cellSize() const { return m_cell; }
+    // the walls (edges between walkable and blocked cells) within range of p, each as two points oriented with the
+    // walkable side on the right (Detour's poly edge winding), appended to out
+    void collectWalls(const Vec2& p, float range, u32 areaMask, std::vector<Vec2>& out) const;
+    // bumped by every rebuild and carve (agents' cached local boundaries go stale)
+    u32 version() const { return m_version; }
 private:
+    u32 m_version;
     bool toCell(const Vec2& p, int& x, int& y) const;
     Vec2 cellCenter(int x, int y) const { return Vec2(m_origin.x + (x + 0.5f) * m_cell, m_origin.y + (y + 0.5f) * m_cell); }
     bool walk(int x, int y, u32 mask) const {
@@ -176,11 +182,19 @@ public:
     bool isStopped, autoBraking, updatePosition, updateRotation;
     u32 areaMask;
     int obstacleAvoidanceType;
+    int avoidancePriority;               // NavMeshAgent.avoidancePriority: 0 most important .. 99
     float areaCost[32];
     void SetAreaCost(int area, float cost) { if (area >= 0 && area < 32) areaCost[area] = cost; }
     Vec2 nextPosition() const { return transform()->position2(); }
 private:
     void repath();
+    // Detour's velocity planning (dtObstacleAvoidanceQuery::sampleVelocityAdaptive) around the desired velocity
+    Vec2 planVelocity(const Vec2& dvel);
+    void updateBoundary(float range);
+    std::vector<Vec2> m_boundary;        // dtLocalBoundary: up to 8 wall segments (point pairs)
+    Vec2 m_boundaryCenter;
+    u32 m_boundaryVersion;
+    bool m_boundaryValid;
     Vec2 m_destination;
     std::vector<Vec2> m_corners;
     u32 m_cornerIndex;

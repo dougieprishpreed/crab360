@@ -18,8 +18,8 @@ class StatCharacter;
 // and switches the STGR_GameState / STGR_Music states for pause, evolution picker, death and end screens.
 // The gameplay music's intensity rises with each boss fight; a boss request plays the countdown-to-boss state, whose
 // music user cues start the boss countdown and the boss; boss fights override the music (BossMusicChanger).
-// C#-ok: RefreshEnemyPrioritySystem / SetAudioPriorityStateRtpc and SetTerrainTypeForGameObject (nothing in the game
-// calls them), DoSetPauseScreenMusic (unused), StartFinalBossTeaserTrailerAudio (the PC teaser trailer).
+// C#-ok: DoSetPauseScreenMusic (unused), StartFinalBossTeaserTrailerAudio (the PC teaser trailer),
+// _delayBeforePlayingPauseScreenMusic (never read).
 class BossMusicChanger;
 
 class AudioManager : public Singleton<AudioManager> {
@@ -43,6 +43,11 @@ public:
     // C#: EvolutionPickerRevealVolume (the settings panel's slider)
     void SetEvolutionPickerRevealVolume(float v) { _userMixEvolutionPickerReveal.set(v); }
     void SetIsEnemyAlphaRtpcOnGameObject(GameObject* go, bool isAlpha) { _enemyAlphaRtpc.set(isAlpha ? 1.0f : 0.0f, go); }
+    // the enemy priority mix: after each on-screen pass every active enemy gets a priority (EnemyDirector)
+    void RefreshEnemyPrioritySystem();
+    void SetAudioPriorityStateRtpc(GameObject* go, int enemyAudioPriority);
+    // an enemy's terrain switch for its movement sounds (ETerrainType: invalid and grass take the grass switch)
+    void SetTerrainTypeForGameObject(GameObject* go, int terrainType);
     typedef const AkStateRef* State;          // AK.Wwise.State field (0 = null)
     static void SetValueWithLogging(State s); // AudioExtensions.SetValueWithLogging
     BossMusicChanger* GetBossMusicChanger() const { return _bossMusicChanger; }
@@ -78,6 +83,12 @@ private:
     void post(const AkEventRef& e);
     AkRtpcRef _userMixGlobal, _userMixSFX, _userMixMusic, _userMixEvolutionPickerReveal;
     AkRtpcRef _enemyAlphaRtpc;
+    bool _enableEnemyPriorityAudioSystem;
+    int _numEnemiesOnScreenPriorityThreshold;
+    float _enemyDistanceThreshold;
+    float _lowEnemyPriority, _mediumEnemyPriority, _highEnemyPriority;
+    AkRtpcRef _enemyPriorityRtpc;
+    AkStateRef _grassTerrainSwitch, _sandTerrainSwitch, _waterTerrainSwitch, _snowTerrainSwitch;
     AkEventRef _startMusicEvent, _stopMusicEvent, _stopAllSfxEvent;
     AkStateRef _gameplayPausedGameState, _gameplayPlayingGameState, _endScreenGameState;
     AkStateRef _mainMenuMusicState, _playerDiedMusicState, _endScreenMusicState, _progressScreenMusicState;

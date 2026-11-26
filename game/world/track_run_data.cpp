@@ -199,12 +199,15 @@ void TrackRunData::UpdateRunRecords(CoreSaveDataSnapshot& saveDataSnapshot, Pers
     int level = eh ? eh->EvolutionLevel : 0;
     if (runRecords->HighestPlayerLevelAchieved < level) runRecords->HighestPlayerLevelAchieved = level;
     TimeManager* tm = TimeManager::instance();
-    bool endless = tm && tm->IsInEndlessMode();
-    if (m_runEndReason == RunEndReason_WonByKillingBoss && tm && !endless) {
-        int t = tm->TotalRunTime_TotalSecondsPassedSoFar();
-        if (t < runRecords->FastestTimeAchievedWin) runRecords->FastestTimeAchievedWin = t;
-        int taken = (int)GetTotalDamageDealtToPlayer();
-        if (taken <= runRecords->LowestDamageTakenOnWin) runRecords->LowestDamageTakenOnWin = taken;
+    bool won = m_runEndReason == RunEndReason_WonByKillingBoss || m_runEndReason == RunEndReason_WonBySurviving;
+    if (won) {
+        if (!tm) return;
+        if (!tm->IsInEndlessMode()) {
+            int t = tm->TotalRunTime_TotalSecondsPassedSoFar();
+            if (t < runRecords->FastestTimeAchievedWin) runRecords->FastestTimeAchievedWin = t;
+            int taken = (int)GetTotalDamageDealtToPlayer();
+            if (taken <= runRecords->LowestDamageTakenOnWin) runRecords->LowestDamageTakenOnWin = taken;
+        }
     }
     if (runRecords->MostMutagensAchieved < _numCollectedMutagenPoints) runRecords->MostMutagensAchieved = _numCollectedMutagenPoints;
     int kills = GetTotalNumberOfKills();
@@ -212,18 +215,22 @@ void TrackRunData::UpdateRunRecords(CoreSaveDataSnapshot& saveDataSnapshot, Pers
     int dealt = (int)GetTotalDamageDealtByPlayer();
     if (runRecords->HighestDamageDealtAcrossRun < dealt) runRecords->HighestDamageDealtAcrossRun = dealt;
     if (runRecords->MostPOIsFound < _numPointOfInterestsInteractedWith) runRecords->MostPOIsFound = _numPointOfInterestsInteractedWith;
-    if (!endless) {
+    if (!tm) return;
+    if (!tm->IsInEndlessMode()) {
+        // C#: the win streak again (RecordRunEndedEvent counts it too); a save before the run's end finds no win
+        runRecords->ConsecutiveWins = won ? runRecords->ConsecutiveWins + 1 : 0;
+        if (runRecords->MaxConsecutiveWins < runRecords->ConsecutiveWins) runRecords->MaxConsecutiveWins = runRecords->ConsecutiveWins;
         if (runRecords->HighestDamageDealtAcrossRunExcludingEndless < dealt) runRecords->HighestDamageDealtAcrossRunExcludingEndless = dealt;
         return;
     }
     int extinction = tm->ExtinctionLevel, minute = tm->ProgressTime_CurrentMinute(false);
     if (saveDataSnapshot.BestExtinctionLevelReached < extinction ||
-        (saveDataSnapshot.BestExtinctionLevelReached == extinction && saveDataSnapshot.BestTimeIntoExtinctionLevelReached < minute)) {
+        (saveDataSnapshot.BestExtinctionLevelReached <= extinction && saveDataSnapshot.BestTimeIntoExtinctionLevelReached < minute)) {
         saveDataSnapshot.BestExtinctionLevelReached = extinction;
         saveDataSnapshot.BestTimeIntoExtinctionLevelReached = minute;
     }
     if (runRecords->BestExtinctionLevelReached < extinction ||
-        (runRecords->BestExtinctionLevelReached == extinction && runRecords->BestTimeIntoExtinctionLevelReached < minute)) {
+        (runRecords->BestExtinctionLevelReached <= extinction && runRecords->BestTimeIntoExtinctionLevelReached < minute)) {
         runRecords->BestExtinctionLevelReached = extinction;
         runRecords->BestTimeIntoExtinctionLevelReached = minute;
     }
@@ -336,6 +343,19 @@ void TrackRunData::TrackPlayerDamageToEnemy(const MMDamageTakenEvent& e, Health*
     d.PlayerAttack = attack;
     d.TotalDamage += e.HitResponseInfo.FinalDamage;
     TryUnlockDamageAchievements(e.HitResponseInfo.FinalDamage, e.HitResponseInfo.DamageMode);
+    // the hit's damage (floored) as the run records' best single hit: the current state's and, outside challenges, the
+    // difficulty's (C#: UpdateHighestDamageRunRecords inlined)
+    if (RuntimeDataManager* rdm = RuntimeDataManager::instance()) {
+        if (PersonalRunRecords* records = rdm->FetchOrCreatePersonalRunRecordsForCurrentState()) {
+            int hit = (int)floor((double)e.HitResponseInfo.FinalDamage);
+            if (records->HighestDamageDealtInASingleAttack < hit) records->HighestDamageDealtInASingleAttack = hit;
+            if (RuntimeDataManager::Run().Challenge == 0) {
+                PersonalRunRecords* difficultyRecords = rdm->FetchOrCreateDifficultySpecificPersonalRunRecords(RuntimeDataManager::Run().Difficulty);
+                if (!difficultyRecords) return;
+                if (difficultyRecords->HighestDamageDealtInASingleAttack < hit) difficultyRecords->HighestDamageDealtInASingleAttack = hit;
+            }
+        }
+    }
     if (!(0 < e.CurrentHealth)) {
         ++data.KilledByPlayer;
         ++d.Kills;

@@ -650,6 +650,7 @@ void StatCharacter::SetSprintMode(int m) {
     if (m_sprintMode == Sprint_Sprinting && m != Sprint_Sprinting) m_timeLastSprinting = Time::time;
     m_sprintMode = m;
     RecalculateMovementSpeed();
+    OnSprintModeSet(m);
 }
 
 void StatCharacter::RegisterVisibilityCloaker(const void* c) {

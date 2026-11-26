@@ -234,9 +234,9 @@ bool World::loadScene(const char* fileName, bool additive) {
     return true;
 }
 
-GameObject* World::createGameObject(const char* name, Transform* parent) {
+GameObject* World::createGameObject(const char* name, Transform* parent, Transform* transformComponent) {
     GameObject* go = new GameObject(name);
-    go->addComponent(new Transform());
+    go->addComponent(transformComponent ? transformComponent : new Transform());
     go->m_world = this;
     if (parent) {
         go->m_transform->m_parent = parent;

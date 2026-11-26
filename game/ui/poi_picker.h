@@ -129,7 +129,7 @@ private:
     int SortByDistanceToHoveredCard(GenericTooltip* a, GenericTooltip* b) const;
     std::vector<GenericTooltip*> _defaultPoiPickerTooltips, _twoCardsPoiPickerTooltips, _poiPickerTooltipsToUse, _filteredReusablePoiPickerTooltips;
     std::vector<std::string> _reusableKeywords;
-    bool _isShowingStubbornTooltip;     // PENDING genetics: the Stubborn genetic's tooltip
+    bool _isShowingStubbornTooltip;     // the Stubborn genetic's tooltip is up (OnStubbornHoverStarted / Ended)
     bool m_bound, m_screenActive;
 };
 

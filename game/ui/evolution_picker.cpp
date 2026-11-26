@@ -651,8 +651,8 @@ void EvolutionChoiceCardUI::ShowFrontCard(bool isShowingFront) {
     RefreshBansAndUnlocks();
 }
 
-// the evolutions gated by this one (by the level that unlocks them) and the ones it bans (but the blocked ones: PENDING
-// genetics, EvolutionChoiceHelper._blockedEvolutions is empty).  The front shows the next level's: the bans when it is
+// the evolutions gated by this one (by the level that unlocks them) and the ones it bans (but the blocked ones:
+// EvolutionChoiceHelper._blockedEvolutions, the challenge's banned evolutions).  The front shows the next level's: the bans when it is
 // first taken; the back every level's
 void EvolutionChoiceCardUI::RefreshBansAndUnlocks() {
     CleanupBansAndUnlocks();
@@ -678,7 +678,9 @@ void EvolutionChoiceCardUI::RefreshBansAndUnlocks() {
     EvolutionHandler* eh = player ? player->evolutionHandler() : 0;
     if (!eh) return;
     int currentLevel = eh->GetCurrentEvolutionAbilityLevel(abilityId);
-    _allViableBans = info->banList;
+    _allViableBans.clear();
+    for (u32 i = 0; i < info->banList.size(); ++i)
+        if (!EvolutionChoiceHelper::IsBlocked(info->banList[i])) _allViableBans.push_back(info->banList[i]);
     if (_frontCardRoot && _frontCardRoot->activeSelf()) {
         UpdateBanOrUnlockList(_currentLevelBansList, currentLevel == 0 ? &_allViableBans : 0, _currentLevelBansListRoot, true, true);
         std::map<int, std::vector<int> >::const_iterator it = unlocksByLevel.find(currentLevel + 1);
@@ -2172,7 +2174,7 @@ bool EvolutionPickerUI::RerollEvolutions() {
 
 // the upgrade: costs mutagen points and grows the cost; every card one rarity up (to legendary)
 bool EvolutionPickerUI::UpgradeEvolutions() {
-    // C#-ok: realtimeSinceStartup, Record, IsUsingGenetic, isActiveAndEnabled, _reusableInfoStringBuilder (Time::unscaledTime; analytics; PENDING genetics' Stubborn card)
+    // C#-ok: realtimeSinceStartup, Record, _reusableInfoStringBuilder (Time::unscaledTime; analytics; the log line)
     if (!CardInputAllowed() || _chosenCard.valid()) return false;
     CleanupPoll();
     WorldStats* ws = WorldStats::Instance();
@@ -2182,14 +2184,19 @@ bool EvolutionPickerUI::UpgradeEvolutions() {
     SetCurrentUpgradeCost(_currentUpgradeCost + ws->UpgradeIncrementalCost);
     ++_numberOfUpgrades;
     int n = crab_min((int)_availableCards.size(), PlayerStats::Instance()->NumberOfStandardEvolutionChoices.value());
+    // Stubborn: the sealed card keeps its seal through the upgrade (the last card whose seal shows)
+    bool stubborn = GeneticsRuntimeManager::IsUsingGenetic(Genetic_Stubborn);
+    int stubbornIndex = -1;
     for (int i = 0; i < n; ++i) {
         EvolutionUpgradeData up = _availableCards[i]->UpgradeData();
         if (up.EvolutionAbilityId == 0) continue;
         if (up.Rarity < ERarity_Legendary) ++up.Rarity;
         _evolutionsToUpgrade.push_back(up);
+        StubbornMpIcon* seal = _availableCards[i]->StubbornIcon();
+        if (stubborn && seal && seal->isActiveAndEnabled()) stubbornIndex = i;
     }
     CRAB_LOG("[EvolutionPickerUI] Upgraded Evolutions (%u choices)\n", (u32)_evolutionsToUpgrade.size());
-    CreateEvolutionChoiceCards(_evolutionsToUpgrade, -1);
+    CreateEvolutionChoiceCards(_evolutionsToUpgrade, stubbornIndex);
     WorldEvents::PlayerUpgradedAvailableEvolutions.invoke();
     return true;
 }

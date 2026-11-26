@@ -40,6 +40,21 @@ void AudioManager::load(LoadContext& ctx, const Node& d) {
     _userMixMusic.load(d[kM]);
     _userMixEvolutionPickerReveal.load(d[kE]);
     _enemyAlphaRtpc.load(d[kAlpha]);
+    static const Key kEnPrio("_enableEnemyPriorityAudioSystem"), kNumPrio("_numEnemiesOnScreenPriorityThreshold"),
+        kDistPrio("_enemyDistanceThreshold"), kLowP("_lowEnemyPriority"), kMedP("_mediumEnemyPriority"), kHighP("_highEnemyPriority"),
+        kPrioRtpc("_enemyPriorityRtpc"), kGrassSw("_grassTerrainSwitch"), kSandSw("_sandTerrainSwitch"), kWaterSw("_waterTerrainSwitch"),
+        kSnowSw("_snowTerrainSwitch");
+    _enableEnemyPriorityAudioSystem = d[kEnPrio].asBool();
+    _numEnemiesOnScreenPriorityThreshold = d[kNumPrio].asInt();
+    _enemyDistanceThreshold = d[kDistPrio].asFloat();
+    _lowEnemyPriority = d[kLowP].asFloat();
+    _mediumEnemyPriority = d[kMedP].asFloat();
+    _highEnemyPriority = d[kHighP].asFloat();
+    _enemyPriorityRtpc.load(d[kPrioRtpc]);
+    _grassTerrainSwitch.load(d[kGrassSw]);
+    _sandTerrainSwitch.load(d[kSandSw]);
+    _waterTerrainSwitch.load(d[kWaterSw]);
+    _snowTerrainSwitch.load(d[kSnowSw]);
     _startMusicEvent.load(d[kStart]);
     static const Key kStartEndless("_startMusicEndlessEvent"), kStopEndless("_stopMusicEndlessEvent");
     _startMusicEndlessEvent.load(d[kStartEndless]);
@@ -97,6 +112,61 @@ void AudioManager::load(LoadContext& ctx, const Node& d) {
     markers.load(d[kMarkers]);
     _evolutionScreenCallbackMarkersMeaning.clear();
     for (u32 i = 0; i < markers.size(); ++i) _evolutionScreenCallbackMarkersMeaning[markers.keys.at(i).asString()] = markers.values.i32(i);
+}
+
+// the enemy priority mix: with fewer enemies on screen than the threshold, every on-screen enemy is high; otherwise
+// those targeting or fleeing the player are high, the others medium within the distance threshold of the player, low
+// beyond it; off-screen enemies are low
+void AudioManager::RefreshEnemyPrioritySystem() {
+    if (!_enableEnemyPriorityAudioSystem) return;
+    if (!PlayerCharacter::IsSpawned()) return;
+    EnemyDirector* director = EnemyDirector::instance();
+    PlayerCharacter* player = PlayerCharacter::Instance();
+    if (!player || !director) return;
+    Vec2 playerPos = player->transform()->position2();
+    int onScreenCount = director->EnemiesOnScreenCount();
+    const std::vector<Ref<BasicEnemyCharacter> >& enemies = director->ActiveEnemies();
+    int count = (int)enemies.size();
+    for (int i = 0; i < count && i < (int)enemies.size(); ++i) {
+        BasicEnemyCharacter* e = enemies[i].get();
+        if (!e) continue;
+        if (!director->IsEnemyOnScreen(e)) {
+            e->SetEnemyAudioPriority(BasicEnemyCharacter::AudioPriority_Low);
+            continue;
+        }
+        if (onScreenCount < _numEnemiesOnScreenPriorityThreshold) {
+            e->SetEnemyAudioPriority(BasicEnemyCharacter::AudioPriority_High);
+            continue;
+        }
+        AIDetectionController* ai = e->detection();
+        if (!ai) continue;
+        IAttackableEntity* attackTarget = ai->CurrentAttackTarget();
+        IAttackableEntity* fleeTarget = ai->CurrentFleeTarget();
+        // C#: the target is PlayerCharacter.Instance
+        if ((attackTarget && attackTarget->IsPlayer()) || (fleeTarget && fleeTarget->IsPlayer())) {
+            e->SetEnemyAudioPriority(BasicEnemyCharacter::AudioPriority_High);
+            continue;
+        }
+        float dist = Vec2::distance(playerPos, e->transform()->position2());
+        e->SetEnemyAudioPriority(dist > _enemyDistanceThreshold ? BasicEnemyCharacter::AudioPriority_Low
+                                                               : BasicEnemyCharacter::AudioPriority_Medium);
+    }
+}
+
+void AudioManager::SetAudioPriorityStateRtpc(GameObject* go, int enemyAudioPriority) {
+    float value;
+    if (enemyAudioPriority == 0) value = _lowEnemyPriority;
+    else if (enemyAudioPriority == 1) value = _mediumEnemyPriority;
+    else value = _highEnemyPriority;      // C#: anything past High throws NotSupportedException
+    _enemyPriorityRtpc.set(value, go);
+}
+
+void AudioManager::SetTerrainTypeForGameObject(GameObject* go, int terrainType) {
+    const AkStateRef* sw = &_grassTerrainSwitch;
+    if (terrainType == TT_Sand) sw = &_sandTerrainSwitch;
+    else if (terrainType == TT_Water) sw = &_waterTerrainSwitch;
+    else if (terrainType == TT_Snow) sw = &_snowTerrainSwitch;
+    sw->setSwitch(go);
 }
 
 void AudioManager::SetValueWithLogging(State s) {

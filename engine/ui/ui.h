@@ -131,6 +131,7 @@ public:
     Material* material() const { return m_material; }
     void setMaterial(Material* m) { m_material = m; }
     bool raycastTarget() const { return m_raycastTarget; }
+    void setRaycastTarget(bool b) { m_raycastTarget = b; }
     RectTransform* rectTransform() const;
     // animated m_Color lanes
     bool setAnimatedFloat(const char* attr, float v);

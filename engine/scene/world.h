@@ -76,7 +76,9 @@ public:
     bool loadScene(const char* fileName, bool additive = false);
     const std::string& activeScene() const { return m_activeScene; }
 
-    GameObject* createGameObject(const char* name, Transform* parent = 0);
+    // transformComponent: the object's transform when not a plain one (a new RectTransform: Unity adds one with the
+    // first UI component); owned by the object
+    GameObject* createGameObject(const char* name, Transform* parent = 0, Transform* transformComponent = 0);
     void destroy(Object* o, float delay = 0.0f);
     void destroyImmediate(GameObject* go);
     void dontDestroyOnLoad(GameObject* go);

@@ -17,7 +17,7 @@ NavGrid& NavGrid::get() {
 }
 
 NavGrid::NavGrid()
-    : m_cell(1.0f), m_w(192), m_h(128), m_layerMask(0xFFFFFFFFu), m_defaultArea(NAV_AREA_WALKABLE), m_agentTypeId(0), m_built(false),
+    : m_version(0), m_cell(1.0f), m_w(192), m_h(128), m_layerMask(0xFFFFFFFFu), m_defaultArea(NAV_AREA_WALKABLE), m_agentTypeId(0), m_built(false),
       m_dirty(true), m_carveDirty(false), m_stampId(0) {}
 
 void NavGrid::removeModifier(NavMeshModifier* m) {
@@ -118,6 +118,7 @@ void NavGrid::rebuild(const Vec2& center) {
     m_base = m_area;
     carveObstacles();
     m_built = true;
+    ++m_version;
     m_dirty = false;
     m_g.assign(m_w * m_h, 0.0f);
     m_parent.assign(m_w * m_h, -1);
@@ -127,6 +128,7 @@ void NavGrid::rebuild(const Vec2& center) {
 
 // NavMeshObstacle carving: the built areas with every carving obstacle cut out (Unity carves without rebuilding)
 void NavGrid::carveObstacles() {
+    ++m_version;
     m_carveDirty = false;
     if (m_base.size() != m_area.size()) return;
     m_area = m_base;
@@ -434,7 +436,7 @@ void NavMeshSurface::load(LoadContext&, const Node& d) {
 NavMeshAgent::NavMeshAgent()
     : speed(3.5f), acceleration(8), angularSpeed(120), stoppingDistance(0), radius(0.5f), height(2), baseOffset(0), isStopped(false),
       autoBraking(true), updatePosition(true), updateRotation(false), areaMask(0xFFFFFFFFu), obstacleAvoidanceType(0),
-      m_cornerIndex(0), m_pathStatus(2), m_repathTimer(0) {
+      avoidancePriority(50), m_boundaryVersion(0), m_boundaryValid(false), m_cornerIndex(0), m_pathStatus(2), m_repathTimer(0) {
     for (int i = 0; i < 32; ++i) areaCost[i] = 1.0f;
 }
 
@@ -442,7 +444,7 @@ void NavMeshAgent::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
     static const Key kSpeed("m_Speed"), kAcc("m_Acceleration"), kAng("m_AngularSpeed"), kStop("m_StoppingDistance"),
         kRad("m_Radius"), kH("m_Height"), kBase("m_BaseOffset"), kAB("m_AutoBraking"), kMask("m_WalkableMask"),
-        kOA("m_ObstacleAvoidanceType");
+        kOA("m_ObstacleAvoidanceType"), kPri("avoidancePriority");
     speed = d[kSpeed].asFloat(3.5f);
     acceleration = d[kAcc].asFloat(8);
     angularSpeed = d[kAng].asFloat(120);
@@ -453,6 +455,7 @@ void NavMeshAgent::load(LoadContext& ctx, const Node& d) {
     autoBraking = d[kAB].asBool(true);
     areaMask = (u32)d[kMask].asInt64(-1);
     obstacleAvoidanceType = d[kOA].asInt();
+    avoidancePriority = d[kPri].asInt(50);
 }
 
 static std::vector<NavMeshAgent*>& agents() {
@@ -627,16 +630,317 @@ void NavMeshAgent::avoidOthers(float dt) {
     crowd_resolve_collisions();
 }
 
+// ------------------------------------------------------------------ agent avoidance
+// Unity's NavMeshAgent crowd is derived from Recast/Detour (dtCrowd).  Its velocity planning is
+// dtObstacleAvoidanceQuery::sampleVelocityAdaptive: candidate velocities on rings around the desired one, each scored by
+// how far it strays from the desired and current velocities, which side it passes the neighbours on, and how soon it
+// would hit a neighbour (RVO: the neighbour shares the avoiding) or a wall; the best one is refined over a few
+// passes.  Unity's ObstacleAvoidanceType Low / Medium / Good / High quality are Detour's 11 / 22 / 45 / 66 sample
+// presets.  An agent leaves out the neighbours of lower importance (a higher avoidancePriority), as Unity documents.
+
+void NavGrid::collectWalls(const Vec2& p, float range, u32 areaMask, std::vector<Vec2>& out) const {
+    if (!m_built) return;
+    int x0 = (int)floorf((p.x - range - m_origin.x) / m_cell), x1 = (int)floorf((p.x + range - m_origin.x) / m_cell);
+    int y0 = (int)floorf((p.y - range - m_origin.y) / m_cell), y1 = (int)floorf((p.y + range - m_origin.y) / m_cell);
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x) {
+            if (!walk(x, y, areaMask)) continue;
+            float lx = m_origin.x + x * m_cell, ly = m_origin.y + y * m_cell, hx = lx + m_cell, hy = ly + m_cell;
+            // direction d = (n.y, -n.x) for the normal n into the blocked cell: the walkable cell is on the right
+            if (!walk(x + 1, y, areaMask)) { out.push_back(Vec2(hx, hy)); out.push_back(Vec2(hx, ly)); }
+            if (!walk(x - 1, y, areaMask)) { out.push_back(Vec2(lx, ly)); out.push_back(Vec2(lx, hy)); }
+            if (!walk(x, y + 1, areaMask)) { out.push_back(Vec2(lx, hy)); out.push_back(Vec2(hx, hy)); }
+            if (!walk(x, y - 1, areaMask)) { out.push_back(Vec2(hx, ly)); out.push_back(Vec2(lx, ly)); }
+        }
+}
+
+namespace {
+
+struct AvoidParams { float velBias, weightDesVel, weightCurVel, weightSide, weightToi, horizTime; int divs, rings, depth; };
+// dtCrowd's weights with the sample presets of Detour's crowd tool (Low 11, Medium 22, Good 45, High 66 samples)
+static const AvoidParams k_avoidParams[4] = {
+    { 0.5f, 2.0f, 0.75f, 0.75f, 2.5f, 2.5f, 5, 2, 1 },
+    { 0.5f, 2.0f, 0.75f, 0.75f, 2.5f, 2.5f, 5, 2, 2 },
+    { 0.5f, 2.0f, 0.75f, 0.75f, 2.5f, 2.5f, 7, 2, 3 },
+    { 0.5f, 2.0f, 0.75f, 0.75f, 2.5f, 2.5f, 7, 3, 3 },
+};
+
+struct ObstacleCircle { Vec2 p, vel, dvel, dp, np; float rad; };
+struct ObstacleSegment { Vec2 p, q; bool touch; };
+
+inline float dot2(const Vec2& a, const Vec2& b) { return a.x * b.x + a.y * b.y; }
+inline float perp2(const Vec2& a, const Vec2& b) { return a.y * b.x - a.x * b.y; }   // dtVperp2D (x, z) -> (x, y)
+inline float tri_area2(const Vec2& a, const Vec2& b, const Vec2& c) {
+    return (c.x - a.x) * (b.y - a.y) - (b.x - a.x) * (c.y - a.y);
+}
+inline float dist_pt_seg_sqr(const Vec2& pt, const Vec2& p, const Vec2& q) {
+    Vec2 pq = q - p, d = pt - p;
+    float l = dot2(pq, pq), t = l > 0 ? dot2(pq, d) / l : 0;
+    t = crab_clamp(t, 0.0f, 1.0f);
+    Vec2 c = p + pq * t - pt;
+    return dot2(c, c);
+}
+
+int sweep_circle_circle(const Vec2& c0, float r0, const Vec2& v, const Vec2& c1, float r1, float& tmin, float& tmax) {
+    Vec2 s = c1 - c0;
+    float r = r0 + r1;
+    float c = dot2(s, s) - r * r;
+    float a = dot2(v, v);
+    if (a < 0.0001f) return 0;
+    float b = dot2(v, s);
+    float d = b * b - a * c;
+    if (d < 0.0f) return 0;
+    a = 1.0f / a;
+    float rd = sqrtf(d);
+    tmin = (b - rd) * a;
+    tmax = (b + rd) * a;
+    return 1;
+}
+
+int isect_ray_seg(const Vec2& ap, const Vec2& u, const Vec2& bp, const Vec2& bq, float& t) {
+    Vec2 v = bq - bp, w = ap - bp;
+    float d = perp2(u, v);
+    if (fabsf(d) < 1e-6f) return 0;
+    d = 1.0f / d;
+    t = perp2(v, w) * d;
+    if (t < 0 || t > 1) return 0;
+    float s = perp2(u, w) * d;
+    if (s < 0 || s > 1) return 0;
+    return 1;
+}
+
+struct AvoidQuery {
+    std::vector<ObstacleCircle> circles;
+    std::vector<ObstacleSegment> segments;
+    AvoidParams params;
+    float invHorizTime, invVmax;
+
+    void prepare(const Vec2& pos, const Vec2& dvel) {
+        for (u32 i = 0; i < circles.size(); ++i) {
+            ObstacleCircle& cir = circles[i];
+            cir.dp = cir.p - pos;
+            float l = cir.dp.length();
+            if (l > 0) cir.dp = cir.dp * (1.0f / l);
+            Vec2 dv = cir.dvel - dvel;
+            float a = tri_area2(Vec2(), cir.dp, dv);
+            cir.np = a < 0.01f ? Vec2(-cir.dp.y, cir.dp.x) : Vec2(cir.dp.y, -cir.dp.x);
+        }
+        for (u32 i = 0; i < segments.size(); ++i)
+            segments[i].touch = dist_pt_seg_sqr(pos, segments[i].p, segments[i].q) < 0.01f * 0.01f;
+    }
+
+    float processSample(const Vec2& vcand, const Vec2& pos, float rad, const Vec2& vel, const Vec2& dvel, float minPenalty) {
+        float vpen = params.weightDesVel * ((vcand - dvel).length() * invVmax);
+        float vcpen = params.weightCurVel * ((vcand - vel).length() * invVmax);
+        float minPen = minPenalty - vpen - vcpen;
+        float tThreshold = (params.weightToi / minPen - 0.1f) * params.horizTime;
+        if (tThreshold - params.horizTime > -FLT_EPSILON) return minPenalty;
+        float tmin = params.horizTime, side = 0;
+        int nside = 0;
+        for (u32 i = 0; i < circles.size(); ++i) {
+            const ObstacleCircle& cir = circles[i];
+            Vec2 vab = vcand * 2.0f - vel - cir.vel;
+            side += crab_clamp(crab_min(dot2(cir.dp, vab) * 0.5f + 0.5f, dot2(cir.np, vab) * 2.0f), 0.0f, 1.0f);
+            ++nside;
+            float htmin = 0, htmax = 0;
+            if (!sweep_circle_circle(pos, rad, vab, cir.p, cir.rad, htmin, htmax)) continue;
+            if (htmin < 0.0f && htmax > 0.0f) htmin = -htmin * 0.5f;
+            if (htmin >= 0.0f && htmin < tmin) {
+                tmin = htmin;
+                if (tmin < tThreshold) return minPenalty;
+            }
+        }
+        for (u32 i = 0; i < segments.size(); ++i) {
+            const ObstacleSegment& seg = segments[i];
+            float htmin = 0;
+            if (seg.touch) {
+                Vec2 sdir = seg.q - seg.p, snorm(-sdir.y, sdir.x);
+                if (dot2(snorm, vcand) < 0.0f) continue;
+                htmin = 0.0f;
+            } else if (!isect_ray_seg(pos, vcand, seg.p, seg.q, htmin)) {
+                continue;
+            }
+            htmin *= 2.0f;
+            if (htmin < tmin) {
+                tmin = htmin;
+                if (tmin < tThreshold) return minPenalty;
+            }
+        }
+        if (nside) side /= (float)nside;
+        float spen = params.weightSide * side;
+        float tpen = params.weightToi * (1.0f / (0.1f + tmin * invHorizTime));
+        return vpen + vcpen + spen + tpen;
+    }
+
+    Vec2 sampleVelocityAdaptive(const Vec2& pos, float rad, float vmax, const Vec2& vel, const Vec2& dvel) {
+        prepare(pos, dvel);
+        invHorizTime = 1.0f / params.horizTime;
+        invVmax = vmax > 0 ? 1.0f / vmax : FLT_MAX;
+        enum { MAX_DIVS = 32, MAX_RINGS = 4 };
+        float pat[(MAX_DIVS * MAX_RINGS + 1) * 2 + 4];
+        int npat = 0;
+        int nd = crab_clamp(params.divs, 1, (int)MAX_DIVS), nr = crab_clamp(params.rings, 1, (int)MAX_RINGS);
+        float da = (1.0f / nd) * 3.14159265f * 2;
+        float ca = cosf(da), sa = sinf(da);
+        // the desired direction, and it turned by half a division
+        Vec2 ddir0 = dvel;
+        float dl = ddir0.length();
+        if (dl > 0) ddir0 = ddir0 * (1.0f / dl);
+        float hc = cosf(da * 0.5f), hs = sinf(da * 0.5f);
+        Vec2 ddir1(ddir0.x * hc - ddir0.y * hs, ddir0.x * hs + ddir0.y * hc);
+        pat[0] = 0;
+        pat[1] = 0;
+        npat = 1;
+        for (int j = 0; j < nr; ++j) {
+            float r = (float)(nr - j) / (float)nr;
+            const Vec2& dd = (j % 2) ? ddir1 : ddir0;
+            pat[npat * 2 + 0] = dd.x * r;
+            pat[npat * 2 + 1] = dd.y * r;
+            float* last1 = pat + npat * 2;
+            float* last2 = last1;
+            ++npat;
+            for (int i = 1; i < nd - 1; i += 2) {
+                pat[npat * 2 + 0] = last1[0] * ca + last1[1] * sa;
+                pat[npat * 2 + 1] = -last1[0] * sa + last1[1] * ca;
+                pat[npat * 2 + 2] = last2[0] * ca - last2[1] * sa;
+                pat[npat * 2 + 3] = last2[0] * sa + last2[1] * ca;
+                last1 = pat + npat * 2;
+                last2 = last1 + 2;
+                npat += 2;
+            }
+            if ((nd & 1) == 0) {
+                // (as in Detour: written one entry further than counted)
+                pat[npat * 2 + 2] = last2[0] * ca - last2[1] * sa;
+                pat[npat * 2 + 3] = last2[0] * sa + last2[1] * ca;
+                ++npat;
+            }
+        }
+        float cr = vmax * (1.0f - params.velBias);
+        Vec2 res = dvel * params.velBias;
+        for (int k = 0; k < params.depth; ++k) {
+            float minPenalty = FLT_MAX;
+            Vec2 bvel;
+            for (int i = 0; i < npat; ++i) {
+                Vec2 vcand(res.x + pat[i * 2 + 0] * cr, res.y + pat[i * 2 + 1] * cr);
+                if (vcand.x * vcand.x + vcand.y * vcand.y > (vmax + 0.001f) * (vmax + 0.001f)) continue;
+                float penalty = processSample(vcand, pos, rad, vel, dvel, minPenalty);
+                if (penalty < minPenalty) {
+                    minPenalty = penalty;
+                    bvel = vcand;
+                }
+            }
+            res = bvel;
+            cr *= 0.5f;
+        }
+        return res;
+    }
+};
+
+} // namespace
+
+// dtLocalBoundary::update: the 8 nearest walls within the collision query range
+void NavMeshAgent::updateBoundary(float range) {
+    NavGrid& grid = NavGrid::get();
+    Vec2 pos = transform()->position2();
+    if (m_boundaryValid && m_boundaryVersion == grid.version() && (pos - m_boundaryCenter).sqrLength() <= (range * 0.25f) * (range * 0.25f))
+        return;
+    m_boundaryCenter = pos;
+    m_boundaryVersion = grid.version();
+    m_boundaryValid = true;
+    m_boundary.clear();
+    static std::vector<Vec2> walls;
+    walls.clear();
+    grid.collectWalls(pos, range, areaMask, walls);
+    enum { MAX_LOCAL_SEGS = 8 };
+    float dists[MAX_LOCAL_SEGS];
+    Vec2 segs[MAX_LOCAL_SEGS * 2];
+    int n = 0;
+    for (u32 i = 0; i + 1 < walls.size(); i += 2) {
+        float d = dist_pt_seg_sqr(pos, walls[i], walls[i + 1]);
+        if (d > range * range) continue;
+        // dtLocalBoundary::addSegment: kept sorted by distance, the farthest dropped past 8
+        int at = n;
+        while (at > 0 && dists[at - 1] > d) --at;
+        if (at >= MAX_LOCAL_SEGS) continue;
+        int last = n < MAX_LOCAL_SEGS ? n : MAX_LOCAL_SEGS - 1;
+        for (int k = last; k > at; --k) {
+            dists[k] = dists[k - 1];
+            segs[k * 2] = segs[(k - 1) * 2];
+            segs[k * 2 + 1] = segs[(k - 1) * 2 + 1];
+        }
+        dists[at] = d;
+        segs[at * 2] = walls[i];
+        segs[at * 2 + 1] = walls[i + 1];
+        if (n < MAX_LOCAL_SEGS) ++n;
+    }
+    for (int k = 0; k < n * 2; ++k) m_boundary.push_back(segs[k]);
+}
+
+Vec2 NavMeshAgent::planVelocity(const Vec2& dvel) {
+    if (obstacleAvoidanceType <= 0) return dvel;
+    static AvoidQuery q;
+    q.params = k_avoidParams[crab_clamp(obstacleAvoidanceType, 1, 4) - 1];
+    q.circles.clear();
+    q.segments.clear();
+    Vec2 pos = transform()->position2();
+    float rad = radius * fabsf(transform()->lossyScale().x);
+    float range = rad * 12.0f;
+    // neighbours: the 6 nearest within the collision query range (dtCrowd getNeighbours)
+    const std::vector<NavMeshAgent*>& v = agents();
+    enum { MAX_NEIS = 6 };
+    float bestD[MAX_NEIS];
+    NavMeshAgent* best[MAX_NEIS];
+    int nn = 0;
+    for (u32 i = 0; i < v.size(); ++i) {
+        NavMeshAgent* o = v[i];
+        if (o == this || !o->isActiveAndEnabled() || o->avoidancePriority > avoidancePriority) continue;
+        float d = (o->transform()->position2() - pos).sqrLength();
+        if (d > range * range) continue;
+        int at = nn;
+        while (at > 0 && bestD[at - 1] > d) --at;
+        if (at >= MAX_NEIS) continue;
+        int last = nn < MAX_NEIS ? nn : MAX_NEIS - 1;
+        for (int k = last; k > at; --k) { bestD[k] = bestD[k - 1]; best[k] = best[k - 1]; }
+        bestD[at] = d;
+        best[at] = o;
+        if (nn < MAX_NEIS) ++nn;
+    }
+    for (int k = 0; k < nn; ++k) {
+        ObstacleCircle c;
+        c.p = best[k]->transform()->position2();
+        c.rad = best[k]->radius * fabsf(best[k]->transform()->lossyScale().x);
+        c.vel = best[k]->velocity;
+        c.dvel = best[k]->desiredVelocity;
+        q.circles.push_back(c);
+    }
+    // walls facing the agent
+    updateBoundary(range);
+    for (u32 i = 0; i + 1 < m_boundary.size(); i += 2) {
+        if (tri_area2(pos, m_boundary[i], m_boundary[i + 1]) < 0.0f) continue;
+        ObstacleSegment s;
+        s.p = m_boundary[i];
+        s.q = m_boundary[i + 1];
+        s.touch = false;
+        q.segments.push_back(s);
+    }
+    return q.sampleVelocityAdaptive(pos, rad, speed, velocity, dvel);
+}
+
 void NavMeshAgent::update() {
     float dt = Time::deltaTime;
     if (m_repathTimer > 0) m_repathTimer -= dt;
     avoidOthers(dt);
     if (m_corners.empty() || isStopped) {
-        // decelerate
-        velocity = Vec2::lerp(velocity, Vec2(), clamp01(dt * acceleration / crab_max(speed, 0.01f)));
+        // no path: dtCrowd's integrate toward the planned velocity (still, or stepping aside for a neighbour)
         desiredVelocity = Vec2();
+        Vec2 nvel = isStopped || !updatePosition ? Vec2() : planVelocity(desiredVelocity);
+        Vec2 dvi = nvel - velocity;
+        float maxDelta = acceleration * dt, ds = dvi.length();
+        if (ds > maxDelta) dvi = dvi * (maxDelta / ds);
+        velocity += dvi;
         if (isStopped || !updatePosition) return;
-        if (velocity.sqrLength() > 1e-6f) transform()->setPosition2(transform()->position2() + velocity * dt);
+        if (velocity.length() > 0.0001f) transform()->setPosition2(transform()->position2() + velocity * dt);
+        else velocity = Vec2();
         return;
     }
     Vec2 pos = transform()->position2();
@@ -652,7 +956,7 @@ void NavMeshAgent::update() {
     if (autoBraking && m_cornerIndex == m_corners.size() - 1) s = crab_min(s, remaining * 4.0f);
     if (remaining <= stoppingDistance && m_cornerIndex == m_corners.size() - 1) s = 0;
     desiredVelocity = dir * s;
-    Vec2 dv = desiredVelocity - velocity;
+    Vec2 dv = planVelocity(desiredVelocity) - velocity;
     float maxDv = acceleration * dt;
     if (dv.length() > maxDv) dv = dv.normalized() * maxDv;
     velocity += dv;

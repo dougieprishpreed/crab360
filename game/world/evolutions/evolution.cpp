@@ -1191,7 +1191,6 @@ void EvolutionManager::load(LoadContext&, const Node& d) {
 
 void EvolutionManager::continueAwake() {
     EvolutionChoiceHelper::PopulateBlockedEvolutionsAndSpecisalisations();
-    // PENDING EvolutionChoiceHelper.PopulateBlockedEvolutionsAndSpecisalisations (the remote config / achievement locks)
     WorldEvents::GameplayEnded.add<EvolutionManager, &EvolutionManager::OnGameplayEnded_TrackDeincentivisationData>(this);
     WorldEvents::PlayerLost.add<EvolutionManager, &EvolutionManager::OnRunEnded>(this);
     WorldEvents::PlayerWon.add<EvolutionManager, &EvolutionManager::OnRunEnded>(this);

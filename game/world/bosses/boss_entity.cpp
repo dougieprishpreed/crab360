@@ -386,5 +386,6 @@ bool BossEntity::OnTryAvoidHitCheck(float damage, GameObject* instigator, const 
 // ======================================================================= TrackBossKilledEvent
 CRAB_DEFINE_COMPONENT(TrackBossKilledEvent, Component)
 CRAB_REGISTER_SCRIPT(TrackBossKilledEvent, "World.Characters.Bosses.TrackBossKilledEvent")
+// C#-ok: Start, OnEnable, OnBossDamaged, OnKilled, OnDestroy (they feed EIC.Analytics.BossKilledEvent only)
 
 } // namespace crab

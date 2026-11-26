@@ -118,6 +118,9 @@ private:
     void OnContinue(const struct InputCallbackContext& context);
     void OnMainMenuShortcut(const struct InputCallbackContext& context);
     void FinaliseScreenReady();
+    // C#: SetupCaughtCheating (inlined in Show): the "caught" marks shown only when tampering was detected
+    void SetupCaughtCheating();
+    Ref<GameObject> _previouslyCaughtImage, _currentlyCaughtImage;
     void SetupStats();
     void SetupDeathSpecificInfo();
     void SetupWinSpecificInfo(bool hasBeatenEndlessBestTime);

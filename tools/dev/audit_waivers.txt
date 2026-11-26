@@ -27,6 +27,14 @@ MoreMountains.Tools.MMFPSCounter               FPS counter overlay
 *.OptimizeForMobile                            mobile switch
 *.DisableAnimatorLogs                          editor logging switch
 *.AutoDestroyWhenEmptyDelay                    only used with AutoDestroyWhenEmpty, which no game data sets
+*.TriggerFeedbackIfDamageIsZero                DamageResistance: gates OnDamageReceived, which no game data sets
+*.AlwaysInterruptFeedbackBeforePlay            DamageResistance: gates OnDamageReceived, which no game data sets
+*.DisplayReticle                               WeaponAim: every aim in the game's data has ReticleType None
+*._numFramesBetweenCrabbyBramblePosUpdate      CrabbyBrambleAttack_Deployable: set by the constructor, never read
+*._delayBeforePlayingPauseScreenMusic          AudioManager: set by the constructor, never read
+*._forceSpawnFoodSpawnerWithinDistanceRangeOfPlayerOnStartingX  MapGenerator: set by the constructor, never read
+*._forceSpawnFoodSpawnerWithinDistanceRangeOfPlayerOnStartingY  MapGenerator: set by the constructor, never read
+*.ResetColorOnRevive                           Health: restores the renderer's _Color, which nothing in the game changes on these renderers
 
 # --- PC-only input and Twitch: the keyboard shortcuts, the mouse's right button and wheel, and Twitch (the console
 # has no Twitch connection).  The game hides the Twitch labels itself (HidePollChosenState, CleanupPoll): those stay ported.
@@ -42,3 +50,10 @@ World.UI.CustomScrollRect                      the mouse wheel's switch over the
 *.LockTwitchPollMode                           Twitch polls
 *.IsInForceChoiceTwitchMode                    Twitch polls
 *.SetPercentageOfChosenFromPoll                Twitch polls
+
+# --- checked inert in the game (round 8)
+MoreMountains.TopDownEngine.CharacterButtonActivation   on the player, but no ButtonActivated zone exists in the game's data
+MoreMountains.TopDownEngine.CharacterTimeControl        on the player, but nothing in the game sets the InputManager's time control button
+World.AudioSampling.TerrainSampler                      ResampleTerrain has no caller in the game
+MoreMountains.Tools.MMRendererSortingLayer              stripped in the build (no methods)
+Unity.Cinemachine.CinemachineConfiner2D                 its BoundingShape2D is null and nothing assigns one

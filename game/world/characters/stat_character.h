@@ -227,6 +227,8 @@ public:
     virtual void OnMaxPlatingChanged();
     virtual void OnAttackAreaChanged();
     void SetSprintMode(int m);
+    // AEnemyCharacter.SetSprintMode's own part, after AStatCharacter's (the movement sound switch)
+    virtual void OnSprintModeSet(int m) { (void)m; }
     int SprintMode() const { return m_sprintMode; }
     float TimeLastSprinting() const { return m_timeLastSprinting; }
     bool IsVisibleToEnemies() const { return m_visibilityCloakers.empty(); }

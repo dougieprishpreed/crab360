@@ -1,5 +1,7 @@
-// MoreMountains.Tools.MMHealthBar / EICPlatingBar (HealthBarType "Existing" subset): drives an existing
-// MMProgressBar from the Health in the hierarchy, shown for DisplayDurationOnHit after damage.
+// MoreMountains.Tools.MMHealthBar / EICPlatingBar: a character's bar, updated by its Health (Health.UpdateHealthBar /
+// UpdatePlatingBar), shown for DisplayDurationOnHit after a hit.  The bar is a prefab instantiated under it (Prefab), drawn
+// at runtime as a world canvas following it (Drawn: the burrows' decay timer, the spider nests), or an existing
+// MMProgressBar (Existing: the enemies).  MMFollowTarget is the drawn bar's follower.
 #ifndef CRAB_HEALTH_BARS_H
 #define CRAB_HEALTH_BARS_H
 
@@ -8,74 +10,83 @@
 
 namespace crab {
 
+// MoreMountains.Tools.MMFollowTarget (the drawn health bar's: position only, no interpolation, no distancing)
+class MMFollowTarget : public Component {
+    CRAB_DECLARE_COMPONENT(MMFollowTarget)
+public:
+    enum { Update_Update = 0, Update_FixedUpdate = 1, Update_LateUpdate = 2 };
+    MMFollowTarget()
+        : FollowPosition(true), FollowPositionX(true), FollowPositionY(true), FollowPositionZ(true), FollowRotation(true),
+          InterpolatePosition(true), InterpolateRotation(true), UpdateMode(Update_Update) {}
+    void start() { _initialPosition = transform()->position(); }
+    void update() { if (Target.valid() && UpdateMode == Update_Update) FollowTargetPosition(); }
+    void lateUpdate() { if (UpdateMode == Update_LateUpdate) FollowTargetPosition(); }
+    int updateFlags() const { return WANT_UPDATE | WANT_LATE_UPDATE; }
+    void FollowTargetPosition();
+    Ref<Transform> Target;
+    Vec3 Offset;
+    bool FollowPosition, FollowPositionX, FollowPositionY, FollowPositionZ, FollowRotation, InterpolatePosition, InterpolateRotation;
+    int UpdateMode;
+private:
+    Vec3 _initialPosition;
+};
+
 class MMHealthBar : public Component {
     CRAB_DECLARE_COMPONENT(MMHealthBar)
 public:
-    MMHealthBar()
-        : TargetProgressBar(0), AlwaysVisible(false), DisplayDurationOnHit(1), HideBarAtZero(true), m_health(0), m_last(-1),
-          m_timer(0) {}
-    void load(LoadContext& ctx, const Node& d) {
-        static const Key kBar("TargetProgressBar"), kAlways("AlwaysVisible"), kDur("DisplayDurationOnHit"), kZero("HideBarAtZero");
-        TargetProgressBar = ctx.get<MMProgressBar>(d[kBar]);
-        AlwaysVisible = d[kAlways].asBool();
-        DisplayDurationOnHit = d[kDur].asFloat(1);
-        HideBarAtZero = d[kZero].asBool(true);
-    }
-    void awake() { ui_set_active(gameObject(), "NamedEnemy", false); }
-    // back to the initial state: hidden unless always visible (a pooled enemy coming back)
-    void onEnable() {
-        m_last = -1;
-        m_timer = 0;
-        if (TargetProgressBar) ui_show(TargetProgressBar, AlwaysVisible);
-    }
-    void ShowBar(bool show) {
-        m_timer = show ? DisplayDurationOnHit : 0.0f;
-        if (TargetProgressBar) ui_show(TargetProgressBar, show || AlwaysVisible);
-    }
-    void start() {
-        m_health = gameObject()->getComponentInChildren<Health>(true);
-        if (!m_health) m_health = gameObject()->getComponentInParent<Health>();
-        if (TargetProgressBar && !AlwaysVisible) ui_show(TargetProgressBar, false);
-    }
-    void update() {
-        if (!TargetProgressBar || !m_health) return;
-        float cur, max;
-        read(cur, max);
-        if (cur != m_last) {
-            float prev = m_last;
-            m_last = cur;
-            if (max > 0) {
-                if (prev > cur && prev >= 0 && !AlwaysVisible) {
-                    if (!TargetProgressBar->gameObject()->activeSelf()) TargetProgressBar->SetBar01(prev / max);
-                    ui_show(TargetProgressBar, true);
-                    m_timer = DisplayDurationOnHit;
-                }
-                TargetProgressBar->UpdateBar(cur, 0, max);
-            }
-        }
-        bool visible = AlwaysVisible || m_timer > 0;
-        if (m_timer > 0) m_timer -= Time::deltaTime;
-        if (max <= 0 || (HideBarAtZero && cur <= 0)) visible = false;
-        ui_show(TargetProgressBar, visible);
-    }
+    enum { Type_Prefab = 0, Type_Drawn = 1, Type_Existing = 2 };
+    MMHealthBar();
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void onEnable();
+    void update();
     int updateFlags() const { return WANT_UPDATE; }
-    // MMHealthBar.SetBar01: the bar straight to a normalized value (a burrow's decay timer)
-    void SetBar01(float normalized) { if (TargetProgressBar) TargetProgressBar->SetBar01(normalized); }
+    void SetInitialActiveState();
+    void ShowBar(bool state);
+    bool BarIsShown() const;
+    void Initialization();
+    // the bar to the health: shown (when show) for DisplayDurationOnHit; at zero it hides for good (FinalHideBar)
+    void UpdateBar(float currentHealth, float minHealth, float maxHealth, bool show);
+    void SetBar01(float percentage);
 
+    int HealthBarType;
+    int TimeScale;                  // 0 UnscaledTime, 1 Time
+    ObjRef HealthBarPrefab;
     MMProgressBar* TargetProgressBar;
+    Vec2 Size, BackgroundPadding;
+    Vec3 InitialRotationAngles;
+    Gradient ForegroundColor, DelayedColor, BorderColor, BackgroundColor;
+    std::string SortingLayerName;
+    float Delay;
+    bool LerpFrontBar;
+    float LerpFrontBarSpeed;
+    bool LerpDelayedBar;
+    float LerpDelayedBarSpeed;
+    bool BumpScaleOnChange;
+    float BumpDuration;
+    AnimationCurve BumpAnimationCurve;
+    int FollowTargetMode;
+    bool NestDrawnHealthBar, Billboard;
+    ObjRef InstantiatedOnDeath;
+    Vec3 HealthBarOffset;
     bool AlwaysVisible;
     float DisplayDurationOnHit;
     bool HideBarAtZero;
+    float HideBarAtZeroDelay;
 protected:
-    virtual void read(float& cur, float& max) const { cur = m_health->CurrentHealth; max = m_health->MaximumHealth; }
-    Health* m_health;
-    float m_last, m_timer;
+    void DrawHealthBar();
+    void UpdateDrawnColors();
+    void FinalHideBar();
+    float now() const { return TimeScale == 0 ? Time::unscaledTime : Time::time; }
+    Ref<MMProgressBar> _progressBar;
+    Ref<MMFollowTarget> _followTransform;
+    Ref<Image> _borderImage, _backgroundImage, _delayedImage, _foregroundImage;
+    bool _showBar, _finalHideStarted;
+    float _lastShowTimestamp;
 };
 
 class EICPlatingBar : public MMHealthBar {
     CRAB_DECLARE_COMPONENT(EICPlatingBar)
-protected:
-    void read(float& cur, float& max) const { cur = m_health->CurrentPlating; max = m_health->MaximumPlating; }
 };
 
 } // namespace crab

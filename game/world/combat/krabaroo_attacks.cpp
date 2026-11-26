@@ -7,6 +7,7 @@
 #include "../mapgen/seeds.h"
 #include "../mapgen/map_generator.h"
 #include "../characters/charm.h"
+#include "../characters/player_charm.h"
 #include "../../meta/challenges.h"
 #include <float.h>
 #include "../../audio/audio_manager.h"
@@ -466,7 +467,11 @@ bool CheerleadingAttack_Shared::TryFindBestCharmTarget(BasicEnemyCharacter*& bes
         bool isPlayerAlly = false;
         if (charm->IsCharmed()) {
             if (charm->IsCharmedByPlayer()) {
-                // PENDING PlayerCharmController: the ally the player is courting right now is skipped
+                // the ally the player is courting right now is skipped
+                if (PlayerCharacter::IsSpawned()) {
+                    PlayerCharmController* pc = player_charm_controller();
+                    if (pc && pc->CourtedAlly() == ai) continue;
+                }
                 isPlayerAlly = true;
             } else if (charm->RootCharmedBy() == owner) {
                 continue;

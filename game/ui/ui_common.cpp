@@ -105,24 +105,74 @@ bool ui_trigger_pressed(bool left) {
 
 // ------------------------------------------------------------------ MMProgressBar
 MMProgressBar::MMProgressBar()
-    : ForegroundBar(0), MinimumBarFillValue(0), MaximumBarFillValue(1), FillMode(0), BarDirection(0), LerpForegroundBar(true),
-      LerpSpeedDecreasing(15), LerpSpeedIncreasing(15), SetInitialFillValueOnStart(false), InitialFillValue(0), CurrentLevelText(0),
-      m_value(0), m_target(0), m_init(false) {}
+    : ForegroundBar(0), DelayedBarDecreasing(0), DelayedBarIncreasing(0), MinimumBarFillValue(0), MaximumBarFillValue(1),
+      SetInitialFillValueOnStart(false), InitialFillValue(0), BarDirection(0), FillMode(0), TimeScale(0), BarFillMode(0), LerpForegroundBar(true),
+      LerpForegroundBarSpeedDecreasing(15), LerpForegroundBarSpeedIncreasing(15), LerpForegroundBarDurationDecreasing(0.2f),
+      LerpForegroundBarDurationIncreasing(0.2f), DecreasingDelay(1), LerpDecreasingDelayedBar(true), LerpDecreasingDelayedBarSpeed(15),
+      LerpDecreasingDelayedBarDuration(0.2f), IncreasingDelay(1), LerpIncreasingDelayedBar(true), LerpIncreasingDelayedBarSpeed(15),
+      LerpIncreasingDelayedBarDuration(0.2f), BumpScaleOnChange(true), BumpOnIncrease(false), BumpOnDecrease(false), BumpDuration(0.2f),
+      ChangeColorWhenBumping(true), StoreBarColorOnPlay(true), ApplyBumpIntensityMultiplier(false), CurrentLevelText(0), CurrentState(0),
+      m_barProgress(0), m_barTarget(0), m_delayedBarIncreasingProgress(0), m_delayedBarDecreasingProgress(0), m_initialized(false),
+      m_initialScale(1, 1, 1), m_foregroundImage(0), m_delayedDecreasingImage(0), m_delayedIncreasingImage(0), m_newPercent(0),
+      m_percentLastTimeBarWasUpdated(0), m_lastUpdateTimestamp(0), m_time(0), m_deltaTime(0), m_delayedBarDecreasingProgressStart(0),
+      m_delayedBarIncreasingProgressStart(0), m_direction(0), m_coroutineShouldRun(false), m_bumping(false), m_barsCoRunning(false),
+      m_barsCoFrame(0) {}
+
+// MoreMountains.Tools.MMMaths.Remap
+static float mm_remap(float x, float a, float b, float c, float d) { return (x - a) / (b - a) * (d - c) + c; }
 
 void MMProgressBar::load(LoadContext& ctx, const Node& d) {
-    static const Key kFg("ForegroundBar"), kMin("MinimumBarFillValue"), kMax("MaximumBarFillValue"), kFM("FillMode"),
-        kDir("BarDirection"), kLerp("LerpForegroundBar"), kLD("LerpForegroundBarSpeedDecreasing"),
-        kLI("LerpForegroundBarSpeedIncreasing"), kSI("SetInitialFillValueOnStart"), kIV("InitialFillValue"), kLvl("_currentLevelText");
-    ForegroundBar = ctx.get<RectTransform>(d[kFg]);
+    static const Key kFg("ForegroundBar"), kDD("DelayedBarDecreasing"), kDI("DelayedBarIncreasing"), kMin("MinimumBarFillValue"),
+        kMax("MaximumBarFillValue"), kSI("SetInitialFillValueOnStart"), kIV("InitialFillValue"), kDir("BarDirection"), kFM("FillMode"),
+        kTS("TimeScale"), kBFM("BarFillMode"), kLerp("LerpForegroundBar"), kLD("LerpForegroundBarSpeedDecreasing"),
+        kLI("LerpForegroundBarSpeedIncreasing"), kLDD("LerpForegroundBarDurationDecreasing"), kLID("LerpForegroundBarDurationIncreasing"),
+        kLDC("LerpForegroundBarCurveDecreasing"), kLIC("LerpForegroundBarCurveIncreasing"), kDecDelay("DecreasingDelay"),
+        kLDB("LerpDecreasingDelayedBar"), kLDBS("LerpDecreasingDelayedBarSpeed"), kLDBD("LerpDecreasingDelayedBarDuration"),
+        kLDBC("LerpDecreasingDelayedBarCurve"), kIncDelay("IncreasingDelay"), kLIB("LerpIncreasingDelayedBar"),
+        kLIBS("LerpIncreasingDelayedBarSpeed"), kLIBD("LerpIncreasingDelayedBarDuration"), kLIBC("LerpIncreasingDelayedBarCurve"),
+        kBSC("BumpScaleOnChange"), kBOI("BumpOnIncrease"), kBOD("BumpOnDecrease"), kBD("BumpDuration"), kCC("ChangeColorWhenBumping"),
+        kSC("StoreBarColorOnPlay"), kBC("BumpColor"), kBSAC("BumpScaleAnimationCurve"), kBCAC("BumpColorAnimationCurve"),
+        kABIM("ApplyBumpIntensityMultiplier"), kBIM("BumpIntensityMultiplier"), kOB("OnBump"), kLvl("_currentLevelText");
+    ForegroundBar = ctx.get<Transform>(d[kFg]);
+    DelayedBarDecreasing = ctx.get<Transform>(d[kDD]);
+    DelayedBarIncreasing = ctx.get<Transform>(d[kDI]);
     MinimumBarFillValue = d[kMin].asFloat(0);
     MaximumBarFillValue = d[kMax].asFloat(1);
-    FillMode = d[kFM].asInt();
-    BarDirection = d[kDir].asInt();
-    LerpForegroundBar = d[kLerp].asBool(true);
-    LerpSpeedDecreasing = d[kLD].asFloat(15);
-    LerpSpeedIncreasing = d[kLI].asFloat(15);
     SetInitialFillValueOnStart = d[kSI].asBool();
     InitialFillValue = d[kIV].asFloat(0);
+    BarDirection = d[kDir].asInt();
+    FillMode = d[kFM].asInt();
+    TimeScale = d[kTS].asInt();
+    BarFillMode = d[kBFM].asInt();
+    LerpForegroundBar = d[kLerp].asBool(true);
+    LerpForegroundBarSpeedDecreasing = d[kLD].asFloat(15);
+    LerpForegroundBarSpeedIncreasing = d[kLI].asFloat(15);
+    LerpForegroundBarDurationDecreasing = d[kLDD].asFloat(0.2f);
+    LerpForegroundBarDurationIncreasing = d[kLID].asFloat(0.2f);
+    LerpForegroundBarCurveDecreasing.load(d[kLDC]);
+    LerpForegroundBarCurveIncreasing.load(d[kLIC]);
+    DecreasingDelay = d[kDecDelay].asFloat(1);
+    LerpDecreasingDelayedBar = d[kLDB].asBool(true);
+    LerpDecreasingDelayedBarSpeed = d[kLDBS].asFloat(15);
+    LerpDecreasingDelayedBarDuration = d[kLDBD].asFloat(0.2f);
+    LerpDecreasingDelayedBarCurve.load(d[kLDBC]);
+    IncreasingDelay = d[kIncDelay].asFloat(1);
+    LerpIncreasingDelayedBar = d[kLIB].asBool(true);
+    LerpIncreasingDelayedBarSpeed = d[kLIBS].asFloat(15);
+    LerpIncreasingDelayedBarDuration = d[kLIBD].asFloat(0.2f);
+    LerpIncreasingDelayedBarCurve.load(d[kLIBC]);
+    BumpScaleOnChange = d[kBSC].asBool(true);
+    BumpOnIncrease = d[kBOI].asBool();
+    BumpOnDecrease = d[kBOD].asBool();
+    BumpDuration = d[kBD].asFloat(0.2f);
+    ChangeColorWhenBumping = d[kCC].asBool(true);
+    StoreBarColorOnPlay = d[kSC].asBool(true);
+    BumpColor = d[kBC].asColor(Color(1, 1, 1, 1));
+    BumpScaleAnimationCurve.load(d[kBSAC]);
+    BumpColorAnimationCurve.load(d[kBCAC]);
+    ApplyBumpIntensityMultiplier = d[kABIM].asBool();
+    BumpIntensityMultiplier.load(d[kBIM]);
+    OnBump.load(ctx, d[kOB]);
     CurrentLevelText = ctx.get<TextMeshProUGUI>(d[kLvl]);
     static const Key kDS("OnBarMovementDecreasingStart"), kDE("OnBarMovementDecreasingStop"), kIS("OnBarMovementIncreasingStart"),
         kIE("OnBarMovementIncreasingStop");
@@ -130,63 +180,291 @@ void MMProgressBar::load(LoadContext& ctx, const Node& d) {
     OnBarMovementDecreasingStop.load(ctx, d[kDE]);
     OnBarMovementIncreasingStart.load(ctx, d[kIS]);
     OnBarMovementIncreasingStop.load(ctx, d[kIE]);
-    m_moving = 0;
+    // C#-ok: UpdateText's string (TextPrefix, BarTarget * TextValueMultiplier in TextFormat, TextSuffix) goes only to PercentageText /
+    // PercentageTextMeshPro, and none of the game's 387 bars sets either. HideBar / ShowBar / the Plus/Minus debug buttons have no
+    // callers in the game.
 }
 
 void MMProgressBar::start() {
-    if (!ForegroundBar) return;
-    m_initialSize = ForegroundBar->sizeDelta;
-    m_initialScale = ForegroundBar->localScale();
-    m_init = true;
+    if (!m_initialized) Initialization();
+}
+
+void MMProgressBar::onEnable() {
+    if (m_initialized) StoreInitialColor();
+}
+
+// Unity stops a MonoBehaviour's coroutines when its GameObject is deactivated; the bar's flags stay as the coroutines left them
+// (CurrentState, _coroutineShouldRun, and Bumping: a bump cut short stays "bumping", so the bar doesn't bump again)
+void MMProgressBar::onDisable() {
+    m_barsCoRunning = false;
+    m_bumpCos.clear();
+}
+
+void MMProgressBar::Initialization() {
+    m_barTarget = -1;
+    m_initialScale = transform()->localScale();
+    if (ForegroundBar) {
+        m_foregroundImage = ForegroundBar->gameObject()->getComponent<Image>();
+        if (m_foregroundImage) m_initialBarSize = m_foregroundImage->rectTransform()->sizeDelta;
+    }
+    if (DelayedBarDecreasing) m_delayedDecreasingImage = DelayedBarDecreasing->gameObject()->getComponent<Image>();
+    if (DelayedBarIncreasing) m_delayedIncreasingImage = DelayedBarIncreasing->gameObject()->getComponent<Image>();
+    m_initialized = true;
+    StoreInitialColor();
+    m_percentLastTimeBarWasUpdated = m_barProgress;
     if (SetInitialFillValueOnStart) SetBar01(InitialFillValue);
 }
 
-void MMProgressBar::UpdateBar(float current, float minValue, float maxValue) {
-    float n = maxValue > minValue ? (current - minValue) / (maxValue - minValue) : 0;
-    float previous = m_target;
-    m_target = clamp01(n);
-    int direction = m_target < previous ? -1 : (m_target > previous ? 1 : 0);
-    if (direction != 0 && direction != m_moving) {
-        if (m_moving < 0) OnBarMovementDecreasingStop.invoke();
-        else if (m_moving > 0) OnBarMovementIncreasingStop.invoke();
-        m_moving = direction;
-        if (direction < 0) OnBarMovementDecreasingStart.invoke();
-        else OnBarMovementIncreasingStart.invoke();
-    }
-    if (!LerpForegroundBar) { m_value = m_target; apply(); }
+void MMProgressBar::StoreInitialColor() {
+    if (!m_bumping && m_foregroundImage) m_initialColor = m_foregroundImage->color();
 }
 
-void MMProgressBar::update() {
-    if (m_value == m_target) {
-        if (m_moving < 0) OnBarMovementDecreasingStop.invoke();
-        else if (m_moving > 0) OnBarMovementIncreasingStop.invoke();
-        m_moving = 0;
-        return;
-    }
-    float speed = m_target < m_value ? LerpSpeedDecreasing : LerpSpeedIncreasing;
-    float k = clamp01(speed * Time::unscaledDeltaTime);
-    m_value += (m_target - m_value) * k;
-    if (fabsf(m_value - m_target) < 0.002f) m_value = m_target;
-    apply();
+void MMProgressBar::SetBar(float currentValue, float minValue, float maxValue) {
+    SetBar01(mm_remap(currentValue, minValue, maxValue, 0, 1));
 }
 
-void MMProgressBar::apply() {
-    if (!ForegroundBar || !m_init) return;
-    float f = lerpf(MinimumBarFillValue, MaximumBarFillValue, m_value);
+void MMProgressBar::SetBar01(float newPercent) {
+    if (!m_initialized) Initialization();
+    float p = mm_remap(newPercent, 0, 1, MinimumBarFillValue, MaximumBarFillValue);
+    m_percentLastTimeBarWasUpdated = p;
+    m_delayedBarDecreasingProgressStart = p;
+    m_delayedBarIncreasingProgressStart = p;
+    m_barProgress = p;
+    m_barTarget = p;
+    m_delayedBarIncreasingProgress = p;
+    m_delayedBarDecreasingProgress = p;
+    SetBarInternal(p, ForegroundBar, m_foregroundImage, m_initialBarSize);
+    SetBarInternal(p, DelayedBarDecreasing, m_delayedDecreasingImage, m_initialBarSize);
+    SetBarInternal(p, DelayedBarIncreasing, m_delayedIncreasingImage, m_initialBarSize);
+    m_coroutineShouldRun = false;
+    CurrentState = State_Idle;
+}
+
+void MMProgressBar::UpdateBar(float currentValue, float minValue, float maxValue) {
+    if (!m_initialized) Initialization();
+    if (StoreBarColorOnPlay) StoreInitialColor();
+    if (!gameObject()->activeInHierarchy()) gameObject()->setActive(true);
+    m_newPercent = mm_remap(currentValue, minValue, maxValue, MinimumBarFillValue, MaximumBarFillValue);
+    if (m_barTarget == m_newPercent) return;        // _actualUpdate = false
+    if (CurrentState != State_Idle) {
+        // a move in the other direction: the running one jumps to its target first
+        if ((CurrentState == State_Decreasing || CurrentState == State_InDecreasingDelay) && m_barTarget <= m_newPercent) {
+            m_barsCoRunning = false;
+            SetBar01(m_barTarget);
+        }
+        if ((CurrentState == State_Increasing || CurrentState == State_InIncreasingDelay) && m_newPercent <= m_barTarget) {
+            m_barsCoRunning = false;
+            SetBar01(m_barTarget);
+        }
+    }
+    m_percentLastTimeBarWasUpdated = m_barProgress;
+    m_delayedBarDecreasingProgressStart = m_delayedBarDecreasingProgress;
+    m_delayedBarIncreasingProgressStart = m_delayedBarIncreasingProgress;
+    m_barTarget = m_newPercent;
+    if (m_newPercent != m_barProgress && !m_bumping) Bump();
+    DetermineDeltaTime();
+    m_lastUpdateTimestamp = m_time;
+    DetermineDirection();
+    if (m_direction < 0) OnBarMovementDecreasingStart.invoke();
+    else OnBarMovementIncreasingStart.invoke();
+    m_barsCoRunning = false;                         // StopCoroutine(_coroutine)
+    m_coroutineShouldRun = true;
+    if (gameObject()->activeInHierarchy()) StartUpdateBarsCo();
+    else SetBar(currentValue, minValue, maxValue);
+}
+
+void MMProgressBar::DetermineDeltaTime() {
+    if (TimeScale == 1) {
+        m_deltaTime = Time::deltaTime;
+        m_time = Time::time;
+    } else {
+        m_deltaTime = Time::unscaledDeltaTime;
+        m_time = Time::unscaledTime;
+    }
+}
+
+void MMProgressBar::DetermineDirection() {
+    m_direction = m_newPercent > m_percentLastTimeBarWasUpdated ? 1 : -1;
+}
+
+float MMProgressBar::ComputeNewFill(bool lerpBar, float barSpeed, float barDuration, const AnimationCurve& barCurve, float delay,
+                                    float lastPercent, float& t) {
+    t = 0;      // C#: a bar that doesn't lerp leaves t at 0 (its UpdateBarsCo then runs until the next SetBar01)
+    float newFill = m_newPercent;
+    if (lerpBar) {
+        if (barSpeed == 0) barSpeed = 1;
+        if (BarFillMode != 1) barDuration = fabsf(m_newPercent - lastPercent) / barSpeed;
+        float p = mm_remap(m_time - m_lastUpdateTimestamp - delay, 0, barDuration, 0, 1);
+        if (p < 0) p = 0;
+        if (p > 1) {
+            t = 1;
+            newFill = m_newPercent;
+        } else {
+            t = p;      // C#: NaN (a zero duration at no elapsed time) falls through to the target too
+            newFill = p < 1 ? (m_newPercent - lastPercent) * barCurve.evaluate(p) + lastPercent : m_newPercent;
+        }
+    }
+    return newFill < 0 ? 0 : (newFill > 1 ? 1 : newFill);
+}
+
+void MMProgressBar::UpdateBars() {
+    float t1 = 0, t2 = 0;
+    if (m_direction < 0) {
+        float newFill = ComputeNewFill(LerpForegroundBar, LerpForegroundBarSpeedDecreasing, LerpForegroundBarDurationDecreasing,
+                                       LerpForegroundBarCurveDecreasing, 0, m_percentLastTimeBarWasUpdated, t1);
+        SetBarInternal(newFill, ForegroundBar, m_foregroundImage, m_initialBarSize);
+        SetBarInternal(newFill, DelayedBarIncreasing, m_delayedIncreasingImage, m_initialBarSize);
+        m_barProgress = newFill;
+        m_delayedBarIncreasingProgress = newFill;
+        CurrentState = State_Decreasing;
+        if (m_time - m_lastUpdateTimestamp > DecreasingDelay) {
+            float delayed = ComputeNewFill(LerpDecreasingDelayedBar, LerpDecreasingDelayedBarSpeed, LerpDecreasingDelayedBarDuration,
+                                           LerpDecreasingDelayedBarCurve, DecreasingDelay, m_delayedBarDecreasingProgressStart, t2);
+            SetBarInternal(delayed, DelayedBarDecreasing, m_delayedDecreasingImage, m_initialBarSize);
+            m_delayedBarDecreasingProgress = delayed;
+            CurrentState = State_InDecreasingDelay;
+        }
+    } else {
+        // C#-ok: as the game's build has it, the increasing moves take the foreground bar's increasing speed, duration and curve
+        // for both bars (the delayed increasing bar's own Lerp...Speed / Duration / Curve are unread); only the second bar's
+        // lerp switch is LerpIncreasingDelayedBar
+        float newFill = ComputeNewFill(LerpForegroundBar, LerpForegroundBarSpeedIncreasing, LerpForegroundBarDurationIncreasing,
+                                       LerpForegroundBarCurveIncreasing, 0, m_delayedBarIncreasingProgressStart, t1);
+        SetBarInternal(newFill, DelayedBarIncreasing, m_delayedIncreasingImage, m_initialBarSize);
+        m_delayedBarIncreasingProgress = newFill;
+        CurrentState = State_Increasing;
+        bool move = true;
+        float fill = 0;
+        if (!DelayedBarIncreasing) {
+            fill = ComputeNewFill(LerpForegroundBar, LerpForegroundBarSpeedIncreasing, LerpForegroundBarDurationIncreasing,
+                                  LerpForegroundBarCurveIncreasing, 0, m_percentLastTimeBarWasUpdated, t2);
+        } else if (m_time - m_lastUpdateTimestamp > IncreasingDelay) {
+            fill = ComputeNewFill(LerpIncreasingDelayedBar, LerpForegroundBarSpeedIncreasing, LerpForegroundBarDurationIncreasing,
+                                  LerpForegroundBarCurveIncreasing, IncreasingDelay, m_delayedBarDecreasingProgressStart, t2);
+        } else {
+            move = false;
+        }
+        if (move) {
+            SetBarInternal(fill, DelayedBarDecreasing, m_delayedDecreasingImage, m_initialBarSize);
+            SetBarInternal(fill, ForegroundBar, m_foregroundImage, m_initialBarSize);
+            m_barProgress = fill;
+            m_delayedBarDecreasingProgress = fill;
+            CurrentState = State_InDecreasingDelay;
+        }
+    }
+    if (t1 >= 1 && t2 >= 1) {
+        m_coroutineShouldRun = false;
+        if (m_direction > 0) OnBarMovementIncreasingStop.invoke();
+        else OnBarMovementDecreasingStop.invoke();
+    }
+}
+
+void MMProgressBar::SetBarInternal(float newAmount, Transform* bar, Image* image, const Vec2& initialSize) {
+    if (!bar) return;
     switch (FillMode) {
-    case 1: {
-        Image* img = ForegroundBar->gameObject()->getComponent<Image>();
-        if (img) img->fillAmount = f;
+    case Fill_LocalScale: {
+        Vec3 s(1, 1, 1);
+        if (BarDirection == Dir_LeftToRight) s.x = newAmount;
+        else if (BarDirection == Dir_RightToLeft) s.x = 1.0f - newAmount;
+        else if (BarDirection == Dir_UpToDown) s.y = 1.0f - newAmount;
+        else s.y = newAmount;
+        bar->setLocalScale(s);
         break;
     }
-    case 2: ForegroundBar->setSizeWithCurrentAnchors(0, m_initialSize.x * f); break;
-    case 3: ForegroundBar->setSizeWithCurrentAnchors(1, m_initialSize.y * f); break;
-    default: {
-        Vec3 s = m_initialScale;
-        if (BarDirection <= 1) s.x = m_initialScale.x * f; else s.y = m_initialScale.y * f;
-        ForegroundBar->setLocalScale(s);
+    case Fill_FillAmount:
+        if (image) image->fillAmount = newAmount;
+        break;
+    case Fill_Width:
+        if (image) image->rectTransform()->setSizeWithCurrentAnchors(0, mm_remap(newAmount, 0, 1, 0, initialSize.x));
+        break;
+    case Fill_Height:
+        if (image) image->rectTransform()->setSizeWithCurrentAnchors(1, mm_remap(newAmount, 0, 1, 0, initialSize.y));
+        break;
+    case Fill_Anchor: {
+        if (!image) return;
+        RectTransform* rt = image->rectTransform();
+        switch (BarDirection) {
+        case Dir_LeftToRight: rt->setAnchors(Vec2(0, 0), Vec2(newAmount, 1)); break;
+        case Dir_RightToLeft: rt->setAnchors(Vec2(newAmount, 0), Vec2(1, 1)); break;
+        case Dir_UpToDown: rt->setAnchors(Vec2(0, newAmount), Vec2(1, 1)); break;
+        default: rt->setAnchors(Vec2(0, 0), Vec2(1, newAmount)); break;
+        }
         break;
     }
+    }
+}
+
+void MMProgressBar::Bump() {
+    float intensity = BumpIntensityMultiplier.evaluate(m_newPercent - m_percentLastTimeBarWasUpdated);
+    if (!m_initialized) return;
+    DetermineDirection();
+    bool shouldBump = BumpOnIncrease && m_direction > 0;
+    if (BumpOnDecrease && m_direction < 0) shouldBump = true;
+    if (!BumpScaleOnChange && !shouldBump) return;
+    if (gameObject()->activeInHierarchy()) {
+        // StartCoroutine(BumpCoroutine(intensity)): its first step runs now
+        BumpCo co;
+        co.state = 0;
+        co.journey = 0;
+        co.intensity = intensity;
+        co.frame = Time::frameCount;
+        if (StepBumpCo(co)) m_bumpCos.push_back(co);
+    }
+    OnBump.invoke();
+    OnBumpIntensity.invoke(ApplyBumpIntensityMultiplier ? intensity : 1.0f);
+}
+
+// BumpCoroutine: one step per frame (yield return null); false at its end
+bool MMProgressBar::StepBumpCo(BumpCo& co) {
+    if (co.state == 0) {
+        m_bumping = true;
+        co.journey = 0;
+        co.state = 1;
+    } else if (co.state == 2) {
+        return false;
+    }
+    if (co.journey <= BumpDuration) {
+        co.journey += m_deltaTime;              // C#: the bar's _deltaTime, from its last DetermineDeltaTime
+        float p = clamp01(co.journey / BumpDuration);
+        float s = BumpScaleAnimationCurve.evaluate(p);
+        if (ApplyBumpIntensityMultiplier) s = fabsf(1.0f - s) * co.intensity + 1.0f;
+        float c = BumpColorAnimationCurve.evaluate(p);
+        transform()->setLocalScale(m_initialScale * s);
+        if (ChangeColorWhenBumping && m_foregroundImage) m_foregroundImage->setColor(Color::lerp(m_initialColor, BumpColor, clamp01(c)));
+        return true;
+    }
+    if (ChangeColorWhenBumping && m_foregroundImage) m_foregroundImage->setColor(m_initialColor);
+    m_bumping = false;
+    co.state = 2;
+    return true;                                // the last yield return null
+}
+
+void MMProgressBar::StartUpdateBarsCo() {
+    m_barsCoRunning = true;
+    m_barsCoFrame = Time::frameCount;
+    if (!StepUpdateBarsCo()) m_barsCoRunning = false;
+}
+
+// UpdateBarsCo: while (_coroutineShouldRun) { DetermineDeltaTime; DetermineDirection; UpdateBars; yield return null; } then Idle
+bool MMProgressBar::StepUpdateBarsCo() {
+    if (m_coroutineShouldRun) {
+        DetermineDeltaTime();
+        DetermineDirection();
+        UpdateBars();
+        return true;
+    }
+    CurrentState = State_Idle;
+    return false;
+}
+
+// the coroutines' later steps: after yield return null, once a frame from the frame after the one they started in
+// C#-ok: Unity resumes them after every Update; here they step in the bar's own update
+void MMProgressBar::update() {
+    if (m_barsCoRunning && m_barsCoFrame != Time::frameCount && !StepUpdateBarsCo()) m_barsCoRunning = false;
+    for (u32 i = 0; i < m_bumpCos.size();) {
+        if (m_bumpCos[i].frame == Time::frameCount) { ++i; continue; }
+        if (StepBumpCo(m_bumpCos[i])) ++i;
+        else m_bumpCos.erase(m_bumpCos.begin() + i);
     }
 }
 

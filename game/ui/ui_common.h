@@ -66,33 +66,87 @@ struct ScreenManagement {
 class MMProgressBar : public Component {
     CRAB_DECLARE_COMPONENT(MMProgressBar)
 public:
+    enum { State_Idle, State_Decreasing, State_Increasing, State_InDecreasingDelay, State_InIncreasingDelay };   // MMProgressBarStates
+    enum { Fill_LocalScale, Fill_FillAmount, Fill_Width, Fill_Height, Fill_Anchor };                          // FillModes
+    enum { Dir_LeftToRight, Dir_RightToLeft, Dir_UpToDown, Dir_DownToUp };                                     // BarDirections
     MMProgressBar();
     void load(LoadContext& ctx, const Node& d);
     void start();
+    void onEnable();
+    void onDisable();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
-    // Unity UpdateBar(current, min, max) / SetBar01
-    void UpdateBar(float current, float minValue, float maxValue);
-    void SetBar01(float normalized) { m_target = clamp01(normalized); m_value = m_target; apply(); }
-    float BarProgress() const { return m_target; }
-    RectTransform* ForegroundBar;
+    // UpdateBar(current, min, max): the bars move toward the new value (UpdateBarsCo), the bar bumps
+    void UpdateBar(float currentValue, float minValue, float maxValue);
+    // SetBar(current, min, max) / SetBar01: every bar straight to the value
+    void SetBar(float currentValue, float minValue, float maxValue);
+    void SetBar01(float newPercent);
+    float BarProgress() const { return m_barProgress; }
+    float BarTarget() const { return m_barTarget; }
+    bool Bumping() const { return m_bumping; }
+    void Initialization();
+    void Bump();
+
+    Transform* ForegroundBar;
+    Transform* DelayedBarDecreasing;
+    Transform* DelayedBarIncreasing;
     float MinimumBarFillValue, MaximumBarFillValue;
-    int FillMode;           // 0 LocalScale, 1 FillAmount, 2 Width, 3 Height
-    int BarDirection;       // 0 LeftToRight, 1 RightToLeft, 2 UpToDown, 3 DownToUp
-    bool LerpForegroundBar;
-    float LerpSpeedDecreasing, LerpSpeedIncreasing;
     bool SetInitialFillValueOnStart;
     float InitialFillValue;
-    TextMeshProUGUI* CurrentLevelText;      // ProgressBarWithText._currentLevelText
+    int BarDirection, FillMode;
+    int TimeScale;          // 0 UnscaledTime, 1 Time
+    int BarFillMode;        // 0 SpeedBased, 1 FixedDuration
+    bool LerpForegroundBar;
+    float LerpForegroundBarSpeedDecreasing, LerpForegroundBarSpeedIncreasing;
+    float LerpForegroundBarDurationDecreasing, LerpForegroundBarDurationIncreasing;
+    AnimationCurve LerpForegroundBarCurveDecreasing, LerpForegroundBarCurveIncreasing;
+    float DecreasingDelay;
+    bool LerpDecreasingDelayedBar;
+    float LerpDecreasingDelayedBarSpeed, LerpDecreasingDelayedBarDuration;
+    AnimationCurve LerpDecreasingDelayedBarCurve;
+    float IncreasingDelay;
+    bool LerpIncreasingDelayedBar;
+    float LerpIncreasingDelayedBarSpeed, LerpIncreasingDelayedBarDuration;
+    AnimationCurve LerpIncreasingDelayedBarCurve;
+    bool BumpScaleOnChange, BumpOnIncrease, BumpOnDecrease;
+    float BumpDuration;
+    bool ChangeColorWhenBumping, StoreBarColorOnPlay;
+    Color BumpColor;
+    AnimationCurve BumpScaleAnimationCurve, BumpColorAnimationCurve;
+    bool ApplyBumpIntensityMultiplier;
+    AnimationCurve BumpIntensityMultiplier;
+    UnityEvent OnBump;
+    Event1<float> OnBumpIntensity;
     // the bar starting and finishing a move up or down (the HUD's level bar pops its level number as it drops back)
     UnityEvent OnBarMovementDecreasingStart, OnBarMovementDecreasingStop, OnBarMovementIncreasingStart, OnBarMovementIncreasingStop;
+    TextMeshProUGUI* CurrentLevelText;      // ProgressBarWithText._currentLevelText
+    int CurrentState;
 protected:
-    int m_moving;           // -1 decreasing, 1 increasing, 0 still
-    void apply();
-    float m_value, m_target;
-    Vec2 m_initialSize;
+    void StoreInitialColor();
+    void DetermineDeltaTime();
+    void DetermineDirection();
+    void UpdateBars();
+    float ComputeNewFill(bool lerpBar, float barSpeed, float barDuration, const AnimationCurve& barCurve, float delay, float lastPercent,
+                         float& t);
+    void SetBarInternal(float newAmount, Transform* bar, Image* image, const Vec2& initialSize);
+    // the two coroutines: UpdateBarsCo (StartCoroutine / StopCoroutine(_coroutine)) and BumpCoroutine
+    void StartUpdateBarsCo();
+    bool StepUpdateBarsCo();
+    struct BumpCo { int state; float journey, intensity; u32 frame; };
+    bool StepBumpCo(BumpCo& co);
+    float m_barProgress, m_barTarget, m_delayedBarIncreasingProgress, m_delayedBarDecreasingProgress;
+    bool m_initialized;
+    Vec2 m_initialBarSize;
+    Color m_initialColor;
     Vec3 m_initialScale;
-    bool m_init;
+    Image *m_foregroundImage, *m_delayedDecreasingImage, *m_delayedIncreasingImage;
+    float m_newPercent, m_percentLastTimeBarWasUpdated, m_lastUpdateTimestamp, m_time, m_deltaTime;
+    float m_delayedBarDecreasingProgressStart, m_delayedBarIncreasingProgressStart;   // _delayedBarDecreasingProgress / _delayedBarIncreasingProgress
+    int m_direction;
+    bool m_coroutineShouldRun, m_bumping;
+    bool m_barsCoRunning;
+    u32 m_barsCoFrame;                      // the frame it was started in (its next step is the next frame's)
+    std::vector<BumpCo> m_bumpCos;          // the running BumpCoroutines, in start order (a bump can start during another)
 };
 
 // MoreMountains.Feedbacks.MMFloatingTextSpawner (simple pool mode, no pooling)

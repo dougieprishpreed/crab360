@@ -100,6 +100,11 @@ EndResultsScreenUI::EndResultsScreenUI()
 
 void EndResultsScreenUI::load(LoadContext& ctx, const Node& d) {
     {
+        static const Key kPrevCaught("_previouslyCaughtImage"), kCurCaught("_currentlyCaughtImage");
+        if (Image* im = ctx.get<Image>(d[kPrevCaught])) _previouslyCaughtImage = im->gameObject();
+        if (Image* im = ctx.get<Image>(d[kCurCaught])) _currentlyCaughtImage = im->gameObject();
+    }
+    {
         static const Key kNUT("_endlessNotUnlockedTitleLocKey"), kNUD("_endlessNotUnlockedDescriptionLocKey"), kPLT("_endlessPressureLockedTitleLocKey"),
             kPLD("_endlessPressureLockedDescriptionLocKey"), kTip("_tooltip"), kTarget("_targetRect"), kPos("_tooltipPosition"), kPad("_padding");
         _shouldShowEndlessTooltip = false;
@@ -251,6 +256,14 @@ void EndResultsScreenUI::Show(int winReason) {
     SetupStats();
     SetupPredatorAndPrey();
     FinaliseScreenReady();
+    SetupCaughtCheating();
+}
+
+// C#-ok: TamperChecker (PC mod loaders, modified game files, platform achievement checks) finds nothing on the console
+// and the port's saves keep no TamperTypesDetectedInformation, so both marks stay hidden
+void EndResultsScreenUI::SetupCaughtCheating() {
+    if (_previouslyCaughtImage.valid()) _previouslyCaughtImage->setActive(false);
+    if (_currentlyCaughtImage.valid()) _currentlyCaughtImage->setActive(false);
 }
 
 // the largest of the player's own damage (attacks or mushrooms), the terrain's, the cataclysm's and the enemy type that

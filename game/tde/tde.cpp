@@ -1239,13 +1239,19 @@ void Health::Initialization() {
     _collider2D = getComponent<Collider2D>();
     _initialLayer = gameObject()->layer();
     _initialPosition = transform()->position();
+    _healthBar = gameObject()->getComponentInParent<MMHealthBar>();
+    _platingBar = gameObject()->getComponentInParent<EICPlatingBar>();
     InitializeCurrentHealth();
     _initialized = true;
 }
 
+// C#: a master health gives its current health once initialized (its initial one before); the plating fills up
 void Health::InitializeCurrentHealth() {
-    SetHealth(MasterHealth ? MasterHealth->CurrentHealth : InitialHealth);
-    CurrentPlating = InitialPlating;
+    if (MasterHealth) SetHealth(MasterHealth->_initialized ? MasterHealth->CurrentHealth : MasterHealth->InitialHealth);
+    else SetHealth(InitialHealth);
+    CurrentPlating = MaximumPlating;
+    UpdateHealthBar(false);
+    UpdatePlatingBar(false);
 }
 
 void Health::onEnable() {
@@ -1379,7 +1385,6 @@ HitResponseInfo Health::DamageFull(float requested, GameObject* instigator, floa
         rest = damage - absorbed;
         CurrentPlating -= absorbed;
         if (absorbed > 0) playFeedback(PlatingHitTakenMMFeedbacks);
-        OnPlatingChanged.invoke(this);
     }
     float before;
     if (MasterHealth) {
@@ -1406,6 +1411,7 @@ HitResponseInfo Health::DamageFull(float requested, GameObject* instigator, floa
         playFeedback(fb);
     }
     UpdateHealthBar(true);
+    UpdatePlatingBar(true);
     if (_character) _character->OnHit();
     Health* h = MasterHealth ? MasterHealth : this;
     if (h->CurrentHealth <= 0) {
@@ -1455,9 +1461,8 @@ void Health::onDisable() {
 }
 
 void Health::HideHealthAndPlatingBars() {
-    std::vector<MMHealthBar*> bars;                 // C#: _healthBar, _platingBar
-    gameObject()->getComponentsInChildren<MMHealthBar>(bars, true);
-    for (u32 i = 0; i < bars.size(); ++i) bars[i]->ShowBar(false);
+    if (_healthBar.valid()) _healthBar->ShowBar(false);
+    if (_platingBar.valid()) _platingBar->ShowBar(false);
 }
 
 void Health::Revive() {
@@ -1466,19 +1471,27 @@ void Health::Revive() {
     if (_controller) { _controller->setEnabled(true); _controller->CollisionsOn(); _controller->Reset(); }
     if (ChangeLayerOnDeath) gameObject()->setLayer(_initialLayer);
     if (Model.valid()) Model->setActive(true);
-    ResetHealthToMaxHealth();
     DamageEnabled();
     _invulnerableUntil = 0;
     if (_character) _character->OnRevive();
+    // C#-ok: ResetColorOnRevive (the renderer's _Color: nothing in the game changes it on these renderers)
+    if (_healthBar.valid()) _healthBar->Initialization();
+    if (_healthBar.valid()) _healthBar->ShowBar(false);
+    if (_platingBar.valid()) _platingBar->ShowBar(false);
+    Initialization();
+    InitializeCurrentHealth();
     OnRevive.invoke(this);
 }
 
+// C#: the heal is rounded with chance (RoundingHelpers.RoundWithChance); the health set is the master's when there's one
 void Health::ReceiveHealth(float h, GameObject* instigator) {
-    if (MasterHealth) { MasterHealth->ReceiveHealth(h, instigator); return; }
-    SetHealth(crab_min(CurrentHealth + h, MaximumHealth));
+    (void)instigator;
+    float healed = round_with_chance(h);
+    LastHealed = healed;
+    Health* target = MasterHealth ? MasterHealth : this;
+    target->SetHealth(crab_min(CurrentHealth + healed, MaximumHealth));
     UpdateHealthBar(true);
-    LastHealed = h;
-    if (h > 0) playFeedback(HealMMFeedbacks);
+    if (healed > 0) playFeedback(HealMMFeedbacks);
 }
 
 void Health::SetHealth(float h) {
@@ -1490,23 +1503,41 @@ void Health::SetHealth(float h) {
 IGuiManager* IGuiManager::Instance = 0;
 
 void Health::UpdateHealthBar(bool show) {
-    (void)show;
+    if (_healthBar.valid()) _healthBar->UpdateBar(CurrentHealth, 0, MaximumHealth, show && CanPlayVisualFeedbacks);
     if (MasterHealth || !IGuiManager::HasInstance() || !_character || _character->CharacterType != Character::Player) return;
     IGuiManager::Instance->UpdateHealthBar(CurrentHealth, 0, MaximumHealth, _character->PlayerID);
     IGuiManager::Instance->UpdatePlatingBar(CurrentPlating, 0, MaximumPlating, _character->PlayerID);
 }
 
+void Health::UpdatePlatingBar(bool show) {
+    if (!_platingBar.valid() || !(0 < MaximumPlating)) return;
+    _platingBar->UpdateBar(CurrentPlating, 0, MaximumPlating, show && CanPlayVisualFeedbacks && 0 < CurrentPlating);
+}
+
 void Health::ResetHealthToMaxHealth() { SetHealth(MaximumHealth); }
 
+static void update_gui_plating(Health* h, Character* c) {
+    if (IGuiManager::HasInstance() && c && c->CharacterType == Character::Player)
+        IGuiManager::Instance->UpdatePlatingBar(h->CurrentPlating, 0, h->MaximumPlating, c->PlayerID);
+}
+
+// C#: clamped to the maximum health (the current plating stays as it is)
 void Health::SetMaximumPlating(float p) {
-    MaximumPlating = p;
-    if (CurrentPlating > p) CurrentPlating = p;
-    OnPlatingChanged.invoke(this);
+    MaximumPlating = p < 0 ? 0 : (p <= MaximumHealth ? p : MaximumHealth);
+    update_gui_plating(this, _character);
+    UpdatePlatingBar(true);
 }
 
 void Health::SetCurrentPlating(float p) {
-    CurrentPlating = crab_clamp(p, 0.0f, MaximumPlating);
-    OnPlatingChanged.invoke(this);
+    CurrentPlating = p < 0 ? 0 : (p <= MaximumPlating ? p : MaximumPlating);
+    update_gui_plating(this, _character);
+    UpdatePlatingBar(true);
+}
+
+void Health::ResetPlatingToMaxPlating() {
+    CurrentPlating = MaximumPlating;
+    UpdateHealthBar(false);
+    UpdatePlatingBar(false);
 }
 
 struct DamageEnableTask : public Task {

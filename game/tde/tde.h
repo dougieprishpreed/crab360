@@ -14,6 +14,8 @@ namespace crab {
 class Character;
 class CharacterAbility;
 class Health;
+class MMHealthBar;
+class EICPlatingBar;
 class TopDownController;
 class TopDownController2D;
 class CharacterMovement;
@@ -603,17 +605,16 @@ public:
     void ResetHealthToMaxHealth();
     void SetMaximumPlating(float p);
     void SetCurrentPlating(float p);
-    void ResetPlatingToMaxPlating() {
-        SetCurrentPlating(MaximumPlating);
-        UpdateHealthBar(false);
-    }
+    void ResetPlatingToMaxPlating();
     void DamageDisabled() { Invulnerable = true; }
     void DamageEnabled() { Invulnerable = false; }
     void DamageEnabledAfter(float delay);
     bool IsAlive() const { return CurrentHealth > 0; }
     float CurrentRemainingNormalizedHealth() const { return MaximumHealth > 0 ? CurrentHealth / MaximumHealth : 0; }
-    // the player's HUD bars (C#-ok: _healthBar.UpdateBar, the bar above a character is an MMHealthBar that follows its Health)
+    // the health bar in the hierarchy (shown when show, while visual feedbacks may play) and the player's HUD bars
     virtual void UpdateHealthBar(bool show);
+    // the plating bar in the hierarchy (shown when show, while visual feedbacks may play and there's plating left)
+    virtual void UpdatePlatingBar(bool show);
     void DestroyObject();
     void playFeedback(MMFeedbacks* fb, float intensity = 1.0f);
 
@@ -677,8 +678,9 @@ public:
     Event1<Health*> OnRevive;
     Event1<Health*> OnDeath;
     Event1<Health*> OnHealthChanged;
-    Event1<Health*> OnPlatingChanged;
 protected:
+    Ref<MMHealthBar> _healthBar;            // GetComponentInParent<MMHealthBar> (an EICPlatingBar is one too)
+    Ref<EICPlatingBar> _platingBar;
     std::vector<std::pair<IPreHitModifier*, int> > m_preHit;
     Character* _character;
     CharacterMovement* _characterMovement;

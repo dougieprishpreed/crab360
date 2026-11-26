@@ -572,7 +572,7 @@ CRAB_REGISTER_SCRIPT(BasicEnemyCharacter, "World.Characters.Enemies.BasicEnemyCh
 
 BasicEnemyCharacter::BasicEnemyCharacter()
     : _basicEnemyStats(0), _enemyAttackManager(0), _aiDetectionController(0), _navMeshAgent(0), _navMeshController(0),
-      _behaviourTree(0), _regularMass(0.8f, 1.0f), _alphaMass(1.1f, 1.4f),
+      _behaviourTree(0), _regularMass(0.8f, 1.0f), _alphaMass(1.1f, 1.4f), _enemyAudioPriority(0),
       _lastNormalizedTimeEnemyStatsWereUpdated(0), m_statsReady(false), m_instanceStatsGenerated(false), m_dead(false), m_registered(false),
       m_regionBound(false), m_btReadyBound(false), m_deathTime(-1), _angleOffset2D(0), m_isWalking(false),
       _delayRemainingBeforeConsideredStationary(0) {}
@@ -633,6 +633,9 @@ void BasicEnemyCharacter::load(LoadContext& ctx, const Node& d) {
     _regularMass = d[kRM].asVec2(Vec2(0.8f, 1.0f));
     _alphaMass = d[kAM].asVec2(Vec2(1.1f, 1.4f));
     _startMovingEvent.load(d[kStart]);
+    static const Key kRegSwitch("_regularMovementSwitch"), kAltSwitch("_altMovementSwitch");
+    _regularMovementSwitch.load(d[kRegSwitch]);
+    _altMovementSwitch.load(d[kAltSwitch]);
     _stopMovingEvent.load(d[kStop]);
     if (_navMeshController) _movementController = _navMeshController;
     if (_enemyAttackManager) _attackManager = _enemyAttackManager;
@@ -889,6 +892,25 @@ void BasicEnemyCharacter::InitEnemy(int archetype, int rank, int shiny) {
     }
 }
 
+// C#: AEnemyCharacter.OnCurrentTerrainTypeDataChanged: the terrain data's default ground tile's terrain type
+void BasicEnemyCharacter::OnCurrentTerrainTypeDataChanged(WorldMapGridCellTrackable* gridPos, int terrainType) {
+    StatCharacter::OnCurrentTerrainTypeDataChanged(gridPos, terrainType);
+    if (AudioManager* am = AudioManager::instance()) am->SetTerrainTypeForGameObject(gameObject(), terrainType);
+}
+
+// C#: AEnemyCharacter.set_EnemyAudioPriority (RefreshEnemyPrioritySystem sets it every on-screen pass)
+// C#-ok: AEnemyCharacter.RefreshAudioPriorityState has no caller in the game's build
+void BasicEnemyCharacter::SetEnemyAudioPriority(int value) {
+    if (_enemyAudioPriority == value) return;
+    _enemyAudioPriority = value;
+    if (AudioManager* am = AudioManager::instance()) am->SetAudioPriorityStateRtpc(gameObject(), _enemyAudioPriority);
+}
+
+// C#: AEnemyCharacter.SetSprintMode: sprinting takes the alt movement switch, anything else the regular one
+void BasicEnemyCharacter::OnSprintModeSet(int m) {
+    (m == Sprint_Sprinting ? _altMovementSwitch : _regularMovementSwitch).setSwitch(gameObject());
+}
+
 void BasicEnemyCharacter::InitEnemyInstanceStatsIfNeeded() {
     if (m_instanceStatsGenerated || !_basicEnemyStats || !_aiDetectionController) return;
     DifficultiesRuntimeManager* drm = DifficultiesRuntimeManager::instance();
@@ -1004,7 +1026,7 @@ void EnemyDirector::load(LoadContext& ctx, const Node& d) {
     static const Key kOnScreen("_enemiesOnScreenRTPC");
     _enemiesOnScreenRTPC.load(d[kOnScreen]);
     _timeSinceLastCalculatingOnScreenEnemies = 0;
-    m_enemiesOnScreenCount = 0;
+    _isDirty = true;
     _fightingAreaGridCellsWidth = d[kFW].asInt(9);
     _fightingAreaGridCellsHeight = d[kFH].asInt(9);
     _bossFruitDropRadius = d[kBFR].asFloat(1);
@@ -1314,7 +1336,6 @@ BasicEnemyCharacter* EnemyDirector::CreateEnemy(const EnemySpawnInfo& info, bool
     if (WorldMapGridCellTrackable* t = e->GridCellTrackable()) t->RefreshPosition(true);
     if (e->isDestroyed()) return 0;
     RegisterEnemy(e);
-    ++TotalEnemiesSpawned;
     OnEnemySpawned.invoke(e);
     return e;
 }
@@ -1325,16 +1346,20 @@ int EnemyDirector::GetRandomShinyState() const {
     return (ws && Random::value() < ws->_chanceToSpawnShinyEnemy) ? Shiny_Shiny : Shiny_Regular;
 }
 
+// C#: ListExtensions.AddIfNotExists; a new one counts as spawned
 void EnemyDirector::RegisterEnemy(BasicEnemyCharacter* e) {
     for (u32 i = 0; i < m_active.size(); ++i)
         if (m_active[i].get() == e) return;
     m_active.push_back(Ref<BasicEnemyCharacter>(e));
+    ++TotalEnemiesSpawned;
+    _isDirty = true;
 }
 
 void EnemyDirector::UnregisterEnemy(BasicEnemyCharacter* e) {
     for (u32 i = 0; i < m_active.size(); ++i) {
         if (m_active[i].get() != e) continue;
         m_active.erase(m_active.begin() + i);
+        _isDirty = true;
         OnEnemyDespawned.invoke(e);
         return;
     }
@@ -1350,24 +1375,6 @@ void EnemyDirector::RegisterAIReadyToStart(AIDetectionController* c) {
     for (u32 i = 0; i < m_waitingBts.size(); ++i)
         if (m_waitingBts[i].get() == c) return;
     m_waitingBts.push_back(Ref<AIDetectionController>(c));
-}
-
-bool EnemyDirector::IsEnemyOnScreen(BasicEnemyCharacter* e) const {
-    if (!e || e->isDestroyed() || !e->gameObject()->activeInHierarchy()) return false;
-    Camera* cam = Camera::main();
-    if (!cam) return false;
-    WorldMapGridCellTrackable* t = e->GridCellTrackable();
-    MapGenerator* map = MapGenerator::instance();
-    Region* r = t && map ? map->GetRegionFromRegionId(t->CurrentRegionId(), false) : 0;
-    if (!r || r->state != RS_Active) return false;
-    float ey = cam->orthographicSize;
-    float ex = ey * (rhi() ? (float)rhi()->width() / (float)crab_max(1, rhi()->height()) : 16.0f / 9.0f);
-    Vec2 c = cam->transform()->position2();
-    Vec2 p = e->transform()->position2();
-    float rad = e->detection() ? e->detection()->EntityRadius() : 0.5f;
-    bool inX = (p.x - rad >= c.x - ex && p.x - rad <= c.x + ex) || (p.x + rad >= c.x - ex && p.x + rad <= c.x + ex);
-    bool inY = (p.y + rad >= c.y - ey && p.y + rad <= c.y + ey) || (p.y - rad >= c.y - ey && p.y - rad <= c.y + ey);
-    return inX && inY;
 }
 
 void EnemyDirector::SetTrackedIfAlpha(BasicEnemyCharacter* enemyCharacter) {
@@ -1426,7 +1433,8 @@ void EnemyDirector::OnEndlessStarted() {
     }
     _currentActiveBosses.clear();
     _triggerRealBossState = TriggerBoss_NotStarted;
-    m_enemiesOnScreenCount = 0;
+    m_enemiesOnScreen.clear();
+    m_enemiesOnScreenSet.clear();
     CurrentRegionAssociatedToEnemy.clear();
     if (bd::SharedVar* v = bd::GlobalVariables::find("PursueDynamicLookAheadValue")) v->f = _initialPursueDynamicLookAheadValue;
     RecalculateEndlessRankAddition();
@@ -1469,7 +1477,7 @@ void EnemyDirector::update() {
     BehaviorManager::get().update(interval, 5);
     UpdateBossTimer();
     _timeSinceLastCalculatingOnScreenEnemies += Time::deltaTime;
-    if (_timeSinceLastCalculatingOnScreenEnemies >= 0.2f) CalculateTotalEnemiesOnScreen();
+    if (_timeSinceLastCalculatingOnScreenEnemies >= 0.2f || _isDirty) CalculateTotalEnemiesOnScreen();
     TickActiveBossUpdate();
 }
 
@@ -1477,21 +1485,58 @@ void EnemyDirector::update() {
 // their number for the audio
 void EnemyDirector::CalculateTotalEnemiesOnScreen() {
     _timeSinceLastCalculatingOnScreenEnemies = 0;
-    int count = 0;
+    _isDirty = false;
+    m_enemiesOnScreen.clear();
+    m_enemiesOnScreenSet.clear();
+    // the main camera's bounds: its orthographic view (C#: the aspect of Screen.currentResolution), 2.5 deep
+    Camera* cam = Camera::main();
+    if (!cam) return;
+    float halfHeight = cam->orthographicSize;
+    float aspect = rhi() ? (float)rhi()->width() / (float)crab_max(1, rhi()->height()) : 16.0f / 9.0f;
+    Vec2 center = cam->transform()->position2();
+    Vec2 extents(halfHeight * 2.0f * aspect * 0.5f, halfHeight * 2.0f * 0.5f);
     CodexSaveDataSnapshot& codex = SaveManager::Instance().CurrentCodexSaveData;
     for (int i = (int)m_active.size() - 1; i >= 0; --i) {
+        if (i >= (int)m_active.size()) continue;
         BasicEnemyCharacter* e = m_active[i].get();
-        if (!e || !e->health() || !(0 < e->health()->CurrentHealth)) continue;
-        if (!IsEnemyOnScreen(e)) continue;
-        ++count;
-        AIDetectionController* ai = e->detection();
-        if (!ai) continue;
-        codex.MarkEnemySeen(ai->EnemyArchetype(), ai->ShinyState());
-        if (ai->ShinyState() == 1 && ai->IsBossOrBabyBoss())
-            if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) arm->AddProgress(913, 1, false);
+        if (!e || !e->health()) continue;
+        if (!(0 < e->health()->CurrentHealth)) continue;
+        WorldMapGridCellTrackable* t = e->GridCellTrackable();
+        MapGenerator* map = MapGenerator::instance();
+        Region* r = t && map ? map->GetRegionFromRegionId(t->CurrentRegionId(), false) : 0;
+        if (!r) continue;
+        if (r->state == RS_Active) {
+            bool inside = CheckEnemyIsInsideCameraBounds(e, center, extents);
+            e->health()->CanPlayVisualFeedbacks = inside;      // off-screen enemies play no hit visuals
+            if (!inside) continue;
+            m_enemiesOnScreen.push_back(Ref<BasicEnemyCharacter>(e));
+            m_enemiesOnScreenSet.insert(e);
+            AIDetectionController* ai = e->detection();
+            if (!ai) continue;
+            codex.MarkEnemySeen(ai->EnemyArchetype(), ai->ShinyState());
+            if (ai->ShinyState() == 1 && ai->IsBossOrBabyBoss())
+                if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) arm->AddProgress(913, 1, false);
+        } else {
+            e->health()->CanPlayVisualFeedbacks = false;
+            if (r->state == RS_Inactive) {
+                CRAB_LOG("EnemyDirector: Found an enemy that was in an inactive area. Returning (%s)\n", e->name());
+                e->Despawn();
+            }
+        }
     }
-    m_enemiesOnScreenCount = count;
-    _enemiesOnScreenRTPC.set((float)count);      // SetGlobalValue
+    _enemiesOnScreenRTPC.set((float)m_enemiesOnScreen.size());      // SetGlobalValue
+    if (AudioManager* am = AudioManager::instance()) am->RefreshEnemyPrioritySystem();
+}
+
+// the enemy's position with its detection radius overlapping the camera bounds on both axes
+bool EnemyDirector::CheckEnemyIsInsideCameraBounds(BasicEnemyCharacter* enemy, const Vec2& center, const Vec2& extents) const {
+    if (!enemy || !enemy->detection()) return false;
+    Vec2 p = enemy->transform()->position2();
+    float rad = enemy->detection()->EntityRadius();
+    float minX = center.x - extents.x, maxX = center.x + extents.x, minY = center.y - extents.y, maxY = center.y + extents.y;
+    bool outX = (p.x - rad < minX || maxX < p.x - rad) && (p.x + rad < minX || maxX < p.x + rad);
+    bool outY = (p.y + rad < minY || maxY < p.y + rad) && (p.y - rad < minY || maxY < p.y - rad);
+    return !(outX || outY);
 }
 
 // ======================================================================= boss fights

@@ -338,6 +338,18 @@ private:
     Ref<GameObject> _shinyVfxRoot;
     Vec2 _regularMass, _alphaMass;
     AkEventRef _startMovingEvent, _stopMovingEvent;
+    // the movement sounds' Wwise switch: regular (walking / swimming) or alt (sprinting, Krabaroo's box walk)
+    AkStateRef _regularMovementSwitch, _altMovementSwitch;
+    void OnSprintModeSet(int m);
+    // the movement sounds' terrain switch (AudioManager.SetTerrainTypeForGameObject), after the stats' own handling
+    void OnCurrentTerrainTypeDataChanged(WorldMapGridCellTrackable* gridPos, int terrainType);
+public:
+    // EEnemyAudioPriority (Low / Medium / High): the enemy priority RTPC on this enemy, set when it changes
+    enum { AudioPriority_Low, AudioPriority_Medium, AudioPriority_High };
+    int EnemyAudioPriority() const { return _enemyAudioPriority; }
+    void SetEnemyAudioPriority(int value);
+private:
+    int _enemyAudioPriority;
     bd::SharedVar* _angleOffset2D;
     Vec3 _lastPos, _lastStoppedPosition;
     bool m_isWalking;
@@ -416,8 +428,10 @@ public:
     int AdditionalApexRankFromEndless;
     bool ForceAttackPlayerOnSightDueToExtinctionLevel;
     bool HasSpawnedInitialWaveOfEnemies;
-    // inside the camera view (with its spawning radius) and in an active region
-    bool IsEnemyOnScreen(BasicEnemyCharacter* e) const;
+    // C#: _enemiesOnScreenHashSet.Contains: on screen at the last CalculateTotalEnemiesOnScreen (living, in an active
+    // region, inside the camera view with its radius)
+    bool IsEnemyOnScreen(BasicEnemyCharacter* e) const { return e && m_enemiesOnScreenSet.count(e) != 0; }
+    int EnemiesOnScreenCount() const { return (int)m_enemiesOnScreen.size(); }
     // Tracker: living alphas (not bosses) get the Tracked status
     bool PlayerHasTracker;
     void SetTrackedIfAlpha(BasicEnemyCharacter* enemyCharacter);
@@ -539,9 +553,12 @@ private:
     std::vector<Ref<BasicEnemyCharacter> > m_active;
     // CalculateTotalEnemiesOnScreen (every 0.2 s): the enemies on screen, the codex's seen enemies, the audio's count
     void CalculateTotalEnemiesOnScreen();
+    bool CheckEnemyIsInsideCameraBounds(BasicEnemyCharacter* enemy, const Vec2& center, const Vec2& extents) const;
     AkRtpcRef _enemiesOnScreenRTPC;
     float _timeSinceLastCalculatingOnScreenEnemies;
-    int m_enemiesOnScreenCount;
+    bool _isDirty;          // an enemy registered or unregistered: the on-screen pass runs on the next update
+    std::vector<Ref<BasicEnemyCharacter> > m_enemiesOnScreen;      // _enemiesOnScreen
+    std::set<BasicEnemyCharacter*> m_enemiesOnScreenSet;           // _enemiesOnScreenHashSet (membership only)
     // EnemyDirector.EnemySpawnInfoWithCallback
     struct EnemySpawnRequest {
         EnemySpawnInfo info;

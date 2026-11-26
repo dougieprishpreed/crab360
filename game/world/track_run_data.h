@@ -1,7 +1,6 @@
 // EIC.Analytics.TrackRunData (its run statistics): damage the player dealt to each enemy type and took from it, the
 // player's own damage by source, terrain and cataclysm damage, kills, POIs found, mutagen collected, the run end
-// reason. The end results screen reads them. C#-ok: the analytics events, achievements, codex kills and personal run
-// records are left out (analytics; PENDING the meta package)
+// reason, and the personal run records. The end results screen reads them. C#-ok: the analytics events are left out
 #ifndef CRAB_TRACK_RUN_DATA_H
 #define CRAB_TRACK_RUN_DATA_H
 
