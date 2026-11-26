@@ -369,11 +369,12 @@ void DifficultiesRuntimeManager::load(LoadContext&, const Node& d) {
 }
 
 void DifficultiesRuntimeManager::ContinueAwake() {
-    WorldEvents::BeforePlayerSpawned.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnBeforePlayerSpawned>(this);
-    WorldEvents::BeforeMapSetupStarted.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnBeforeMapSetupStarted>(this);
-    WorldEvents::GameplayEnded.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnGameplayEnded>(this);
-    WorldEvents::PlayerLost.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnPlayerLost>(this);
-    WorldEvents::PlayerWon.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnPlayerWon>(this);
+    // C#: EventBinder.Bind priority 1 (first)
+    WorldEvents::BeforePlayerSpawned.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnBeforePlayerSpawned>(this, 1);
+    WorldEvents::BeforeMapSetupStarted.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnBeforeMapSetupStarted>(this, 1);
+    WorldEvents::GameplayEnded.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnGameplayEnded>(this, 1);
+    WorldEvents::PlayerLost.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnPlayerLost>(this, 1);
+    WorldEvents::PlayerWon.add<DifficultiesRuntimeManager, &DifficultiesRuntimeManager::OnPlayerWon>(this, 1);
 }
 
 void DifficultiesRuntimeManager::ContinueOnDestroy() {

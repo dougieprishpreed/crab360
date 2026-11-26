@@ -101,6 +101,7 @@ public:
     float speed;
     int updateMode;
     bool keepStateOnDisable;
+    bool writeDefaultValuesOnDisable;   // Animator.writeDefaultValuesOnDisable
 
     void addListener(AnimatorListener* l);
     void removeListener(AnimatorListener* l);
@@ -110,8 +111,8 @@ public:
     // Re-resolve property bindings (call after changing the animated hierarchy)
     void rebind();
     void resetToDefaultState();
-    // Animator.WriteDefaultValues: the bound properties back to their defaults
     void writeDefaultValues();
+    // Animator.WriteDefaultValues: the bound properties back to their defaults
     const ObjRef& controllerRef() const { return m_ctrlRef; }
 
     static void updateAll(float dt);

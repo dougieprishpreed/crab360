@@ -37,6 +37,10 @@ struct AnimEvent {
     ObjRef obj;
 };
 
+// the animation event being delivered (GameObject::sendMessage from Animator::fireEvents), so a receiver can read its
+// string / float / int / object parameter; 0 outside the delivery
+extern const AnimEvent* g_currentAnimEvent;
+
 class AnimationClip : public Asset {
 public:
     enum { TYPE = AT_ANIMCLIP };

@@ -54,8 +54,9 @@ void TrackRunData::start() {
     WorldEvents::PoiWasUsed.add<TrackRunData, &TrackRunData::OnPoiUsed>(this);
     WorldEvents::NumMutagenPointsAvailableChanged.add<TrackRunData, &TrackRunData::OnNumMutagenPointsChanged>(this);
     WorldEvents::DamageCausedByTerrain.add<TrackRunData, &TrackRunData::OnTerrainDamage>(this);
-    WorldEvents::PlayerLost.add<TrackRunData, &TrackRunData::OnPlayerDeath>(this);
-    WorldEvents::PlayerWon.add<TrackRunData, &TrackRunData::OnPlayerWon>(this);
+    // C#: priority int.MaxValue (last)
+    WorldEvents::PlayerLost.add<TrackRunData, &TrackRunData::OnPlayerDeath>(this, 0x7fffffff);
+    WorldEvents::PlayerWon.add<TrackRunData, &TrackRunData::OnPlayerWon>(this, 0x7fffffff);
     WorldEvents::BossKilled.add<TrackRunData, &TrackRunData::OnBossKilled>(this);
     MMDamageTakenEvent::Listeners.add<TrackRunData, &TrackRunData::OnMMEvent>(this);
     m_bound = true;

@@ -1019,7 +1019,7 @@ void EdibleItemConsumer::Initialization() {
     m_bound = true;
     OnFeedingDistanceChanged();
     if (!m_statCharacter->IsPlayerCharacter()) return;
-    st->Size.OnChanged.add<EdibleItemConsumer, &EdibleItemConsumer::OnPlayerSizeChanged>(this);
+    st->Size.OnChanged.add<EdibleItemConsumer, &EdibleItemConsumer::OnPlayerSizeChanged>(this, 0x7ffffff5);   // C#: priority int.MaxValue - 10
     OnPlayerSizeChanged();
 }
 

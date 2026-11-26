@@ -471,6 +471,8 @@ public:
     Event0 OnBossCountdownStarted, OnBossStartTriggered;
     Event1<float> BossRequestCountdownTicked, BossEnclosedTimeTicked;
     void RecalculateEndlessRankAddition();
+    // WorldEvents.EndlessStarted: the old world's creatures die, the boss fight state starts over
+    void OnEndlessStarted();
     float EvaluateStoppingDistanceRangePointForEnemySpeed(float speed) const;
     bool TryGetEnemyCharacterPrefab(int archetype, int rank, int shiny, ObjRef& out) const;
     Event1<BasicEnemyCharacter*> OnEnemySpawned;

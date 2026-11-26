@@ -99,25 +99,44 @@ protected:
 class MMFloatingTextSpawner : public Component {
     CRAB_DECLARE_COMPONENT(MMFloatingTextSpawner)
 public:
-    MMFloatingTextSpawner() : Channel(0), m_animColor(false), m_registered(false) {}
+    MMFloatingTextSpawner()
+        : Channel(0), m_animMovement(true), m_animX(false), m_animY(false), m_animZ(false), m_animScale(false), m_animOpacity(false),
+          m_animColor(false), m_intensityLifetime(false), m_intensityMovement(false), m_intensityScale(false), m_intensityLifetimeMul(1),
+          m_intensityMovementMul(1), m_intensityScaleMul(1), m_registered(false) {}
     void load(LoadContext& ctx, const Node& d);
     void onEnable();
     void onDisable();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
-    // forceColor: the feedback's own gradient (forceGradient) over the text's life, in place of the spawner's
-    void Spawn(const char* value, const Vec3& pos, float intensity, bool forceColor, const Gradient& forceGradient);
+    // forceColor: the feedback's own gradient (forceGradient) over the text's life, in place of the spawner's;
+    // forceLifetime: the feedback's lifetime in place of the spawner's
+    void Spawn(const char* value, const Vec3& pos, float intensity, bool forceLifetime, float lifetime, bool forceColor,
+               const Gradient& forceGradient);
     static MMFloatingTextSpawner* ForChannel(int channel, const ObjRef& channelDef);
+    // debug (script floattext): the n-th registered spawner (0 if none)
+    static MMFloatingTextSpawner* Registered(int n);
     int Channel;
 private:
-    struct Live { Ref<GameObject> go; Ref<Transform> moving; TextMeshProBase* text; Color color; bool animColor; Gradient gradient; float t, life; };
+    // a text's MMFloatingText state: the remaps picked for it at the spawn
+    struct Live {
+        Ref<GameObject> go;
+        Ref<Transform> moving;
+        TextMeshProBase* text;
+        Color color;
+        bool animColor;
+        Gradient gradient;
+        float t, life;
+        float x0, x1, y0, y1, z0, z1, scale0, scale1, opacity0, opacity1;
+    };
     ObjRef m_prefab, m_channelDef;
     Vec2 m_lifetime;
-    bool m_animY, m_animScale, m_animOpacity, m_intensityScale, m_animColor;
+    bool m_animMovement, m_animX, m_animY, m_animZ, m_animScale, m_animOpacity, m_animColor;
+    bool m_intensityLifetime, m_intensityMovement, m_intensityScale;
+    float m_intensityLifetimeMul, m_intensityMovementMul, m_intensityScaleMul;
     Gradient m_colorGradient;
-    float m_intensityScaleMul;
-    AnimationCurve m_yCurve, m_scaleCurve, m_opacityCurve;
-    Vec2 m_remapY, m_remapScale, m_remapOpacity;
+    AnimationCurve m_xCurve, m_yCurve, m_zCurve, m_scaleCurve, m_opacityCurve;
+    // the RemapXZero ... RemapOpacityOne ranges (each text picks a value in each)
+    Vec2 m_remapX0, m_remapX1, m_remapY0, m_remapY1, m_remapZ0, m_remapZ1, m_remapScale0, m_remapScale1, m_remapOpacity0, m_remapOpacity1;
     Vec3 m_offsetMin, m_offsetMax;
     std::vector<Live> m_live;
     bool m_registered;

@@ -406,6 +406,7 @@ void Leech_EvoAbility::OnAddedLevel(int rarity) {
 }
 
 // C#: OnAttackMade
+// C#: OnAttackMade (ListenForHitHealthDamageable on the linked weapon: OnLinkedToNewWeapon / OnUnlinkedFromOldWeapon)
 void Leech_EvoAbility::OnAttackedEnemy(Health* enemyHealth) {
     if (!enemyHealth) return;
     float heal = enemyHealth->LastDamageActuallyTaken * _leechAmount;
@@ -496,11 +497,11 @@ void Spur_EvoAbility::OnLinkedToNewWeapon() {
     StatCharacter* owner = w ? w->StatCharacterOwner() : 0;
     if (!owner) return;
     if (CharacterAttackManager* am = owner->AttackManager()) {
-        // C#-ok: bound with priority 0x7ffffff5 (after the other listeners); the port's events run in binding order
+        // C#: bound with priority int.MaxValue - 10 (after the other listeners)
         if (m_boundManager.get() != am) {
             if (CharacterAttackManager* old = m_boundManager.get())
                 old->OnBeforeAttack.remove<Spur_EvoAbility, &Spur_EvoAbility::OnBeforeAttack>(this);
-            am->OnBeforeAttack.add<Spur_EvoAbility, &Spur_EvoAbility::OnBeforeAttack>(this);
+            am->OnBeforeAttack.add<Spur_EvoAbility, &Spur_EvoAbility::OnBeforeAttack>(this, 0x7ffffff5);
             m_boundManager = am;
         }
     }

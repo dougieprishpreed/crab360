@@ -47,6 +47,7 @@ public:
     void OnPulledFromSpawningPool() {}
     Animator* PrimaryAnimator() const { return _animator; }
     int CurrentStatus() const;
+    int DisplayedStatus() const;
 private:
     struct StatusDataMappingEntry {
         SpriteRenderer* _renderer;

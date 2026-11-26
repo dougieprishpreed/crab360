@@ -1299,6 +1299,29 @@ void Health::Damage(float damage, GameObject* instigator, float flicker, float i
     DamageFull(damage, instigator, invincibility, dir, typed, true, 0, 0, false, 0);
 }
 
+// C#: MultiPreHitWrapper.Register
+void Health::RegisterPreHit(IPreHitModifier* callback, int priority) {
+    if (!callback || HasPreHit(callback)) return;
+    u32 i = (u32)m_preHit.size();
+    while (i > 0 && m_preHit[i - 1].second > priority) --i;
+    m_preHit.insert(m_preHit.begin() + i, std::make_pair(callback, priority));
+}
+
+// C#: MultiPreHitWrapper.Unregister
+void Health::UnregisterPreHit(IPreHitModifier* callback) {
+    for (u32 i = 0; i < m_preHit.size(); ++i)
+        if (m_preHit[i].first == callback) {
+            m_preHit.erase(m_preHit.begin() + i);
+            return;
+        }
+}
+
+bool Health::HasPreHit(IPreHitModifier* callback) const {
+    for (u32 i = 0; i < m_preHit.size(); ++i)
+        if (m_preHit[i].first == callback) return true;
+    return false;
+}
+
 HitResponseInfo Health::DamageFull(float requested, GameObject* instigator, float invincibility, const Vec3& dir,
                                    const std::vector<TypedDamage>* typed, bool canBeAvoided, DamageType* damageType,
                                    int contextualTip, bool avoidZeroFeedback, int damageMode) {
@@ -1317,7 +1340,8 @@ HitResponseInfo Health::DamageFull(float requested, GameObject* instigator, floa
         return info;
     }
     float preHit = requested;
-    for (u32 i = 0; i < OnPreHit.size(); ++i) preHit = OnPreHit[i]->ModifyPreHit(requested, preHit, instigator);
+    // C#: MultiPreHitWrapper.Trigger
+    for (u32 i = 0; i < m_preHit.size(); ++i) preHit = m_preHit[i].first->ModifyPreHit(requested, preHit, instigator);
     float damage = ComputeDamageOutput(preHit, typed, true);
     if (damage < 0) damage = 0;
     bool pierce = damageMode == 1;

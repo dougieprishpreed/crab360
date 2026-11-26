@@ -1318,6 +1318,7 @@ void ScuttleDashAbility::OnPlayerChoseSpecialisation(int, int specialization) {
     unbind();
 }
 
+// C#: CheckIfPlayerHasArthropod (the check is in InitializeAbility / OnPlayerChoseSpecialisation)
 void ScuttleDashAbility::SetArthropodScuttle() {
     OverrideDashStartedSfx(_arthropodLegsSfx);
     _hasArthropod = true;

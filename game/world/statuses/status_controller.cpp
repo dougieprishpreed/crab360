@@ -119,6 +119,17 @@ int StatusController::CurrentStatus() const {
     return m_characterRef.valid() && _character ? (int)_character->Status().flags() : 0;
 }
 
+// the statuses whose icons are showing.  The game keeps CurrentStatus on the controller itself, so OnDisable still
+// clears the icons after the pool let go of the character; here the status lives on the character, and a returned
+// controller (unbound first, then disabled) would keep a Turtoid's shell or a Sandshark's shield up for the next
+// enemy it is handed to.
+int StatusController::DisplayedStatus() const {
+    int shown = 0;
+    for (std::map<int, StatusDataMappingEntry>::const_iterator it = _statusEffectDataMappings.begin(); it != _statusEffectDataMappings.end(); ++it)
+        if (it->second._renderer && it->second._renderer->enabled()) shown |= it->first;
+    return shown;
+}
+
 void StatusController::Initialize(StatCharacter* character) {
     // C#-ok: Bind, _eventBinder (direct listeners, removed in Unbind)
 
@@ -171,12 +182,12 @@ void StatusController::ResetStatuses() {
 }
 
 void StatusController::onDisable() {
-    if (CurrentStatus() != 0) ResetStatuses();
+    if ((CurrentStatus() | DisplayedStatus()) != 0) ResetStatuses();
     ResetToInitialState();
 }
 
 void StatusController::ResetToInitialState() {
-    if (CurrentStatus() != 0) ResetStatuses();
+    if ((CurrentStatus() | DisplayedStatus()) != 0) ResetStatuses();
     if (_alphaStarTracker) {
         _alphaStarTracker->gameObject()->setActive(false);
         _alphaStarTracker->StopTracking(true);

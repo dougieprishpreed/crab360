@@ -300,7 +300,7 @@ void HudAbilityManager::awake() {
     WorldEvents::PlayerRerolledEvolution.add<HudAbilityManager, &HudAbilityManager::OnPlayerRerolledEvolution>(this);
     WorldEvents::EvolutionScreenClosed.add<HudAbilityManager, &HudAbilityManager::OnEvolutionScreenClosed>(this);
     WorldEvents::PlayerAttackAbilityChanged.add<HudAbilityManager, &HudAbilityManager::OnPlayerAttackAbilityChanged>(this);
-    WorldEvents::PlayerChoseSpecializationLogic.add<HudAbilityManager, &HudAbilityManager::OnPlayerChoseSpecializationLogic>(this);
+    WorldEvents::PlayerChoseSpecializationLogic.add<HudAbilityManager, &HudAbilityManager::OnPlayerChoseSpecializationLogic>(this, 0x7ffffff5);   // C#: priority int.MaxValue - 10
     WorldEvents::PlayerDashAbilityChanged.add<HudAbilityManager, &HudAbilityManager::OnPlayerDashAbilityChanged>(this);
     WorldEvents::EvolutionChoiceCardStartHover.add<HudAbilityManager, &HudAbilityManager::OnEvolutionCardStartHovered>(this);
     WorldEvents::EvolutionChoiceCardFinishedHover.add<HudAbilityManager, &HudAbilityManager::SetAllSlotsNotHighlighted>(this);

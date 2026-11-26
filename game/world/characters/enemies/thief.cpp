@@ -293,6 +293,7 @@ float ThiefEnemyAI::CalculateBraveryScore() const {
 }
 
 // rarity + how far it is (much cheaper right on top of it) + how guarded it is (or easy)
+// C#: CalculateCurrentFoodCostToGoFor (of the current food target)
 float ThiefEnemyAI::CalculateFoodScore(ISeeminglyEdibleItem* food) {
     Component* c = food ? food->EdibleComponent() : 0;
     if (!c || !_braveryData) return 0;

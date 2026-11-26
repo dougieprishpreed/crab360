@@ -17,6 +17,7 @@
 #include "../mushrooms/mushrooms.h"
 #include "terraform.h"
 #include "../../meta/challenges.h"
+#include "../../meta/runtime_data.h"
 #include "../../core/spawning_pool.h"
 #include "../../../engine/core/noise.h"
 #include <algorithm>
@@ -214,6 +215,7 @@ void MapGenerator::load(LoadContext& ctx, const Node& d) {
 
 void MapGenerator::continueAwake() {
     WorldEvents::BeforeLevelRestarted.add<MapGenerator, &MapGenerator::OnBeforeLevelRestarted>(this);
+    WorldEvents::EndlessStarted.add<MapGenerator, &MapGenerator::RecreateMapForEndless>(this, 0x7fffffff);   // C#: priority int.MaxValue
 }
 
 // WorldEvents.ResetTriggerWhenReadyEventsRelatedToRun
@@ -221,6 +223,7 @@ void MapGenerator::continueOnDestroy() {
     if (m_geneticsBound) WorldEvents::GeneticsConfirmed.remove<MapGenerator, &MapGenerator::OnGeneticsSelectionComplete>(this);
     m_geneticsBound = false;
     WorldEvents::BeforeLevelRestarted.remove<MapGenerator, &MapGenerator::OnBeforeLevelRestarted>(this);
+    WorldEvents::EndlessStarted.remove<MapGenerator, &MapGenerator::RecreateMapForEndless>(this);
     WorldEvents::ResetTriggerWhenReadyEventsRelatedToRun();
     WorldStats::NukeExistingStats();
 }
@@ -239,7 +242,7 @@ void MapGenerator::CheckCanStartMap() {
 void MapGenerator::start() { m_requestGeneticsFrames = 1; }
 
 void MapGenerator::RequestGenetics() {
-    WorldEvents::GeneticsConfirmed.add<MapGenerator, &MapGenerator::OnGeneticsSelectionComplete>(this);
+    WorldEvents::GeneticsConfirmed.add<MapGenerator, &MapGenerator::OnGeneticsSelectionComplete>(this, 0x7fffffff);   // C#: priority int.MaxValue
     m_geneticsBound = true;
     WorldEvents::GeneticsRequested.invoke();
 }
@@ -1705,6 +1708,14 @@ void MapGenerator::InitializeMapElementsInRegion(Region* r) {
 
 std::set<int> MapGenerator::BannedPOIs;
 
+// (the game nukes the map elements and the map, then recreates it from the run's seed: the extinction level in the
+// seed randoms makes it another world; the run's banned POIs stay)
+void MapGenerator::RecreateMapForEndless() {
+    m_isMapInitialized = false;
+    NukeMapElements();
+    RecreateMap(false);
+}
+
 // InitializePoisInRegion leaves banned POIs out
 void MapGenerator::AddBannedPoi(int bannedPoi) {
     BannedPOIs.insert(bannedPoi);
@@ -1833,6 +1844,8 @@ void MapGenerator::NukeExistingMap() {
     m_visibleBox = RectInt();
     m_haveLastRegion = false;
     m_isMapInitialized = false;
+    // (the game also calls InitializeSeedDrivenRandoms here; RecreateMap does it right after)
+    FoodSpawningHelpers::ResetHpFoodPityTimer();
 }
 
 void MapGenerator::RecreateMap(bool newSeed) {
@@ -1858,6 +1871,13 @@ void MapGenerator::update() {
     if (m_requestGeneticsFrames >= 0 && m_requestGeneticsFrames-- == 0) RequestGenetics();
     if (!m_isMapInitialized) {
         if (TrackedTarget()) {
+            // C#: RecreateInitialMap: the run's bans start over (a used-up Calendar Stone is a run's), a challenge bans
+            // its POIs
+            BannedPOIs.clear();
+            if (RuntimeDataManager::IsInChallengeRun())
+                if (ChallengeRuntimeManager* crm = ChallengeRuntimeManager::instance())
+                    if (const std::vector<int>* banned = crm->GetBannedPois(RuntimeDataManager::Run().Challenge))
+                        for (u32 i = 0; i < banned->size(); ++i) BannedPOIs.insert((*banned)[i]);
             WorldEvents::BeforeMapSetupStarted.invoke();
             RecreateMap(true);
             CheckCanStartMap();

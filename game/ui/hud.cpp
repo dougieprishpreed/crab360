@@ -266,7 +266,7 @@ void HudUIManager::awake() {
     WorldEvents::BossSpawned.add<HudUIManager, &HudUIManager::SpawnBossBar>(this);
     WorldEvents::BossFightEnded.add<HudUIManager, &HudUIManager::AllBossesDeadOrTimedOut>(this);
     WorldEvents::PlayerThermometerStateChanged.add<HudUIManager, &HudUIManager::RefreshThermometerState>(this);
-    WorldEvents::EndlessStarted.add<HudUIManager, &HudUIManager::OnEndlessStarted>(this);
+    WorldEvents::EndlessStarted.add<HudUIManager, &HudUIManager::OnEndlessStarted>(this, 0x7fffffff);   // C#: priority int.MaxValue
     m_bound = true;
     for (u32 i = 0; i < _bossBars.size(); ++i) {
         if (!_bossBars[i]) break;

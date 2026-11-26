@@ -1293,11 +1293,7 @@ CRAB_DEFINE_COMPONENT(Impervious_EvoAbility, APassiveEvoAbility)
 CRAB_REGISTER_SCRIPT(Impervious_EvoAbility, "World.Evolutions.Abilities.Passive.Impervious_EvoAbility")
 
 void Impervious_EvoAbility::unregisterPreHit() {
-    if (Health* h = m_preHitHealth.get()) {
-        std::vector<IPreHitModifier*>& list = h->OnPreHit;
-        std::vector<IPreHitModifier*>::iterator it = std::find(list.begin(), list.end(), static_cast<IPreHitModifier*>(this));
-        if (it != list.end()) list.erase(it);
-    }
+    if (Health* h = m_preHitHealth.get()) h->UnregisterPreHit(this);
     m_preHitHealth.reset();
 }
 
@@ -1327,7 +1323,7 @@ void Impervious_EvoAbility::OnAddedLevel(int levelUpRarity) {
     if (!h) return;
     // C#: MultiPreHitWrapper.Register
     unregisterPreHit();
-    h->OnPreHit.push_back(this);
+    h->RegisterPreHit(this, 0x7ffffff5);   // C#: int.MaxValue - 10
     m_preHitHealth = h;
 }
 
@@ -2020,9 +2016,7 @@ void Scales_EvoAbility::unbindSpecialization() {
     m_boundTrackable.reset();
     if (Health* h = m_boundHealth.get()) {
         h->OnTookHitInfo.remove<Scales_EvoAbility, &Scales_EvoAbility::OnTookHit>(this);
-        std::vector<IPreHitModifier*>& list = h->OnPreHit;
-        std::vector<IPreHitModifier*>::iterator it = std::find(list.begin(), list.end(), static_cast<IPreHitModifier*>(this));
-        if (it != list.end()) list.erase(it);
+        h->UnregisterPreHit(this);
     }
     m_boundHealth.reset();
 }
@@ -2090,7 +2084,7 @@ void Scales_EvoAbility::DoSetSpecialization(int specializationAbilityId) {
     if (SpecializationAbilityId() == SPEC_SCALES_HARDENED) {
         if (Health* h = sc->health()) {
             // C#: MultiPreHitWrapper.Register
-            h->OnPreHit.push_back(this);
+            h->RegisterPreHit(this, 0);
             h->OnTookHitInfo.add<Scales_EvoAbility, &Scales_EvoAbility::OnTookHit>(this);
             m_boundHealth = h;
         }

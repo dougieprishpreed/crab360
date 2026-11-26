@@ -3,6 +3,8 @@
 //   ASwapAnimator                -> picks the Animator's controller (RefreshCurrentAnimator) when enabled
 //   SwapAnimatorOnSpearStateLost -> armed (default controller) or spearless once it has thrown its spear; whether a
 //                                   spitfish starts with its spear can be random
+//   SwapAnimatorOnTerrainChange  -> the controller mapped to the terrain under it (else the default one), refreshed as it
+//                                   moves from tile to tile
 #ifndef CRAB_SPITFISH_H
 #define CRAB_SPITFISH_H
 
@@ -12,6 +14,8 @@ namespace crab {
 
 class Animator;
 class EnemyAttackManager;
+class WorldMapGridCellTrackable;
+struct GridCellId;
 
 class ASwapAnimator : public Component {
     CRAB_DECLARE_COMPONENT(ASwapAnimator)
@@ -44,6 +48,23 @@ private:
     bool _shouldStartWithSpear;
     float _chanceToStartWithSpear;
     bool _hasSpear;
+};
+
+class SwapAnimatorOnTerrainChange : public ASwapAnimator {
+    CRAB_DECLARE_COMPONENT(SwapAnimatorOnTerrainChange)
+public:
+    SwapAnimatorOnTerrainChange() : _gridCellTrackable(0), m_bound(false) {}
+    void load(LoadContext& ctx, const Node& d);
+    void awake();
+    void onDestroy();
+protected:
+    void RefreshCurrentAnimator();
+private:
+    void OnCurrentTilePosChanged(WorldMapGridCellTrackable*, GridCellId, GridCellId);
+    WorldMapGridCellTrackable* _gridCellTrackable;
+    std::map<int, ObjRef> _terrainTypeToAnimatorControllerMapping;
+    Ref<WorldMapGridCellTrackable> m_boundTrackable;
+    bool m_bound;
 };
 
 } // namespace crab

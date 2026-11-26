@@ -81,7 +81,11 @@ def dec(d, strs, p):
 def registered():
     pats = {
         'script': [r'CRAB_REGISTER_SCRIPT\(\s*\w+\s*,\s*"([^"]+)"', r'ComponentRegistrar\s+\w+\(\s*"([^"]+)"',
-                   r'ComponentRegistry::add\(\s*"([^"]+)"'],
+                   r'ComponentRegistry::add\(\s*"([^"]+)"',
+                   # registrars of their own: genetic / challenge logics, simple POIs, the generated stat passives
+                   r'CRAB_GENETIC_LOGIC\(\s*\w+\s*,\s*"([^"]+)"', r'CRAB_CHALLENGE_LOGIC\(\s*\w+\s*,\s*"([^"]+)"',
+                   r'CRAB_SIMPLE_POI_DEFINE\(\s*\w+\s*,\s*\w+\s*,\s*"([^"]+)"',
+                   r'\{\s*"(World\.Evolutions\.Abilities\.Passive\.\w+)",\s*\d+,'],
         'so': [r'CRAB_REGISTER_SCRIPTABLE\(\s*\w+\s*,\s*"([^"]+)"'],
         'mmf': [r'CRAB_REGISTER_MMF\(\s*\w+\s*,\s*"([^"]+)"'],
         'bd': [r'BD_DEFINE_TASK\(\s*\w+\s*,\s*\w+\s*,\s*"([^"]+)"', r'TaskRegistrar\s+\w+\(\s*"([^"]+)"'],

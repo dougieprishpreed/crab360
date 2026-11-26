@@ -102,10 +102,11 @@ void ChallengeRuntimeManager::load(LoadContext&, const Node& d) {
 }
 
 void ChallengeRuntimeManager::ContinueAwake() {
-    WorldEvents::BeforePlayerSpawned.add<ChallengeRuntimeManager, &ChallengeRuntimeManager::OnBeforePlayerSpawned>(this);
-    WorldEvents::BeforeMapSetupStarted.add<ChallengeRuntimeManager, &ChallengeRuntimeManager::OnBeforeMapSetupStarted>(this);
-    WorldEvents::GameplayEnded.add<ChallengeRuntimeManager, &ChallengeRuntimeManager::OnGameplayEnded>(this);
-    WorldEvents::PlayerWon.add<ChallengeRuntimeManager, &ChallengeRuntimeManager::OnPlayerWon>(this);
+    // C#: EventBinder.Bind priority 2 (after the difficulties' 1, before the default 1000)
+    WorldEvents::BeforePlayerSpawned.add<ChallengeRuntimeManager, &ChallengeRuntimeManager::OnBeforePlayerSpawned>(this, 2);
+    WorldEvents::BeforeMapSetupStarted.add<ChallengeRuntimeManager, &ChallengeRuntimeManager::OnBeforeMapSetupStarted>(this, 2);
+    WorldEvents::GameplayEnded.add<ChallengeRuntimeManager, &ChallengeRuntimeManager::OnGameplayEnded>(this, 2);
+    WorldEvents::PlayerWon.add<ChallengeRuntimeManager, &ChallengeRuntimeManager::OnPlayerWon>(this, 2);
 }
 
 void ChallengeRuntimeManager::ContinueOnDestroy() {

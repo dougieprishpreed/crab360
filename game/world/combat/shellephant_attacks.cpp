@@ -302,6 +302,56 @@ private:
 
 Task* SpinAttack_Shellephant::CoLaunchAttack() { return new SpinLaunchAttackCo(this); }
 
+// ======================================================================= TrunkSwingAttack_Player
+CRAB_DEFINE_COMPONENT(TrunkSwingAttack_Player, CharacterMeleeAttack)
+CRAB_REGISTER_SCRIPT(TrunkSwingAttack_Player, "World.Evolutions.Abilities.Attacks.Unique.Player.TrunkSwingAttack_Player")
+
+// C#: SWING_ANIM_HASH
+static u32 is_swinging_anim_param() { static const u32 h = crc32_str("IsSwinging"); return h; }
+
+void TrunkSwingAttack_Player::load(LoadContext& ctx, const Node& d) {
+    CharacterMeleeAttack::load(ctx, d);
+    static const Key kAnim("_swingingAnimator");
+    _swingingAnimator = ctx.get<Animator>(d[kAnim]);
+}
+
+void TrunkSwingAttack_Player::onDisable() {
+    CharacterMeleeAttack::onDisable();
+    if (_swingingAnimator) _swingingAnimator->setBool(is_swinging_anim_param(), false);
+}
+
+void TrunkSwingAttack_Player::TurnWeaponOff() {
+    CharacterMeleeAttack::TurnWeaponOff();
+    if (_swingingAnimator) _swingingAnimator->setBool(is_swinging_anim_param(), false);
+}
+
+void TrunkSwingAttack_Player::DisableTrunk() {
+    if (_swingingAnimator) _swingingAnimator->setBool(is_swinging_anim_param(), false);
+}
+
+// TrunkSwingAttack_Player.CoLaunchAttack: the trunk swings for the whole melee attack
+class TrunkSwingPlayerLaunchAttackCo : public AttackCoroutine<TrunkSwingAttack_Player> {
+public:
+    explicit TrunkSwingPlayerLaunchAttackCo(TrunkSwingAttack_Player* a) : AttackCoroutine<TrunkSwingAttack_Player>(a) {}
+    bool run(TrunkSwingAttack_Player* a) {
+        if (state == 1) {
+            if (m_melee.step(Time::deltaTime)) { waitFrame(); return true; }
+            a->DisableTrunk();
+            return false;
+        }
+        if (a->_attackInProgress || !a->_swingingAnimator) return false;
+        a->_swingingAnimator->setBool(is_swinging_anim_param(), true);
+        state = 1;
+        if (m_melee.start(a->BaseCoLaunchAttack())) { waitFrame(); return true; }
+        a->DisableTrunk();
+        return false;
+    }
+private:
+    NestedCoroutine m_melee;
+};
+
+Task* TrunkSwingAttack_Player::CoLaunchAttack() { return new TrunkSwingPlayerLaunchAttackCo(this); }
+
 // ======================================================================= TrunkSwingAttack_Shellephant
 CRAB_DEFINE_COMPONENT(TrunkSwingAttack_Shellephant, CharacterMeleeAttack)
 CRAB_REGISTER_SCRIPT(TrunkSwingAttack_Shellephant, "World.Evolutions.Abilities.Attacks.Unique.Shellephant.TrunkSwingAttack_Shellephant")

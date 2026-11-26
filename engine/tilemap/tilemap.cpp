@@ -90,8 +90,12 @@ bool RuleTile::init() {
     return true;
 }
 
+// EICTrueRandomRuleTile.GetPerlinValue / ApplyRandomTransform: |Mathf.Sin(y * 78.233 + x * 12.9898) * 43758.547| % 1.
+// The game's sinf (MSVC) computes in double and rounds once; the sine is taken the same way here so the console's
+// single-precision sinf can't pick other tiles (the hash multiplies its last bit by 43758).
 static float fract_hash(const Vec3i& p) {
-    float v = sinf((float)p.y * 78.233f + (float)p.x * 12.9898f) * 43758.547f;
+    float a = (float)p.y * 78.233f + (float)p.x * 12.9898f;
+    float v = (float)sin((double)a) * 43758.547f;
     v = fabsf(v);
     return v - floorf(v);
 }
@@ -162,8 +166,15 @@ void RuleTile::getTileData(const Vec3i& pos, const Tilemap& tm, TileData& out) c
                 out.sprite = r.sprites[idx];
                 if (r.randomTransform != RT_FIXED) {
                     float v = m_trueRandom ? fract_hash(pos) : perlinValue(pos, r.perlinScale, 200000.0f, false);
+                    // RuleTile.ApplyRandomTransform (and EICTrueRandomRuleTile's): the mirrors apply on top of the matched
+                    // rule's transform (original * TRS), the rotations replace it (TRS alone); m_RotationAngle 90,
+                    // m_RotationCount 4
                     switch (r.randomTransform) {
-                    case RT_ROTATED: x = x * TileXform::rotation(-90 * crab_clamp((int)floorf(v * 4), 0, 3)); break;
+                    case RT_ROTATED: x = TileXform::rotation(-90 * crab_clamp((int)floorf(v * 4), 0, 3)); break;
+                    case RT_ROTATED_MIRROR:
+                        x = TileXform::rotation(-90 * crab_clamp((int)floorf(v * 4), 0, 3));
+                        if (v >= 0.5f) x = x * TileXform::mirrorX();
+                        break;
                     case RT_MIRROR_X: if (v >= 0.5f) x = x * TileXform::mirrorX(); break;
                     case RT_MIRROR_Y: if (v >= 0.5f) x = x * TileXform::mirrorY(); break;
                     case RT_MIRROR_XY:

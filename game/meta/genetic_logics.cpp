@@ -397,13 +397,12 @@ private:
     void OnEnemyEnteredArea(IAttackableEntity* e) {
         if (!IsValidDamageableTarget(e) || std::find(_attackableEntities.begin(), _attackableEntities.end(), e) != _attackableEntities.end()) return;
         _attackableEntities.push_back(e);
-        if (Health* h = health_of(e)) h->OnPreHit.push_back(this);
+        if (Health* h = health_of(e)) h->RegisterPreHit(this, 0x7fffffeb);   // C#: int.MaxValue - 20
     }
     void Unregister(IAttackableEntity* e) {
         Health* h = health_of(e);
         if (!h) return;
-        std::vector<IPreHitModifier*>::iterator it = std::find(h->OnPreHit.begin(), h->OnPreHit.end(), static_cast<IPreHitModifier*>(this));
-        if (it != h->OnPreHit.end()) h->OnPreHit.erase(it);
+        h->UnregisterPreHit(this);
     }
     void OnEnemyExitedArea(IAttackableEntity* e) {
         std::vector<IAttackableEntity*>::iterator it = std::find(_attackableEntities.begin(), _attackableEntities.end(), e);

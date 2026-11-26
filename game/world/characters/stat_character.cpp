@@ -802,6 +802,7 @@ void PlayerCharacter::DisablePlayerOnEndScreen() {
 }
 
 // C#-ok: MMCameraEvent StartFollowing, EventSystem.sendNavigationEvents (the port never turns it off)
+// C#: CataclysmManager.ReenablePlayer (its health and cloaker steps are in CataclysmManager)
 void PlayerCharacter::ReenablePlayerOnEndless() {
     for (u32 i = 0; i < _endscreenDeactivatedAbilities.size(); ++i)
         if (CharacterAbility* a = _endscreenDeactivatedAbilities[i].get()) a->setEnabled(true);

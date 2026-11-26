@@ -65,4 +65,44 @@ void DynamicWeatherCover::OnTerrainChanged(WorldMapGridCellTrackable*, int) {
     if (_weatherCover) _weatherCover->ReEvaluateState();
 }
 
+// ======================================================================= PreventDamageFromSpiders
+CRAB_DEFINE_COMPONENT(PreventDamageFromSpiders, Component)
+CRAB_REGISTER_SCRIPT(PreventDamageFromSpiders, "World.Characters.Enemies.PreventDamageFromSpiders")
+
+void PreventDamageFromSpiders::load(LoadContext& ctx, const Node& d) {
+    static const Key kHealth("_health");
+    _health = ctx.get<Health>(d[kHealth]);
+}
+
+void PreventDamageFromSpiders::start() {
+    // C#: GetComponentInParent<IAttackableEntity>
+    for (Transform* t = transform(); t && !_attackableEntity; t = t->parent())
+        _attackableEntity = t->gameObject()->getInterface<IAttackableEntity>();
+    if (!_health) return;
+    _health->RegisterPreHit(this, 0);
+    m_registered = _health;
+}
+
+// (the game never unregisters: the health dies with the same object)
+void PreventDamageFromSpiders::onDestroy() {
+    if (Health* h = m_registered.get()) h->UnregisterPreHit(this);
+    m_registered.reset();
+}
+
+// a hit by an uncharmed spider (Spiderling, the SpiderCrabette bosses, the SpiderCrabette baby boss) does nothing,
+// unless this creature is charmed
+float PreventDamageFromSpiders::ModifyPreHit(float, float currentDamage, GameObject* instigator) {
+    if (!instigator) return currentDamage;
+    IAttackableEntity* attacker = try_get_attackable(instigator);
+    if (!attacker || !_attackableEntity) return currentDamage;
+    if (_attackableEntity->IsCharmed()) return currentDamage;
+    GameObject* attackerGo = attacker->EntityGameObject();
+    AIDetectionController* ai = attackerGo ? attackerGo->getComponentInParent<AIDetectionController>() : 0;
+    if (!ai || ai->IsCharmed()) return currentDamage;
+    int a = ai->EnemyArchetype();
+    // C#: (uint)(a - 2000) > 2 && (uint)(a - 1040) > 2 && a != 5020
+    if ((u32)(a - 2000) > 2u && (u32)(a - 1040) > 2u && a != 5020) return currentDamage;
+    return 0.0f;
+}
+
 } // namespace crab

@@ -11,7 +11,7 @@
 //   evolve ID [R] [force] debug: gain or level evolution ID at rarity R ("force" skips its constraints)
 //   damage N             debug: damage the player
 //   kill                 debug: kill the player
-//   floattext N [ch]     debug: spawn a floating damage text above the player (feedback hook)
+//   floattext T [n]      debug: the n-th registered floating text spawner shows T above the player (intensity 1)
 //   log                  print scene / timeScale / selected UI object
 //   charm                debug: print the player's allies, cap, charm chances and open passive charm offers
 //   offercharm           debug: offer the nearest active enemy as passively charmable (PassiveCharmingManager)
@@ -314,10 +314,9 @@ bool ui_script_pre_frame(int frame) {
             }
             if (tails.empty()) CRAB_LOG("script[%d]: tail: none out\n", frame);
         } else if (c.cmd == "floattext" && c.args.size() >= 1) {
-            FeedbackHooks& fh = feedback_hooks();
-            if (p && fh.floatingText)
-                fh.floatingText(c.args[0].c_str(), p->transform()->position(), Color(1, 1, 1, 1),
-                                c.args.size() > 1 ? atoi(c.args[1].c_str()) : 0, (float)atof(c.args[0].c_str()), Node());
+            // floattext <text> [n]: the n-th registered spawner shows the text above the player (intensity 1)
+            MMFloatingTextSpawner* s = MMFloatingTextSpawner::Registered(c.args.size() > 1 ? atoi(c.args[1].c_str()) : 0);
+            if (p && s) s->Spawn(c.args[0].c_str(), p->transform()->position(), 1.0f, false, 1.0f, false, Gradient());
         } else if (c.cmd == "kill") {
             if (p && p->health()) p->health()->Kill();
         } else if (c.cmd == "killenemies" || c.cmd == "enemystate") {

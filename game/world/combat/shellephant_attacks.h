@@ -3,6 +3,7 @@
 //   SpinAttack_Shellephant -> spins in place (shielded, auto-retaliating) while its spike ring turns, telegraphs,
 //                             shoots its spikes out (Spike_SpinAttack_Shellephant damage areas), then is dizzy
 //   TrunkSwingAttack_Shellephant -> melee swing to the side of the target
+//   TrunkSwingAttack_Player    -> the player's Trunk attack: the melee attack while the trunk swings (IsSwinging)
 //   RollAttack_Shellephant     -> rolls after its target
 #ifndef CRAB_SHELLEPHANT_ATTACKS_H
 #define CRAB_SHELLEPHANT_ATTACKS_H
@@ -74,6 +75,23 @@ protected:
     AttackAudioDriver* _attackAudioDriver;
     UnityEvent _onAttackStarted, _onAttackFinished;
     bool _attackInProgress;
+};
+
+// ------------------------------------------------------------------ TrunkSwingAttack_Player
+// (World.Evolutions.Abilities.Attacks.Unique.Player.TrunkSwingAttack_Player)
+class TrunkSwingAttack_Player : public CharacterMeleeAttack {
+    CRAB_DECLARE_COMPONENT(TrunkSwingAttack_Player)
+public:
+    TrunkSwingAttack_Player() : _swingingAnimator(0) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onDisable();
+    void TurnWeaponOff();
+protected:
+    friend class TrunkSwingPlayerLaunchAttackCo;
+    Task* CoLaunchAttack();
+    Task* BaseCoLaunchAttack() { return CharacterMeleeAttack::CoLaunchAttack(); }
+    void DisableTrunk();
+    Animator* _swingingAnimator;
 };
 
 // ------------------------------------------------------------------ TrunkSwingAttack_Shellephant

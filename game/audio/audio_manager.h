@@ -6,6 +6,8 @@
 #include "../core/csharp.h"
 #include "../../engine/audio/ak_components.h"
 #include "../../engine/ui/ui_select.h"
+#include <map>
+#include <string>
 
 namespace crab {
 
@@ -124,6 +126,18 @@ private:
     AkEventRef _startAttackAnimationEvent, _startAttackDamageAreaEnabledEvent, _attackConnectedEvent, _finishAttackEvent;
     bool _attackAudioStarted, _hasTriggeredAttackConnectedSfx, _hasDeterminedAudioState;
     Ref<GameObject> _owningGameObject;
+};
+
+// TriggerAudioFromAnimationEvent: an animation event TriggerAudioEvent("name") posts the Wwise event mapped to that name
+// on this object
+class TriggerAudioFromAnimationEvent : public Component {
+    CRAB_DECLARE_COMPONENT(TriggerAudioFromAnimationEvent)
+public:
+    void load(LoadContext& ctx, const Node& d);
+    void TriggerAudioEvent(const std::string& eventName);
+    bool onMessage(const char* fn, const Node& param);
+private:
+    std::map<std::string, AkEventRef> _eventNamesToTriggerFrom;
 };
 
 // World.UI.UISfx: an element's sounds under the cursor (hover, the left button's release, drag and drop), its button

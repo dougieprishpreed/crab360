@@ -6,6 +6,8 @@
 
 namespace crab {
 
+const AnimEvent* g_currentAnimEvent = 0;
+
 CRAB_DEFINE_COMPONENT(Animator, Component)
 
 // ---------------------------------------------------------------- properties
@@ -46,7 +48,7 @@ static std::vector<Animator*>& animator_list() {
 }
 
 Animator::Animator()
-    : speed(1.0f), updateMode(UM_NORMAL), keepStateOnDisable(false), m_ctrl(0), m_override(0), m_bound(false),
+    : speed(1.0f), updateMode(UM_NORMAL), keepStateOnDisable(false), writeDefaultValuesOnDisable(false), m_ctrl(0), m_override(0), m_bound(false),
       m_inUpdate(false), m_listIndex(-1) {}
 
 Animator::~Animator() { unbindAll(); }
@@ -61,9 +63,10 @@ void Animator::unbindAll() {
 
 void Animator::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
-    static const Key kCtrl("m_Controller"), kUpd("m_UpdateMode"), kKeep("m_KeepAnimatorStateOnDisable");
+    static const Key kCtrl("m_Controller"), kUpd("m_UpdateMode"), kKeep("m_KeepAnimatorStateOnDisable"), kWrite("m_WriteDefaultValuesOnDisable");
     updateMode = d[kUpd].asInt();
     keepStateOnDisable = d[kKeep].asBool();
+    writeDefaultValuesOnDisable = d[kWrite].asBool();
     setController(d[kCtrl].asRef());
 }
 
@@ -116,7 +119,10 @@ void Animator::onEnable() {
 
 // keepAnimatorStateOnDisable off: the state and the parameters go back to their defaults when the animator is
 // disabled, so parameters its owner sets while enabling it again (Alive) hold
+// (writeDefaultValuesOnDisable: a pooled creature comes back without the colours, sprites and toggles its last
+// animations left)
 void Animator::onDisable() {
+    if (writeDefaultValuesOnDisable) writeDefaultValues();
     if (!keepStateOnDisable) resetToDefaultState();
     std::vector<Animator*>& v = animator_list();
     if (m_listIndex >= 0) {
@@ -129,6 +135,7 @@ void Animator::onDisable() {
 }
 
 void Animator::onDestroy() { onDisable(); }
+
 
 void Animator::resetToDefaultState() {
     if (!m_ctrl) return;
@@ -777,7 +784,12 @@ void Animator::fireEvents(AnimationClip* c, float prevN, float curN, bool loop) 
             hit = en > prevN && en <= curN;
         }
         if (prevN <= 0 && en <= 0 && curN > 0) hit = true;
-        if (hit) gameObject()->sendMessage(e.fn.c_str(), Node());
+        if (hit) {
+            const AnimEvent* outer = g_currentAnimEvent;
+            g_currentAnimEvent = &e;
+            gameObject()->sendMessage(e.fn.c_str(), Node());
+            g_currentAnimEvent = outer;
+        }
     }
 }
 

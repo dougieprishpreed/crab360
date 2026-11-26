@@ -22,14 +22,23 @@ namespace crab {
 
 // ------------------------------------------------------------------ events
 // Multicast delegate with member-function or free-function listeners.
+//
+// Helpers.Events.BaseEvent (EventBinder.Bind / AddListener): listeners run by ascending priority, equal priorities in
+// the order they were added (AddCachedEntry: a listener goes after the last one of no higher priority); the default
+// priority is 1000, and C# delegates / UnityEvents, which have none, keep their order that way.  A listener added while
+// the event is being invoked is not called until the next invoke (the game's cached listener list, a delegate's
+// invocation list).
+enum { EVENT_DEFAULT_PRIORITY = 1000 };
 
 // Event with no arguments
 class Event0 {
 public:
     Event0() : m_depth(0), m_dirty(false) {}
-    template <class T, void (T::*M)()> void add(T* obj) { addSlot(obj, &thunk<T, M>, 0, objref(obj)); }
+    template <class T, void (T::*M)()> void add(T* obj, int priority = EVENT_DEFAULT_PRIORITY) {
+        addSlot(obj, &thunk<T, M>, 0, objref(obj), priority);
+    }
     template <class T, void (T::*M)()> void remove(T* obj) { removeSlot(obj, &thunk<T, M>); }
-    void addFn(void (*f)()) { addSlot(0, &fnthunk, (void*)f, 0); }
+    void addFn(void (*f)(), int priority = EVENT_DEFAULT_PRIORITY) { addSlot(0, &fnthunk, (void*)f, 0, priority); }
     void removeFn(void (*f)()) { removeSlot(0, &fnthunk, (void*)f); }
     void invoke() {
         ++m_depth;
@@ -39,21 +48,32 @@ public:
             if (s.tracked && !s.ref.valid()) { s.thunk = 0; m_dirty = true; continue; }
             s.thunk(s.obj, s.fn);
         }
-        if (--m_depth == 0 && m_dirty) compact();
+        if (--m_depth == 0) settle();
     }
-    void clear() { m_slots.clear(); }
-    bool empty() const { return m_slots.empty(); }
+    void clear() { m_slots.clear(); m_pending.clear(); }
+    bool empty() const { return m_slots.empty() && m_pending.empty(); }
 private:
     typedef void (*Thunk)(void*, void*);
     template <class T, void (T::*M)()> static void thunk(void* o, void*) { (static_cast<T*>(o)->*M)(); }
     static void fnthunk(void*, void* f) { ((void (*)())f)(); }
     template <class T> static Object* objref(T* o) { return dynamic_cast<Object*>(o); }
-    struct Slot { void* obj; Ref<Object> ref; bool tracked; Thunk thunk; void* fn; };
-    void addSlot(void* obj, Thunk t, void* fn, Object* ref) {
-        Slot s; s.obj = obj; s.thunk = t; s.fn = fn; s.tracked = ref != 0; s.ref = ref;
-        m_slots.push_back(s);
+    struct Slot { void* obj; Ref<Object> ref; bool tracked; Thunk thunk; void* fn; int priority; };
+    void addSlot(void* obj, Thunk t, void* fn, Object* ref, int priority) {
+        Slot s; s.obj = obj; s.thunk = t; s.fn = fn; s.tracked = ref != 0; s.ref = ref; s.priority = priority;
+        if (m_depth) m_pending.push_back(s);
+        else insertSlot(s);
+    }
+    void insertSlot(const Slot& s) {
+        u32 i = (u32)m_slots.size();
+        while (i > 0 && m_slots[i - 1].priority > s.priority) --i;
+        m_slots.insert(m_slots.begin() + i, s);
     }
     void removeSlot(void* obj, Thunk t, void* fn = 0) {
+        for (u32 i = 0; i < m_pending.size(); ++i)
+            if (m_pending[i].obj == obj && m_pending[i].thunk == t && m_pending[i].fn == fn) {
+                m_pending.erase(m_pending.begin() + i);
+                return;
+            }
         for (u32 i = 0; i < m_slots.size(); ++i)
             if (m_slots[i].obj == obj && m_slots[i].thunk == t && m_slots[i].fn == fn) {
                 m_slots[i].thunk = 0; m_dirty = true;
@@ -67,7 +87,15 @@ private:
         m_slots.resize(w);
         m_dirty = false;
     }
-    std::vector<Slot> m_slots;
+    // the outermost invoke is over: removed listeners go, listeners added meanwhile join
+    void settle() {
+        if (m_dirty) compact();
+        if (m_pending.empty()) return;
+        std::vector<Slot> pending;
+        pending.swap(m_pending);
+        for (u32 i = 0; i < pending.size(); ++i) insertSlot(pending[i]);
+    }
+    std::vector<Slot> m_slots, m_pending;
     int m_depth;
     bool m_dirty;
 };
@@ -76,9 +104,11 @@ private:
 template <TPL> class NAME {                                                                            \
 public:                                                                                                \
     NAME() : m_depth(0), m_dirty(false) {}                                                            \
-    template <class T, void (T::*M)(MEMSIG)> void add(T* obj) { addSlot(obj, &thunk<T, M>, 0, objref(obj)); } \
+    template <class T, void (T::*M)(MEMSIG)> void add(T* obj, int priority = EVENT_DEFAULT_PRIORITY) {  \
+        addSlot(obj, &thunk<T, M>, 0, objref(obj), priority);                                          \
+    }                                                                                                  \
     template <class T, void (T::*M)(MEMSIG)> void remove(T* obj) { removeSlot(obj, &thunk<T, M>); } \
-    void addFn(void (*f)(MEMSIG)) { addSlot(0, &fnthunk, (void*)f, 0); }                               \
+    void addFn(void (*f)(MEMSIG), int priority = EVENT_DEFAULT_PRIORITY) { addSlot(0, &fnthunk, (void*)f, 0, priority); } \
     void removeFn(void (*f)(MEMSIG)) { removeSlot(0, &fnthunk, (void*)f); }                     \
     void invoke(PARAMS) {                                                                              \
         ++m_depth;                                                                                     \
@@ -88,21 +118,33 @@ public:                                                                         
             if (s.tracked && !s.ref.valid()) { s.thunk = 0; m_dirty = true; continue; }                \
             s.thunk(s.obj, s.fn, ARGS);                                                                \
         }                                                                                              \
-        if (--m_depth == 0 && m_dirty) compact();                                                      \
+        if (--m_depth == 0) settle();                                                                  \
     }                                                                                                  \
-    void clear() { m_slots.clear(); }                                                                  \
-    bool empty() const { return m_slots.empty(); }                                                     \
+    void clear() { m_slots.clear(); m_pending.clear(); }                                               \
+    bool empty() const { return m_slots.empty() && m_pending.empty(); }                                \
 private:                                                                                               \
     typedef void (*Thunk)(void*, void*, PARAMS);                                                       \
     template <class T, void (T::*M)(MEMSIG)> static void thunk(void* o, void*, PARAMS) { (static_cast<T*>(o)->*M)(ARGS); } \
     static void fnthunk(void*, void* f, PARAMS) { ((void (*)(MEMSIG))f)(ARGS); }                       \
     template <class T> static Object* objref(T* o) { return dynamic_cast<Object*>(o); }                \
-    struct Slot { void* obj; Ref<Object> ref; bool tracked; Thunk thunk; void* fn; };                  \
-    void addSlot(void* obj, Thunk t, void* fn, Object* ref) {                                          \
+    struct Slot { void* obj; Ref<Object> ref; bool tracked; Thunk thunk; void* fn; int priority; };    \
+    void addSlot(void* obj, Thunk t, void* fn, Object* ref, int priority) {                            \
         Slot s; s.obj = obj; s.thunk = t; s.fn = fn; s.tracked = ref != 0; s.ref = ref;                \
-        m_slots.push_back(s);                                                                          \
+        s.priority = priority;                                                                         \
+        if (m_depth) m_pending.push_back(s);                                                           \
+        else insertSlot(s);                                                                            \
+    }                                                                                                  \
+    void insertSlot(const Slot& s) {                                                                   \
+        u32 i = (u32)m_slots.size();                                                                   \
+        while (i > 0 && m_slots[i - 1].priority > s.priority) --i;                                     \
+        m_slots.insert(m_slots.begin() + i, s);                                                        \
     }                                                                                                  \
     void removeSlot(void* obj, Thunk t, void* fn = 0) {                                                \
+        for (u32 i = 0; i < m_pending.size(); ++i)                                                     \
+            if (m_pending[i].obj == obj && m_pending[i].thunk == t && m_pending[i].fn == fn) {         \
+                m_pending.erase(m_pending.begin() + i);                                                \
+                return;                                                                                \
+            }                                                                                          \
         for (u32 i = 0; i < m_slots.size(); ++i)                                                       \
             if (m_slots[i].obj == obj && m_slots[i].thunk == t && m_slots[i].fn == fn) {        \
                 m_slots[i].thunk = 0; m_dirty = true;                                                  \
@@ -116,7 +158,14 @@ private:                                                                        
         m_slots.resize(w);                                                                             \
         m_dirty = false;                                                                               \
     }                                                                                                  \
-    std::vector<Slot> m_slots;                                                                         \
+    void settle() {                                                                                    \
+        if (m_dirty) compact();                                                                        \
+        if (m_pending.empty()) return;                                                                 \
+        std::vector<Slot> pending;                                                                     \
+        pending.swap(m_pending);                                                                       \
+        for (u32 i = 0; i < pending.size(); ++i) insertSlot(pending[i]);                               \
+    }                                                                                                  \
+    std::vector<Slot> m_slots, m_pending;                                                              \
     int m_depth;                                                                                       \
     bool m_dirty;                                                                                      \
 };

@@ -35,7 +35,7 @@ void EffectArea::BindPlayerStats() {
     if (m_boundStats || !st) return;
     st->EffectAreaSize.OnChanged.add<EffectArea, &EffectArea::ChangeEffectAreaSize>(this);
     st->AttackAreaModifier.OnChanged.add<EffectArea, &EffectArea::ChangeEffectAreaSize>(this);
-    st->Size.OnChanged.add<EffectArea, &EffectArea::ChangeEffectAreaSize>(this);
+    st->Size.OnChanged.add<EffectArea, &EffectArea::ChangeEffectAreaSize>(this, 0x7fffffff);   // C#: priority int.MaxValue
     m_boundStats = true;
 }
 

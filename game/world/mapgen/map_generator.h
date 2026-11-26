@@ -305,6 +305,8 @@ private:
 public:
     // a POI type that no longer spawns this run (C#: BannedPOIs)
     void AddBannedPoi(int bannedPoi);
+    // WorldEvents.EndlessStarted: the next extinction level's world (the seed randoms take the level) replaces this one
+    void RecreateMapForEndless();
     static std::set<int> BannedPOIs;
     // the Empty Nest's boss and baby picks
     SeedIndexRandom& EmptyNestSeedDrivenRandomValue() { return m_emptyNestRandom; }

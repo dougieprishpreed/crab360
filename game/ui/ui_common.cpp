@@ -194,26 +194,45 @@ void MMProgressBar::apply() {
 static std::vector<MMFloatingTextSpawner*> s_spawners;
 
 void MMFloatingTextSpawner::load(LoadContext&, const Node& d) {
-    static const Key kCh("Channel"), kCM("ChannelMode"), kCD("MMChannelDefinition"), kPre("PooledSimpleMMFloatingText"), kLife("Lifetime"), kAY("AnimateY"), kAYC("AnimateYCurve"),
-        kAS("AnimateScale"), kASC("AnimateScaleCurve"), kAO("AnimateOpacity"), kAOC("AnimateOpacityCurve"), kRY0("RemapYZero"),
-        kRY1("RemapYOne"), kRS0("RemapScaleZero"), kRS1("RemapScaleOne"), kRO0("RemapOpacityZero"), kRO1("RemapOpacityOne"),
-        kOMin("SpawnOffsetMin"), kOMax("SpawnOffsetMax"), kIS("IntensityImpactsScale"), kISM("IntensityScaleMultiplier"),
-        kAC("AnimateColor"), kACG("AnimateColorGradient");
+    static const Key kCh("Channel"), kCM("ChannelMode"), kCD("MMChannelDefinition"), kPre("PooledSimpleMMFloatingText"), kLife("Lifetime"),
+        kAM("AnimateMovement"), kAX("AnimateX"), kAXC("AnimateXCurve"), kAY("AnimateY"), kAYC("AnimateYCurve"), kAZ("AnimateZ"),
+        kAZC("AnimateZCurve"), kAS("AnimateScale"), kASC("AnimateScaleCurve"), kAO("AnimateOpacity"), kAOC("AnimateOpacityCurve"),
+        kRX0("RemapXZero"), kRX1("RemapXOne"), kRY0("RemapYZero"), kRY1("RemapYOne"), kRZ0("RemapZZero"), kRZ1("RemapZOne"),
+        kRS0("RemapScaleZero"), kRS1("RemapScaleOne"), kRO0("RemapOpacityZero"), kRO1("RemapOpacityOne"), kOMin("SpawnOffsetMin"),
+        kOMax("SpawnOffsetMax"), kIL("IntensityImpactsLifetime"), kILM("IntensityLifetimeMultiplier"), kIM("IntensityImpactsMovement"),
+        kIMM("IntensityMovementMultiplier"), kIS("IntensityImpactsScale"), kISM("IntensityScaleMultiplier"), kAC("AnimateColor"),
+        kACG("AnimateColorGradient");
     Channel = d[kCh].asInt();
     m_channelDef = d[kCM].asInt() == 1 ? d[kCD].asRef() : ObjRef();
     m_prefab = d[kPre].asRef();
     m_lifetime = d[kLife].asVec2(Vec2(1, 1));
+    m_animMovement = d[kAM].asBool(true);
+    m_animX = d[kAX].asBool();
+    m_xCurve.load(d[kAXC]);
     m_animY = d[kAY].asBool();
     m_yCurve.load(d[kAYC]);
+    m_animZ = d[kAZ].asBool();
+    m_zCurve.load(d[kAZC]);
     m_animScale = d[kAS].asBool();
     m_scaleCurve.load(d[kASC]);
     m_animOpacity = d[kAO].asBool();
     m_opacityCurve.load(d[kAOC]);
-    m_remapY = Vec2(d[kRY0].asFloat(0), d[kRY1].asFloat(1));
-    m_remapScale = Vec2(d[kRS0].asFloat(0), d[kRS1].asFloat(1));
-    m_remapOpacity = Vec2(d[kRO0].asFloat(0), d[kRO1].asFloat(1));
+    m_remapX0 = d[kRX0].asVec2(Vec2(0, 0));
+    m_remapX1 = d[kRX1].asVec2(Vec2(1, 1));
+    m_remapY0 = d[kRY0].asVec2(Vec2(0, 0));
+    m_remapY1 = d[kRY1].asVec2(Vec2(1, 1));
+    m_remapZ0 = d[kRZ0].asVec2(Vec2(0, 0));
+    m_remapZ1 = d[kRZ1].asVec2(Vec2(1, 1));
+    m_remapScale0 = d[kRS0].asVec2(Vec2(0, 0));
+    m_remapScale1 = d[kRS1].asVec2(Vec2(1, 1));
+    m_remapOpacity0 = d[kRO0].asVec2(Vec2(0, 0));
+    m_remapOpacity1 = d[kRO1].asVec2(Vec2(1, 1));
     m_offsetMin = d[kOMin].asVec3();
     m_offsetMax = d[kOMax].asVec3();
+    m_intensityLifetime = d[kIL].asBool();
+    m_intensityLifetimeMul = d[kILM].asFloat(1);
+    m_intensityMovement = d[kIM].asBool();
+    m_intensityMovementMul = d[kIMM].asFloat(1);
     m_intensityScale = d[kIS].asBool();
     m_intensityScaleMul = d[kISM].asFloat(1);
     m_animColor = d[kAC].asBool();
@@ -232,6 +251,8 @@ void MMFloatingTextSpawner::onDisable() {
     for (u32 i = 0; i < m_live.size(); ++i) if (m_live[i].go.valid()) world().destroy(m_live[i].go.get());
     m_live.clear();
 }
+
+MMFloatingTextSpawner* MMFloatingTextSpawner::Registered(int n) { return n >= 0 && n < (int)s_spawners.size() ? s_spawners[n] : 0; }
 
 MMFloatingTextSpawner* MMFloatingTextSpawner::ForChannel(int channel, const ObjRef& channelDef) {
     // MMChannelMode.MMChannel matches the channel definition asset, Int matches the number
@@ -253,12 +274,20 @@ static TextMeshProBase* floating_text_target(GameObject* go) {
     return 0;
 }
 
-void MMFloatingTextSpawner::Spawn(const char* value, const Vec3& pos, float intensity, bool forceColor, const Gradient& forceGradient) {
+// MMFloatingTextSpawner.Spawn: the intensity scales the lifetime, the movement's and the scale's "one" ends where the
+// spawner says so; each remap is picked within its range (the scale's "zero" between RemapScaleZero.x and
+// RemapOpacityZero.y, as the game's code reads it)
+void MMFloatingTextSpawner::Spawn(const char* value, const Vec3& pos, float intensity, bool forceLifetime, float lifetime, bool forceColor,
+                                  const Gradient& forceGradient) {
     if (m_prefab.isNull() || m_live.size() > 48) return;
-    Vec3 off(Random::range(m_offsetMin.x, m_offsetMax.x), Random::range(m_offsetMin.y, m_offsetMax.y), 0);
+    float lifetimeMul = m_intensityLifetime ? intensity * m_intensityLifetimeMul : 1.0f;
+    float movementMul = m_intensityMovement ? intensity * m_intensityMovementMul : 1.0f;
+    float scaleMul = m_intensityScale ? intensity * m_intensityScaleMul : 1.0f;
+    float life = Random::range(m_lifetime.x, m_lifetime.y) * lifetimeMul;
+    Vec3 off(Random::range(m_offsetMin.x, m_offsetMax.x), Random::range(m_offsetMin.y, m_offsetMax.y), Random::range(m_offsetMin.z, m_offsetMax.z));
     GameObject* go = world().instantiateAt(m_prefab, pos + off, Quat());
     if (!go) return;
-    // the prefab's appear feedbacks animate scale/colour through hooks we don't drive: keep the text static
+    // C#-ok: AppearFeedbacks (AutoPlayOnEnable: its only feedback, an MMF_Scale, is inactive in all three prefabs)
     ui_set_active(go, "AppearFeedbacks", false);
     Live l;
     l.go = go;
@@ -274,8 +303,17 @@ void MMFloatingTextSpawner::Spawn(const char* value, const Vec3& pos, float inte
     if (TextMeshPro3D* t3 = dynamic_cast<TextMeshPro3D*>(l.text)) l.color = t3->m_color;
     else if (Graphic* g = dynamic_cast<Graphic*>(l.text)) l.color = g->color();
     l.t = 0;
-    l.life = Random::range(m_lifetime.x, m_lifetime.y);
-    (void)intensity;     // MMF passes the damage value as intensity: the text keeps its unit scale
+    l.x0 = Random::range(m_remapX0.x, m_remapX0.y);
+    l.x1 = Random::range(m_remapX1.x, m_remapX1.y) * movementMul;
+    l.y0 = Random::range(m_remapY0.x, m_remapY0.y);
+    l.y1 = Random::range(m_remapY1.x, m_remapY1.y) * movementMul;
+    l.z0 = Random::range(m_remapZ0.x, m_remapZ0.y);
+    l.z1 = Random::range(m_remapZ1.x, m_remapZ1.y) * movementMul;
+    l.opacity0 = Random::range(m_remapOpacity0.x, m_remapOpacity0.y);
+    l.opacity1 = Random::range(m_remapOpacity1.x, m_remapOpacity1.y);
+    l.scale0 = Random::range(m_remapScale0.x, m_remapOpacity0.y);
+    l.scale1 = Random::range(m_remapScale1.x, m_remapScale1.y) * scaleMul;
+    l.life = forceLifetime ? lifetime : life;
     m_live.push_back(l);
 }
 
@@ -290,18 +328,21 @@ void MMFloatingTextSpawner::update() {
             m_live.erase(m_live.begin() + i);
             continue;
         }
+        // MMFloatingText.UpdateFloatingText: movement, colour, opacity (it replaces the colour's alpha), scale
         if (l.moving.valid()) {
-            Vec3 p = l.moving->localPosition();
-            if (m_animY) p.y = lerpf(m_remapY.x, m_remapY.y, m_yCurve.evaluate(n));
-            l.moving->setLocalPosition(p);
+            if (m_animMovement) {
+                Vec3 p(m_animX ? lerpf(l.x0, l.x1, m_xCurve.evaluate(n)) : 0.0f, m_animY ? lerpf(l.y0, l.y1, m_yCurve.evaluate(n)) : 0.0f,
+                       m_animZ ? lerpf(l.z0, l.z1, m_zCurve.evaluate(n)) : 0.0f);
+                l.moving->setLocalPosition(p);
+            }
             if (m_animScale) {
-                float s = lerpf(m_remapScale.x, m_remapScale.y, m_scaleCurve.evaluate(n));
-                l.moving->setLocalScale(Vec3(s, s, 1));
+                float s = lerpf(l.scale0, l.scale1, m_scaleCurve.evaluate(n));
+                l.moving->setLocalScale(Vec3(s, s, s));
             }
         }
         if (l.text) {
             Color c = l.animColor ? l.gradient.evaluate(n) : l.color;
-            if (m_animOpacity) c.a *= lerpf(m_remapOpacity.x, m_remapOpacity.y, m_opacityCurve.evaluate(n));
+            if (m_animOpacity) c.a = lerpf(l.opacity0, l.opacity1, m_opacityCurve.evaluate(n));
             if (TextMeshPro3D* t3 = dynamic_cast<TextMeshPro3D*>(l.text)) { t3->m_color = c; t3->markDirty(); }   // colour is baked at layout
             else if (Graphic* g = dynamic_cast<Graphic*>(l.text)) g->setColor(c);
         }
@@ -356,15 +397,21 @@ void MMFlash::FlashAll(const Color& c, float duration, float alpha, int id) {
 // ------------------------------------------------------------------ hooks
 static void hook_floating_text(const char* value, const Vec3& pos, const Color& color, int channel, float intensity, const Node& data) {
     (void)color;
-    static const Key kCM("ChannelMode"), kCD("MMChannelDefinition"), kFC("ForceColor"), kG("AnimateColorGradient");
+    static const Key kCM("ChannelMode"), kCD("MMChannelDefinition"), kFC("ForceColor"), kG("AnimateColorGradient"), kFL("ForceLifetime"),
+        kL("Lifetime");
+    // MMFloatingTextSpawnEvent: only the spawner on the feedback's channel answers
     ObjRef def = data[kCM].asInt() == 1 ? data[kCD].asRef() : ObjRef();
     MMFloatingTextSpawner* s = MMFloatingTextSpawner::ForChannel(channel, def);
-    if (!s && !def.isNull()) s = MMFloatingTextSpawner::ForChannel(channel, ObjRef());
-    if (!s && !s_spawners.empty()) s = s_spawners[0];
+    if (!s) {
+        static bool s_logged = false;
+        if (!s_logged) CRAB_LOG("[MMFloatingText] no spawner on channel %d (definition %lld)\n", channel, (long long)def.pathId);
+        s_logged = true;
+        return;
+    }
     Gradient g;
     bool force = data[kFC].asBool();
     if (force) g.load(data[kG]);
-    if (s) s->Spawn(value, pos, intensity, force, g);
+    s->Spawn(value, pos, intensity, data[kFL].asBool(), data[kL].asFloat(1), force, g);
 }
 
 // a UI Graphic, or a world-space TextMeshPro (MMF_TMPAlpha / MMF_TMPColor on map text)

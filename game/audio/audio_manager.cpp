@@ -7,6 +7,7 @@
 #include "../world/characters/enemies/enemies.h"
 #include "../world/bosses/boss_music_changer.h"
 #include "../world/time/time_manager.h"
+#include "../../engine/anim/animation.h"
 #include <string.h>
 
 namespace crab {
@@ -420,6 +421,31 @@ void AttackAudioDriver::FinishAttackSfx() {
     }
     _attackAudioStarted = false;
     _hasTriggeredAttackConnectedSfx = false;
+}
+
+// ======================================================================= TriggerAudioFromAnimationEvent
+CRAB_DEFINE_COMPONENT(TriggerAudioFromAnimationEvent, Component)
+CRAB_REGISTER_SCRIPT(TriggerAudioFromAnimationEvent, "TriggerAudioFromAnimationEvent")
+
+void TriggerAudioFromAnimationEvent::load(LoadContext&, const Node& d) {
+    static const Key kMap("_eventNamesToTriggerFrom"), kKeys("m_keys"), kValues("m_values"), kAudio("AudioEvent");
+    _eventNamesToTriggerFrom.clear();
+    Node keys = d[kMap][kKeys], values = d[kMap][kValues];
+    for (u32 i = 0; i < keys.size() && i < values.size(); ++i) _eventNamesToTriggerFrom[keys.at(i).asString()].load(values.at(i)[kAudio]);
+}
+
+void TriggerAudioFromAnimationEvent::TriggerAudioEvent(const std::string& eventName) {
+    if (eventName.empty()) return;
+    std::map<std::string, AkEventRef>::iterator it = _eventNamesToTriggerFrom.find(eventName);
+    if (it == _eventNamesToTriggerFrom.end()) return;
+    it->second.post(gameObject());
+}
+
+// the animation clips' TriggerAudioEvent events (their string parameter is the name)
+bool TriggerAudioFromAnimationEvent::onMessage(const char* fn, const Node&) {
+    if (strcmp(fn, "TriggerAudioEvent")) return false;
+    TriggerAudioEvent(g_currentAnimEvent ? g_currentAnimEvent->str : std::string());
+    return true;
 }
 
 bool AttackAudioDriver::onMessage(const char* fn, const Node& param) {

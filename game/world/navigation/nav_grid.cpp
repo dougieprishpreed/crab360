@@ -529,37 +529,102 @@ float NavMeshAgent::remainingDistance() const {
     return d;
 }
 
-// C#-ok: Unity's agent avoidance (RVO) as a push apart: agents that avoid (m_ObstacleAvoidanceType above None) and
-// overlap move away from each other, each by half the overlap and at most its speed a second. Without it a pack that
-// gathered on one spot stayed there, as its flocking (separation, cohesion, alignment) adds up to nothing.
-void NavMeshAgent::avoidOthers(float dt) {
-    if (!obstacleAvoidanceType || !updatePosition || dt <= 0) return;
-    Vec2 pos = transform()->position2();
-    float r = radius * fabsf(transform()->lossyScale().x);
-    Vec2 push;
+// Unity's NavMeshAgent crowd keeps agents apart (engine code, not the game's: the game's own flocking, EIC_Flocking,
+// pulls to and pushes from the same neighbour centre with equal unit vectors, so a gathered pack is held together by
+// it).  Unity's crowd descends from Recast/Detour; this is Detour's dtCrowd collision resolution
+// (DetourCrowd.cpp, "Handle collisions"): each agent takes its 6 nearest neighbours within 12 radii, and over 4
+// passes moves by the average of half of each overlap times 0.7 (agents on the same spot part sideways to their
+// desired velocity, by 0.01), all agents moving together at the end of a pass; a move that would leave the navmesh is
+// dropped (Detour's corridor keeps the agent on the mesh).  Agents without avoidance (ObstacleAvoidanceType None) stay
+// put but are still avoided.
+static void crowd_resolve_collisions() {
+    enum { MAX_NEIGHBOURS = 6, ITERATIONS = 4 };
+    static const float COLLISION_RESOLVE_FACTOR = 0.7f, COLLISION_QUERY_RANGE_RADII = 12.0f;
     const std::vector<NavMeshAgent*>& v = agents();
-    for (u32 i = 0; i < v.size(); ++i) {
-        NavMeshAgent* o = v[i];
-        if (o == this || !o->obstacleAvoidanceType) continue;
-        Vec2 d = pos - o->transform()->position2();
-        float reach = r + o->radius * fabsf(o->transform()->lossyScale().x);
-        float dd = d.sqrLength();
-        if (dd >= reach * reach) continue;
-        float dist = sqrtf(dd);
-        if (dist < 1e-4f) {
-            // on the same spot: apart along a direction of their own
-            float a = (float)(instanceId() % 360u) * 0.0174532925f;
-            d = Vec2(cosf(a), sinf(a));
-            dist = 1.0f;
-            push += d * (reach * 0.5f);
-            continue;
-        }
-        push += d * ((reach - dist) * 0.5f / dist);
+    u32 n = (u32)v.size();
+    if (n < 2) return;
+    std::vector<Vec2> pos(n), disp(n);
+    std::vector<float> rad(n);
+    std::vector<u8> moves(n), active(n);
+    for (u32 i = 0; i < n; ++i) {
+        NavMeshAgent* ag = v[i];
+        active[i] = ag && ag->isActiveAndEnabled() && ag->updatePosition;
+        if (!active[i]) continue;
+        pos[i] = ag->transform()->position2();
+        rad[i] = ag->radius * fabsf(ag->transform()->lossyScale().x);
+        moves[i] = ag->obstacleAvoidanceType != 0;
     }
-    float l = push.length(), most = crab_max(speed, 1.0f) * dt;
-    if (l < 1e-5f) return;
-    if (l > most) push = push * (most / l);
-    transform()->setPosition2(pos + push);
+    // neighbours (dtCrowd::updateMoveRequest / getNeighbours): the nearest few within the query range
+    std::vector<int> neis(n * MAX_NEIGHBOURS, -1);
+    for (u32 i = 0; i < n; ++i) {
+        if (!active[i] || !moves[i]) continue;
+        float range = rad[i] * COLLISION_QUERY_RANGE_RADII;
+        float bestD[MAX_NEIGHBOURS];
+        int cnt = 0;
+        int* out = &neis[i * MAX_NEIGHBOURS];
+        for (u32 j = 0; j < n; ++j) {
+            if (j == i || !active[j]) continue;
+            float d = (pos[i] - pos[j]).sqrLength();
+            if (d > range * range) continue;
+            // insert sorted (dtCrowd addNeighbour)
+            int k = cnt;
+            if (cnt < MAX_NEIGHBOURS) ++cnt;
+            else if (d >= bestD[MAX_NEIGHBOURS - 1]) continue;
+            else k = MAX_NEIGHBOURS - 1;
+            while (k > 0 && bestD[k - 1] > d) {
+                bestD[k] = bestD[k - 1];
+                out[k] = out[k - 1];
+                --k;
+            }
+            bestD[k] = d;
+            out[k] = (int)j;
+        }
+    }
+    NavGrid& grid = NavGrid::get();
+    for (int iter = 0; iter < ITERATIONS; ++iter) {
+        for (u32 i = 0; i < n; ++i) {
+            disp[i] = Vec2();
+            if (!active[i] || !moves[i]) continue;
+            float w = 0;
+            const int* nb = &neis[i * MAX_NEIGHBOURS];
+            for (int k = 0; k < MAX_NEIGHBOURS && nb[k] >= 0; ++k) {
+                u32 j = (u32)nb[k];
+                Vec2 diff = pos[i] - pos[j];
+                float reach = rad[i] + rad[j];
+                float dist = diff.sqrLength();
+                if (dist > reach * reach) continue;
+                dist = sqrtf(dist);
+                float pen = reach - dist;
+                if (dist < 0.0001f) {
+                    // on top of each other: diverging directions, sideways to the desired velocity
+                    const Vec2& dv = v[i]->desiredVelocity;
+                    diff = i > j ? Vec2(-dv.y, dv.x) : Vec2(dv.y, -dv.x);
+                    pen = 0.01f;
+                } else {
+                    pen = (1.0f / dist) * (pen * 0.5f) * COLLISION_RESOLVE_FACTOR;
+                }
+                disp[i] += diff * pen;
+                w += 1.0f;
+            }
+            if (w > 0.0001f) disp[i] = disp[i] * (1.0f / w);
+        }
+        for (u32 i = 0; i < n; ++i) {
+            if (!active[i] || !moves[i] || disp[i].sqrLength() <= 0) continue;
+            Vec2 np = pos[i] + disp[i];
+            if (!grid.isWalkable(np, v[i]->areaMask)) continue;
+            pos[i] = np;
+        }
+    }
+    for (u32 i = 0; i < n; ++i)
+        if (active[i] && moves[i] && (pos[i] - v[i]->transform()->position2()).sqrLength() > 0) v[i]->transform()->setPosition2(pos[i]);
+}
+
+// once a frame, before the first agent moves
+void NavMeshAgent::avoidOthers(float dt) {
+    static u32 s_lastFrame = 0xFFFFFFFFu;
+    if (dt <= 0 || Time::frameCount == s_lastFrame) return;
+    s_lastFrame = Time::frameCount;
+    crowd_resolve_collisions();
 }
 
 void NavMeshAgent::update() {

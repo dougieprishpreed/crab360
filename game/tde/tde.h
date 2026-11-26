@@ -660,7 +660,11 @@ public:
     int LastDamageContextualTip;
 
     IHitAvoider* OnTryAvoidHit;
-    std::vector<IPreHitModifier*> OnPreHit;
+    // Health.OnPreHit (MultiPreHitWrapper): Register adds a callback once, kept sorted by ascending priority (equal
+    // priorities in registration order: List.Sort's insertion sort at these sizes); Unregister removes it
+    void RegisterPreHit(IPreHitModifier* callback, int priority = 0);
+    void UnregisterPreHit(IPreHitModifier* callback);
+    bool HasPreHit(IPreHitModifier* callback) const;
     // Returns true when damage from this instigator must be ignored (CanIgnoreDamageFromTargetCallback)
     bool (*CanIgnoreDamageFromTargetCallback)(void* ctx, GameObject* instigator);
     void* CanIgnoreDamageFromTargetContext;
@@ -675,6 +679,7 @@ public:
     Event1<Health*> OnHealthChanged;
     Event1<Health*> OnPlatingChanged;
 protected:
+    std::vector<std::pair<IPreHitModifier*, int> > m_preHit;
     Character* _character;
     CharacterMovement* _characterMovement;
     TopDownController* _controller;

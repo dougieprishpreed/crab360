@@ -401,7 +401,8 @@ public:
 };
 CRAB_REGISTER_MMF(MMF_PlayerControl, "MMF_PlayerControl")
 
-// Post-processing feedbacks (chromatic aberration) are not rendered on the 360 port
+// MMF_ChromaticAberration shakes a Post-Processing v2 volume (level7 "PostProcessVolume"); the game renders with URP, where
+// PPv2 draws nothing, so the feedback only takes its duration
 class MMF_NoOp : public MMF_Feedback {
 public:
     float d;
@@ -593,6 +594,9 @@ public:
             v = buf;
         }
         Vec3 pos = ownerObject.valid() ? ownerObject->transform()->position() : p;
+        // C#: an attenuation of 1 (within Mathf.Approximately) leaves the feedback's own Intensity
+        static const Key kI("Intensity");
+        if (Mathf::approximately(1.0f, i)) i = data[kI].asFloat(1);
         feedback_hooks().floatingText(v, pos, color.evaluate(0), Channel, i, data);
     }
 };

@@ -50,6 +50,13 @@ its pool, and regenerates it from the pool when simulated again. The nav grid co
 volume (425 x 282) centred on the player's region and is rebuilt when the player changes region, as the game's
 NearbyNavMeshGenerator does.
 
+Unity engine behaviour the port replaces follows a public reference where the engine's own code isn't available:
+the NavMeshAgent crowd keeps agents apart with Recast/Detour's dtCrowd collision resolution; its velocity-based
+avoidance (agents steering round each other while they move) is not ported yet. Events follow `Helpers.Events`:
+listeners by ascending priority (default 1000), ties in the order added, and listeners added during an invoke wait for
+the next one; the game's guard against invoking an event from inside its own invoke is not ported (the port's events
+also stand for C# delegates, which allow it).
+
 Smaller pending hooks are marked `PENDING` in the sources; `grep "[unported]"` in a walkthrough log lists the
 stubbed classes a run touches.
 

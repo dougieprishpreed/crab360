@@ -202,7 +202,7 @@ void EndResultsScreenUI::Hide() {
 }
 
 // the screen comes up over the run: what the run changed in the save (then saved), the stats, the death or win details,
-// the buttons the run allows.  C#-ok: the final boss teaser, the Steam GIF capture and QR codes (PENDING the progress
+// the buttons the run allows.  C#-ok: the final boss teaser (never shown: see OnContinue), the Steam GIF capture and QR codes (PENDING the progress
 // screen; PC only), PlayerCharacter.DisablePlayerOnEndScreen
 void EndResultsScreenUI::Show(int winReason) {
     m_winReason = winReason;
@@ -584,7 +584,7 @@ void EndResultsScreenUI::update() {
     if (menu.started || menu.performed || menu.canceled) OnMainMenuShortcut(menu);
 }
 
-// C#-ok: _finalBossTeaserPanel (the PC demo's teaser)
+// C#-ok: _finalBossTeaserPanel (shown only while CoreSaveData.ShowEndingTeaser is set, and nothing in the game sets it)
 void EndResultsScreenUI::OnContinue(const InputCallbackContext& context) {
     bool progress = _showProgressButton && _showProgressButton->gameObject()->activeInHierarchy();
     bool restart = _restartButton && _restartButton->gameObject()->activeInHierarchy();

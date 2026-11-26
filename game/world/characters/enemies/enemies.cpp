@@ -653,16 +653,14 @@ void BasicEnemyCharacter::Initialization() {
     if (CharacterHealth) {
         CharacterHealth->OnDeath.add<BasicEnemyCharacter, &BasicEnemyCharacter::onHealthDeath>(this);
         CharacterHealth->OnTookHit.add<BasicEnemyCharacter, &BasicEnemyCharacter::onTookHit>(this);
-        std::vector<IPreHitModifier*>& preHit = CharacterHealth->OnPreHit;
         // the Challenger genetic: the player's hits on a (non-boss) alpha take AdditionalDamageToAlphas
         AIDetectionController* ai = _aiDetectionController;
         if (ai && !ai->IsBossOrBabyBoss() && ai->IsAlpha() && GeneticsRuntimeManager::exists() &&
             GeneticsRuntimeManager::IsUsingGenetic(Genetic_Challenger)) {
             m_alphaPreHit.owner = this;
-            IPreHitModifier* alphaPreHit = &m_alphaPreHit;
-            if (std::find(preHit.begin(), preHit.end(), alphaPreHit) == preHit.end()) preHit.push_back(alphaPreHit);
+            CharacterHealth->RegisterPreHit(&m_alphaPreHit, 0);
         }
-        if (std::find(preHit.begin(), preHit.end(), static_cast<IPreHitModifier*>(this)) == preHit.end()) preHit.push_back(this);
+        CharacterHealth->RegisterPreHit(this, 0);
     }
     if (GridCellTrackable() && !m_regionBound) {
         GridCellTrackable()->OnCurrentRegionChanged.add<BasicEnemyCharacter, &BasicEnemyCharacter::OnCurrentRegionChanged>(this);
@@ -1074,6 +1072,7 @@ void EnemyDirector::continueAwake() {
         m_bossEventsBound = true;
         WorldEvents::BossSpawned.add<EnemyDirector, &EnemyDirector::OnBossSpawned>(this);
         WorldEvents::BossFightEnded.add<EnemyDirector, &EnemyDirector::OnBossFightEnded>(this);
+        WorldEvents::EndlessStarted.add<EnemyDirector, &EnemyDirector::OnEndlessStarted>(this, 10);   // C#: Start, priority 10
         // C#: Start: the music's user cues start the boss countdown and the boss
         if (AudioManager* am = AudioManager::instance()) {
             am->OnBossCountdownStarted.add<EnemyDirector, &EnemyDirector::BossCountdownStarted>(this);
@@ -1088,6 +1087,7 @@ void EnemyDirector::continueOnDestroy() {
         m_bossEventsBound = false;
         WorldEvents::BossSpawned.remove<EnemyDirector, &EnemyDirector::OnBossSpawned>(this);
         WorldEvents::BossFightEnded.remove<EnemyDirector, &EnemyDirector::OnBossFightEnded>(this);
+        WorldEvents::EndlessStarted.remove<EnemyDirector, &EnemyDirector::OnEndlessStarted>(this);
         if (AudioManager* am = AudioManager::instance()) {
             am->OnBossCountdownStarted.remove<EnemyDirector, &EnemyDirector::BossCountdownStarted>(this);
             am->OnBossStartTriggered.remove<EnemyDirector, &EnemyDirector::BossStartTriggered>(this);
@@ -1397,13 +1397,45 @@ bool EnemyDirector::CheckAreaIsInsideBounds(const Vec2& position, float size, co
     return inX && inY;
 }
 
-// endless runs: enemies rank up with the player and attack the player on sight from a given extinction level
+// endless runs: enemies rank up with the player (its evolution apex level, rounded half to even as Math.Round does)
+// and attack the player on sight from a given extinction level
 void EnemyDirector::RecalculateEndlessRankAddition() {
     TimeManager* tm = TimeManager::instance();
     if (!tm) return;
     int level = tm->ExtinctionLevel;
-    AdditionalApexRankFromEndless = level < 1 ? 0 : (PlayerCharacter::Instance() ? PlayerCharacter::Instance()->ApexRank() : 0);
+    int rank = 0;
+    if (level >= 1) {
+        PlayerCharacter* p = PlayerCharacter::Instance();
+        EvolutionHandler* eh = p ? p->evolutionHandler() : 0;
+        if (!eh) return;
+        double v = (double)eh->EvolutionApexLevel, f = floor(v), frac = v - f;
+        rank = (int)(frac > 0.5 ? f + 1 : frac < 0.5 ? f : (fmod(f, 2.0) == 0 ? f : f + 1));
+    }
+    AdditionalApexRankFromEndless = rank;
     ForceAttackPlayerOnSightDueToExtinctionLevel = _extinctionLevelToForceAttackPlayerOnSight <= level;
+}
+
+// C#: OnEndlessStarted: every active enemy is killed (Health.Kill, last first), the bosses and the boss state cleared,
+// the pursuit's look-ahead restored, the endless rank recalculated; the first extinction drops a boss fruit above the
+// player
+void EnemyDirector::OnEndlessStarted() {
+    for (int i = (int)m_active.size() - 1; i >= 0; --i) {
+        if (i >= (int)m_active.size()) continue;
+        BasicEnemyCharacter* e = m_active[i].get();
+        if (e && e->health()) e->health()->Kill();
+    }
+    _currentActiveBosses.clear();
+    _triggerRealBossState = TriggerBoss_NotStarted;
+    m_enemiesOnScreenCount = 0;
+    CurrentRegionAssociatedToEnemy.clear();
+    if (bd::SharedVar* v = bd::GlobalVariables::find("PursueDynamicLookAheadValue")) v->f = _initialPursueDynamicLookAheadValue;
+    RecalculateEndlessRankAddition();
+    TimeManager* tm = TimeManager::instance();
+    if (tm && tm->ExtinctionLevel == 1)
+        if (PlayerCharacter* p = PlayerCharacter::Instance()) {
+            Vec3 pos = p->transform()->position();
+            DropBossFruit(Vec2(pos.x, pos.y + 3.0f));
+        }
 }
 
 void EnemyDirector::UnregisterAIReadyToStart(AIDetectionController* c) {

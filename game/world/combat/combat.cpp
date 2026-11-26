@@ -286,8 +286,9 @@ void CharacterMeleeAttack::Initialization() {
     if (!p) return;
     if (!m_boundPlayerSize) {
         AEntityStats* st = p->EntityStats();
-        st->AttackAreaModifier.OnChanged.add<CharacterMeleeAttack, &CharacterMeleeAttack::OnPlayerAttackAreaChanged>(this);
-        st->Size.OnChanged.add<CharacterMeleeAttack, &CharacterMeleeAttack::OnPlayerAttackAreaChanged>(this);
+        // C#: priority int.MaxValue - 10
+        st->AttackAreaModifier.OnChanged.add<CharacterMeleeAttack, &CharacterMeleeAttack::OnPlayerAttackAreaChanged>(this, 0x7ffffff5);
+        st->Size.OnChanged.add<CharacterMeleeAttack, &CharacterMeleeAttack::OnPlayerAttackAreaChanged>(this, 0x7ffffff5);
         m_boundPlayerSize = true;
     }
     OnPlayerAttackAreaChanged();
@@ -961,7 +962,7 @@ void PlayerAttackManager::Initialization() {
     if (ChallengeRuntimeManager::IsInChallenge(0x100)) return;
     if (_startingAttackAbilityId) EquipAttackToSlot(_startingAttackAbilityId, AttackSlot_Primary);
     if (!m_boundCooldown) {
-        GetStatCharacter()->EntityStats()->CooldownModifier.OnChanged.add<PlayerAttackManager, &PlayerAttackManager::OnCooldownChanged>(this);
+        GetStatCharacter()->EntityStats()->CooldownModifier.OnChanged.add<PlayerAttackManager, &PlayerAttackManager::OnCooldownChanged>(this, 1010);   // C#: priority 1010
         m_boundCooldown = true;
     }
 }
