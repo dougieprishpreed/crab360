@@ -228,8 +228,8 @@ static void ensure_ccw(ConvexShape& s) {
 
 // ======================================================================= colliders
 Collider2D::Collider2D()
-    : isTrigger(false), includeLayers(0), excludeLayers(0), layerOverridePriority(0), m_index(-1), m_shapeVersion(0), m_localKey(0),
-      m_rbCache(0), m_rbCacheValid(false), m_builds(0), m_stepBuilds(0), m_stepSig(0), m_fresh(true) {}
+    : isTrigger(false, this), offset(Vec2(), this), includeLayers(0), excludeLayers(0), layerOverridePriority(0), m_index(-1),
+      m_changed(false), m_shapeVersion(0), m_localKey(0), m_rbCache(0), m_rbCacheValid(false), m_builds(0) {}
 
 void Collider2D::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
@@ -365,6 +365,7 @@ void BoxCollider2D::load(LoadContext& ctx, const Node& d) {
 void BoxCollider2D::buildLocal(std::vector<ConvexShape>& out) const {
     ConvexShape s;
     s.n = 4;
+    const Vec2 offset = this->offset, size = this->size;
     float hx = size.x * 0.5f, hy = size.y * 0.5f;
     s.p[0] = offset + Vec2(-hx, -hy);
     s.p[1] = offset + Vec2(hx, -hy);
@@ -383,6 +384,8 @@ void CapsuleCollider2D::load(LoadContext& ctx, const Node& d) {
 
 void CapsuleCollider2D::buildLocal(std::vector<ConvexShape>& out) const {
     ConvexShape s;
+    const Vec2 offset = this->offset, size = this->size;
+    const bool vertical = this->vertical;
     float r = (vertical ? size.x : size.y) * 0.5f;
     float half = crab_max(0.0f, (vertical ? size.y : size.x) * 0.5f - r);
     if (half <= 0) {
@@ -485,7 +488,7 @@ void PolygonCollider2D::buildLocal(std::vector<ConvexShape>& out) const {
 
 // ======================================================================= rigidbody
 Rigidbody2D::Rigidbody2D()
-    : bodyType(DYNAMIC), simulated(true), mass(1), linearDamping(0), gravityScale(1), freezeRotation(false),
+    : bodyType((int)DYNAMIC, this), simulated(true, this), mass(1), linearDamping(0), gravityScale(1), freezeRotation(false),
       angularVelocity(0), m_hasMoveTarget(false), m_index(-1) {}
 
 void Rigidbody2D::load(LoadContext& ctx, const Node& d) {
@@ -500,8 +503,16 @@ void Rigidbody2D::load(LoadContext& ctx, const Node& d) {
     freezeRotation = (d[kC].asInt() & 4) != 0;
 }
 
-void Rigidbody2D::onEnable() { physics2d().addBody(this); }
-void Rigidbody2D::onDisable() { physics2d().removeBody(this); }
+// the colliders under the body change body (attachedRigidbody), so they wake
+void Rigidbody2D::onEnable() {
+    physics2d().addBody(this);
+    physics2d().markBodyChanged(this);
+}
+
+void Rigidbody2D::onDisable() {
+    physics2d().removeBody(this);
+    physics2d().markBodyChanged(this);
+}
 
 Vec2 Rigidbody2D::position() const {
     if (m_hasMoveTarget && bodyType == KINEMATIC) return m_moveTarget;
@@ -524,10 +535,53 @@ Physics2D& Physics2D::get() {
     return p;
 }
 
+// a moved transform or a changed layer: the object's colliders wake
+static void collider_state_hook(GameObject* go) {
+    for (u32 i = 0; i < go->componentCount(); ++i) {
+        Component* c = go->componentAt(i);
+        if (c->typeInfo()->isA(&Collider2D::s_type)) physics2d().markChanged(static_cast<Collider2D*>(c));
+    }
+}
+
+void physics_field_changed(Component* owner) {
+    if (!owner) return;
+    if (owner->typeInfo()->isA(&Collider2D::s_type)) physics2d().markChanged(static_cast<Collider2D*>(owner));
+    else if (owner->typeInfo()->isA(&Rigidbody2D::s_type)) physics2d().markBodyChanged(static_cast<Rigidbody2D*>(owner));
+}
+
 Physics2D::Physics2D() : queriesHitTriggers(true), gravity(0, -9.81f), m_gridValid(false), m_gridW(0), m_gridH(0), m_cellSize(4.0f) {
     for (int i = 0; i < 32; ++i) m_matrix[i] = 0xFFFFFFFFu;
     memset(&counters, 0, sizeof(counters));
     m_inContacts = false;
+    g_colliderTypeBit = Collider2D::s_type.maskBit();
+    g_colliderStateHook = &collider_state_hook;
+}
+
+void Physics2D::markChanged(Collider2D* c) {
+    if (c->m_index < 0 || c->m_changed) return;
+    c->m_changed = true;
+    m_changed.push_back(c);
+}
+
+void Physics2D::markBodyChanged(Rigidbody2D* b) {
+    if (!b->gameObject()) return;
+    std::vector<Collider2D*> cols;
+    b->gameObject()->getComponentsInChildren<Collider2D>(cols, true);
+    for (u32 i = 0; i < cols.size(); ++i) markChanged(cols[i]);
+}
+
+// a collider's box and layer for the grid, its body and state for the contacts, as they are now
+void Physics2D::refreshCollider(int i) const {
+    Collider2D* c = m_colliders[i];
+    Vec2 a, b;
+    c->bounds(a, b);
+    GridItem& it = m_items[i];
+    it.x0 = a.x; it.y0 = a.y; it.x1 = b.x; it.y1 = b.y;
+    it.info = ((u32)c->gameObject()->layer() & 31) | (c->includeLayers ? 0x100u : 0);
+    Rigidbody2D* rb = c->attachedRigidbody();
+    m_stepRb[i] = rb;
+    m_stepSig[i] = (u32)c->gameObject()->layer() | (c->isTrigger ? 0x100u : 0) | (rb ? 0x200u : 0) |
+                   (rb && rb->simulated ? 0x400u : 0) | (rb ? (u32)(int)rb->bodyType << 12 : 0);
 }
 
 void Physics2D::loadSettings() {
@@ -547,13 +601,21 @@ void Physics2D::loadSettings() {
 void Physics2D::setIgnoreLayerCollision(int a, int b, bool ignore) {
     if (ignore) { m_matrix[a] &= ~(1u << b); m_matrix[b] &= ~(1u << a); }
     else { m_matrix[a] |= 1u << b; m_matrix[b] |= 1u << a; }
+    // every contact may change: all colliders are looked at again
+    for (u32 i = 0; i < m_colliders.size(); ++i) markChanged(m_colliders[i]);
 }
 
 void Physics2D::addCollider(Collider2D* c) {
     if (c->m_index >= 0) return;
     c->m_index = (int)m_colliders.size();
-    c->m_fresh = true;
     m_colliders.push_back(c);
+    GridItem it;
+    memset(&it, 0, sizeof(it));
+    m_items.push_back(it);
+    m_stepRb.push_back(0);
+    m_stepSig.push_back(0);
+    c->m_changed = false;
+    markChanged(c);
     g_colliderById.insert(c->instanceId(), c);
     m_gridValid = false;
 }
@@ -567,7 +629,22 @@ void Physics2D::removeCollider(Collider2D* c) {
     m_colliders[i] = last;
     last->m_index = i;
     m_colliders.pop_back();
+    m_items[i] = m_items.back();
+    m_items.pop_back();
+    m_stepRb[i] = m_stepRb.back();
+    m_stepRb.pop_back();
+    m_stepSig[i] = m_stepSig.back();
+    m_stepSig.pop_back();
     c->m_index = -1;
+    if (c->m_changed) {
+        c->m_changed = false;
+        for (u32 k = 0; k < m_changed.size(); ++k)
+            if (m_changed[k] == c) {
+                m_changed[k] = m_changed.back();
+                m_changed.pop_back();
+                break;
+            }
+    }
     m_gridValid = false;
     // exit callbacks for current contacts (Physics2D "callbacks on disable")
     u32 id = c->instanceId();
@@ -608,7 +685,8 @@ void Physics2D::removeBody(Rigidbody2D* b) {
 }
 
 void Physics2D::ignoreCollision(Collider2D* a, Collider2D* b, bool ignore) {
-    a->m_fresh = b->m_fresh = true;     // their contact is looked at again
+    markChanged(a);                     // their contact is looked at again
+    markChanged(b);
     std::pair<u32, u32> p(crab_min(a->instanceId(), b->instanceId()), crab_max(a->instanceId(), b->instanceId()));
     for (u32 i = 0; i < m_ignored.size(); ++i)
         if (m_ignored[i] == p) {
@@ -628,16 +706,17 @@ void Physics2D::buildGrid() const {
     m_gridValid = true;
     ++counters.gridBuilds;
     CRAB_PERF_ZONE("physics: grid build");
+    // the boxes as the colliders were when last looked at: nothing moved but the woken ones (m_changed)
+    for (u32 k = 0; k < m_changed.size(); ++k)
+        if (m_changed[k]->m_index >= 0) refreshCollider(m_changed[k]->m_index);
     Vec2 mn(FLT_MAX, FLT_MAX), mx(-FLT_MAX, -FLT_MAX);
     u32 n = (u32)m_colliders.size();
     for (u32 i = 0; i < n; ++i) {
-        Vec2 a, b;
-        m_colliders[i]->bounds(a, b);
-        mn.x = crab_min(mn.x, a.x); mn.y = crab_min(mn.y, a.y);
-        mx.x = crab_max(mx.x, b.x); mx.y = crab_max(mx.y, b.y);
+        const GridItem& it = m_items[i];
+        mn.x = crab_min(mn.x, it.x0); mn.y = crab_min(mn.y, it.y0);
+        mx.x = crab_max(mx.x, it.x1); mx.y = crab_max(mx.y, it.y1);
     }
     m_large.clear();
-    m_items.resize(n);
     for (int l = 0; l < 32; ++l) m_layerItems[l].clear();
     m_includeItems.clear();
     if (n == 0) {
@@ -677,11 +756,8 @@ void Physics2D::buildGrid() const {
         for (u32 i = 0; i < n; ++i) {
             int l = 0, x0 = 0, x1 = 0, y0 = 0, y1 = 0;
             if (pass == 0) {
-                Vec2 a, b;
-                m_colliders[i]->bounds(a, b);
                 GridItem& it = m_items[i];
-                it.x0 = a.x; it.y0 = a.y; it.x1 = b.x; it.y1 = b.y;
-                it.info = ((u32)m_colliders[i]->gameObject()->layer() & 31) | (m_colliders[i]->includeLayers ? 0x100u : 0);
+                Vec2 a(it.x0, it.y0), b(it.x1, it.y1);
                 it.stamp = 0;
                 m_layerItems[it.info & 31].push_back((int)i);
                 if (it.info & 0x100u) m_includeItems.push_back((int)i);
@@ -952,22 +1028,21 @@ void Physics2D::step(float dt) {
     std::vector<Collider2D*> cand;
     u32 n = (u32)m_colliders.size();
     m_awake.assign(n, 0);
-    m_stepRb.resize(n);
-    m_stepSig.resize(n);
+    // the woken colliders are read again (their shapes, boxes, bodies and state); the others are as they were
     CRAB_PERF_ZONE("physics: changed colliders");
-    for (u32 i = 0; i < n; ++i) {
-        Collider2D* c = m_colliders[i];
-        c->shapes();
-        Rigidbody2D* rb = c->attachedRigidbody();
-        u32 sig = (u32)c->gameObject()->layer() | (c->isTrigger ? 0x100u : 0) | (rb ? 0x200u : 0) |
-                  (rb && rb->simulated ? 0x400u : 0) | (rb ? (u32)rb->bodyType << 12 : 0);
-        m_stepRb[i] = rb;
-        m_stepSig[i] = sig;
-        if (c->m_fresh || c->m_builds != c->m_stepBuilds || sig != c->m_stepSig) m_awake[i] = 1;
-        c->m_fresh = false;
-        c->m_stepBuilds = c->m_builds;
-        c->m_stepSig = sig;
+    static std::vector<int> awakeList;
+    awakeList.clear();
+    for (u32 k = 0; k < m_changed.size(); ++k) {
+        Collider2D* c = m_changed[k];
+        c->m_changed = false;
+        int i = c->m_index;
+        if (i < 0 || m_awake[i]) continue;
+        refreshCollider(i);
+        m_awake[i] = 1;
+        awakeList.push_back(i);
     }
+    m_changed.clear();
+    std::sort(awakeList.begin(), awakeList.end());     // (in collider order, as the full pass went)
     // contacts of two unchanged colliders: still touching (the layer and ignore rules are checked again)
     CRAB_PERF_ZONE("physics: kept contacts");
     for (u32 k = 0; k < m_prevPairs.size(); ++k) {
@@ -978,11 +1053,12 @@ void Physics2D::step(float dt) {
         Collider2D* a = *ca;
         Collider2D* b = *cb;
         if (a->m_index < 0 || b->m_index < 0 || m_awake[a->m_index] || m_awake[b->m_index]) continue;
-        if (!colliders_contact(*this, a, b, a->gameObject()->layer(), b->gameObject()->layer())) continue;
+        u32 sa = m_stepSig[a->m_index], sb = m_stepSig[b->m_index];
+        if (!colliders_contact(*this, a, b, (int)(sa & 0xFF), (int)(sb & 0xFF))) continue;
         std::pair<u32, u32> key(p.a, p.b);
         if (!m_ignored.empty() && std::binary_search(m_ignored.begin(), m_ignored.end(), key, pair_less)) continue;
         Pair q = p;
-        q.trigger = a->isTrigger || b->isTrigger;
+        q.trigger = ((sa | sb) & 0x100u) != 0;
         m_curPairs.push_back(q);
     }
     CRAB_PERF_ZONE("physics: new contacts");
@@ -991,8 +1067,9 @@ void Physics2D::step(float dt) {
     // found, without new queries)
     m_solid.clear();
     m_gridValid = false;
-    for (u32 i = 0; i < n && i < m_colliders.size(); ++i) {
-        if (!m_awake[i]) continue;
+    for (u32 w = 0; w < awakeList.size(); ++w) {
+        u32 i = (u32)awakeList[w];
+        if (i >= n || i >= m_colliders.size()) continue;
         Collider2D* self = m_colliders[i];
         Vec2 mn, mx;
         self->bounds(mn, mx);

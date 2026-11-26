@@ -36,6 +36,12 @@ struct TypeInfo {
 // set by Component::onTriggerStay2D (the default): Physics2D learns which types keep it
 extern bool g_defaultTriggerStayCalled;
 
+class GameObject;
+// Physics2D's: called with an object whose colliders' world shape or layer may have changed (a transform of it or
+// above it moved, its layer changed), when the object ever had a component of g_colliderTypeBit's type
+extern void (*g_colliderStateHook)(GameObject* go);
+extern unsigned int g_colliderTypeBit;
+
 #define CRAB_DECLARE_COMPONENT(Class)                                   \
 public:                                                                 \
     static const ::crab::TypeInfo s_type;                               \
@@ -203,7 +209,11 @@ public:
     void setName(const char* n) { m_name = n; }
     Transform* transform() const { return m_transform; }
     int layer() const { return m_layer; }
-    void setLayer(int l) { m_layer = l; }
+    void setLayer(int l) {
+        if (l == m_layer) return;
+        m_layer = l;
+        if (g_colliderStateHook && (m_typeMask & g_colliderTypeBit)) g_colliderStateHook(this);
+    }
     const std::string& tag() const { return m_tag; }
     void setTag(const char* t) { m_tag = t; }
     bool compareTag(const char* t) const { return m_tag == t; }

@@ -11,6 +11,30 @@ namespace crab {
 
 class Rigidbody2D;
 
+// A physics field scripts set directly (a collider's size, its trigger flag, a body's type): a change wakes the
+// owner's colliders for the next step (physics_field_changed), which then looks at them again; the colliders nothing
+// changed stay asleep, unread.
+void physics_field_changed(Component* owner);
+template <class T>
+class PhysField {
+public:
+    PhysField(const T& v, Component* owner) : m_v(v), m_owner(owner) {}
+    operator const T&() const { return m_v; }
+    const T& get() const { return m_v; }
+    PhysField& operator=(const T& v) {
+        if (!(m_v == v)) {
+            m_v = v;
+            physics_field_changed(m_owner);
+        }
+        return *this;
+    }
+private:
+    PhysField(const PhysField&);
+    PhysField& operator=(const PhysField&);
+    T m_v;
+    Component* m_owner;
+};
+
 enum ShapeType { SHAPE_CIRCLE = 0, SHAPE_POLY = 1 };
 
 // Convex piece in world space: polygon (n >= 2 points) or circle (n == 0), optionally rounded by radius
@@ -39,8 +63,8 @@ public:
     void load(LoadContext& ctx, const Node& d);
     void onEnable();
     void onDisable();
-    bool isTrigger;
-    Vec2 offset;
+    PhysField<bool> isTrigger;
+    PhysField<Vec2> offset;
     // Collider2D.includeLayers / excludeLayers / layerOverridePriority: per-collider additions to the layer matrix
     u32 includeLayers, excludeLayers;
     int layerOverridePriority;
@@ -50,21 +74,20 @@ public:
     void bounds(Vec2& mn, Vec2& mx) const;
     bool overlapPoint(const Vec2& p) const;
     Vec2 closestPoint(const Vec2& p) const;
-    void markShapeDirty() { m_shapeVersion = 0; }
+    void markShapeDirty() { m_shapeVersion = 0; physics_field_changed(this); }
     int physicsIndex() const { return m_index; }
 protected:
     virtual void buildLocal(std::vector<ConvexShape>& out) const = 0;
     // a value that changes with the local shape (size, radius, offset): scripts set those fields directly
-    virtual float localKey() const { return offset.x * 7.0f + offset.y * 13.0f; }
+    virtual float localKey() const { return offset.get().x * 7.0f + offset.get().y * 13.0f; }
     friend class Physics2D;
     int m_index;
+    bool m_changed;        // in Physics2D's changed list (woken for the next step)
     mutable std::vector<ConvexShape> m_world;
     mutable u32 m_shapeVersion;
     mutable float m_localKey;
     // sleeping: shape rebuilds, and the state the last physics step saw
     mutable u32 m_builds;
-    u32 m_stepBuilds, m_stepSig;
-    bool m_fresh;
     mutable Vec2 m_min, m_max;
     mutable Rigidbody2D* m_rbCache;
     mutable bool m_rbCacheValid;
@@ -73,9 +96,9 @@ protected:
 class CircleCollider2D : public Collider2D {
     CRAB_DECLARE_COMPONENT(CircleCollider2D)
 public:
-    CircleCollider2D() : radius(0.5f) {}
+    CircleCollider2D() : radius(0.5f, this) {}
     void load(LoadContext& ctx, const Node& d);
-    float radius;
+    PhysField<float> radius;
     float worldRadius() const;
 protected:
     void buildLocal(std::vector<ConvexShape>& out) const;
@@ -85,25 +108,25 @@ protected:
 class BoxCollider2D : public Collider2D {
     CRAB_DECLARE_COMPONENT(BoxCollider2D)
 public:
-    BoxCollider2D() : size(1, 1), edgeRadius(0) {}
+    BoxCollider2D() : size(Vec2(1, 1), this), edgeRadius(0.0f, this) {}
     void load(LoadContext& ctx, const Node& d);
-    Vec2 size;
-    float edgeRadius;
+    PhysField<Vec2> size;
+    PhysField<float> edgeRadius;
 protected:
     void buildLocal(std::vector<ConvexShape>& out) const;
-    float localKey() const { return Collider2D::localKey() + size.x * 31.0f + size.y * 37.0f + edgeRadius * 41.0f; }
+    float localKey() const { return Collider2D::localKey() + size.get().x * 31.0f + size.get().y * 37.0f + edgeRadius * 41.0f; }
 };
 
 class CapsuleCollider2D : public Collider2D {
     CRAB_DECLARE_COMPONENT(CapsuleCollider2D)
 public:
-    CapsuleCollider2D() : size(1, 1), vertical(true) {}
+    CapsuleCollider2D() : size(Vec2(1, 1), this), vertical(true, this) {}
     void load(LoadContext& ctx, const Node& d);
-    Vec2 size;
-    bool vertical;
+    PhysField<Vec2> size;
+    PhysField<bool> vertical;
 protected:
     void buildLocal(std::vector<ConvexShape>& out) const;
-    float localKey() const { return Collider2D::localKey() + size.x * 31.0f + size.y * 37.0f + (vertical ? 43.0f : 0.0f); }
+    float localKey() const { return Collider2D::localKey() + size.get().x * 31.0f + size.get().y * 37.0f + (vertical ? 43.0f : 0.0f); }
 };
 
 class PolygonCollider2D : public Collider2D {
@@ -126,8 +149,8 @@ public:
     void load(LoadContext& ctx, const Node& d);
     void onEnable();
     void onDisable();
-    int bodyType;
-    bool simulated;
+    PhysField<int> bodyType;
+    PhysField<bool> simulated;
     float mass;
     float linearDamping;
     float gravityScale;
@@ -138,8 +161,8 @@ public:
     void setPosition(const Vec2& p);
     void movePosition(const Vec2& p) { m_moveTarget = p; m_hasMoveTarget = true; }
     void addForce(const Vec2& f, bool impulse = false);
-    bool isKinematic() const { return bodyType == KINEMATIC; }
-    void setKinematic(bool k) { bodyType = k ? KINEMATIC : DYNAMIC; }
+    bool isKinematic() const { return bodyType == (int)KINEMATIC; }
+    void setKinematic(bool k) { bodyType = (int)(k ? KINEMATIC : DYNAMIC); }
 private:
     friend class Physics2D;
     Vec2 m_moveTarget;
@@ -190,6 +213,11 @@ public:
     void addBody(Rigidbody2D* b);
     void removeBody(Rigidbody2D* b);
     void ignoreCollision(Collider2D* a, Collider2D* b, bool ignore);
+    // a collider woken for the next step: it changed (moved, resized, enabled, another layer, trigger or body state, an
+    // ignore change); the step looks again only at these
+    void markChanged(Collider2D* c);
+    // every collider of the body's object and below it
+    void markBodyChanged(Rigidbody2D* b);
     // visit colliders whose bounds overlap [mn, mx]
     template <class F> void queryAabb(const Vec2& mn, const Vec2& mx, F& f) const;
     // --profile counters (summed since the last reset)
@@ -215,8 +243,12 @@ public:
 private:
     std::vector<Pair> m_prevPairs, m_curPairs;
     std::vector<u8> m_awake;      // per collider: changed since the last step
-    std::vector<Rigidbody2D*> m_stepRb;   // per collider, this step: its body (attachedRigidbody), and
-    std::vector<u32> m_stepSig;           // its layer | trigger 0x100 | body 0x200 | simulated 0x400 | body type << 12
+    std::vector<Collider2D*> m_changed;   // woken since the last step (markChanged)
+    void refreshCollider(int i) const;    // its box and layer in m_items, its body and state in m_stepRb / m_stepSig
+    // per collider, as it was when last woken: its body (attachedRigidbody), and its layer | trigger 0x100 | body 0x200 |
+    // simulated 0x400 | body type << 12
+    mutable std::vector<Rigidbody2D*> m_stepRb;
+    mutable std::vector<u32> m_stepSig;
     std::vector<std::pair<u32, u32> > m_ignored;
     // broadphase grid
     enum { GRID_LEVELS = 3 };

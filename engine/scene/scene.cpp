@@ -42,6 +42,8 @@ Component::~Component() {}
 const char* Component::name() const { return m_go ? m_go->name().c_str() : ""; }
 
 bool g_defaultTriggerStayCalled = false;
+void (*g_colliderStateHook)(GameObject* go) = 0;
+unsigned int g_colliderTypeBit = 0;
 
 bool Component::isActiveAndEnabled() const { return m_enabled && m_go && m_go->activeInHierarchy(); }
 
@@ -84,6 +86,10 @@ void Transform::markDirty() {
     // versions changed since anything cached them: nothing more to mark
     if (m_dirty) return;
     m_dirty = true;
+    // (a collider's transform dirty means Physics2D already knows: it heard when the transform first went dirty, and
+    // reading the collider's shape cleans the transform again)
+    GameObject* go = gameObject();
+    if (g_colliderStateHook && go && (go->typeMask() & g_colliderTypeBit)) g_colliderStateHook(go);
     for (u32 i = 0; i < m_children.size(); ++i) m_children[i]->markDirty();
 }
 
