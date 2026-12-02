@@ -17,7 +17,7 @@ NavGrid& NavGrid::get() {
 }
 
 NavGrid::NavGrid()
-    : m_version(0), m_cell(1.0f), m_w(192), m_h(128), m_layerMask(0xFFFFFFFFu), m_defaultArea(NAV_AREA_WALKABLE), m_agentTypeId(0), m_built(false),
+    : m_version(0), m_frameLastRebuilt(0), m_cell(1.0f), m_w(192), m_h(128), m_layerMask(0xFFFFFFFFu), m_defaultArea(NAV_AREA_WALKABLE), m_agentTypeId(0), m_built(false),
       m_dirty(true), m_carveDirty(false), m_stampId(0) {}
 
 void NavGrid::removeModifier(NavMeshModifier* m) {
@@ -119,6 +119,7 @@ void NavGrid::rebuild(const Vec2& center) {
     carveObstacles();
     m_built = true;
     ++m_version;
+    m_frameLastRebuilt = Time::frameCount;
     m_dirty = false;
     m_g.assign(m_w * m_h, 0.0f);
     m_parent.assign(m_w * m_h, -1);

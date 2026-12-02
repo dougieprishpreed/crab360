@@ -31,6 +31,14 @@ static float bounce_out(float t) {
 }
 
 float MMTween::evaluate(int c, float t) {
+    // C#: MMTween.Evaluate, MMTween.GetTweenMethod, MMTween.LinearTween, MMTween.EaseInQuadratic, MMTween.EaseOutQuadratic
+    // C#: MMTween.EaseInOutQuadratic, MMTween.EaseInCubic, MMTween.EaseOutCubic, MMTween.EaseInOutCubic, MMTween.EaseInQuartic
+    // C#: MMTween.EaseOutQuartic, MMTween.EaseInOutQuartic, MMTween.EaseInQuintic, MMTween.EaseOutQuintic, MMTween.EaseInOutQuintic
+    // C#: MMTween.EaseInSinusoidal, MMTween.EaseOutSinusoidal, MMTween.EaseInOutSinusoidal, MMTween.EaseInBounce
+    // C#: MMTween.EaseOutBounce, MMTween.EaseInOutBounce, MMTween.EaseInOverhead, MMTween.EaseOutOverhead, MMTween.EaseInOutOverhead
+    // C#: MMTween.EaseInExponential, MMTween.EaseOutExponential, MMTween.EaseInOutExponential, MMTween.EaseInElastic
+    // C#: MMTween.EaseOutElastic, MMTween.EaseInOutElastic, MMTween.EaseInCircular, MMTween.EaseOutCircular, MMTween.EaseInOutCircular
+    // C#: MMTween.AntiLinearTween, MMTween.AlmostIdentity
     t = clamp01(t);
     switch (c) {
     case 0: return t;
@@ -310,7 +318,7 @@ public:
             if (renderers[i].valid()) renderers[i]->tint = c;
     }
     void ResetColour() { tintAll(HiddenTintColour); }
-    // C#: get_FlickerDuration
+    // C#: get_FlickerDuration, get_FeedbackDuration
     float duration() const {
         int frames = 0;
         for (u32 i = 0; i < steps.size(); ++i) frames += steps[i].frames;
@@ -579,6 +587,7 @@ public:
         data = d;
     }
     void customPlay(const Vec3& p, float i) {
+        // C#: CustomPlayFeedback
         if (!feedback_hooks().floatingText) return;
         char buf[32];
         const char* v = Value.c_str();

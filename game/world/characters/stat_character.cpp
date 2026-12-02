@@ -317,19 +317,20 @@ void HealthAutoRefill::update() {
     if (!RefillHealth || !TargetHealth || !TargetHealth->IsAlive()) return;
     if (Time::time - _lastHitTime < CooldownAfterHit) return;
     if (TargetHealth->CurrentHealth >= TargetHealth->MaximumHealth) return;
+    // C#: ProcessRefillHealth
+    // past 1 the whole accumulated amount goes (Health.ReceiveHealth rounds it with chance)
     if (RefillMode == Linear) {
         _healthToGive += HealthPerSecond * Time::deltaTime;
-        if (_healthToGive >= 1.0f) {
-            float whole = floorf(_healthToGive);
-            _healthToGive -= whole;
-            TargetHealth->ReceiveHealth(whole, gameObject());
-            OnHealthRegenerated.invoke();
-        }
-    } else if (Time::time - _lastBurstTimestamp > DurationBetweenBursts) {
-        if (HealthPerBurst > 0) TargetHealth->ReceiveHealth(HealthPerBurst, gameObject());
+        if (_healthToGive <= 1.0f) return;
+        float given = _healthToGive;
+        _healthToGive -= given;
+        TargetHealth->ReceiveHealth(given, gameObject());
+    } else {
+        if (Time::time - _lastBurstTimestamp <= DurationBetweenBursts) return;
+        TargetHealth->ReceiveHealth(HealthPerBurst, gameObject());
         _lastBurstTimestamp = Time::time;
-        OnHealthRegenerated.invoke();
     }
+    OnHealthRegenerated.invoke();
 }
 
 // ======================================================================= StatCharacter

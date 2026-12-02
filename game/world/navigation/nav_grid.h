@@ -71,8 +71,11 @@ public:
     void collectWalls(const Vec2& p, float range, u32 areaMask, std::vector<Vec2>& out) const;
     // bumped by every rebuild and carve (agents' cached local boundaries go stale)
     u32 version() const { return m_version; }
+    // NearbyNavMeshGenerator.FrameLastRebuiltNavMesh: the frame of the last rebuild
+    u32 frameLastRebuilt() const { return m_frameLastRebuilt; }
 private:
     u32 m_version;
+    u32 m_frameLastRebuilt;
     bool toCell(const Vec2& p, int& x, int& y) const;
     Vec2 cellCenter(int x, int y) const { return Vec2(m_origin.x + (x + 0.5f) * m_cell, m_origin.y + (y + 0.5f) * m_cell); }
     bool walk(int x, int y, u32 mask) const {

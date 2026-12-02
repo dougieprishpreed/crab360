@@ -391,7 +391,6 @@ void EnemyAttackManager::Initialization() {
     if (!m_boundWeaponChange) {
         for (int i = 0; i < 5; ++i)
             if (m_handlers[i]) m_handlers[i]->OnWeaponChange.add<EnemyAttackManager, &EnemyAttackManager::RefreshDamageDealt>(this);
-        OnAfterAttack.add<EnemyAttackManager, &EnemyAttackManager::onAfterAttack>(this);
         m_boundWeaponChange = true;
     }
     RefreshDamageDealt();

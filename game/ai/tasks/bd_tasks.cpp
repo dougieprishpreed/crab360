@@ -113,23 +113,35 @@ private:
 };
 BD_DEFINE_TASK(IntComparison, Conditional, "BehaviorDesigner.Runtime.Tasks.Unity.Math.IntComparison")
 
-// Movement.WithinDistance (object mode only: m_TargetObject / m_TargetObjects)
+// Movement.WithinDistance: the returned object is cleared each update.  C#-ok: the object list, tag and layer mask
+// detection modes, the line of sight and the offsets (every WithinDistance in the game's trees uses the object mode
+// without line of sight, at zero offsets)
 class WithinDistance : public Conditional {
     BD_TASK(WithinDistance, Conditional)
 public:
     void load(TaskLoader& l, const Node& f) {
+        m_physics2D = l.b(f, "m_UsePhysics2D");
         m_target = l.var(f, "m_TargetObject", SV_GAMEOBJECT);
         m_mag = l.var(f, "m_Magnitude", SV_FLOAT);
         m_returned = l.var(f, "m_ReturnedObject", SV_GAMEOBJECT);
     }
+    void OnStart() { m_sqrMagnitude = m_mag->f * m_mag->f; }
     TaskStatus OnUpdate() {
+        m_returned->go = 0;
         GameObject* g = m_target->gameObject();
-        if (!g || !g->activeInHierarchy()) return Failure;
-        if ((go_pos(g) - transform->position2()).length() > m_mag->f) return Failure;
-        m_returned->go = g;
-        return Success;
+        if (g && IsWithinDistance(g)) m_returned->go = g;
+        return m_returned->gameObject() ? Success : Failure;
     }
 private:
+    // C#: the squared distance (3D unless m_UsePhysics2D) under m_Magnitude squared
+    bool IsWithinDistance(GameObject* target) const {
+        Vec3 d = target->transform()->position() - transform->position();
+        float sqr = d.x * d.x + d.y * d.y;
+        if (!m_physics2D) sqr += d.z * d.z;
+        return sqr < m_sqrMagnitude;
+    }
+    bool m_physics2D;
+    float m_sqrMagnitude;
     SharedVar *m_target, *m_mag, *m_returned;
 };
 BD_DEFINE_TASK(WithinDistance, Conditional, "BehaviorDesigner.Runtime.Tasks.Movement.WithinDistance")
@@ -145,11 +157,23 @@ public:
 };
 BD_DEFINE_TASK(NavMeshAgentStop, Action, "BehaviorDesigner.Runtime.Tasks.Unity.UnityNavMeshAgent.Stop")
 
+// UnityEngine.Random.onUnitSphere
+static Vec3 random_on_unit_sphere() {
+    float z = Random::range(-1.0f, 1.0f), a = Random::range(0.0f, 2.0f * PI), r = sqrtf(crab_max(0.0f, 1.0f - z * z));
+    return Vec3(r * cosf(a), r * sinf(a), z);
+}
+
+static Vec3 normalized3(const Vec3& v) {
+    float l = sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
+    return l > 1e-5f ? Vec3(v.x / l, v.y / l, v.z / l) : Vec3(0, 0, 0);
+}
+
 // ======================================================================= EIC movement base
+// AEICNavmeshMovement: movement through the owner's NavMeshController, the task being the movement requester
 class EICMovement : public Action {
     BD_TASK(EICMovement, Action)
 public:
-    EICMovement() : m_nav(0), m_char(0), m_retryAt(0) {}
+    EICMovement() : m_nav(0), m_char(0) {}
     void load(TaskLoader& l, const Node& f) {
         m_state = l.var(f, "m_MovementState", SV_INT);
         m_arrive = l.var(f, "m_ArriveDistance", SV_FLOAT);
@@ -159,102 +183,168 @@ public:
         m_nav = GetComponent<NavMeshController>();
         m_char = GetComponent<BasicEnemyCharacter>();
     }
-    void OnEnd() { if (m_stopOnEnd->b && m_nav) m_nav->Stop(); }
+    void OnBehaviorRestart() { m_nav = GetComponent<NavMeshController>(); }
+    void OnStart() { if (m_nav) m_nav->SetMovementType(m_state->i); }
+    void OnEnd() { Stop(); }
+    void OnBehaviorComplete() { Stop(); }
 protected:
     float selfRadius() const { return m_char ? m_char->Radius() : 0.5f; }
-    bool setDestination(const Vec2& p, float stop = 0) {
+    // C#: Stop: the current movement stops when the task asks for it at its end
+    virtual void Stop() { if (m_stopOnEnd->b && m_nav) m_nav->StopCurrentMovement(); }
+    // C#: SetDestination (the stopping distance defaults to the arrive distance); false off the navmesh
+    virtual bool SetDestination(const Vec3& destination, float stoppingDistance = -1.0f) {
+        if (!m_nav || !m_nav->IsOnNavMesh()) return false;
+        _LastSetTargetPosition = destination;
+        float stop = stoppingDistance >= 0 ? stoppingDistance : m_arrive->f;
+        return m_nav->SetDestination(this, Vec2(destination.x, destination.y), stop);
+    }
+    // C#: SetTargetDestination: follows the transform, at the arrive distance
+    bool SetTargetDestination(Transform* destination, float stoppingDistance = -1.0f) {
+        if (!m_nav || !m_nav->IsOnNavMesh() || !destination) return false;
+        _LastSetTargetPosition = destination->position();
+        float stop = stoppingDistance >= 0 ? stoppingDistance : m_arrive->f;
+        return m_nav->SetTargetDestination(this, destination, stop, Vec2());
+    }
+    // C#: SamplePosition (NavMeshController.SamplePosition: within twice the agent's height unless given).  The game's
+    // navmesh lies in the z = 0 plane and NavMesh.SamplePosition measures in 3D, so a point off that plane only reaches
+    // the mesh within the distance left over by its z.
+    bool SamplePosition(Vec3& position, float maxDistance = -1.0f) const {
         if (!m_nav) return false;
-        m_nav->SetMovementType(m_state->i);
-        Vec2 q;
-        if (!walkable(p, q)) return false;
-        bool ok = m_nav->SetDestination(this, q, stop);
-        if (!ok) m_retryAt = Time::time + 0.5f;
-        return ok;
+        float maxD = maxDistance >= 0 ? maxDistance : m_nav->Height() * 2.0f;
+        float z = fabsf(position.z);
+        if (z > maxD) return false;
+        Vec2 hit;
+        if (!m_nav->SamplePosition(Vec2(position.x, position.y), hit, sqrtf(maxD * maxD - z * z))) return false;
+        position = Vec3(hit.x, hit.y, 0);
+        return true;
     }
-    // re-issue a destination at most every 0.2 s / when it changed noticeably
-    void follow(const Vec2& p, float stop = 0) {
-        if (!m_nav) return;
-        if (Time::time < m_retryAt) return;
-        if (m_nav->HasPath() && (m_nav->Destination() - p).length() < 0.3f) return;
-        setDestination(p, stop);
-        m_retryAt = crab_max(m_retryAt, Time::time + 0.2f);
+    bool HasArrived() const {
+        if (!m_nav || !m_nav->IsOnNavMesh()) return false;
+        return m_nav->RemainingDistance() <= m_arrive->f;
     }
-    bool hasArrived(const Vec2& target, float extra = 0) const {
-        float d = (target - transform->position2()).length();
-        return d <= crab_max(m_arrive->f, 0.1f) + extra;
+    bool HasPath() const {
+        if (!m_nav || !m_nav->HasPath()) return false;
+        return m_arrive->f < m_nav->RemainingDistance();
     }
+    Vec3 GetOwnVelocity() const {
+        Vec2 v = m_nav ? m_nav->MovementVelocity() : Vec2();
+        return Vec3(v.x, v.y, 0);
+    }
+    Vec3 ownerPosition() const { return transform->position(); }
     NavMeshController* m_nav;
     BasicEnemyCharacter* m_char;
     SharedVar *m_state, *m_arrive, *m_stopOnEnd;
-    float m_retryAt;
+    Vec3 _LastSetTargetPosition;
 };
 const ::crab::TypeInfo EICMovement::s_type = { "EICMovement", &Action::s_type };
 
+// EIC_Seek: to a target object (followed) or a position; fails when the target is gone or the path needs a replan
 class EIC_Seek : public EICMovement {
     BD_TASK(EIC_Seek, EICMovement)
 public:
+    EIC_Seek() : _isUsingTarget(false) {}
     void load(TaskLoader& l, const Node& f) {
         EICMovement::load(l, f);
         m_target = l.var(f, "m_Target", SV_GAMEOBJECT);
         m_targetPos = l.var(f, "m_TargetPosition", SV_VEC3);
     }
-    void OnStart() { m_retryAt = 0; setDestination(target()); }
+    void OnStart() {
+        if (!m_nav) return;
+        m_nav->SetMovementType(m_state->i);
+        _isUsingTarget = m_target->gameObject() != 0;
+        if (!_isUsingTarget) SetDestination(m_targetPos->v);
+        else SetTargetDestination(m_target->transform());
+    }
     TaskStatus OnUpdate() {
-        if (m_target->gameObject() && !go_exists(m_target->gameObject(), true)) return Failure;
-        Vec2 t = target();
-        if (hasArrived(t)) return Success;
-        follow(t);
-        return Running;
+        if (_isUsingTarget && !m_target->gameObject()) return Failure;
+        if (HasArrived()) return Success;
+        if (!m_nav) return Failure;
+        return m_nav->RequiresPathReplan() ? Failure : Running;
     }
 private:
-    Vec2 target() const { GameObject* g = m_target->gameObject(); return g ? go_pos(g) : m_targetPos->vec2(); }
+    bool _isUsingTarget;
     SharedVar *m_target, *m_targetPos;
 };
 BD_DEFINE_TASK(EIC_Seek, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_Seek")
 
+// EIC_Flee: away from the target by the look-ahead (+ arrive distance + own radius) until m_FleedDistance from it; a
+// new point when nearing the current one, three random tries around itself when straight away fails
 class EIC_Flee : public EICMovement {
     BD_TASK(EIC_Flee, EICMovement)
 public:
+    EIC_Flee() : m_HasMoved(false) {}
     void load(TaskLoader& l, const Node& f) {
         EICMovement::load(l, f);
         m_fleed = l.var(f, "m_FleedDistance", SV_FLOAT);
         m_look = l.var(f, "m_LookAheadDistance", SV_FLOAT);
         m_target = l.var(f, "m_Target", SV_GAMEOBJECT);
     }
-    void OnStart() { m_retryAt = 0; pickFleePoint(); }
+    void OnStart() {
+        if (!m_nav) return;
+        m_nav->SetMovementType(m_state->i);
+        m_HasMoved = false;
+        if (m_target->gameObject()) TrySetNewPosition();
+    }
     TaskStatus OnUpdate() {
-        GameObject* g = m_target->gameObject();
-        if (!go_exists(g, true)) return Failure;
-        float d = (go_pos(g) - transform->position2()).length();
-        if (d > m_fleed->f) return Success;
-        if (!m_nav || !m_nav->HasPath() || m_nav->RemainingDistance() < 1.5f) {
-            if (Time::time >= m_retryAt) pickFleePoint();
+        GameObject* t = m_target->gameObject();
+        if (!t) return Failure;
+        Vec3 d = transform->position() - t->transform()->position();
+        if (m_fleed->f < sqrtf(d.x * d.x + d.y * d.y + d.z * d.z)) return Success;
+        if (!HasArrived()) {
+            Vec3 v = GetOwnVelocity();
+            float sqr = v.x * v.x + v.y * v.y + v.z * v.z;
+            if (!m_HasMoved || 0 < sqr) {
+                m_HasMoved = 0 < sqr;
+                float remaining = m_nav->RemainingDistance(), stopping = m_nav->StoppingDistance();
+                if (m_HasMoved) {
+                    float threshold = crab_min(stopping + 1.0f, m_fleed->f - 1.0f);
+                    if (remaining < threshold && !TrySetNewPosition()) return Failure;
+                }
+                return Running;
+            }
+        } else if (m_HasMoved && TrySetNewPosition()) {
+            m_HasMoved = false;
+            return Running;
         }
-        return Running;
+        return Failure;
+    }
+protected:
+    // C#: the destination sampled onto the navmesh first; a path shorter than the stopping distance doesn't count
+    bool SetDestination(const Vec3& destination, float stoppingDistance = -1.0f) {
+        Vec3 p = destination;
+        if (!SamplePosition(p)) return false;
+        if (!EICMovement::SetDestination(p, stoppingDistance)) return false;
+        if (m_nav->PathPending() || !m_nav->HasPath()) return true;
+        return !(m_nav->RemainingDistance() < m_nav->StoppingDistance());
     }
 private:
-    void pickFleePoint() {
-        GameObject* g = m_target->gameObject();
-        if (!g) return;
-        Vec2 pos = transform->position2();
-        Vec2 away = pos - go_pos(g);
-        if (away.sqrLength() < 1e-4f) away = Random::onUnitCircle();
-        away = away.normalized();
-        float dist = crab_max(crab_max(m_look->f, 1.0f) * 4.0f, 6.0f);
-        static const float kAngles[7] = { 0, 30, -30, 60, -60, 90, -90 };
-        for (int i = 0; i < 7; ++i) {
-            Vec2 p = pos + rotate(away, kAngles[i]) * dist;
-            if (setDestination(p)) return;
+    float GetFleeMovementDistance() const { return m_look->f + m_arrive->f + (m_nav ? m_nav->Radius() : 0.0f); }
+    bool TrySetNewPosition() {
+        float distance = GetFleeMovementDistance();
+        Vec3 pos = transform->position();
+        GameObject* t = m_target->gameObject();
+        if (!t) return false;
+        Vec3 dir = normalized3(pos - t->transform()->position());
+        if (SetDestination(pos + dir * distance)) return true;
+        Vec3 ownerPos = ownerPosition();
+        float r = crab_max(4.0f, GetFleeMovementDistance());
+        for (int tries = 0;;) {
+            if (SetDestination(ownerPos + random_on_unit_sphere() * r)) return true;
+            if (2 < ++tries) return false;
         }
-        m_retryAt = Time::time + 0.5f;
     }
+    bool m_HasMoved;
     SharedVar *m_fleed, *m_look, *m_target;
 };
 BD_DEFINE_TASK(EIC_Flee, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_Flee")
 
+// EIC_Wander: outside the active region (or as the player's charmed ally) towards the player; otherwise a random turn
+// of the heading (transform.forward taken as (z, y, z), rotated about z, z dropped after a failed try) for each of
+// m_TargetRetries tries, then the nearest navmesh edge; at the destination a pause, then success
 class EIC_Wander : public EICMovement {
     BD_TASK(EIC_Wander, EICMovement)
 public:
+    EIC_Wander() : m_DestinationReachTime(-1), m_PauseTime(0), _isValidPath(false), _worldMapGridCellTrackable(0), _aiDetectionController(0) {}
     void load(TaskLoader& l, const Node& f) {
         EICMovement::load(l, f);
         m_minDist = l.var(f, "m_MinWanderDistance", SV_FLOAT);
@@ -264,138 +354,280 @@ public:
         m_maxPause = l.var(f, "m_MaxPauseDuration", SV_FLOAT);
         m_retries = l.var(f, "m_TargetRetries", SV_INT);
     }
+    void OnAwake() {
+        EICMovement::OnAwake();
+        _worldMapGridCellTrackable = GetComponent<WorldMapGridCellTrackable>();
+        _aiDetectionController = GetComponent<AIDetectionController>();
+    }
+    void OnBehaviorRestart() {
+        EICMovement::OnBehaviorRestart();
+        _worldMapGridCellTrackable = GetComponent<WorldMapGridCellTrackable>();
+        _aiDetectionController = GetComponent<AIDetectionController>();
+    }
     void OnStart() {
-        m_pauseEnd = -1;
-        m_heading = Random::onUnitCircle();
-        m_retryAt = 0;
-        trySetTarget();
+        if (!m_nav) return;
+        m_nav->SetMovementType(m_state->i);
+        m_DestinationReachTime = -1;
+        TrySetTarget();
     }
     TaskStatus OnUpdate() {
-        bool arrived = !m_nav || !m_nav->HasPath() || m_nav->RemainingDistance() <= crab_max(m_arrive->f, 0.1f);
-        if (arrived) {
-            if (m_pauseEnd < 0) {
-                float mx = m_maxPause->f;
-                m_pauseEnd = Time::time + (mx > 0 ? Random::range(m_minPause->f, mx) : 0.0f);
-                if (m_nav) m_nav->Stop();
-            }
-            if (Time::time >= m_pauseEnd && Time::time >= m_retryAt && trySetTarget()) m_pauseEnd = -1;
+        if (!m_nav || !m_nav->IsOnNavMesh()) return Failure;
+        if (!HasArrived()) {
+            if (!_isValidPath) return Failure;
+            if (!m_nav->HasPath() && !m_nav->PathPending()) return Failure;
+            if (m_nav->PathPending()) return Running;
+            if (m_nav->RemainingDistance() < m_maxDist->f + m_maxDist->f) return Running;
+            TrySetTarget();
+            return Running;
         }
+        if (m_maxPause->f <= 0) return Success;
+        if (0 < m_DestinationReachTime) return Time::time < m_PauseTime + m_DestinationReachTime ? Running : Success;
+        m_DestinationReachTime = Time::time;
+        m_PauseTime = Random::range(m_minPause->f, m_maxPause->f);
         return Running;
     }
 private:
-    bool trySetTarget() {
-        Vec2 pos = transform->position2();
-        int n = crab_max(1, m_retries->i);
-        for (int i = 0; i < n; ++i) {
-            float deg = Random::range(-m_maxDeg->f * 0.5f, m_maxDeg->f * 0.5f);
-            Vec2 dir = rotate(m_heading, deg).normalized();
-            Vec2 p = pos + dir * Random::range(m_minDist->f, crab_max(m_minDist->f, m_maxDist->f));
-            if (setDestination(p)) { m_heading = dir; return true; }
+    bool TrySetTarget() {
+        if (TryMoveTowardsPlayer()) return true;      // C#: _isValidPath left as it was
+        Vec3 fwd = transform->rotation().rotate(Vec3(0, 0, 1));   // Transform.forward
+        Vec3 direction(fwd.z, fwd.y, fwd.z);
+        int retries = m_retries->i;
+        _isValidPath = false;
+        float minWanderDistance = m_minDist->f, maxWanderDistance = m_maxDist->f, maxDegrees = m_maxDeg->f;
+        for (;;) {
+            Quat q = Quat::fromZDeg(Random::range(-maxDegrees, maxDegrees));
+            direction = q.rotate(direction);
+            float distance = Random::range(minWanderDistance + 0.5f, maxWanderDistance);
+            Vec3 dest = transform->position() + normalized3(direction) * distance;
+            if (SamplePosition(dest) && IsAcceptableDestination(dest, minWanderDistance, true) && SetDestination(dest)) {
+                _isValidPath = true;
+                return true;
+            }
+            direction.z = 0;
+            if (--retries < 1) {
+                NavGrid& g = NavGrid::get();
+                NavHit hit;
+                if (g.valid() && g.findClosestEdge(Vec2(dest.x, dest.y), 0xFFFFFFFFu, hit)) {
+                    Vec3 edge(hit.position.x, hit.position.y, 0);
+                    if (IsAcceptableDestination(edge, minWanderDistance, true) && SetDestination(edge)) {
+                        _isValidPath = true;
+                        return true;
+                    }
+                }
+                return false;
+            }
         }
-        m_heading = Random::onUnitCircle();
-        m_retryAt = Time::time + 0.5f;
-        return false;
     }
+    // C#: far from the player (beyond both radii + 3) while not in the active region, or charmed by the player:
+    // towards the player, 20 units, unless that lands on a bramble wall
+    bool TryMoveTowardsPlayer() {
+        if (!_worldMapGridCellTrackable) return false;
+        MapGenerator* map = MapGenerator::instance();
+        Region* region = map ? map->GetRegionFromRegionId(_worldMapGridCellTrackable->CurrentRegionId(), false) : 0;
+        if (!region) return false;
+        if (region->state == RS_Active) {
+            if (!_aiDetectionController || !_aiDetectionController->IsCharmedByPlayer()) return false;
+        }
+        if (!PlayerCharacter::IsPlayerAlive()) return false;
+        PlayerCharacter* player = PlayerCharacter::Instance();
+        if (!player || !_aiDetectionController) return false;
+        Vec2 playerPos = player->transform()->position2(), selfPos = _worldMapGridCellTrackable->transform()->position2();
+        float d = (playerPos - selfPos).length();
+        if (!(_aiDetectionController->EntityRadius() + player->Radius() + 3.0f < d)) return false;
+        Vec2 dir = playerPos - selfPos;
+        float l = dir.length();
+        dir = l > 1e-5f ? dir / l : Vec2();
+        Vec2 target = selfPos + dir * 20.0f;
+        if (map->IsGridCellOnBlockingBrambleTileWallCell(map->GetGridCellIdFromWorldPos(target))) return false;
+        return SetDestination(Vec3(target.x, target.y, 0));
+    }
+    bool IsAcceptableDestination(const Vec3& destination, float minWanderDistance, bool checkDistance) const {
+        if (checkDistance && (Vec2(destination.x, destination.y) - ownerPosition2()).length() < minWanderDistance) return false;
+        MapGenerator* map = MapGenerator::instance();
+        if (map && map->IsGridCellOnBlockingBrambleTileWallCell(map->GetGridCellIdFromWorldPos(Vec2(destination.x, destination.y)))) return false;
+        return true;
+    }
+    Vec2 ownerPosition2() const { Vec3 p = ownerPosition(); return Vec2(p.x, p.y); }
+    float m_DestinationReachTime, m_PauseTime;
+    bool _isValidPath;
+    WorldMapGridCellTrackable* _worldMapGridCellTrackable;
+    AIDetectionController* _aiDetectionController;
     SharedVar *m_minDist, *m_maxDist, *m_maxDeg, *m_minPause, *m_maxPause, *m_retries;
-    float m_pauseEnd;
-    Vec2 m_heading;
 };
 BD_DEFINE_TASK(EIC_Wander, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_Wander")
 
+// EIC_PursueDynamicTarget: to where the target will be (its velocity over the time to reach it, capped by
+// m_TargetDistPrediction, 1 close up); a path is only recalculated when the predicted point moved half a unit, the
+// path ended or stalled, or the navmesh was rebuilt since any pursuer last calculated one
 class EIC_PursueDynamicTarget : public EICMovement {
     BD_TASK(EIC_PursueDynamicTarget, EICMovement)
 public:
+    EIC_PursueDynamicTarget()
+        : _radiusBetweenSelfAndTargetBeforeDisablingPredictiveMovement(0), MaxTimeAllowedBeforeEnding(0), _endTimeToReachTarget(0),
+          _needsExitingImmediately(false), _timeLastPrintedSamplePositionSpam(-1e9f) {}
     void load(TaskLoader& l, const Node& f) {
         EICMovement::load(l, f);
         m_pred = l.var(f, "m_TargetDistPrediction", SV_FLOAT);
-        m_predMult = l.var(f, "m_TargetDistPredictionMult", SV_FLOAT);
         m_target = l.var(f, "m_Target", SV_GAMEOBJECT);
-        m_maxTime = l.var(f, "MaxTimeAllowedBeforeEnding", SV_FLOAT);
+        MaxTimeAllowedBeforeEnding = l.f(f, "MaxTimeAllowedBeforeEnding", 0);
+        // C#-ok: m_TargetDistPredictionMult (nothing in the game reads it)
     }
-    void OnStart() { m_start = Time::time; m_retryAt = 0; }
+    void OnStart() {
+        if (!m_nav) return;
+        m_nav->SetMovementType(m_state->i);
+        GameObject* x = m_target->gameObject();
+        _needsExitingImmediately = !x;
+        if (!x) return;
+        Vec3 tp = x->transform()->position();
+        _lastKnownTargetPosition = Vec2(tp.x, tp.y);
+        _LastSetTargetPosition = Vec3(tp.x, tp.y, 0);
+        _radiusBetweenSelfAndTargetBeforeDisablingPredictiveMovement = m_nav->Radius() + 0.0f;
+        if (IAttackableEntity* e = get_attackable(x))
+            _radiusBetweenSelfAndTargetBeforeDisablingPredictiveMovement =
+                crab_max(4.0f, m_arrive->f) + (e->EntityRadius() + _radiusBetweenSelfAndTargetBeforeDisablingPredictiveMovement);
+        _endTimeToReachTarget = 0 < MaxTimeAllowedBeforeEnding ? Time::time + MaxTimeAllowedBeforeEnding : 0.0f;
+        CalculateNewPath(true);
+    }
     TaskStatus OnUpdate() {
-        GameObject* g = m_target->gameObject();
-        if (!go_exists(g, true)) return Failure;
-        Vec2 tp = go_pos(g);
-        float edge = (tp - transform->position2()).length() - selfRadius() - go_radius(g);
-        if (edge <= m_arrive->f) return Success;
-        if (m_maxTime->f > 0 && Time::time - m_start > m_maxTime->f) return Success;
-        follow(tp + go_velocity(g) * (m_pred->f * m_predMult->f));
-        return Running;
+        if (_needsExitingImmediately) return Failure;
+        GameObject* x = m_target->gameObject();
+        if (!x || !m_nav) return Failure;
+        Vec2 tp = x->transform()->position2();
+        float d = (m_nav->transform()->position2() - tp).length();
+        if (d - m_arrive->f <= 0.1f && !m_nav->RequiresPathReplan()) {
+            _lastKnownTargetPosition = tp;
+            return Success;
+        }
+        if (0 < _endTimeToReachTarget && _endTimeToReachTarget < Time::time) return Failure;
+        if (!m_nav->IsMovementEnabled()) return Failure;
+        return CalculateNewPath(false) ? Running : Failure;
     }
 private:
-    SharedVar *m_pred, *m_predMult, *m_target, *m_maxTime;
-    float m_start;
+    bool CalculateNewPath(bool force) {
+        Vec2 predicted = PredictTargetDestination();
+        if (!force && NavGrid::get().frameLastRebuilt() <= (u32)_frameTimePathCalculated && !m_nav->PathPending() && m_nav->HasPath() &&
+            !m_nav->IsStopped() && (predicted - Vec2(_LastSetTargetPosition.x, _LastSetTargetPosition.y)).length() < 0.5f)
+            return true;
+        Vec3 p(predicted.x, predicted.y, 0);
+        if (SamplePosition(p, 5.0f)) {
+            bool ok = m_nav->SetDestination(this, Vec2(p.x, p.y), m_arrive->f);
+            if (ok) {
+                _LastSetTargetPosition = p;
+                _frameTimePathCalculated = (int)Time::frameCount;
+            }
+            return ok;
+        }
+        if (_timeLastPrintedSamplePositionSpam + 1.5f <= Time::time) {
+            CRAB_LOG("[EIC_PursueDynamicTarget] Unable to find target position %s (pos %.1f, %.1f)\n", gameObject->name().c_str(), p.x, p.y);
+            _timeLastPrintedSamplePositionSpam = Time::time;
+        }
+        return false;
+    }
+    Vec2 PredictTargetDestination() {
+        GameObject* x = m_target->gameObject();
+        if (!x) return Vec2();
+        Vec2 tp = x->transform()->position2();
+        float prediction = m_pred->f;
+        float dist = (tp - transform->position2()).length();
+        float maxPrediction = prediction;
+        if (dist <= _radiusBetweenSelfAndTargetBeforeDisablingPredictiveMovement) maxPrediction = crab_min(1.0f, prediction);
+        if (dist < 1.0f) return tp;
+        Vec3 ov = GetOwnVelocity();
+        float speed = Vec2(ov.x, ov.y).length();
+        if (speed != speed || speed < 0.2f) return tp;
+        float t = dist / speed;
+        if (t < 0.1f) return tp;
+        AMovementController* mc = x->getComponent<AMovementController>();
+        Vec2 tv = mc ? mc->MovementVelocity() : Vec2();
+        float targetSpeed = tv.length();
+        if (targetSpeed != targetSpeed || targetSpeed < 0.2f) return tp;
+        Vec2 offset = tv * t;
+        if (maxPrediction < offset.length()) offset = tv.normalized() * maxPrediction;
+        _lastKnownTargetPosition = tp;
+        return tp + offset;
+    }
+    SharedVar *m_pred, *m_target;
+    float _radiusBetweenSelfAndTargetBeforeDisablingPredictiveMovement;
+    Vec2 _lastKnownTargetPosition;
+    float MaxTimeAllowedBeforeEnding, _endTimeToReachTarget;
+    bool _needsExitingImmediately;
+    float _timeLastPrintedSamplePositionSpam;
+    static int _frameTimePathCalculated;
 };
 BD_DEFINE_TASK(EIC_PursueDynamicTarget, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_PursueDynamicTarget")
+int EIC_PursueDynamicTarget::_frameTimePathCalculated = 0;
 
-// Follows the AIDetectionController attack target until the current attack finishes
+// EIC_KeepTargetInAttackRange: the enemy stops tracking its target and drops its path; the task succeeds at once (its
+// Stop does nothing).  C#-ok: AttackSlotToUseForRange (unread)
 class EIC_KeepTargetInAttackRange : public EICMovement {
     BD_TASK(EIC_KeepTargetInAttackRange, EICMovement)
 public:
-    void load(TaskLoader& l, const Node& f) {
-        EICMovement::load(l, f);
-        m_slot = l.i(f, "AttackSlotToUseForRange", 1);
-    }
-    void OnStart() {
-        EnemyAttackManager* am = m_char ? m_char->enemyAttackManager() : 0;
-        m_count = am ? am->AttacksFinished : 0;
-        m_start = Time::time;
-        m_retryAt = 0;
-    }
-    TaskStatus OnUpdate() {
-        EnemyAttackManager* am = m_char ? m_char->enemyAttackManager() : 0;
-        if (!am) return Failure;
-        if (am->AttacksFinished != m_count || Time::time - m_start > 4.0f) return Success;
-        GameObject* g = m_char->detection() ? m_char->detection()->AttackTarget() : 0;
-        if (!go_exists(g, true)) return Failure;
-        Vec2 tp = go_pos(g);
-        float edge = (tp - transform->position2()).length() - selfRadius() - go_radius(g);
-        if (edge > m_arrive->f) follow(tp);
-        else if (m_nav && m_nav->HasPath()) m_nav->Stop();
-        return Running;
-    }
-private:
-    int m_slot, m_count;
-    float m_start;
+    void OnStart() { if (m_nav) m_nav->StopTrackingTargetAndKillCurrentPathfinding(); }
+    TaskStatus OnUpdate() { return Success; }
+protected:
+    void Stop() {}
 };
 BD_DEFINE_TASK(EIC_KeepTargetInAttackRange, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_KeepTargetInAttackRange")
 
+// EIC_CircleTarget: round the target once every TimeToCompleteOneCircle seconds at a range swinging between
+// MinMaxRangeFromTarget over twice that; a new point each UpdateTimeFrequency seconds (or the navmesh rebuild frame,
+// or when the target changes cell); control returns after TimeToCircleBeforeReturningControl seconds
 class EIC_CircleTarget : public EICMovement {
     BD_TASK(EIC_CircleTarget, EICMovement)
 public:
+    EIC_CircleTarget() : _nextUpdateTime(0), _whenToGiveUpControl(0) {}
     void load(TaskLoader& l, const Node& f) {
         EICMovement::load(l, f);
-        m_freq = l.f(f, "UpdateTimeFrequency", 0.5f);
+        m_freq = l.var(f, "UpdateTimeFrequency", SV_FLOAT);
         m_circleTime = l.var(f, "TimeToCompleteOneCircle", SV_FLOAT);
         m_range = l.var(f, "MinMaxRangeFromTarget", SV_VEC2);
         m_returnTime = l.var(f, "TimeToCircleBeforeReturningControl", SV_FLOAT);
         m_target = l.var(f, "Target", SV_GAMEOBJECT);
     }
+    void OnAwake() { EICMovement::OnAwake(); _lastKnownTargetGridCellId = GridCellId(0, 0); }
+    void OnBehaviorRestart() { EICMovement::OnBehaviorRestart(); _lastKnownTargetGridCellId = GridCellId(0, 0); }
     void OnStart() {
-        m_start = Time::time;
-        m_next = 0;
-        m_dir = Random::value() < 0.5f ? 1.0f : -1.0f;
-        m_radius = Random::range(m_range->v.x, crab_max(m_range->v.x, m_range->v.y));
+        if (!m_nav) return;
+        m_nav->SetMovementType(m_state->i);
+        _nextUpdateTime = Time::time;
+        _whenToGiveUpControl = m_returnTime->f + Time::time;
     }
     TaskStatus OnUpdate() {
-        GameObject* g = m_target->gameObject();
-        if (!go_exists(g, true)) return Failure;
-        float total = m_returnTime->f > 0 ? m_returnTime->f : m_circleTime->f;
-        if (total > 0 && Time::time - m_start >= total) return Success;
-        if (Time::time >= m_next) {
-            m_next = Time::time + crab_max(0.1f, m_freq);
-            Vec2 c = go_pos(g);
-            Vec2 off = transform->position2() - c;
-            if (off.sqrLength() < 1e-4f) off = Vec2(1, 0);
-            float step = 360.0f * crab_max(0.1f, m_freq) / crab_max(0.5f, m_circleTime->f);
-            setDestination(c + rotate(off.normalized(), step * m_dir) * m_radius);
-        }
+        GameObject* x = m_target->gameObject();
+        if (!x) return Failure;
+        MapGenerator* map = MapGenerator::instance();
+        float now = Time::time;
+        if (_whenToGiveUpControl <= now) return Success;
+        bool recalc;
+        if (now < _nextUpdateTime || (m_nav && m_nav->PathPending())) recalc = NavGrid::get().frameLastRebuilt() == Time::frameCount;
+        else recalc = true;
+        if (!map) return Running;
+        GridCellId cell = map->GetGridCellIdFromWorldPos(x->transform()->position2());
+        if ((recalc || cell != _lastKnownTargetGridCellId) && !CalculateNewPath(cell)) return Failure;
         return Running;
     }
 private:
-    float m_freq, m_start, m_next, m_dir, m_radius;
-    SharedVar *m_circleTime, *m_range, *m_returnTime, *m_target;
+    bool CalculateNewPath(const GridCellId& targetGridCellId) {
+        float now = Time::time;
+        _lastKnownTargetGridCellId = targetGridCellId;
+        _nextUpdateTime = m_freq->f + now;
+        GameObject* x = m_target->gameObject();
+        if (!x || !m_nav) return false;
+        Vec3 tp = x->transform()->position();
+        float T = m_circleTime->f;
+        float phase = fmodf(now, T);
+        float angle = (phase / T + phase / T) * 3.1415927f;
+        // UnityRandomExtensions.GetLerpedValueInRange
+        float lerp = clamp01(fmodf(now, T + T) / (T + T));
+        float r = m_range->v.x + (m_range->v.y - m_range->v.x) * lerp;
+        Vec2 offset(cosf(angle) * r, sinf(angle) * r);
+        bool ok = m_nav->SetTargetDestination(this, x->transform(), -1.0f, offset);
+        if (ok) _LastSetTargetPosition = Vec3(offset.x + tp.x, offset.y + tp.y, tp.z + 0.0f);
+        return ok;
+    }
+    float _nextUpdateTime, _whenToGiveUpControl;
+    GridCellId _lastKnownTargetGridCellId;
+    SharedVar *m_freq, *m_circleTime, *m_range, *m_returnTime, *m_target;
 };
 BD_DEFINE_TASK(EIC_CircleTarget, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_CircleTarget")
 

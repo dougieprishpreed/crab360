@@ -416,6 +416,7 @@ void MMProgressBar::Bump() {
 
 // BumpCoroutine: one step per frame (yield return null); false at its end
 bool MMProgressBar::StepBumpCo(BumpCo& co) {
+    // C#: BumpCoroutine
     if (co.state == 0) {
         m_bumping = true;
         co.journey = 0;
@@ -447,6 +448,7 @@ void MMProgressBar::StartUpdateBarsCo() {
 
 // UpdateBarsCo: while (_coroutineShouldRun) { DetermineDeltaTime; DetermineDirection; UpdateBars; yield return null; } then Idle
 bool MMProgressBar::StepUpdateBarsCo() {
+    // C#: UpdateBarsCo
     if (m_coroutineShouldRun) {
         DetermineDeltaTime();
         DetermineDirection();

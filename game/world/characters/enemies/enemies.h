@@ -184,7 +184,7 @@ public:
 class EnemyAttackManager : public CharacterAttackManager {
     CRAB_DECLARE_COMPONENT(EnemyAttackManager)
 public:
-    EnemyAttackManager() : CurrentAttackInProgress(0), AttacksFinished(0), EnemyCharacter(0), m_boundWeaponChange(false) {}
+    EnemyAttackManager() : CurrentAttackInProgress(0), EnemyCharacter(0), m_boundWeaponChange(false) {}
     void PreInitialization();
     void Initialization();
     void onDisable();
@@ -192,12 +192,10 @@ public:
     // every DamageOnTouchDamageModifier under the enemy takes its damage from the enemy's stats
     void RefreshDamageDealt();
     int CurrentAttackInProgress;     // EAttackSlot claimed by CanUseAttack_Conditional
-    int AttacksFinished;             // port: counts OnAfterAttack for EIC_KeepTargetInAttackRange
     BasicEnemyCharacter* EnemyCharacter;
 protected:
     float GetGlobalCooldownMultiplier() const;
 private:
-    void onAfterAttack(EICCharacterAttack* a) { (void)a; ++AttacksFinished; }
     bool m_boundWeaponChange;
 };
 

@@ -7,12 +7,15 @@ the meta package in, the next console build is the alpha release candidate._
 
 ## Coverage
 From `py -3 tools/dev/audit.py out/GameData ../crab360-re/re` ([AUDIT.md](AUDIT.md)): the share of reachable game
-code (decompiled lines, waivers excluded) that has a ported counterpart.
+code (decompiled lines, waivers excluded) that has a ported counterpart. The default run counts every method of a class
+the game touches (it can't miss dispatch the decompile lost, but over-counts big library classes); `--calls-only`
+follows the call graph alone. Both are name based: a ported method can still differ (the behaviour diff and reviews
+cover that). Engine by call graph: 55%.
 
 | Area | Share | Notes |
 |---|---|---|
 | gameplay | 77% | 8,775 reachable methods, 5,811 ported, 388 waived; most of the rest is engine work the port does its own way (nav mesh building, localization, events, priority updates) |
-| engine | 32% | Low share by design: the port replaces Unity, BehaviorDesigner and Feel internals (waivers in `tools/dev/audit_waivers.txt`) |
+| engine | 46% | the bundled libraries (BehaviorDesigner, TopDownEngine, Feel). Unity audio, scene loading, saves, mobile and debug tools, and options no data turns on are waived with their evidence. Of the 24,000 lines left, 14,800 are BehaviorDesigner's runtime (the port runs the trees on its own scheduler, not yet checked against the game's BehaviorManager: task stack, conditional aborts, UtilitySelector reevaluation); the rest is TopDownEngine (LevelManager / GameManager start-up, TopDownController2D obstacle checks, DamageOnTouch set-up, weapon and aim handling, CinemachineCameraController) and the group-movement base of the flocking task |
 | ui | 80% | all screens, the first launch's language choice and the gamepad cursor with every hover, click, drag and drop handler; what's left is the PC login, Twitch and the mouse wheel / right button |
 | audio | 66% | the rest is AudioManager code the port inlines and methods nothing in the game calls |
 | meta | 79% | saves, codex, genetics, challenges, pressures, achievements, cosmetics, tutorial; Steam sinks and Lycanthrope (not in the game's genetics) left out |

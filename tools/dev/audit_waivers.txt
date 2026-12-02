@@ -57,3 +57,73 @@ MoreMountains.TopDownEngine.CharacterTimeControl        on the player, but nothi
 World.AudioSampling.TerrainSampler                      ResampleTerrain has no caller in the game
 MoreMountains.Tools.MMRendererSortingLayer              stripped in the build (no methods)
 Unity.Cinemachine.CinemachineConfiner2D                 its BoundingShape2D is null and nothing assigns one
+
+# --- engine library code checked against the game's data (2026-12-02): nothing in the game uses it
+MoreMountains.Tools.MMSoundManager             Unity audio: every sfx clip field in the game's data is empty (the game's audio is Wwise)
+MoreMountains.Tools.MMSoundManagerSettingsSO   Unity audio settings (see MMSoundManager)
+MoreMountains.Tools.MMSoundManagerSettings     Unity audio settings (see MMSoundManager)
+MoreMountains.Tools.MMSoundManagerAudioPool    Unity audio (see MMSoundManager)
+MoreMountains.Tools.MMSoundManagerPlayOptions  Unity audio (see MMSoundManager)
+MoreMountains.Tools.MMSoundManagerSoundPlayEvent  Unity audio (see MMSoundManager)
+MoreMountains.Tools.MMSoundManagerSoundControlEvent  Unity audio (see MMSoundManager)
+MoreMountains.Tools.MMSoundManagerTrackEvent   Unity audio (see MMSoundManager)
+MoreMountains.Tools.MMSoundManagerEvent        Unity audio (see MMSoundManager)
+MoreMountains.Tools.MMSoundManagerAllSoundsControlEvent  Unity audio (see MMSoundManager)
+MoreMountains.Tools.MMSfxEvent                 Unity audio (see MMSoundManager)
+MoreMountains.Tools.MMAudioListener            Unity audio listener (the port's listener follows the player)
+MoreMountains.Tools.MMAudioAnalyzer            Unity audio (see MMSoundManager)
+MoreMountains.Tools.MMSMPlaylistManager        Unity audio playlists (see MMSoundManager)
+CharacterAbility.PlayAbilityStartSfx           CharacterAbility Unity sfx: AbilityStartSfx is empty on every ability in the data
+CharacterMovement.PlayAbilityStartSfx          CharacterAbility Unity sfx: AbilityStartSfx is empty on every ability in the data
+CharacterAbility.PlayAbilityStopSfx            CharacterAbility Unity sfx: AbilityStopSfx is empty on every ability in the data
+CharacterMovement.PlayAbilityStopSfx           CharacterAbility Unity sfx: AbilityStopSfx is empty on every ability in the data
+CharacterAbility.PlayAbilityUsedSfx            CharacterAbility Unity sfx: AbilityInProgressSfx is empty on every ability in the data
+CharacterAbility.StopAbilityUsedSfx            CharacterAbility Unity sfx (see PlayAbilityUsedSfx)
+MoreMountains.Tools.MMColors                   named colour table; no call path from the game's code reaches it
+MoreMountains.Tools.MMDebugOnScreenConsole     debug console overlay
+MoreMountains.Tools.MMDebugTouchDisplay        mobile debug overlay
+MoreMountains.Tools.MMTouchJoystick            mobile touch controls
+MoreMountains.Tools.MMTouchButton              mobile touch controls
+MoreMountains.Tools.MMGyroscope                mobile gyroscope
+MoreMountains.Tools.MMInput                    Unity input helpers (the port's input layer)
+MoreMountains.Tools.MMAchievementManager       TopDownEngine achievements; the game uses its own AchievementsRuntimeManager
+MoreMountains.Tools.MMAchievementList          TopDownEngine achievements (see MMAchievementManager)
+MoreMountains.Tools.SerializedMMAchievement    TopDownEngine achievements (see MMAchievementManager)
+Health.ComputeCharacterConditionStateChanges   TypedDamage.ForceCharacterCondition is off on every typed damage in the data
+Health.ComputeCharacterMovementMultipliers     TypedDamage.ApplyMovementMultiplier is off on every typed damage in the data
+DamageResistanceProcessor.CheckPreventCharacterConditionChange  only for TypedDamage forced conditions (off in the data)
+DamageResistanceProcessor.CheckPreventMovementModifier  only for TypedDamage movement multipliers (off in the data)
+CharacterMovement.ApplyMovementMultiplier      only for TypedDamage movement multipliers (off in the data)
+CharacterMovement.ApplyMovementMultiplierCo    only for TypedDamage movement multipliers (off in the data)
+WeaponAim.InitializeReticle                    WeaponAim reticle: ReticleType is None on every aim in the data
+WeaponAim2D.InitializeReticle                  WeaponAim reticle: ReticleType is None on every aim in the data
+WeaponAim.MoveReticle                          WeaponAim reticle (ReticleType None)
+WeaponAim2D.MoveReticle                        WeaponAim reticle (ReticleType None)
+WeaponAim.HideReticle                          WeaponAim reticle (ReticleType None)
+WeaponAim.RemoveReticle                        WeaponAim reticle (ReticleType None)
+WeaponAim.GetReticlePosition                   WeaponAim reticle (ReticleType None)
+WeaponAim2D.GetMouseAim                        WeaponAim mouse aiming (PC mouse)
+WeaponAim.GetMousePosition                     WeaponAim mouse aiming (PC mouse)
+WeaponAim.HideMousePointer                     PC mouse pointer
+MMProgressBar.UpdateOpacity                    MMProgressBar.HideBar's fade: HideBarAtZeroDelay is 0 on every health bar in the data
+MMProgressBar.HideBarCo                        MMProgressBar.HideBar (see UpdateOpacity)
+MMProgressBar.UpdateText                       MMProgressBar text: no bar in the data has a PercentageText / PercentageTextMeshPro
+MMProgressBar.Plus10Percent                    MMProgressBar inspector test button
+MMProgressBar.Plus20Percent                    MMProgressBar inspector test button
+MMProgressBar.Minus10Percent                   MMProgressBar inspector test button
+MMProgressBar.Minus20Percent                   MMProgressBar inspector test button
+MMProgressBar.DebugUpdateBar                   MMProgressBar inspector test button
+MMProgressBar.DebugSetBar                      MMProgressBar inspector test button
+MMHealthBar.TestUpdateHealth                   MMHealthBar inspector test button
+
+# --- engine code the port replaces with its own (the behaviour is ported, the code isn't)
+MoreMountains.Tools.MMSceneLoadingManager      scene changes: the port's GameFlowController
+MoreMountains.Tools.MMAdditiveSceneLoadingManager  scene changes: the port's GameFlowController
+MoreMountains.Tools.MMSceneLoadingAntiSpill    scene changes: the port's GameFlowController
+MoreMountains.Tools.MMScene                    scene lists (the port's GameFlowController)
+MoreMountains.Tools.MMSceneName                scene names (the port's GameFlowController)
+MoreMountains.Tools.MMLoadScene                scene changes: the port's GameFlowController
+MoreMountains.Tools.MMSaveLoadManager          file saves: the port's SaveManager (game/save)
+MoreMountains.Tools.MMSaveLoadManagerMethodBinary  file saves: the port's SaveManager (game/save)
+MoreMountains.Tools.MMAnimatorExtensions       animator parameter helpers: the engine's Animator API (engine/anim)
+MoreMountains.Tools.MMPersistenceEvent         TopDownEngine persistence (the port's SaveManager)
