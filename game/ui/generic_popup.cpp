@@ -2,6 +2,7 @@
 #include "../../engine/ui/ui_text.h"
 #include "../../engine/scene/world.h"
 #include "../../engine/ui/ui_select.h"
+#include "../flow/game_flow.h"
 #include <algorithm>
 
 namespace crab {
@@ -15,6 +16,7 @@ static std::vector<IPanelShortcutsActions*>& panel_users() {
     return s_users;
 }
 
+// C#: GameInput.RegisterPanelShortcutsUser, GameInput.UnregisterPanelShortcutsUser (the last user gets the shortcuts)
 void PanelShortcuts::Register(IPanelShortcutsActions* user) {
     std::vector<IPanelShortcutsActions*>& v = panel_users();
     if (std::find(v.begin(), v.end(), user) == v.end()) v.push_back(user);
@@ -27,11 +29,12 @@ void PanelShortcuts::Unregister(IPanelShortcutsActions* user) {
 }
 
 bool PanelShortcuts::ClosePressedFor(IPanelShortcutsActions* user) {
-    std::vector<IPanelShortcutsActions*>& v = panel_users();
-    return !v.empty() && v.back() == user && ui_pad_pressed(PAD_B);
+    return IsActiveUser(user) && ui_pad_pressed(PAD_B);
 }
 
+// C#: GameInput.OnLoadingStateChanged: the panel shortcuts are off while the scenes change
 bool PanelShortcuts::IsActiveUser(IPanelShortcutsActions* user) {
+    if (GameFlowController::IsChangingScenes()) return false;
     std::vector<IPanelShortcutsActions*>& v = panel_users();
     return !v.empty() && v.back() == user;
 }

@@ -22,6 +22,8 @@ void EffectArea::load(LoadContext& ctx, const Node& d) {
 }
 
 // the ring follows the player's effect area, attack area and size stats
+// C#: EffectArea.Awake, EffectArea.PlayerSpawned (the game binds at the player's spawn when it awakes before it, as the spawn
+// clones new stats; the port's PlayerStats object stays the same, so it binds at once)
 void EffectArea::start() {
     BindPlayerStats();
     ChangeEffectAreaSize();

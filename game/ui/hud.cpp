@@ -49,7 +49,7 @@ void TemporaryDamageResistanceVisual::Refresh() {
     gameObject()->setActive(_damageResistanceLevel != DamageResistance_None);
 }
 
-// WorldConsts.MAX_MINS_FOR_CURRENT_DEVELOPMENT: the whole 16 minutes are in the game
+// C#: WorldConsts.MAX_MINS_FOR_CURRENT_DEVELOPMENT: the whole 16 minutes are in the game
 static const int MAX_MINS_FOR_CURRENT_DEVELOPMENT = 16;
 static const u32 TEMPERATURE_STATE_HASH = crc32_str("TemperatureState");
 enum { BossTimeOutOrDeathResult_EndGame = 3 };
@@ -60,7 +60,7 @@ static void set_tmp_alpha(TextMeshProUGUI* t, float a) {
     t->markDirty();
 }
 
-// LocalizedStringExt.SetVariable: the smart string's named variable
+// C#: LocalizedStringExt.SetVariable: the smart string's named variable
 static void set_loc_variable(LocalizeStringEvent* e, const char* name, const std::string& value) {
     if (!e) return;
     for (u32 i = 0; i < e->argNames.size(); ++i)

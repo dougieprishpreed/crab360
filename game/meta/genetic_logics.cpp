@@ -380,6 +380,7 @@ public:
         m_bound = true;
     }
     // MultiPreHitWrapper: an enemy in the area takes more damage
+    // C#: Highborn_GeneticRuntimeLogic.ApplyNearbyModifier
     float ModifyPreHit(float, float currentDamage, GameObject*) { return (_nearbyDamageIncrease + 1.0f) * currentDamage; }
 private:
     void UnBind() {
@@ -845,6 +846,7 @@ Stubborn_GeneticRuntimeLogic::Stubborn_GeneticRuntimeLogic() : _numTimesStubborn
     m_idx = IDX;
 }
 
+// C#: Stubborn_GeneticData.GetRarityMpChances, Stubborn_GeneticData.get_MpChancesRarityMapping
 void Stubborn_GeneticRuntimeLogic::loadData(const Node& d) {
     static const Key kMapping("_mpChancesRarityMapping"), kMp("_mpToGrant"), kChance("_weightedChanceToSelect");
     static const char* names[5] = { "_common", "_rare", "_epic", "_legendary", "_boss" };

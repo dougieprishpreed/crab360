@@ -5,6 +5,7 @@
 #include "../../engine/core/file.h"
 #include "../../engine/audio/audio.h"
 #include "../../engine/ui/localization.h"
+#include "../ui/generic_popup.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -335,11 +336,17 @@ void SaveManager::Save() {
     CurrentFavouritesCreatureCaptureSaveData.SaveDataVersion = 1;
     LastKnownCoreSavedData = CurrentCoreSaveData.Clone();
     LastKnownCodexSaveData = CurrentCodexSaveData.Clone();
+    // C#: ContextualDeathTipsSaveDataSnapshot.Clone, LastRuns_CreatureCreationsSaveDataSnapshot.Clone
+    // C#: Favourites_CreatureCreationsSaveDataSnapshot.Clone, SaveManager.set_LastKnownLastRunsCreatureCreationsSaveData
     m_lastKnownTips = CurrentContextualDeathTipsSaveData;
     m_lastKnownLastRuns = CurrentLastRunsCreatureCreationsSaveData;
     m_lastKnownFavourites = CurrentFavouritesCreatureCaptureSaveData;
+    // C#: SaveManager.SaveToDisk (the game writes one file per snapshot, the port one file for all of them)
     if (WriteToDisk()) OnSavedCoreData.invoke();
-    else CRAB_LOG("[SaveManager] Not all save data saved correctly\n");
+    else {
+        ShowFailedToSaveNotification();
+        CRAB_LOG("[SaveManager] Not all save data saved correctly\n");
+    }
 }
 
 void SaveManager::SaveIfNotInGameplay() {
@@ -389,6 +396,9 @@ ProgressUnlockedSnapshotComparison SaveManager::GenerateProgressionSnapshot(cons
     return ProgressUnlockedSnapshotComparison::Generate(baseSnapshot, CurrentCoreSaveData, 0);
 }
 
+// C#: SaveManager.SaveToDiskWithBackup, SaveManager.GetSaveDataFilePath, SaveManager.GetSaveFolderPath, IOHelpers.DeleteSafely
+// C#: IOHelpers.CreateIfNotExist, IOHelpers.ClearReadOnly: file_write_all_save writes a temp file and renames it over the save
+// (a cut-off write leaves the temp, which loading falls back to: the game's backup file); the folder is made when missing
 bool SaveManager::WriteToDisk() {
     if (!m_storageEnabled) return false;
     std::vector<u8> buf;
@@ -396,6 +406,16 @@ bool SaveManager::WriteToDisk() {
     bool ok = file_write_all_save(FileName, &buf[0], (u32)buf.size());
     if (!ok) CRAB_LOG("save: writing %s failed\n", file_save_path(FileName).c_str());
     return ok;
+}
+
+// C#: SaveManager.ShowFailedToSaveNotification
+void SaveManager::ShowFailedToSaveNotification() {
+    CRAB_LOG("[SaveManager] Failed to save!\n");
+    LocalizedStringRef questionLocKey, answerLocKey;
+    questionLocKey.table = answerLocKey.table = "Generic";     // C#: Localization.GetLocKey(ETableName.Generic, ...)
+    questionLocKey.key = "POPUP_SAVE_ERROR";
+    answerLocKey.key = "TXT_OK";
+    if (GenericPopupUI* popup = GenericPopupUI::instance()) popup->ShowGenericPopup1Answer(questionLocKey, answerLocKey, PopupAction(), false);
 }
 
 // ------------------------------------------------------------------ settings

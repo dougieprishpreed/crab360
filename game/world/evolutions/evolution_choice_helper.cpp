@@ -256,6 +256,7 @@ EvolutionUpgradeData EvolutionChoiceHelper::GetRandomLegendaryEvolution(Evolutio
     EvolutionAbilitiesData* data = EvolutionAbilitiesData::Instance();
     if (!evolutionHandler || !data) return none;
     float legendaryOnlyBiasMultiplier = 1.0f;
+    // C#: Outlier_EvoAbility.OnAddedLevel (its LegendaryOnlyBiasMultiplier: the level's value)
     if (AEvolutionAbility* outlier = evolutionHandler->TryGetEvolutionAbility(EvolutionAbility_Passive_Outlier))
         if (outlier->CurrentLevel() > 0) legendaryOnlyBiasMultiplier = outlier->DataValueForCurrentLevel("_legendaryOnlyBiasMultiplier");
     WeightedEvolutions candidates;
@@ -320,6 +321,7 @@ bool EvolutionChoiceHelper::CalculateSpecialEvolutionAbilityAppearChances(Evolut
 void EvolutionChoiceHelper::CreateEvolutionChoices(EvolutionHandler* evolutionHandler, std::vector<EvolutionUpgradeData>& evolutionChoices,
                                                    int desiredNumber, int evolutionApplyMode, const std::vector<int>* dispreferredEvolutionChoices,
                                                    int evolutionFlag) {
+    // C#: WorldStats.GetChanceOfUpgradeBasedOnNumUpgrades, EvolutionHandler.get_NumEvolutionsUnlocked (inlined below)
     // C#-ok: AllEvolutionIds, get_NumEvolutionsUnlocked, GetChanceOfUpgradeBasedOnNumUpgrades, _banListCache (the data's entries; UnlockedAbilities; inlined; s_banListCache)
     bool skipDispreferred = GeneticsRuntimeManager::IsUsingGenetic(Genetic_Simple) && dispreferredEvolutionChoices && !dispreferredEvolutionChoices->empty();
     evolutionChoices.clear();

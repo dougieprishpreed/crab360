@@ -5,6 +5,7 @@
 #include "stat_character.h"
 #include "../world_events.h"
 #include "../mapgen/map_generator.h"
+#include "../burrows/burrows.h"
 #include "charm.h"
 #include "../evolutions/evolution.h"
 #include "water_level.h"
@@ -819,6 +820,25 @@ void PlayerCharacter::ReenablePlayerOnEndless() {
     _physicalCollider->setEnabled(true);
     _evolutionHandler->CanAddEvoPoints = true;
     if (0 < _timeToMakeInvisibleToEnemiesAtStartOfExtinction) MakeInvisibleToEnemiesFor(_timeToMakeInvisibleToEnemiesAtStartOfExtinction);
+}
+
+// an enabled player becomes the player when the current one is inactive; its cell is looked up again and the nav mesh
+// rebuilt around it
+void PlayerCharacter::onEnable() {
+    StatCharacter::onEnable();
+    PlayerCharacter* current = s_instance.get();
+    if (current != this && current && !current->gameObject()->activeSelf()) s_instance = this;
+    if (_gridCellTrackable) {
+        _gridCellTrackable->RefreshPosition(true);
+        WorldEvents::RequestRebuildNavMesh.invoke();
+    }
+}
+
+// a disabled player leaves its burrow and stops cloaking itself
+void PlayerCharacter::onDisable() {
+    StatCharacter::onDisable();
+    if (Component* burrow = m_currentBurrow.get()) static_cast<Burrow*>(burrow)->UnregisterOccupyingCharacter(this);
+    UnregisterVisibilityCloaker(this);    // C#: AStatCharacter.UnregisterVisibilityCloaker(this)
 }
 
 void PlayerCharacter::onDestroy() {

@@ -691,7 +691,7 @@ BasicFood* FoodSpawningHelpers::CreateRandomFood(const FoodDropChancesData* drop
     return f;
 }
 
-// ItemMappings.GetItemPrefab (EItem: 2 mutagen, 3 boss fruit)
+// C#: ItemMappings.GetItemPrefab (EItem: 2 mutagen, 3 boss fruit), ItemMappings.GetItemData, ItemMappings.get_Instance
 static ObjRef item_prefab(int itemType) {
     static const Key kMap("_itemMappings"), kPrefab("Prefab");
     SerializedDict items;

@@ -11,6 +11,7 @@
 #include "../audio/audio_manager.h"
 #include "../meta/difficulties.h"
 #include "../meta/challenges.h"
+#include "generic_popup.h"
 #include "../tde/tde.h"
 #include "../world/world_events.h"
 #include "../world/track_run_data.h"
@@ -99,6 +100,13 @@ EndResultsScreenUI::EndResultsScreenUI()
       _endlessButton(0), _highestDamageInstigator(0), _highestDamageReceived(0), m_winReason(0), m_shownFrame(0), m_shown(false) {}
 
 void EndResultsScreenUI::load(LoadContext& ctx, const Node& d) {
+    {
+        static const Key kAllCh("_allChallengesFinalisedDescriptionLocKey"), kAllAch("_allAchievementsUnlockedDescriptionLocKey"),
+            kAccept("_acceptLocKey");
+        _allChallengesFinalisedDescriptionLocKey.load(d[kAllCh]);
+        _allAchievementsUnlockedDescriptionLocKey.load(d[kAllAch]);
+        _acceptLocKey.load(d[kAccept]);
+    }
     {
         static const Key kPrevCaught("_previouslyCaughtImage"), kCurCaught("_currentlyCaughtImage");
         if (Image* im = ctx.get<Image>(d[kPrevCaught])) _previouslyCaughtImage = im->gameObject();
@@ -444,6 +452,39 @@ void EndResultsScreenUI::FinaliseScreenReady() {
     EventSystem::get().setSelectedGameObject(_restartButton ? _restartButton->gameObject() : 0);
     if (AudioManager* am = AudioManager::instance()) am->MarkEnteredEndScreen();
     if (_screenAppearSfx.valid()) _screenAppearSfx.post(gameObject());
+    CheckForAllChallengesFinalised();
+    CheckForAllAchievemntsFinalised();
+}
+
+// C#: EndResultsScreenUI.CheckForAllChallengesFinalised: a challenge won when every challenge is finalised shows the popup
+// once ever
+void EndResultsScreenUI::CheckForAllChallengesFinalised() {
+    if (_isDeathScreen || !RuntimeDataManager::Run().IsChallenge()) return;
+    SaveManager& save = SaveManager::Instance();
+    if (save.CurrentCoreSaveData.HasShownFinalisedAllChallengesPopup) return;
+    ChallengeRuntimeManager* crm = ChallengeRuntimeManager::instance();
+    int numFinalised = 0, numAvailable = 0;
+    if (!crm || !crm->HasFinalisedAllChallenges(numFinalised, numAvailable)) return;
+    CRAB_LOG("[EndResultsScreenUI] Achievement: Player finalised all challenges with %d\n", numFinalised);
+    save.CurrentCoreSaveData.HasShownFinalisedAllChallengesPopup = true;
+    save.Save();
+    if (GenericPopupUI* popup = GenericPopupUI::instance())
+        popup->ShowGenericPopup1Answer(_allChallengesFinalisedDescriptionLocKey, _acceptLocKey, PopupAction(), false);
+}
+
+// C#: EndResultsScreenUI.CheckForAllAchievemntsFinalised: every achievement unlocked shows its popup once ever
+// (C#-ok: DebugGameOptions.ForceUnlockEverything (off), AllContentFinalisedEvent.Record (analytics))
+void EndResultsScreenUI::CheckForAllAchievemntsFinalised() {
+    SaveManager& save = SaveManager::Instance();
+    if (save.CurrentCoreSaveData.HasShownUnlockedAllAchievementsPopup) return;
+    AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance();
+    int numFinalised = 0, numAvailable = 0;
+    if (!arm || !arm->HasFinalisedAllAchievements(numFinalised, numAvailable)) return;
+    CRAB_LOG("[EndResultsScreenUI] Achievement: Player unlocked all achievements with %d\n", numFinalised);
+    save.CurrentCoreSaveData.HasShownUnlockedAllAchievementsPopup = true;
+    save.Save();
+    if (GenericPopupUI* popup = GenericPopupUI::instance())
+        popup->ShowGenericPopup1Answer(_allAchievementsUnlockedDescriptionLocKey, _acceptLocKey, PopupAction(), false);
 }
 
 // the run's numbers; a new personal record is marked (the records only show after the first run).  A challenge shows its

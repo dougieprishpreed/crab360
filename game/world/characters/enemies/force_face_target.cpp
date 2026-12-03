@@ -61,6 +61,7 @@ void DynamicWeatherCover::onDestroy() {
     m_bound = false;
 }
 
+// C#: DynamicWeatherCover.OnCurrentCustomRuleTileChanged (WeatherCover.ReEvaluateState inlined there)
 void DynamicWeatherCover::OnTerrainChanged(WorldMapGridCellTrackable*, int) {
     if (_weatherCover) _weatherCover->ReEvaluateState();
 }

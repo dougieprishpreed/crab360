@@ -49,7 +49,7 @@ public:
     // an enemy's terrain switch for its movement sounds (ETerrainType: invalid and grass take the grass switch)
     void SetTerrainTypeForGameObject(GameObject* go, int terrainType);
     typedef const AkStateRef* State;          // AK.Wwise.State field (0 = null)
-    static void SetValueWithLogging(State s); // AudioExtensions.SetValueWithLogging
+    static void SetValueWithLogging(State s); // C#: AudioExtensions.SetValueWithLogging
     BossMusicChanger* GetBossMusicChanger() const { return _bossMusicChanger; }
     bool HasCurrentMinibossOverrideState() const { return _hasCurrentMinibossOverrideState; }
     void TriggerCountdownToBossMusic();

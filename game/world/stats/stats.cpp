@@ -281,6 +281,7 @@ void AEntityStats::enableEnforceRangeLimits() {
     for (u32 i = 0; i < a.size(); ++i) a[i]->enableEnforcingRangeLimits();
 }
 
+// C#: AEntityStats.DoGetStatValue
 AStatValue* AEntityStats::getStatValue(EStat s) {
     switch (s) {
     case EStat_BasePhysicalDamage: return &BasePhysicalDamage;
@@ -333,6 +334,7 @@ void PlayerStats::entries(std::vector<Entry>& o) {
 
 void PlayerStats::load(const Node& n) { AEntityStats::load(n); }
 
+// C#: PlayerStats.DoGetStatValue
 AStatValue* PlayerStats::getStatValue(EStat s) {
     switch (s) {
     case EStat_MovementAttackPenaltyReduction: return &MovementAttackPenaltyReduction;
@@ -438,6 +440,7 @@ void AEnemyStats::entries(std::vector<Entry>& o) {
 
 void AEnemyStats::load(const Node& n) { AEntityStats::load(n); }
 
+// C#: AEnemyStats.DoGetStatValue, EnemyStats.DoGetStatValue
 AStatValue* AEnemyStats::getStatValue(EStat s) {
     switch (s) {
     case EStat_ChaseSpeed: return &ChaseSpeed;

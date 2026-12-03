@@ -167,8 +167,11 @@ private:
     float m_blend;
     float m_nextChange;
     // transition
+    // C#: CoChangeTimeOfDayCoroutine (the fade from the blend value it starts at to the target; the time of day changes
+    // once the fade is done)
     bool m_transitioning;
     float m_from, m_to, m_t, m_duration;
+    int m_transitionTimeOfDay;
     // WorldStats.DayDuration / NightDuration / DayNightChangeDuration (the POIs, genetics and difficulties change them)
     float DayDuration() const;
     float NightDuration() const;

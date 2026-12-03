@@ -618,7 +618,7 @@ public:
         case 1:
             m_numAttacksRemaining = Random::range(a->_numberOfProjectilesMin, a->_numberOfProjectilesMax + 1);
             return nextShot(a);
-        case 2:     // SpawnAndWaitForProjectile
+        case 2:     // C#: CharacterRangedAttack.SpawnAndWaitForProjectile
             if (m_spawn.step(Time::deltaTime)) { waitFrame(); return true; }
             return shotSpawned(a);
         case 3: {

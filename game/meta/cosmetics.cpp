@@ -177,7 +177,8 @@ void CosmeticsRuntimeManager::set_State(int value) {
     OnCosmeticStateChanged.invoke(value);
 }
 
-// C#-ok: OnSyncStateChanged, OnItemPurchased, get_IsReady (the purchases syncer: always ready on the console)
+// C#: CosmeticsRuntimeManager.OnPurchasablesSyncerStateChanged (its ready branch: the purchases syncer is always ready on the
+// console, so the equipped cosmetics load once the save data is there)
 void CosmeticsRuntimeManager::start() {
     if (AchievementsRuntimeManager* arm = AchievementsRuntimeManager::instance()) {
         arm->OnUnlocked.add<CosmeticsRuntimeManager, &CosmeticsRuntimeManager::OnAchievementUnlocked>(this);

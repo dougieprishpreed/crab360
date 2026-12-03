@@ -263,7 +263,7 @@ void PoiChoicePickerUI::UnbindCards() {
 
 // the POI's name and biomes, then a card per choice (revealed ones count, usable ones can be chosen)
 void PoiChoicePickerUI::Show(APointOfInterest* pointOfInterest, std::vector<APointOfInterestChoiceData*>* poiChoicesData) {
-    // C#-ok: IsUsingGenetic, TryGetAssociatedRuntimeLogicInstance, DetermineStubbornMpRarity, GetForRarity, PureRandom, GetNextInt, Instantiate, set_name, ToStringFast, Concat, _uiDefaultInputActions, AchievementsRuntimeManager, _twitchControlModeAtStartOfShowing, IsConnected, TryStartPOIPoll, StartTrackingPoll, CleanupPoll (PENDING genetics' Stubborn; the prefab has a card per choice; the achievements; Twitch)
+    // C#-ok: IsUsingGenetic, TryGetAssociatedRuntimeLogicInstance, DetermineStubbornMpRarity, GetForRarity, PureRandom, GetNextInt, Instantiate, set_name, ToStringFast, Concat, _uiDefaultInputActions, AchievementsRuntimeManager, _twitchControlModeAtStartOfShowing, IsConnected, TryStartPOIPoll, StartTrackingPoll, CleanupPoll (Stubborn's seal is placed below; the prefab has a card per choice; the achievements; Twitch)
     if (!pointOfInterest) return;
     HideAllTooltips();
     int poi = pointOfInterest->PoiType();

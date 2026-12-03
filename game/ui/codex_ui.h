@@ -34,10 +34,10 @@ class CodexManager;
 enum ECodexSection { CodexSection_Contents = 0, CodexSection_MyStats = 1, CodexSection_Bestiary = 2, CodexSection_Evolutions = 3,
     CodexSection_Genetics = 4, CodexSection_Achievements = 5 };
 
-// LocalizedStringExt.SetVariable on a LocalizeStringEvent's string (an int or a text variable)
+// C#: LocalizedStringExt.SetVariable on a LocalizeStringEvent's string (an int or a text variable)
 void codex_set_loc_variable(LocalizeStringEvent* e, const char* name, int value);
 void codex_set_loc_variable(LocalizeStringEvent* e, const char* name, const std::string& value);
-// LayoutHelpers.RefreshUILayoutGroupsImmediateAndRecursive
+// C#: LayoutHelpers.RefreshUILayoutGroupsImmediateAndRecursive
 void codex_refresh_layout(GameObject* root);
 // the codex pages' hover targets (ReactToHoverUI) take the selection: the console's pointer
 void codex_make_hover_targets_selectable(GameObject* root);

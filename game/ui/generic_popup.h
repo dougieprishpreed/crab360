@@ -17,7 +17,7 @@ public:
     virtual void OnClose() = 0;
 };
 
-// GameInput.RegisterPanelShortcutsUser / UnregisterPanelShortcutsUser (_activePanelShortcutsUsers): the last one
+// C#: GameInput.RegisterPanelShortcutsUser / UnregisterPanelShortcutsUser (_activePanelShortcutsUsers): the last one
 // registered gets the callbacks
 struct PanelShortcuts {
     static void Register(IPanelShortcutsActions* user);

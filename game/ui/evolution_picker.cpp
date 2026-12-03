@@ -144,7 +144,7 @@ void SpecializationInfoRowForEvolutionCardUI::BTN_NameHovered() {
     EvolutionHandler* handler = p ? p->evolutionHandler() : 0;
     AEvolutionAbility* ability = handler ? handler->TryGetEvolutionAbility(m_evolutionAbilityId) : 0;
     if (!e || !ability || !_tooltip) return;
-    static const Key kTitle("_titleLocKey"), kDesc("_descriptionLocKey");
+    static const Key kTitle("_titleLocKey"), kDesc("_descriptionLocKey");     // C#: AAbilityIdInformationEntry.get_TitleLocKey, AAbilityIdInformationEntry.get_Title
     LocalizedStringRef title, description;
     title.load(e->raw[kTitle]);
     description.load(e->raw[kDesc]);
@@ -976,7 +976,7 @@ void SpecializationPickerUI::OnCardHovered(SpecializationChoiceCardUI* abilityCa
     float charmChanceMultiplier = 0;
     bool hasSpecial = AbilityDescriptions::GenerateSpecialTooltipProvider(ability->EvolutionAbilityData(), ability->EvolutionAbilityDataClass(), rarity,
                                                                           level, key, charmChanceMultiplier);
-    static const Key kSpecial("_specialTooltip"), kDesc("_descriptionLocKey");
+    static const Key kSpecial("_specialTooltip"), kDesc("_descriptionLocKey");     // C#: AAbilityIdInformationEntry.get_SpecialTooltip
     if (!hasSpecial && entry->raw[kSpecial].asInt() != 0)
         CRAB_LOG("[SpecializationPickerUI] Unable to generate ASpecialTooltipProvider for ability %d\n", key);
     _reusableKeywords.clear();
@@ -2084,7 +2084,7 @@ void EvolutionPickerUI::OnCardHovered(EvolutionChoiceCardUI* abilityCard) {
     float charmChanceMultiplier = 0;
     bool hasSpecial = AbilityDescriptions::GenerateSpecialTooltipProvider(ability->EvolutionAbilityData(), ability->EvolutionAbilityDataClass(), rarity,
                                                                           level, 0, charmChanceMultiplier);
-    static const Key kSpecial("_specialTooltip"), kDesc("_descriptionLocKey");
+    static const Key kSpecial("_specialTooltip"), kDesc("_descriptionLocKey");     // C#: AAbilityIdInformationEntry.get_SpecialTooltip
     if (!hasSpecial && info->raw[kSpecial].asInt() != 0)
         CRAB_LOG("[EvolutionPickerUI] Unable to generate ASpecialTooltipProvider for ability %d\n", evolutionAbilityId);
     _reusableKeywords.clear();

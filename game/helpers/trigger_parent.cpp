@@ -36,6 +36,7 @@ class TriggerParentCollisionEnter2D : public Component {
 public:
     void load(LoadContext& ctx, const Node& d) { static const Key k("OnCollider2DEnterEvent"); OnCollider2DEnterEvent.load(ctx, d[k]); }
     void onCollisionEnter2D(const Collision2D& c) { OnCollider2DEnterEvent.invoke(c); }
+    void onDestroy() { OnCollider2DEnterEvent.listeners.clear(); }
     UnityEvent OnCollider2DEnterEvent;
 };
 

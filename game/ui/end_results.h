@@ -120,6 +120,8 @@ private:
     void FinaliseScreenReady();
     // C#: SetupCaughtCheating (inlined in Show): the "caught" marks shown only when tampering was detected
     void SetupCaughtCheating();
+    void CheckForAllChallengesFinalised();
+    void CheckForAllAchievemntsFinalised();
     Ref<GameObject> _previouslyCaughtImage, _currentlyCaughtImage;
     void SetupStats();
     void SetupDeathSpecificInfo();
@@ -170,6 +172,7 @@ private:
     Button* _endlessButton;
     AkEventRef _screenAppearSfx;
     LocalizedStringRef _consumedBySelfLocKey, _consumedByHeatLocKey, _consumedByColdLocKey, _namedEnemyLocKey, _mysteryLocKey;
+    LocalizedStringRef _allChallengesFinalisedDescriptionLocKey, _allAchievementsUnlockedDescriptionLocKey, _acceptLocKey;
     int m_winReason;
     ProgressUnlockedSnapshotComparison _progressionFromRun;
     u32 m_shownFrame;

@@ -217,6 +217,7 @@ static const PassiveStatEntry k_Tentacles[] = {
 static const PassiveStatEntry k_Vegan[] = {
     { "_vegetationFoodContributionMultiplierPerLevel", "VegetationFoodContributionMultiplier", 'p', true },
 };
+// C#: Virulent_EvoAbility.OnAddedLevel
 static const PassiveStatEntry k_Virulent[] = {
     { "_poisonDamageIncreasePerLevel", "PoisonDamageMultiplier", 'p', true },
 };

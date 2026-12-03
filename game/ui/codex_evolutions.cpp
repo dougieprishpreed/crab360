@@ -570,6 +570,7 @@ EvolutionsPageUI* EvolutionsSectionUI::Page() const {
 
 namespace {
 // C#: EEvolutionAbilityIdExt.SortAlphabeticallyByRarity: the rarity, then the localised name
+// C#: EEvolutionAbilityIdExt.AllEvolutionIdsOrderedByRarityAndAlphabetically
 struct ByRarityAndName {
     bool operator()(int a, int b) const {
         const EvolutionAbilityIdInformationEntry* ea = evolution_entry(a);

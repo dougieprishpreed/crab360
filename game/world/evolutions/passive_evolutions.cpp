@@ -397,7 +397,7 @@ void Nomadic_EvoAbility::DoResetToInitialLevel() {
     _deltaEvoPointsPercentage = 0;
 }
 
-// C#: DoAwardXp (WaitForSeconds 0.2, then the share of the points to the next level, scaled like percentage-based XP)
+// C#: Nomadic_EvoAbility.DoAwardXp (WaitForSeconds 0.2, then the share of the points to the next level, scaled like percentage-based XP)
 class NomadicAwardXpCo : public Coroutine<Nomadic_EvoAbility> {
 public:
     explicit NomadicAwardXpCo(Nomadic_EvoAbility* a) : Coroutine<Nomadic_EvoAbility>(a) {}
@@ -526,6 +526,7 @@ void ADamageAdjustingPassive::UnregisterAdjustment() {
     m_adjusting = false;
 }
 
+// C#: Revenge_EvoAbility.RecalculateDamage
 void ADamageAdjustingPassive::RecalculateDamage() {
     StatCharacter* sc = _evolutionHandler ? _evolutionHandler->statCharacter() : 0;
     if (CharacterAttackManager* am = sc ? sc->AttackManager() : 0) am->RecalculateDamage();
@@ -1328,6 +1329,7 @@ void Impervious_EvoAbility::OnAddedLevel(int levelUpRarity) {
     m_preHitHealth = h;
 }
 
+// C#: Impervious_EvoAbility.OnPreHit
 float Impervious_EvoAbility::ModifyPreHit(float originalDamage, float currentDamage, GameObject* instigator) {
     if (_isApplyingDelayedDamage || !instigator || !try_get_attackable(instigator)) return currentDamage;
     float when = Time::time + _timeBetweenDamage;
@@ -1504,7 +1506,7 @@ void Pollinator_EvoAbility::OnPoiUsed(int, APointOfInterestChoiceData*) {
     TriggerNextBonus();
 }
 
-// C#: DoTriggerNextBonus (WaitForSeconds 0.5, then the bonus)
+// C#: Pollinator_EvoAbility.DoTriggerNextBonus (WaitForSeconds 0.5, then the bonus)
 class PollinatorBonusCo : public Coroutine<Pollinator_EvoAbility> {
 public:
     explicit PollinatorBonusCo(Pollinator_EvoAbility* a) : Coroutine<Pollinator_EvoAbility>(a) {}
@@ -1905,6 +1907,7 @@ void Fur_EvoAbility::onDestroy() {
 }
 
 // the food a Snowy dash drops depends on the rarity of the last level
+// C#: Fur_EvoAbilityData.FoodDropChances
 void Fur_EvoAbility::OnAddedLevel(int levelUpRarity) {
     APassiveEvoAbility::OnAddedLevel(levelUpRarity);   // damage reduction, cold and snow adaptation (generated part)
     static const Key kCommon("_commonFoodDropChances"), kRare("_rareFoodDropChances"), kEpic("_epicFoodDropChances"),
@@ -2518,7 +2521,7 @@ void DeployedDetachableTail::Initialize(IAttackableEntity* owner, float aggroDur
     _bossTailAggroEndTime = aggroDuration * _bossDurationMultiplier + now;
     for (u32 k = 0; k < _visualConstraints.size(); ++k)
         if (_visualConstraints[k]) _visualConstraints[k]->CheckActivationState(owner ? owner->EntityStatCharacter() : 0);
-    // C#-ok: PhysicsHelpers.OverlapSphereNonAllocSorted (overlapCircle, nearest first)
+    // C#: PhysicsHelpers.OverlapSphereNonAllocSorted (overlapCircle, nearest first)
     std::vector<Collider2D*> hits;
     Vec2 at = transform()->position2();
     if (Physics2D::get().overlapCircle(at, aggroRadius, DETACHED_TAIL_ENEMIES_LAYER_MASK, hits) > 0) {
@@ -2686,7 +2689,7 @@ CRAB_REGISTER_SCRIPT(Fungoid_EvoAbility, "World.Evolutions.Abilities.Passive.Fun
 
 static const char* FUNGOID_EJECTION_ANIM_HASH = "Reaction_Ejection";
 static const int SPEC_FUNGOID_SPORES = 110, SPEC_FUNGOID_EJECTION = 111;
-static const int FUNGOID_MAX_MINS_FOR_CURRENT_DEVELOPMENT = 16;   // WorldConsts.MAX_MINS_FOR_CURRENT_DEVELOPMENT
+static const int FUNGOID_MAX_MINS_FOR_CURRENT_DEVELOPMENT = 16;   // C#: WorldConsts.MAX_MINS_FOR_CURRENT_DEVELOPMENT
 
 void Fungoid_EvoAbility::load(LoadContext& ctx, const Node& d) {
     static const Key kAnim("_animator");

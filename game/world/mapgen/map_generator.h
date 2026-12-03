@@ -46,7 +46,10 @@ struct GridCellId {
     bool operator==(const GridCellId& o) const { return X == o.X && Y == o.Y; }
     bool operator!=(const GridCellId& o) const { return !(*this == o); }
     bool operator<(const GridCellId& o) const { return X != o.X ? X < o.X : Y < o.Y; }
+    // C#: GridCellId.PackToULong
     u64 pack() const { return ((u64)(u32)X << 32) | (u32)Y; }
+    // C#: GridCellId.get_AboveNeighbour, GridCellId.get_BelowNeighbour, GridCellId.get_LeftNeighbour, GridCellId.get_RightNeighbour,
+    // C#: GridCellId.NumCellsToGridCellId (the port writes the X/Y offsets where they are used)
 };
 
 // World.MapGeneration.GridCellIdExt
@@ -62,7 +65,10 @@ struct RegionId {
     bool operator==(const RegionId& o) const { return X == o.X && Y == o.Y; }
     bool operator!=(const RegionId& o) const { return !(*this == o); }
     bool operator<(const RegionId& o) const { return X != o.X ? X < o.X : Y < o.Y; }
+    // C#: RegionId.PackToULong
     u64 pack() const { return ((u64)(u32)X << 32) | (u32)Y; }
+    // C#: RegionId.get_AboveNeighbour, RegionId.get_BelowNeighbour, RegionId.get_LeftNeighbour, RegionId.get_RightNeighbour,
+    // C#: RegionId.NumRegionsToRegionCellId (the port writes the X/Y offsets where they are used)
 };
 
 struct RectInt {
@@ -265,7 +271,7 @@ public:
     void UnassociateMapElementToRegion(AMapElement* mapElement);
     // MapElementsMappings.GetMapElement: the prefab of an EMapElement (null if unmapped)
     ObjRef GetMapElementPrefab(int mapElement) const;
-    // MapElementsMappings.TryGetMushroomPrefab: the EdibleMushroom prefab of a variant (null if unmapped)
+    // C#: MapElementsMappings.TryGetMushroomPrefab: the EdibleMushroom prefab of a variant (null if unmapped)
     ObjRef TryGetMushroomPrefab(int mushroomVariant) const;
 
     // --- enemies of the regions

@@ -64,7 +64,7 @@ void EggSpitProjectile_Krabken::load(LoadContext& ctx, const Node& d) {
     _rockSpawningRange = d[kRockRange].asVec2(Vec2(0.2f, 4));
 }
 
-// EggSpitProjectile_Krabken.CharmAfterInitialising (on the CoroutineRunner, so it outlives the egg): two frames after
+// C#: EggSpitProjectile_Krabken.CharmAfterInitialising (on the CoroutineRunner, so it outlives the egg): two frames after
 // hatching, Krabken charms the hatchling and sets it on the player
 class EggSpitCharmAfterInitialising : public Task {
 public:
@@ -380,6 +380,7 @@ AMovementController* FungalBreath_Krabken::OwnerMovementController() const {
     return enemy ? enemy->MovementController() : 0;
 }
 
+// C#: FungalBreath_Krabken.OnDestroy (the bindings go when it is disabled, before it is destroyed)
 void FungalBreath_Krabken::onDisable() {
     EICCharacterAttack::onDisable();
     if (!_attackInProgress) return;

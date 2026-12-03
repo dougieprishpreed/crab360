@@ -331,6 +331,8 @@ public:
     void load(LoadContext& ctx, const Node& d);
     void awake();
     void start();
+    void onEnable();
+    void onDisable();
     void onDestroy();
     void Initialization();
     AEntityStats* EntityStats() { return PlayerStats::Instance(); }

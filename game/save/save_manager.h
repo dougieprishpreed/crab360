@@ -122,6 +122,8 @@ private:
     void DoSetHasReachedNewSplicingOpportunity(bool hasReachedNewSplicingOpportunity, bool markAsStartOfRun);
     bool EnsureSaveDataFileCorrect(CoreSaveDataSnapshot& coreSaveData);
     bool WriteToDisk();
+    // the save error popup (one OK answer) when writing the save fails
+    void ShowFailedToSaveNotification();
     ContextualDeathTipsSaveDataSnapshot m_lastKnownTips;
     LastRuns_CreatureCreationsSaveDataSnapshot m_lastKnownLastRuns;
     Favourites_CreatureCreationsSaveDataSnapshot m_lastKnownFavourites;

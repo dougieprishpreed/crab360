@@ -269,6 +269,7 @@ void BossEntity::LowerAggroTowardsPlayer() {
 
 // A timed-out boss surrenders for a moment and turns on another nearby enemy, ignores the player for 5 s, then
 // forgets about it; if the player is still right next to it 7 s later it picks a fight again.
+// C#: BossEntity.CoReduceBossVisibility
 class ReduceBossVisibilityCo : public Coroutine<BossEntity> {
 public:
     explicit ReduceBossVisibilityCo(BossEntity* b) : Coroutine<BossEntity>(b) {}

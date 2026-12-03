@@ -1028,6 +1028,7 @@ CRAB_DEFINE_COMPONENT(Beak_EvoAbilityAttack, AAttackEvolutionAbility)
 CRAB_REGISTER_SCRIPT(Beak_EvoAbilityAttack, "World.Evolutions.Abilities.Attacks.Beak_EvoAbilityAttack")
 
 // faster eating, and the food the Long beak scoops out of burrows by the level's rarity
+// C#: Beak_EvoAbilityAttackData.FoodDropChances
 void Beak_EvoAbilityAttack::OnAddedLevel(int rarity) {
     static const Key kFeed("_feedingSpeedIncreasePerLevel"), kCommon("_commonFoodDropChances"), kRare("_rareFoodDropChances"),
         kEpic("_epicFoodDropChances"), kLegendary("_legendaryFoodDropChances");

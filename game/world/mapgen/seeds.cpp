@@ -16,6 +16,7 @@ RunSeed::RunSeed() {
     for (int i = 0; i < LENGTH; ++i) values[i] = 0;
 }
 
+// C#: Seed.GenerateRandomSeed
 RunSeed RunSeed::random() {
     RunSeed s;
     for (int i = 0; i < LENGTH; ++i) s.values[i] = Random::range(0, 16);
@@ -36,6 +37,7 @@ bool RunSeed::fromString(const char* str, RunSeed& out) {
     return n == LENGTH;
 }
 
+// C#: Seed.GenerateSeedAsString, Seed.GetHexCharFromIntValue
 std::string RunSeed::toString() const {
     std::string s;
     static const char* hex = "0123456789ABCDEF";
@@ -111,6 +113,7 @@ int DotNetRandom::next(int lo, int hi) {
 }
 
 // ------------------------------------------------------------------ seed driven values
+// C#: ASeedDrivenValue.GenerateSummedSeedRandomBasedOnIntPositions
 int seed_summed_positions(const RunSeed& seed, const int* idx, int count, int a, int b) {
     int sum = 0;
     for (int i = 0; i < count; ++i) {
@@ -121,6 +124,7 @@ int seed_summed_positions(const RunSeed& seed, const int* idx, int count, int a,
     return sum;
 }
 
+// C#: ASeedDrivenRandomValue.get_Random (the System.Random it draws from)
 void SeedIndexRandom::init(const RunSeed& seed, const int* indices, int count) {
     m_rand.reset(seed_summed_positions(seed, indices, count, 5, 14));
 }
@@ -128,6 +132,7 @@ void SeedIndexRandom::init(const RunSeed& seed, const int* indices, int count) {
 DeterministicNoise::DeterministicNoise() : m_noise(0) {}
 DeterministicNoise::~DeterministicNoise() { delete m_noise; }
 
+// C#: FastNoiseData.GenerateFastNoise
 void DeterministicNoise::init(const Node& d, const RunSeed& seed, float mult, const int* idx, int count) {
     static const Key kType("_noiseType"), kFreq("_frequency"), kFT("_fractalType"), kOct("_fractalOctaves"),
         kLac("_fractalLacunarity"), kGain("_fractalGain"), kWS("_weightedStrength"), kPP("_pingPongStrength"),
@@ -154,11 +159,13 @@ float DeterministicNoise::noiseFullRange(int x, int y) const {
     return m_noise ? m_noise->GetNoise((float)x, (float)y) : 0.0f;
 }
 
+// C#: FastPerlinNoise_FullyDeterministicSeedValue.GetNoise_Clamp01
 float DeterministicNoise::noiseClamp01(int x, int y) const {
     if (!m_noise) return 0;
     return clamp01((m_noise->GetNoise((float)x + 0.0112f, (float)y + 0.001f) + 1.0f) * 0.5f);
 }
 
+// C#: FastNoiseLite.GetNoise_Clamp01
 float DeterministicNoise::rawNoiseClamp01(float x, float y) const {
     if (!m_noise) return 0;
     return clamp01((m_noise->GetNoise(x, y) + 1.0f) * 0.5f);
@@ -169,6 +176,7 @@ static float wrap_provider_pos(float p) {
     return fmodf(p, 10000.0f) + (p - floorf(p));
 }
 
+// C#: FastPerlinNoise_FullyDeterministicSeedValue.AsRandomFloatProvider, FastPerlinNoise_FullyDeterministicSeedValue.AsRandomIntProvider
 DeterministicNoise::Provider::Provider(const DeterministicNoise* n, int x, int y, float baseOffset) : m_n(n) {
     float scale = crab_max(1.0f, fabsf(baseOffset));
     m_x = wrap_provider_pos(scale * ((float)x + 0.013f));
@@ -185,6 +193,7 @@ float DeterministicNoise::noiseClamp01f(float x, float y) const {
 }
 
 
+// C#: FastPerlinNoise_FullyDeterministicSeedValue.GetVariationAtPosition
 int DeterministicNoise::variationAt(int x, int y, int n) const {
     if (n <= 1) return 0;
     float v = noiseClamp01(x, y);

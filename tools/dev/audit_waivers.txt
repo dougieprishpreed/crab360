@@ -258,3 +258,112 @@ MoreMountains.Tools.MMSaveLoadManager          file saves: the port's SaveManage
 MoreMountains.Tools.MMSaveLoadManagerMethodBinary  file saves: the port's SaveManager (game/save)
 MoreMountains.Tools.MMAnimatorExtensions       animator parameter helpers: the engine's Animator API (engine/anim)
 MoreMountains.Tools.MMPersistenceEvent         TopDownEngine persistence (the port's SaveManager)
+
+# --- argument checks that throw on ids the game never passes (the port has no exceptions)
+SaveSystem.CodexSaveDataSnapshot.ThrowIfInvalidArchetype       throws on an invalid enemy archetype id
+SaveSystem.CodexSaveDataSnapshot.ThrowIfInvalidEvolution        throws on an invalid evolution id
+SaveSystem.CodexSaveDataSnapshot.ThrowIfInvalidSpecialization   throws on an invalid specialization id
+
+# --- PC build plumbing (evidence from GameAssembly.dll)
+DebugGameOptions                               debug switches: every getter returns false in the shipped build (GetValue is xor al,al; ret)
+EIC.RunEventHistory                            TrackRunData's run event log for analytics and bug reports (no direct reader of TrackRunData.RunEvents found)
+CharacterHelpers.GenerateLastDamageInstigatorString  text for analytics/bug reports (callers: TrackRunData, GameplaySnapshot, EnemyDetailedData)
+ApplicationQuitHelper                          IsExitingPlayMode is true only while Unity tears the scene down at quit; the port exits without destroying the scene (game.cpp), so it stays false
+PlatformUtils.get_IsRunningOnWindows  store/OS build constant (folded returns: Windows and Steam true, others false); each caller takes the console branch, reviewed there
+PlatformUtils.get_IsRunningOnSteam  store/OS build constant (folded returns: Windows and Steam true, others false); each caller takes the console branch, reviewed there
+PlatformUtils.get_IsRunningOnSteamdeck  store/OS build constant (folded returns: Windows and Steam true, others false); each caller takes the console branch, reviewed there
+PlatformUtils.get_IsRunningOnMac  store/OS build constant (folded returns: Windows and Steam true, others false); each caller takes the console branch, reviewed there
+PlatformUtils.get_IsRunningOnEpic  store/OS build constant (folded returns: Windows and Steam true, others false); each caller takes the console branch, reviewed there
+PlatformUtils.get_IsRunningOnStove  store/OS build constant (folded returns: Windows and Steam true, others false); each caller takes the console branch, reviewed there
+PlatformUtils.get_IsUnityEditor                build constant (false)
+PlatformUtils.OpenUrlSafely                    opens a web browser (patch notes, privacy policy, store pages, bug reports)
+Purchasables                                   Steam/Epic DLC purchases and their syncer (no store on the console; cosmetics take the syncer's ready branch)
+Cosmetics.CosmeticsRuntimeManager.OnItemPurchased  a store purchase completed (no store on the console)
+Helpers.CommandLineArguments                   PC launch arguments (save folder override, DRM, bug reports); the port has its own arguments
+Helpers.CrashNotifier                          PC crash dialog/report upload
+Helpers.DataTracker                            analytics data tracking
+Helpers.FpsCaptureData                         analytics frame-rate samples
+MediaHelper                                    screenshots/GIFs to the PC's Pictures folder
+UnityLogger                                    Unity log file for bug reports and the cheat check
+GameSettings.ResolutionMonitor                 PC window resolution changes (the console's output size is fixed)
+Helpers.MakeAllSceneObjectsDontDestroyOnLoad   Unity scene persistence: the port's GameFlowController keeps the persistent objects
+World.Characters.Bosses.TrackBossKilledEvent  boss kills for analytics (BossKilledEvent.Record only)
+General.CameraScaler.Update                    letterboxes the gameplay camera to 16:9 when the window's aspect differs; the console renders a fixed 1280x720 target
+AI.BehaviourTreeManagement.BehaviourTreeManager.Start  instantiates pools of tree copies at the scene's start (a load-time warm-up for Rent); the port's BehaviorTree builds its tasks when the enemy first enables
+AI.BehaviourTreeManagement.BehaviourTreeManager.GeneratePoolIfNeeded  the warm-up pools (see Start)
+AI.BehaviourTreeManagement.BehaviourTreePool   the warm-up pools (see BehaviourTreeManager.Start)
+AI.BehaviourTreeManagement.BehaviourTreeWrapper  a pooled tree copy and its owner (see BehaviourTreeManager.Start)
+AI.BehaviourTreeManagement.ArchetypeToAiBtMappings.get_AvailableBts  the trees the warm-up pools (see BehaviourTreeManager.Start)
+World.MapGeneration.MapGenerator.CheckNeedsToExpandWorldBox  with DebugGameOptions.ForceExpandTileMapRegionToBox false (the shipped build) it only remembers the player's cell; the regions grow the map
+World.MapGeneration.MapGenerator.OnPlayerGridCellChanged  CheckNeedsToExpandWorldBox inlined (see there)
+GameObjectExtensions.GetSceneFullPath           an object's scene path for error logs
+World.Characters.PlayerCharacter.WouldConsiderAttackingAsUnknownTarget  IAttackableEntity slot 15: no call through the interface found (AIDetectionController's own is called directly)
+World.POIs.DummyTarget_EmptyNest.WouldConsiderAttackingAsUnknownTarget  IAttackableEntity slot 15: no call through the interface found
+World.Evolutions.Abilities.Passive.DeployedDetachableTail.WouldConsiderAttackingAsUnknownTarget  IAttackableEntity slot 15: no call through the interface found
+World.Evolutions.Abilities.Attacks.Unique.SpiderNestDeployable.WouldConsiderAttackingAsUnknownTarget  IAttackableEntity slot 15: no call through the interface found
+World.Evolutions.Specializations.SpecializationPickerUI.SetPollPercentage  Twitch poll results (GamePolls_Response)
+World.Evolutions.Specializations.SpecializationPickerUI.IsTopPickedChoice  Twitch poll results (GamePolls_Response)
+World.Evolutions.Specializations.SpecializationPickerUI.CoRunForcePickedResults  Twitch poll's forced result (GamePolls_Response)
+World.Evolutions.StatOverrides                 rarity stat overrides: no data class has a field of type AStatRarityOverride (dump.cs), so no ability reads one
+World.Evolutions.Abilities.AEvolutionAbilityData.ScaleValueByRarity  scales an AStatRarityOverride (none exist in the data, see World.Evolutions.StatOverrides)
+World.TimeManagement.DayAndNightCycleManager.RefreshShouldBeEnabled  enables the Post-Processing v2 volumes by weight; the game renders with URP, where PPv2 draws nothing
+
+# --- C# data plumbing the port's data reads replace (serialization containers, attribute classes, value wrappers)
+SafeInt2                                       anti-tamper int pair wrapper; the port keeps plain ints
+SafeVector2                                    anti-tamper vector wrapper; the port keeps plain floats
+General.RarityMapping                          serialized per-rarity table; the port reads the rarity's entry from the data
+General.ColourRarityMapping                    serialized per-rarity table (see General.RarityMapping)
+General.FloatRarityMapping                     serialized per-rarity table (see General.RarityMapping)
+World.Items.FoodDataRarityMappings             serialized per-rarity table (see General.RarityMapping)
+General.RingBuffer                             a generic ring buffer (only its generic instantiations are listed)
+Helpers.EqualityComparers                      dictionary key comparers (the port's maps)
+SerializableDictionaryBase                     Unity dictionary serialization; the converter writes the keys and values
+SerializableDictionaryExample                  the serializable dictionary package's example
+NeedsComponentAttribute                        editor attribute
+Unity.Mathematics.Int2MinMaxSliderAttribute    editor attribute
+World.Evolutions.Affinities.AffinityGrowthDictionary  serialized dictionary (see SerializableDictionaryBase)
+World.TimeManagement.TimeDataOverrides         field initialisers of serialized override data (the data sets every field)
+World.Characters.Enemies.Navigation.SharedMovementState  Behavior Designer shared-variable wrapper (the port's SharedVar)
+NavMeshPlus.Extensions                         NavMeshPlus scene source collection; the port's NearbyNavMeshGenerator builds its own grid
+*.IsGatedByAbility                             the leaf constraints' folded 'return false' (and/or/not/ConstraintData are ported)
+World.Evolutions.Constraints.StatValue_Constraint.PassesCurrentMaxValueConstraint  folded constant return (0x54D2F0)
+World.Evolutions.Constraints.StatValue_Constraint.PassesFlatValueConstraint  folded constant return (0x54D2F0)
+World.Evolutions.Specializations.ESpecializationAbilityIdExt.ToStringFast  enum names for analytics, run history and Twitch polls
+World.Evolutions.EEvolutionAbilityIdExt.ToStringFast  enum names for analytics, run history and Twitch polls
+General.ERarityExt.ToStringFast                enum names for run history and Twitch polls
+LocalizedStringExt.GetLocKeyId                 loc key ids for Twitch polls and fun facts (not360)
+LocalizedStringExt.ThrowInvalidVariableError   throws on a bad smart-string variable (no exceptions in the port)
+
+# --- meta
+Unlockables.Genetics.Lycanthrope               no EGenetic value maps to it (dump.cs: EGenetic lists no Lycanthrope), so no run uses it
+Unlockables.Achievements.Steam_AchievementSink  Steam achievements store
+Unlockables.Achievements.DefaultAllLocked_AchievementSink  the store used when no platform store is set up (the port has none: saved progress)
+Unlockables.Achievements.AchievementsRuntimeManager.MarkPlatformStatusChanged  the platform achievement store came up (Steam)
+Unlockables.Achievements.AchievementsRuntimeManager.EnsurePlatformUnlockedAchievementsAreUnlocked  copies Steam's unlocks into the save
+*.get_IsUnlockedAtStart                        folded 'return false' (0x54D2F0) in every requirement but AvailableAtStart (ported: true)
+Unlockables.Challenges.Amnesia.Amnesia_ChallengeRuntimeLogic.TriggerOnGameReady  folded empty body (0x548900: ret), as the base's
+Unlockables.Challenges.DryAge.DryAge_ChallengeRuntimeLogic.TriggerOnGameReady  folded empty body (0x548900: ret), as the base's
+Unlockables.Challenges.IceAge.IceAge_ChallengeRuntimeLogic.TriggerOnGameReady  folded empty body (0x548900: ret), as the base's
+
+# --- audio
+World.AudioSampling.TerrainAmbienceManager.InitializeSamplerPositions  places the TerrainSampler objects; nothing calls TerrainSampler.ResampleTerrain, so they never sample
+
+# --- UI that is PC store / platform / mouse / capture only
+World.UI.LoginScreenUI                         waits for the PC platform service (PlatformSupportController init, DRM popup) before the menus
+World.UI.MainMenuScreen.QuitPopupUI            quit-to-desktop popup and its store (wishlist) button (the console quits from the dashboard)
+World.UI.MainMenuScreen.MainMenuScreenUI.BTN_QuitDiscordPressed  opens Discord in a browser and quits
+World.UI.MainMenuScreen.MainMenuScreenUI.BTN_OpenPatchNotes  opens the patch notes in a browser
+World.UI.MainMenuScreen.MainMenuScreenUI.BTN_ReportFeedbackPressed  the PC bug report form
+World.UI.MainMenuScreen.MainMenuScreenUI.BTN_ConnectToTwitchPressed  Twitch login
+World.UI.MainMenuScreen.MainMenuScreenUI.BTN_QuitGamePressed  quit-to-desktop (QuitPopupUI)
+World.UI.MainMenuScreen.MainMenuScreenUI.BTN_QuitClosePopupPressed  quit-to-desktop (QuitPopupUI)
+World.UI.EndResultsScreen.EndResultsScreenUI.BTN_OpenSteamPage  opens the Steam store page
+World.UI.EndResultsScreen.EndResultsScreenUI.BTN_CaptureGif  GIF capture to the PC's Pictures folder
+World.UI.EndResultsScreen.EndResultsScreenUI.DoCaptureGif  GIF capture to the PC's Pictures folder
+World.UI.PauseScreenUI.BTN_CameraScreenshot    screenshot to the PC's Pictures folder
+World.UI.PauseScreenUI.CoScreenshot            screenshot to the PC's Pictures folder
+World.UI.DifficultySelectorScreen.CosmeticsPanelUI.OpenStore  opens the DLC store page
+World.UI.KeyboardMouseCursor                   the mouse cursor (the console has the gamepad cursor only)
+World.Evolutions.UI.EvolutionPickerUI.CoRunForcePickedResults  Twitch poll's forced result (GamePolls_Response)
+World.UI.PoiChoicePickerUI.CoRunForcePickedResults  Twitch poll's forced result (GamePolls_Response)
+GameFlow.GameFlowController.CheckForCheating   PC tamper check at startup (mod loaders, modified files; UnityLogger)

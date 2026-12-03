@@ -627,7 +627,9 @@ public:
         stopEvent.load(d[kSt]);
     }
     GameObject* emitter() const { return m_owner ? m_owner->gameObject() : ownerObject.get(); }
+    // C#: PlayWwiseAudioEvent_MMFeedback.CustomInitialization (nothing beyond the base), PlayWwiseAudioEvent_MMFeedback.CustomPlayFeedback
     void customPlay(const Vec3&, float) { startEvent.post(emitter()); }
+    // C#: PlayWwiseAudioEvent_MMFeedback.CustomStopFeedback
     void customStop() { stopEvent.post(emitter()); }
 };
 CRAB_REGISTER_MMF(PlayWwiseAudioEvent_MMFeedback, "PlayWwiseAudioEvent_MMFeedback")

@@ -364,6 +364,8 @@ void CodexSaveDataSnapshot::MarkChallengeChosen(int challenge) {
     ++e.NumTimesPicked;
 }
 
+// C#: CodexSaveDataSnapshot.GetNumTimesChosen, CodexSaveDataSnapshot.TryGetRelevantCodexEntry (the overloads per id type:
+// the port's maps find or create the entry where it is used)
 u32 CodexSaveDataSnapshot::GetNumTimesChosenChallenge(int challenge) const {
     std::map<int, Challenge_CodexSaveDataEntry>::const_iterator it = ChallengesCodexMappings.find(challenge);
     return it == ChallengesCodexMappings.end() ? 0 : it->second.NumTimesPicked;
@@ -778,6 +780,8 @@ void CodexSaveDataSnapshot::MarkHasSeenSpecializationInCodex(int specializationA
 }
 
 // --- serialization
+// C#: CodexSaveDataSnapshot.OnBeforeSerialize, ASaveDataSnapshot.OnBeforeSerialize (the dictionaries' values go to the
+// serialized lists: the port writes the maps directly)
 void CodexSaveDataSnapshot::write(BinWriter& w) const {
     w.u32_(CODEX_BLOB_VERSION);
     w.u32_((u32)DifficultiesCodexMappings.size());
@@ -925,6 +929,8 @@ bool ACreatureCreationsSaveDataSnapshot::ContainsRunId(int runId) const {
     return false;
 }
 
+// C#: ACreatureCreationsSaveDataSnapshot.Remove (by reference in the game; the port's lists hold copies, so the creature's
+// UID picks it)
 bool ACreatureCreationsSaveDataSnapshot::RemoveByUID(const std::string& uid) {
     bool removed = false;
     for (int i = (int)_creatures.size() - 1; i >= 0; --i)

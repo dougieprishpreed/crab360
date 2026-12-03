@@ -617,7 +617,7 @@ private:
         float T = m_circleTime->f;
         float phase = fmodf(now, T);
         float angle = (phase / T + phase / T) * 3.1415927f;
-        // UnityRandomExtensions.GetLerpedValueInRange
+        // C#: UnityRandomExtensions.GetLerpedValueInRange
         float lerp = clamp01(fmodf(now, T + T) / (T + T));
         float r = m_range->v.x + (m_range->v.y - m_range->v.x) * lerp;
         Vec2 offset(cosf(angle) * r, sinf(angle) * r);
@@ -843,7 +843,7 @@ private:
 };
 BD_DEFINE_TASK(GameObjectExists, Conditional, "World.AI.Custom_BT_Support.GameObjectExists")
 
-// BehaviorDesigner.Runtime.Tasks.Movement.MovementUtility.LineOfSight (the 2D form): what a linecast from the
+// C#: MovementUtility.LineOfSight (BehaviorDesigner.Runtime.Tasks.Movement; the 2D form): what a linecast from the
 // transform (+ its offset) to the target (+ its offset) hits first, through every layer but the ignored ones
 static Transform* line_of_sight(Transform* transform, const Vec3& positionOffset, GameObject* targetObject, const Vec3& targetOffset,
                                 u32 ignoreLayerMask) {
@@ -855,7 +855,7 @@ static Transform* line_of_sight(Transform* transform, const Vec3& positionOffset
     return hit.transform();
 }
 
-// MovementUtility.IsAncestor: one of the two is the other or under it
+// C#: MovementUtility.IsAncestor: one of the two is the other or under it
 static bool is_ancestor(Transform* target, Transform* hitTransform) {
     if (!hitTransform) return false;
     return hitTransform->isChildOf(target) || (target && target->isChildOf(hitTransform));

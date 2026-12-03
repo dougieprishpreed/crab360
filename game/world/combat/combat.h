@@ -425,6 +425,13 @@ class BasicStarting_EvoAbilityAttack : public AAttackEvolutionAbility {
     CRAB_DECLARE_COMPONENT(BasicStarting_EvoAbilityAttack)
 public:
     int AttackAbilityId() const { return AttackAbility_BasicStarting; }
+    // the starting attack comes with its first level (at common rarity)
+    void Initialize() {
+        AAttackEvolutionAbility::Initialize();
+        if (m_currentLevel == 0) AddLevel(0);
+    }
+    // C#: BasicStarting_EvoAbilityAttack.OnAddedLevel (empty: none of the attack evolutions' equip and damage refresh)
+    void OnAddedLevel(int) {}
 };
 
 // the attack evolutions whose whole behaviour is the base class's (damage, cooldown, movement penalty from their data)

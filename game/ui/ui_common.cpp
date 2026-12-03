@@ -118,7 +118,7 @@ MMProgressBar::MMProgressBar()
       m_delayedBarIncreasingProgressStart(0), m_direction(0), m_coroutineShouldRun(false), m_bumping(false), m_barsCoRunning(false),
       m_barsCoFrame(0) {}
 
-// MoreMountains.Tools.MMMaths.Remap
+// C#: MMMaths.Remap (MoreMountains.Tools)
 static float mm_remap(float x, float a, float b, float c, float d) { return (x - a) / (b - a) * (d - c) + c; }
 
 void MMProgressBar::load(LoadContext& ctx, const Node& d) {
@@ -746,13 +746,17 @@ int ScreenManagement::s_framesAtUnpause = 0;
 
 bool ScreenManagement::WasUnpausedThisFrame() { return s_framesAtUnpause == (int)Time::frameCount; }
 
+bool ScreenManagement::s_isAllowedToFreezeGameOnPauseScreenShowing = false;
+
+static std::vector<const void*>& active_pausable_screens() { static std::vector<const void*> s; return s; }   // _activePausableScreenElements
+
 void ScreenManagement::SetPausableScreenShown(const void* screen, bool shown) {
-    static std::vector<const void*> s_active;   // _activePausableScreenElements
+    std::vector<const void*>& s_active = active_pausable_screens();
     for (u32 i = 0; i < s_active.size(); ++i)
         if (s_active[i] == screen) {
             if (shown) return;
             s_active.erase(s_active.begin() + i);
-            if (s_active.empty()) {
+            if (s_isAllowedToFreezeGameOnPauseScreenShowing && s_active.empty()) {
                 s_framesAtUnpause = (int)Time::frameCount;
                 TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
             }
@@ -760,7 +764,17 @@ void ScreenManagement::SetPausableScreenShown(const void* screen, bool shown) {
         }
     if (!shown) return;
     s_active.push_back(screen);
-    if (s_active.size() == 1) TopDownEngineEvent::Trigger(TopDownEngineEvent::Pause, 0);
+    if (s_isAllowedToFreezeGameOnPauseScreenShowing && s_active.size() == 1) TopDownEngineEvent::Trigger(TopDownEngineEvent::Pause, 0);
+}
+
+void ScreenManagement::SetIsAllowedToFreezeGameOnPauseScreenShowing(bool value) {
+    if (s_isAllowedToFreezeGameOnPauseScreenShowing == value) return;
+    s_isAllowedToFreezeGameOnPauseScreenShowing = value;
+    if (value) return;
+    std::vector<const void*>& s_active = active_pausable_screens();
+    if (s_active.empty()) return;
+    s_active.clear();
+    TopDownEngineEvent::Trigger(TopDownEngineEvent::UnPause, 0);
 }
 
 static std::vector<const void*>& active_screen_uis() { static std::vector<const void*> s; return s; }

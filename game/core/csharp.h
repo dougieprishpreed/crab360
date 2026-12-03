@@ -29,6 +29,8 @@ namespace crab {
 // the event is being invoked is not called until the next invoke (the game's cached listener list, a delegate's
 // invocation list).
 enum { EVENT_DEFAULT_PRIORITY = 1000 };
+// C#: BaseEvent..ctor, BaseEvent.AddCachedEntry, BaseEvent.UpdateCachedListeners, BaseEvent.Invoke, BaseEvent.RemoveAllListeners
+// C#: Event.Invoke, Event.InvokeImpl (Event0..Event3 below)
 
 // Event with no arguments
 class Event0 {
@@ -194,7 +196,9 @@ public:
         m_callbacks.invoke();
         m_callbacks.clear();
     }
+    // C#: ATriggerWhenReadyEvent.ResetIsReady, ATriggerWhenReadyEvent.FullReset
     void ResetIsReady() { m_ready = false; }
+    // C#: ATriggerWhenReadyEvent.FullCleanse, TriggerWhenReadyEvent.FullCleanse
     void FullCleanse() { m_callbacks.clear(); m_ready = false; }
 private:
     bool m_ready;
@@ -268,6 +272,7 @@ inline void start_coroutine(Task* t) {
 template <class T, class Base = Component>
 class Singleton : public Base {
 public:
+    // C#: AMonoBehaviourSingleton.get_Instance, AMonoBehaviourSingleton.get_Transform (the instance's transform())
     static T* instance() { return s_instance.get(); }
     static bool exists() { return s_instance.valid(); }
     void awake() {

@@ -332,6 +332,7 @@ public:
     BeakLongBurrowHighlight() : _collider(0), m_specializationBound(false), m_attackAreaBound(false) {}
     void load(LoadContext& ctx, const Node& d);
     void onEnable() { RefreshCollider(); }
+    void onDisable() { unbind(); }
     void onDestroy() { unbind(); }
     void onTriggerEnter2D(Collider2D* other);
     void onTriggerExit2D(Collider2D* other);

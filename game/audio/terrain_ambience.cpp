@@ -68,6 +68,7 @@ void TerrainAmbienceManager::OnGameReady() {
 
 // the cells around the player's cell by terrain (no-terrain cells left out); each emitter's volume is its terrain's
 // share of them
+// C#: TerrainTypeSamplerResultEntry.MarkGridCell, TerrainSamplerResults.GetTerrainTypeData (the counts per terrain)
 void TerrainAmbienceManager::OnPlayerTilePosChanged(WorldMapGridCellTrackable*, GridCellId, GridCellId currentPlayerPos) {
     MapGenerator* mg = MapGenerator::instance();
     if (!mg) return;

@@ -81,6 +81,7 @@ private:
 };
 
 // Unlockables.Genetics.GeneticsRuntimeManager
+// C#: GeneticsRuntimeManager.IsSupportedTypeToSave (true: the base's)
 class GeneticsRuntimeManager : public AUnlockableRuntimeManager<GeneticsRuntimeManager, GeneticUnlockableInfoEntry, GeneticSavableData> {
     CRAB_DECLARE_COMPONENT(GeneticsRuntimeManager)
 public:

@@ -26,38 +26,55 @@ public:
         m_mainWater = ctx.get<SpriteRenderer>(d[kMain]);
         m_transparency.load(d[kCurve]);
     }
-    // Bound in awake so the object can re-activate itself after deactivating (Unity RebindEvents)
+    // without a character and a grid cell trackable it never shows; otherwise its events are bound here, so the object
+    // can re-activate itself after deactivating
     void awake() {
-        if (m_trackable) {
-            m_trackable->OnCurrentTerrainChanged.add<WaterSplishSplash, &WaterSplishSplash::onTerrainChanged>(this);
-            if (m_waterLevelController)
-                m_waterLevelController->OnWaterDepthChanged.add<WaterSplishSplash, &WaterSplishSplash::OnWaterDepthChanged>(this);
-            m_bound = true;
-        }
+        if (m_canCreate && m_trackable && m_character) RebindEvents();
+        else m_canCreate = false;
     }
-    void onDestroy() {
-        if (m_bound && m_trackable) m_trackable->OnCurrentTerrainChanged.remove<WaterSplishSplash, &WaterSplishSplash::onTerrainChanged>(this);
-        if (m_bound && m_waterLevelController)
+    void onDestroy() { UnbindEvents(); }
+    void onEnable() { RefreshIsShowingState(); }
+    // C#: set_CanCreateWaterSplishSplash (Wings turns it off)
+    void SetCanCreateWaterSplishSplash(bool v) {
+        m_canCreate = v;
+        RebindEvents();
+        RefreshIsShowingState();
+    }
+private:
+    void UnbindEvents() {
+        if (!m_bound) return;
+        m_bound = false;
+        if (m_trackable) m_trackable->OnCurrentTerrainChanged.remove<WaterSplishSplash, &WaterSplishSplash::OnCurrentCustomRuleTileChanged>(this);
+        if (m_waterLevelController)
             m_waterLevelController->OnWaterDepthChanged.remove<WaterSplishSplash, &WaterSplishSplash::OnWaterDepthChanged>(this);
+        if (m_character) m_character->MovementState.OnStateChange.remove<WaterSplishSplash, &WaterSplishSplash::OnMovementStateChanged>(this);
     }
-    void onEnable() { refresh(); }
-    void update() {
+    // C#: RebindEvents (the terrain, the water depth and the movement state, while it can show)
+    void RebindEvents() {
+        UnbindEvents();
+        if (!m_canCreate || !m_trackable) return;
+        m_trackable->OnCurrentTerrainChanged.add<WaterSplishSplash, &WaterSplishSplash::OnCurrentCustomRuleTileChanged>(this, 1000);
+        if (m_waterLevelController)
+            m_waterLevelController->OnWaterDepthChanged.add<WaterSplishSplash, &WaterSplishSplash::OnWaterDepthChanged>(this, 1000);
+        if (m_character) m_character->MovementState.OnStateChange.add<WaterSplishSplash, &WaterSplishSplash::OnMovementStateChanged>(this);
+        m_bound = true;
+    }
+    void OnCurrentCustomRuleTileChanged(WorldMapGridCellTrackable*, int) { RefreshIsShowingState(); }
+    // the animator's IsMoving: any state but Idle
+    void OnMovementStateChanged(CharacterStates::MovementStates, CharacterStates::MovementStates) {
         if (m_character && m_animator)
             m_animator->setBool("IsMoving", m_character->MovementState.CurrentState != CharacterStates::Idle);
     }
-    int updateFlags() const { return WANT_UPDATE; }
-    void SetCanCreateWaterSplishSplash(bool v) { m_canCreate = v; refresh(); }
-private:
-    void onTerrainChanged(WorldMapGridCellTrackable*, int) { refresh(); }
     void OnWaterDepthChanged(float, float newDepth) {
         if (!m_mainWater || m_transparency.empty()) return;
         Color c = m_mainWater->color();
         c.a = m_transparency.evaluate(newDepth);
         m_mainWater->setColor(c);
     }
-    void refresh() {
+    // shown while it can be and the character stands on water
+    void RefreshIsShowingState() {
         bool on = m_canCreate && m_trackable && m_trackable->CurrentTerrainType() == TT_Water;
-        if (gameObject()->activeSelf() != on) gameObject()->setActive(on);
+        gameObject()->setActive(on);
     }
     Character* m_character;
     WorldMapGridCellTrackable* m_trackable;

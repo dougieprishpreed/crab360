@@ -1085,7 +1085,7 @@ void EnemyDirector::ReturnCourtedTargetController(CourtedTargetController* court
 // TimeManager: the run's clock stops while a boss is out or about to come
 void EnemyDirector::continueAwake() {
     register_bd_components();
-    // InitializeDynamicLookAheadValues: AI pursuit looks less far ahead during boss fights
+    // C#: EnemyDirector.InitializeDynamicLookAheadValues: AI pursuit looks less far ahead during boss fights
     if (bd::SharedVar* v = bd::GlobalVariables::find("PursueDynamicLookAheadValue")) _initialPursueDynamicLookAheadValue = v->f;
     if (!m_bossEventsBound) {
         m_bossEventsBound = true;
@@ -1185,7 +1185,7 @@ bool EnemyLoadout::TryGetRank(int rank, int shinyStateToPrefer, ObjRef& enemyCha
     return !enemyCharacter.isNull();
 }
 
-// EEnemyRankExtensions.TryGetLowerRank: an alpha falls back to a basic one
+// C#: EEnemyRankExtensions.TryGetLowerRank: an alpha falls back to a basic one
 ObjRef EnemyLoadout::GetOfRankOrLower(int rank, int shinyStateToPrefer) const {
     ObjRef r;
     if (TryGetRank(rank, shinyStateToPrefer, r)) return r;
@@ -2097,7 +2097,7 @@ void EnemyDirector::TriggerBossTimeout() {
     // C#: CoExecuteTimeOutWin: the boss's "killed" music, then the win (C#-ok: two frames before and after the music)
     if (ShouldTriggerWinOnTimeout()) {
         if (AudioManager* am = AudioManager::instance())
-            if (BossMusicChanger* bmc = am->GetBossMusicChanger()) bmc->PlayBossDiedMusic();
+            if (BossMusicChanger* bmc = am->GetBossMusicChanger()) bmc->PlayBossDiedMusic();   // C#: BossMusicChanger.TriggerGameWinMusic (one body with PlayBossDiedMusic)
         TryTriggerWin(RunEndReason_WonBySurviving);
     }
 }

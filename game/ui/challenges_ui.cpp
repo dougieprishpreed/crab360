@@ -46,7 +46,7 @@ static RectTransform* rect_of(Component* c) {
     return t && t->isRectTransform() ? static_cast<RectTransform*>(t) : 0;
 }
 
-// LocalizedStringExt.SetVariable (an int variable)
+// C#: LocalizedStringExt.SetVariable (an int variable)
 static void set_loc_int_variable(LocalizeStringEvent* e, const char* name, int value) {
     if (!e) return;
     char buf[16];

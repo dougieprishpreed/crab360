@@ -156,6 +156,7 @@ struct List_Constraint : AConstraint {
         for (u32 i = 0; i < list.size(); ++i) if (list[i]->IsGatedByAbility(a, g)) return true;
         return false;
     }
+    // C#: And_Constraint.TryGetGatedByAchievement, Or_Constraint.TryGetGatedByAchievement
     bool TryGetGatedByAchievement(int& achievement) const {
         for (u32 i = 0; i < list.size(); ++i) if (list[i] && list[i]->TryGetGatedByAchievement(achievement)) return true;
         achievement = 0;
@@ -547,6 +548,7 @@ bool EvolutionAbilityIdInformationEntry::IsGatedByAchievements(std::vector<int>&
     return constraintData && constraintData->IsGatedByAchievements(gatingAchievements);
 }
 
+// C#: AAbilityIdInformationEntry.DoesPassConstraints, AAbilityIdInformationEntry.get_HasConstraints, AAbilityIdInformationEntry.IsGatedByAbility
 bool EvolutionAbilityIdInformationEntry::DoesPassConstraints(EvolutionHandler* evolutionHandler) const {
     if (!constraintData || !constraintData->HasConstraints()) return true;
     return evolutionHandler && constraintData->PassesConstraints(evolutionHandler->statCharacter());
@@ -844,6 +846,7 @@ bool EvolutionHandler::TryApplyBossFruitEaten() {
 }
 
 // C#-ok: _playerRunEndedBinder (PlayerWon / PlayerLost: the run's evolutions are recorded by the end results screen)
+// C#: EvolutionHandler.OnDestroy (it unbinds _eventBinder and _playerRunEndedBinder; the port binds neither)
 void EvolutionHandler::onEnable() {
     WorldGuiManager* gui = WorldGuiManager::instance();
     if (!_character || !gui) return;

@@ -3,6 +3,7 @@
 #include "../../meta/run_id_tracker.h"
 #include "../../meta/tutorial.h"
 #include "map_generator.h"
+#include "../../ui/ui_common.h"
 #include "../../settings/fps_manager.h"
 #include "../../tde/tde.h"
 #include "../characters/stat_character.h"
@@ -132,7 +133,8 @@ void MapGenerator::loadTerrainData(const Node& mappings, LoadContext& ctx) {
                 w.tile = load_tile(it.value()[kRT]);
                 dc.tiles.push_back(w);
             }
-            // AvailableDecorationsGridSizes: the sizes that have weighted tiles
+            // C#: TerrainTileMapData.get_AvailableDecorationsGridSizes, DecorationsTileMapData.GetAvailableDecorationsGridSizes
+            // C#: TerrainTileMapData.TryGetRuleTileMapDataForGridSize (the sizes that have weighted tiles)
             if (!dc.tiles.empty()) t.decorations.push_back(dc);
         }
         for (Node::Iter it = v[kFood].iter(); it.valid(); it.next()) t.foodSpawners.push_back(it.value().asRef());
@@ -235,6 +237,7 @@ void MapGenerator::continueOnDestroy() {
     WorldEvents::EndlessStarted.remove<MapGenerator, &MapGenerator::RecreateMapForEndless>(this);
     WorldEvents::ResetTriggerWhenReadyEventsRelatedToRun();
     WorldStats::NukeExistingStats();
+    ScreenManagement::SetIsAllowedToFreezeGameOnPauseScreenShowing(false);
 }
 
 void MapGenerator::OnBeforeLevelRestarted() { WorldEvents::TriggerWhenGameReady.ResetIsReady(); }
@@ -244,6 +247,7 @@ void MapGenerator::CheckCanStartMap() {
     if (WorldEvents::TriggerWhenGameReady.IsReady()) return;
     RunIDTracker::MarkNewRunStarted();
     WorldEvents::TriggerWhenGameReady.MarkReady();
+    ScreenManagement::SetIsAllowedToFreezeGameOnPauseScreenShowing(true);
 }
 
 // Start: the genetics are asked for a frame later (C#-ok: MemoryManager.DoFullCollection); the map is created once the
@@ -265,7 +269,7 @@ void MapGenerator::OnGeneticsSelectionComplete() {
     if (LevelManager* lm = LevelManager::instance()) lm->AllowSpawningCharacter();
 }
 
-// InitializeSeedDrivenRandoms: every seeded value of the map, from the run seed; most placement arrays end with the
+// C#: MapGenerator.InitializeSeedDrivenRandoms: every seeded value of the map, from the run seed; most placement arrays end with the
 // extinction level, so each endless level gets its own map
 void MapGenerator::initSeedDrivenRandoms() {
     TimeManager* tm = TimeManager::instance();
@@ -403,6 +407,7 @@ void MapGenerator::GetActiveRegions(std::vector<Region*>& out, ERegionState minS
 }
 
 namespace {
+// C#: MapGenerator.SortRegionBasedOnDistanceToPlayer
 struct SortRegionBasedOnDistanceToPlayer {
     MapGenerator* map;
     Vec2 player;
@@ -410,6 +415,7 @@ struct SortRegionBasedOnDistanceToPlayer {
         return (player - map->GetWorldPosFromRegionId(a->regionId)).length() < (player - map->GetWorldPosFromRegionId(b->regionId)).length();
     }
 };
+// C#: GridCellIdExt.DoSortGridCellsByClosestToIdealPosition
 struct DoSortGridCellsByClosestToIdealPosition {
     GridCellId ideal;
     int dist(const GridCellId& c) const { return abs(ideal.Y - c.Y) + abs(ideal.X - c.X); }
@@ -437,6 +443,8 @@ void GridCellIdExt::SortGridCellsByClosestToIdealPosition(std::vector<GridCellId
 }
 
 // C#: _closestNumTilesToDifferentBiome (cached until a terraform changes the cell)
+// C#: MapGenerator.TryQueueWaterDepthCalculationsForRegion (the game works the new regions' cells out ahead over frames;
+// the port works a cell out the first time it is asked, the same value)
 int MapGenerator::GetNumTilesToDifferentBiome(const GridCellId& c) const {
     int* cached = m_depthCache.find(c.pack());
     if (cached) return *cached;
@@ -865,6 +873,7 @@ void MapGenerator::CreateCell(int x, int y) {
     else m_visualCellsToCreate.push_back(c);
 }
 
+// C#: TerrainTileMapData.TryGetOverlayTilesForTerrain, TerrainOverlayTileset.TryGetTerrainOverlayTile, ESurroundingTilesDirectionExt.GetPosOffset
 bool MapGenerator::TryAddBorderOverlayTileInDirection(const GridCellId& c, int terrain, int dir) {
     Vec2 o = dir_offset(dir);
     int neighbour = GetTerrainTypeAtGridCell(c.X + (int)o.x, c.Y + (int)o.y);
@@ -1668,6 +1677,7 @@ void MapGenerator::InitializeFoodSpawnersInRegion(Region* r) {
 
 // the time bracket's map elements: a count from the region's sample, then a type per pick (from the first cell's sample)
 // placed in the first cell that takes it; a type no cell takes leaves the pool
+// C#: MapElementsMappings.TryGetMapElement, MapElementsMappings.get_Instance, MapElementsMappingData.get_IsValid
 void MapGenerator::InitializeMapElementsInRegion(Region* r) {
     shuffle_deterministic(m_reusableCells, m_listShuffler);
     TimeManager* tm = TimeManager::instance();
@@ -1711,7 +1721,7 @@ void MapGenerator::InitializeMapElementsInRegion(Region* r) {
         for (int i = 0; i < numCells; ++i) {
             GridCellId c = m_reusableCells[i];
             int terrain = GetTerrainTypeAtGridCell(c);
-            // MapElementsMappingData.CanSpawnInTerrain: no list means every terrain
+            // C#: MapElementsMappingData.CanSpawnInTerrain: no list means every terrain
             bool canSpawn = terrains.size() == 0;
             for (u32 q = 0; q < terrains.size() && !canSpawn; ++q) canSpawn = terrains.i32(q) == terrain;
             if (!canSpawn) continue;
@@ -1831,6 +1841,7 @@ void MapGenerator::InitializePoisInRegion(Region* r) {
         // PoiMappingData.CanSpawnInTerrainDepth: how far the cell is from another biome
         int depth = (requireMin || requireMax) ? GetNumTilesToDifferentBiome(c) : 0;
         if ((requireMin && depth < minDepth) || (requireMax && maxDepth < depth)) continue;
+        // C#: MapGenerator.CreatePointOfInterest (the region's pick, at the cell)
         AMapElement* poi = SpawnMapElementInstance(prefab, GetWorldPosFromGridCellId(c, false), m_poiParent);
         if (!poi) continue;
         r->AssociateMapElementToRegion(poi);

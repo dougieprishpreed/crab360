@@ -11,7 +11,7 @@ namespace crab {
 enum EBossGroup { BossGroup_None = 0, BossGroup_Shellephant = 13 };
 
 struct BossTierData {
-    // EBossExt.ToBossGroup / BossTierData.GetBossGroupForBoss (0 when the boss is in no group)
+    // C#: EBossExt.ToBossGroup, BossTierData.GetBossGroupForBoss (0 when the boss is in no group)
     static int GetBossGroupForBoss(int boss);
     static const std::vector<int>& GetLinkedBosses(int bossGroup);
 private:

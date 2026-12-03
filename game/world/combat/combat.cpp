@@ -877,6 +877,7 @@ AAttackHandler* CharacterAttackManager::GetAttackHandlerForSlot(int slot) const 
     return m_handlers[slot - 1];
 }
 
+// C#: CharacterAttackManager.GetEvolutionAttackAbilityRefForSlot
 AAttackEvolutionAbility*& CharacterAttackManager::evolutionAttackAbilityRefForSlot(int slot) {
     static AAttackEvolutionAbility* s_invalid = 0;
     if (slot < AttackSlot_Primary || slot > AttackSlot_Quinary) { CRAB_LOG("Invalid AttackSlot %d\n", slot); s_invalid = 0; return s_invalid; }
@@ -1028,6 +1029,7 @@ bool PlayerAttackManager::UnequipIfSameAbilityDifferentSlot(int attackAbilityId,
     return unequipped;
 }
 
+// C#: EAttackAnimationTypeExt.ToAttackAnimationParam
 static u32 attack_animation_param(int type) {
     switch (type) {
     case AttackAnimation_Head: return crc32_str("HeadAttack");

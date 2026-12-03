@@ -26,7 +26,7 @@ CRAB_REGISTER_SCRIPT(TrackRunData, "EIC.Analytics.TrackRunData")
 
 enum { TerrainType_Sand = 2, TerrainType_Snow = 4, RunEndReason_None = 0 };
 
-static bool is_boss_archetype(int archetype) { return archetype >= 1000 && archetype <= 4999; }    // EEnemyArchetypeExt.IsBoss
+static bool is_boss_archetype(int archetype) { return archetype >= 1000 && archetype <= 4999; }    // C#: EEnemyArchetypeExt.IsBoss
 
 float EnemiesData::GetTotalAggregatedDamageFromPlayer() const {
     float total = 0;
@@ -114,7 +114,7 @@ void TrackRunData::OnBossKilled(BossEntity* boss) {
     IAttackableEntity* entity = instigator ? try_get_attackable(instigator) : 0;
     if (!entity || !entity->IsCharmedByPlayer()) return;
     int archetype = entity->EnemyArchetype();
-    if (archetype >= 2000 && archetype < 2003) arm->AddProgress(953, 1, false);     // EEnemyArchetypeExt.IsCrawlee
+    if (archetype >= 2000 && archetype < 2003) arm->AddProgress(953, 1, false);     // C#: EEnemyArchetypeExt.IsCrawlee
 }
 
 void TrackRunData::OnTerrainDamage(int terrainType, Health* healthAffected, float damage) {

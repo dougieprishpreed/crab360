@@ -97,6 +97,7 @@ BasicEnemyCharacter* AIDetectionController::EnemyCharacter() const {
     return m_enemyCharacter;
 }
 
+// C#: AAiStatsData.get_IsDaytime
 bool AIDetectionController::isDaytime() const {
     DayAndNightCycleManager* m = DayAndNightCycleManager::instance();
     return !m || m->IsDaytime();
@@ -196,6 +197,8 @@ void AIDetectionController::onTimeOfDayChanged(int) { InitializeDayOrNightStats(
 // assign the archetype's tree, publish the stats, then run it
 void AIDetectionController::onEnable() {
     if (EnemyDirector* dir = EnemyDirector::instance()) _additionalApexRankFromEndless = dir->AdditionalApexRankFromEndless;
+    // C#: BehaviourTreeManager.Rent (a copy of the archetype's tree for this enemy: the port's BehaviorTree builds its own
+    // tasks from the tree; the game hands out copies it instantiated at the scene's start)
     if (_behaviourTree && _behaviourTree->externalBehavior().isNull()) {
         ObjRef tree = BehaviourTreeManager::TreeForArchetype(_enemyArchetype);
         if (!tree.isNull()) _behaviourTree->setExternalBehavior(tree);

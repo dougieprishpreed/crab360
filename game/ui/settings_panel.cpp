@@ -673,12 +673,14 @@ void AEnumSettingsDropdown::load(LoadContext& ctx, const Node& d) {
     }
 }
 
+// C#: HallucinogenicDropdown.Awake, PopupTextLevelDropdown.Awake
 void AEnumSettingsDropdown::awake() {
     ASettingsDropdown::awake();
     if (_dropdown) _dropdown->onValueChanged.addValue(this, &AEnumSettingsDropdown::DropdownValueChanged);
 }
 
 // the setting's option chosen (the enum's values are the options' order)
+// C#: HallucinogenicDropdown.OnEnable, PopupTextLevelDropdown.OnEnable
 void AEnumSettingsDropdown::onEnable() {
     if (_dropdown) {
         int index = CurrentSetting();
@@ -690,6 +692,9 @@ void AEnumSettingsDropdown::onEnable() {
     m_locVersion = loc().version();
 }
 
+// C#: HallucinogenicDropdown.RefreshLocKeys, PopupTextLevelDropdown.RefreshLocKeys (on a locale change)
+// C#: HallucinogenicDropdown.OnDestroy, PopupTextLevelDropdown.OnDestroy, LanguageDropdown.OnDestroy (the game unsubscribes from the
+// C#: locale change; the port polls the locale version)
 void AEnumSettingsDropdown::update() {
     if (m_locVersion != loc().version()) {
         m_locVersion = loc().version();

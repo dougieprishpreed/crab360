@@ -50,7 +50,7 @@ struct TutorialStepInfoEntry {
     LocalizedStringRef _gamepadDescriptionOverrideLocKey;
     TutorialStepInfoEntry() : _hasGamepadDescriptionOverride(false) {}
     const LocalizedStringRef& GetDescriptionForDevice(int activeDevice) const;
-    // TutorialStepsInfoHolder.Instance.TutorialStepsMappings.TryGetValue
+    // C#: TutorialStepsInfoHolder.get_Instance (its TutorialStepsMappings.TryGetValue)
     static const TutorialStepInfoEntry* TryGet(int tutorialStep);
 };
 

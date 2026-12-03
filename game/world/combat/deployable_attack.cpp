@@ -193,6 +193,7 @@ void CharacterDeployableAttack::load(LoadContext& ctx, const Node& d) {
     _attackAudioDriver = ctx.get<AttackAudioDriver>(d[kAudio]);
 }
 
+// C#: CharacterDeployableAttack.OnDestroy (the bindings go when it is disabled, before it is destroyed)
 void CharacterDeployableAttack::onDisable() {
     EICCharacterAttack::onDisable();
     if (!_attackInProgress) return;

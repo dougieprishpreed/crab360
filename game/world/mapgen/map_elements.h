@@ -42,7 +42,7 @@ public:
     bool IsConsideredATree() const { return _isConsideredATree; }
     virtual float RadiusOfSpaceToNextObjectNeeded() const = 0;
     virtual bool CanBeRemovedByBramble() const = 0;
-    // ISpawningClearRadius.CanAffectTutorialText
+    // C#: ISpawningClearRadius.CanAffectTutorialText
     virtual bool CanAffectTutorialText() const { return true; }
     // ISpawningPoolBehaviour
     virtual void OnPulledFromSpawningPool() {}

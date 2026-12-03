@@ -30,6 +30,8 @@ struct AchievementUnlockableInfoEntry : AUnlockableInfoEntry {
 class AchievementToast;
 
 // Unlockables.Achievements.AchievementsRuntimeManager
+// C#: AchievementsRuntimeManager.IsUnlocked, AchievementsRuntimeManager.GetProgress (the game asks the platform's store (Steam)
+// first; the console has none, so the saved progress decides, as in AUnlockableRuntimeManager)
 class AchievementsRuntimeManager : public AUnlockableRuntimeManager<AchievementsRuntimeManager, AchievementUnlockableInfoEntry, AchievementSavableData> {
     CRAB_DECLARE_COMPONENT(AchievementsRuntimeManager)
 public:

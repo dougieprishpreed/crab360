@@ -51,7 +51,7 @@ public:
     virtual bool IsConsideredAPhysicalContactAttack() const = 0;
 };
 
-// GameObjectExtensions.TryGetIAttackableEntity: the entity on this object or a parent, else an owned object's owner
+// C#: GameObjectExtensions.TryGetIAttackableEntity: the entity on this object or a parent, else an owned object's owner
 IAttackableEntity* try_get_attackable(GameObject* go);
 // NonAllocExtensions.GetComponentNonAlloc<IAttackableEntity>: only this object
 IAttackableEntity* get_attackable(GameObject* go);

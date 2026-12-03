@@ -301,7 +301,7 @@ void TimeManager::update() {
         int secondOfMinute = ProgressTime_CurrentSecondOfCurrentMinute();
         if (secondOfMinute != lastSecondOfMinute) {
             RecalculateCurrentActiveTimeBracket();
-            // WorldConsts.MAX_MINS_FOR_CURRENT_DEVELOPMENT: the whole 16 minutes
+            // C#: WorldConsts.MAX_MINS_FOR_CURRENT_DEVELOPMENT: the whole 16 minutes
             // C#-ok: MAX_MINS_FOR_CURRENT_DEVELOPMENT
             if ((int)floorf(ProgressTime_TimePassedSoFar / 60.0f) <= 16) TryTriggerCurrentEvent();
             SecondTicked.invoke(minute, secondOfMinute);
@@ -435,7 +435,7 @@ DayAndNightCycleManager::DayAndNightCycleManager()
     : m_allowed(true), _applyMaterialChanges(false), _nightEyesCamera(0), _nightShaderMaterialOriginal(0), _nightShaderTintMaterialOriginal(0),
       m_nightProgress(0), m_noisePixelateFactor(64), m_visibleViewportRadius(0), m_gradientRadius(0.25f), m_tintNightProgress(0),
       m_visibleViewportCenter(0.5f, 0.5f), m_lastSenses(-1), m_bound(false), m_blend(0), m_nextChange(0), m_transitioning(false), m_from(0),
-      m_to(0), m_t(0), m_duration(0) {}
+      m_to(0), m_t(0), m_duration(0), m_transitionTimeOfDay(0) {}
 
 void DayAndNightCycleManager::load(LoadContext& ctx, const Node& d) {
     static const Key kDayNightRtpc("_dayNightRtpc");
@@ -503,6 +503,7 @@ void DayAndNightCycleManager::InitialiseTime() {
 float DayAndNightCycleManager::TimeUntilNextChange() const { return m_nextChange - total_time(); }
 
 void DayAndNightCycleManager::ChangeToTimeOfDay(ETimeOfDay tod, float duration) {
+    if (!m_allowed) return;
     float target = tod == TOD_Nighttime ? 1.0f : 0.0f;
     m_nextChange = total_time() + (tod == TOD_Nighttime ? NightDuration() : DayDuration()) + duration;
     if (duration <= 0) {
@@ -512,12 +513,13 @@ void DayAndNightCycleManager::ChangeToTimeOfDay(ETimeOfDay tod, float duration) 
         TimeOfDayChanged.invoke(tod);
         return;
     }
+    // C#: CoChangeTimeOfDayCoroutine (replacing a fade still running: StopChangeOfTimeOfDayCoroutine)
     m_transitioning = true;
     m_from = m_blend;
     m_to = target;
     m_t = 0;
     m_duration = duration;
-    TimeOfDayChanged.invoke(tod);
+    m_transitionTimeOfDay = tod;
 }
 
 void DayAndNightCycleManager::update() {
@@ -525,10 +527,17 @@ void DayAndNightCycleManager::update() {
     RefreshPlayerSenses();
     if (m_transitioning) {
         m_t += Time::deltaTime;
-        float u = clamp01(m_t / m_duration);
-        SetCurrentBlendValue(lerpf(m_from, m_to, u));
-        SetTimeOfDay(m_blend);
-        if (u >= 1.0f) m_transitioning = false;
+        if (m_duration <= m_t) {
+            // the fade is done: the target value, then the new time of day
+            m_transitioning = false;
+            SetCurrentBlendValue(m_to);
+            SetTimeOfDay(m_to);
+            TimeOfDayChanged.invoke((ETimeOfDay)m_transitionTimeOfDay);
+        } else {
+            float u = clamp01(m_t / m_duration);
+            SetCurrentBlendValue((m_to - m_from) * u + m_from);
+            SetTimeOfDay(m_blend);
+        }
     }
     if (!m_allowed || total_time() < m_nextChange) return;
     bool toNight = m_blend <= 0.5f;

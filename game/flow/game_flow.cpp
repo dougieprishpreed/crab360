@@ -25,6 +25,7 @@ const char* scene_file(int scene) {
 
 // C#: the Preload scene's managers awake (registering as save data users), then RuntimeDataManager loads the save
 // (SaveManager.LoadCurrentSaveDataFile hands it to them) and starts the game
+// C#: RuntimeDataManager.Start
 void GameFlowController::Boot() {
     // Preload holds the persistent managers (input, audio, tooltips, runtime data, unlocks...).
     world().loadScene(scene_file(SCENE_PRELOAD));

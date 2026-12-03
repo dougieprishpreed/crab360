@@ -127,6 +127,8 @@ void ChallengeProgressUnlockUI::SetChallenge(int challenge) {
 
 // ======================================================================= the reveals
 // a big feature's gift: shut, its sound, the unlock, then the buttons back
+// C#: ProgressScreenUI.CoUpdateChallengesFeatureScreen, ProgressScreenUI.CoUpdateCodexFeatureScreen, ProgressScreenUI.CoUpdateCosmeticsFeatureScreen
+// C#: ProgressScreenUI.CoUpdateDifficultyScreen, ProgressScreenUI.CoUpdateEndlessFeatureScreen, ProgressScreenUI.CoUpdateSplicingFeatureScreen
 class ProgressScreenUI::CoRevealBigGift : public Coroutine<ProgressScreenUI> {
 public:
     CoRevealBigGift(ProgressScreenUI* p, const AkEventRef& unlockSfx) : Coroutine<ProgressScreenUI>(p, true), m_unlockSfx(unlockSfx) {
@@ -160,6 +162,7 @@ private:
 };
 
 // the challenges beaten on this page, one after another (the combo rising)
+// C#: ProgressScreenUI.CoUpdateChallengesScreen
 class ProgressScreenUI::CoRevealChallenges : public Coroutine<ProgressScreenUI> {
 public:
     explicit CoRevealChallenges(ProgressScreenUI* p) : Coroutine<ProgressScreenUI>(p, true), m_numUnlocked(0), m_i(0) {
@@ -195,6 +198,7 @@ private:
 
 // the genetics' progress counting up together (each crossing its requirement unlocks with its sound), faster while
 // much remains; the ones unlocked outright first
+// C#: ProgressScreenUI.CoUpdateGeneticsScreen
 class ProgressScreenUI::CoRevealGenetics : public Coroutine<ProgressScreenUI> {
 public:
     explicit CoRevealGenetics(ProgressScreenUI* p)

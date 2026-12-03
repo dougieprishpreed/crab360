@@ -39,7 +39,7 @@ protected:
     void DoRegenerateMapElement(AMapElement*) {}
 };
 
-// ThrowableStoneGenerator.TryGenerate (randomIntProvider 0: ChanceHelpers.PureRandom)
+// C#: ThrowableStoneGenerator.TryGenerate (randomIntProvider 0: ChanceHelpers.PureRandom)
 bool throwable_stone_try_generate(const Vec3& spawnPos, ThrowableStone*& stone, IRandomIntProvider* randomIntProvider = 0);
 
 } // namespace crab

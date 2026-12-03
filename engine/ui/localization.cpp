@@ -16,6 +16,7 @@ Localization& Localization::get() {
     return l;
 }
 
+// C#: Localization.DoInitializeLocalization, Localization.DoFinaliseWaitingForLocalisation, Localization.get_IsLocalizationLoaded
 bool Localization::init() {
     u8* buf = 0;
     u32 size = 0;
@@ -50,6 +51,7 @@ static u32 rd_str(const u8* d, u32 size, u32& p, std::string& out) {
     return 1;
 }
 
+// C#: Localization.set_CurrentLocale (the locale's string tables; the settings keep the choice)
 bool Localization::setLocale(const char* code) {
     std::string path = std::string("loc/") + code + ".str";
     u8* d = 0;
@@ -118,6 +120,7 @@ std::string Localization::get(const LocalizedStringRef& r) const {
     return r.key;
 }
 
+// C#: Localization.GetLocKey (a table and key; the string it names)
 std::string Localization::get(const char* table, const char* key) const {
     const char* s = find(table, 0, key);
     return s ? std::string(s) : std::string(key);

@@ -16,6 +16,7 @@ CRAB_DEFINE_COMPONENT(ChallengeRuntimeManager, Component)
 CRAB_REGISTER_SCRIPT(ChallengeRuntimeManager, "Unlockables.Challenges.ChallengeRuntimeManager")
 
 // ======================================================================= ChallengeTreeStructure
+// C#: ChallengeRuntimeManager.get_ChallengeTreeStructure
 const ChallengeTreeStructure* ChallengeTreeStructure::Instance() {
     static ChallengeTreeStructure s;
     static bool loaded = false;
@@ -277,6 +278,7 @@ bool ChallengeRuntimeManager::AreAllChallengersUnlocked() const {
 }
 
 namespace {
+// C#: ChallengeRuntimeManager.SortChallengessByTierOrder
 struct ByTierOrder {
     bool operator()(int x, int y) const {
         const ChallengeTreeStructure* tree = ChallengeTreeStructure::Instance();

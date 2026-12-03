@@ -63,6 +63,7 @@ public:
     // GenerateSeedForRandom: the summed seed digits at the placement indices (variators 5 and 14)
     void init(const RunSeed& seed, const int* indices, int count);
     // GetNextFloat(): NextDouble scaled to float.MaxValue, as in the game
+    // C#: SeedIndexBased_SeedDrivenRandomValue.GetNextFloat, SeedIndexBased_SeedDrivenRandomValue.GetNextInt, ASeedDrivenRandomValue.DoGetNextFloat, ASeedDrivenRandomValue.DoGetNextInt
     float nextFloat() { return (float)m_rand.nextDouble() * FLT_MAX; }
     float nextFloat(float maxInclusive) { return (float)m_rand.nextDouble() * maxInclusive; }
     float nextFloat(float lo, float hi) { return (float)m_rand.nextDouble() * (hi - lo) + lo; }

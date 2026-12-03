@@ -182,6 +182,8 @@ void AudioManager::start() {
     // IEnumerator Start(): focus state + event, user mix RTPCs, listeners; StartCombatMusic on the next frame
     OnApplicationFocus(true);
     const SettingsSaveData& st = SaveManager::Instance().Settings;
+    // C#: AudioManager.get_GlobalVolume, AudioManager.get_MusicVolume, AudioManager.get_SFXVolume (the game reads the user mix
+    // C#: RTPCs back; the port's settings keep the values they were set to)
     _userMixGlobal.set(st.MasterVolume);
     _userMixSFX.set(st.SfxVolume);
     _userMixMusic.set(st.MusicVolume);
@@ -410,6 +412,7 @@ void AudioManager::StartPoiPickerMusic(const Vec2& pointOfInterestPosition, bool
     SetValueWithLogging(_lastPlayedNonPauseScreenMusicState);
 }
 
+// C#: AudioManager.ReturnToGameplayState, AudioManager.StopEvolutionPickerMusic (one body with StopPoiPickerMusic)
 void AudioManager::StopPoiPickerMusic() {
     _isInEvolutionPickerOrPoiPickerScreenState = false;
     State s = _hasCurrentMinibossOverrideState ? _currentMinibossMusicOverrideState : _lastTriggeredNonBossIntensity;
@@ -445,6 +448,7 @@ GameObject* AttackAudioDriver::owner() {
 }
 
 // Alpha enemies use the GP_Enemy_Alpha RTPC on the object the attack sounds play on
+// C#: AttackAudioDriver.SetIsAlphaState
 static void set_is_alpha_state(StatCharacter* character, GameObject* audioObject) {
     GameObject* go = character ? character->gameObject() : audioObject;
     AIDetectionController* det = go ? go->getComponent<AIDetectionController>() : 0;

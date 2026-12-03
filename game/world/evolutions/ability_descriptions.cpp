@@ -44,6 +44,7 @@ KeywordMappingData* KeywordMappingData::Instance() {
     return s;
 }
 
+// C#: KeywordMappingData.Setup (the keyword map)
 void KeywordMappingData::load(const Node& d) {
     static const Key kFmt("_missingKeywordFormattedLocKey"), kUnfmt("_missingKeywordUnformattedLocKey"), kMap("_keywordMappingData"),
         kK("m_keys"), kV("m_values"), kInv("_isInvisibleKeyword"), kRepl("_keywordReplacementLocKey"), kBase("_baseKeywordTerm"),
@@ -56,7 +57,7 @@ void KeywordMappingData::load(const Node& d) {
         Node v = vals.at(i);
         e._isInvisibleKeyword = v[kInv].asBool();
         e._keywordReplacementLocKey.load(v[kRepl]);
-        e._baseKeywordTerm = v[kBase].asString();
+        e._baseKeywordTerm = v[kBase].asString();     // C#: KeywordMappingDataEntry.get_BaseKeywordTerm
         e._keywordExplanationLocKey.load(v[kExpl]);
     }
 }
@@ -78,6 +79,7 @@ void KeywordMappingData::Entry::Init() {
 KeywordMappingData::Entry* KeywordMappingData::entry(const std::string& keyword) {
     std::map<std::string, Entry>::iterator it = _keywordMappingData.find(keyword);
     if (it == _keywordMappingData.end()) return 0;
+    // C#: KeywordMappingData.OnLocalizationChanged, KeywordMappingDataEntry.Init (again once the locale changed)
     if (!it->second.m_initialized || it->second.m_locVersion != loc().version()) it->second.Init();
     return &it->second;
 }
@@ -258,7 +260,7 @@ static Node rarity_entry(const Node& mapping, int rarity) {
     }
 }
 
-// C#: TryGetSpecialMethod: the data classes' Generate...ValueText(evolutionHandler, level, rarity) methods
+// C#: AAbilityIdInformationEntry.TryGetSpecialMethod: the data classes' Generate...ValueText(evolutionHandler, level, rarity) methods
 static bool try_special_method(IEvolutionHandler* evolutionHandler, const Node& data, const char* dataClass, const std::string& query,
                                int evolutionAbilityId, int levelOffset, bool isHidingDeltas, std::string& textToAdd) {
     enum { None, Extremophile, StrengthPlayer, StrengthAlly } which = None;
@@ -285,7 +287,7 @@ static bool try_special_method(IEvolutionHandler* evolutionHandler, const Node& 
     return true;
 }
 
-// C#: ExtractVariableFromQuery: a special method's text, else the property's value at the level and rarity shown
+// C#: AAbilityIdInformationEntry.ExtractVariableFromQuery: a special method's text, else the property's value at the level and rarity shown
 static void extract_variable(IEvolutionHandler* evolutionHandler, const Node& data, const char* dataClass, int evolutionAbilityId, int rarity,
                              const std::string& query, std::string& out, int levelOffset, bool isHidingDeltas) {
     std::string special;
@@ -345,7 +347,7 @@ static void extract_variable(IEvolutionHandler* evolutionHandler, const Node& da
 
 static const char* const k_affinityNames[] = { "None", "Predator", "Prey", "Trickster", "Imposing", "Gregarious" };
 
-// C#: InflateVariablesFromString: {Affinity.<name>}, {<property>_DELTA} ("old -> new" on the evolution picker),
+// C#: AAbilityIdInformationEntry.InflateVariablesFromString: {Affinity.<name>}, {<property>_DELTA} ("old -> new" on the evolution picker),
 // {POISONOUS_MUSHROOMS_BONUS_DAMAGE} and {<property>}
 static std::string inflate_variables(IEvolutionHandler* evolutionHandler, const std::string& rawString, const Node& data, const char* dataClass,
                                      int evolutionAbilityId, int rarity, bool isHidingDeltas, int levelOffset) {
@@ -415,6 +417,9 @@ static std::string inflate_variables(IEvolutionHandler* evolutionHandler, const 
 
 // CheekPouch (the Provider specialisation) and Fungoid (with its poison specialisation): their charm multipliers; TailWag,
 // Whining and ToeBeans: their charm chance increase
+// C#: AEvolutionAbilityData.GenerateSpecialTooltipProvider, Empty_SpecialTooltipProvider..ctor, CheekPouch_EvoAbilityData.GenerateSpecialTooltipProvider
+// C#: Fungoid_EvoAbilityData.GenerateSpecialTooltipProvider, TailWag_EvoAbilityData.GenerateSpecialTooltipProvider
+// C#: Whining_EvoAbilityData.GenerateSpecialTooltipProvider, ToeBeans_EvoAbilityData.GenerateSpecialTooltipProvider
 bool AbilityDescriptions::GenerateSpecialTooltipProvider(const Node& abilityData, const char* abilityDataClass, int evolutionRarity, int level,
                                                          int specializationAbilityId, float& charmChanceMultiplier) {
     const char* field = 0;

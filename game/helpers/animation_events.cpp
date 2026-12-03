@@ -22,6 +22,7 @@ void AnimationStateChangedEventReceiver::load(LoadContext& ctx, const Node& d) {
 }
 
 // (the C# version subscribes to every AnimationStateChangedEvent of the controller; each reports its own keyword)
+// C#: AnimationStateChangedEventReceiver.Initialize, AnimationStateChangedEvent.StateChangedDelegate..ctor
 void AnimationStateChangedEventReceiver::onEnable() {
     if (_animator && !m_listening) {
         _animator->addListener(this);
@@ -34,6 +35,7 @@ void AnimationStateChangedEventReceiver::onDisable() {
     m_listening = false;
 }
 
+// C#: AnimationStateChangedEventReceiver.OnAnimStateEnter, AnimationStateChangedEventReceiver.OnAnimStateUpdate, AnimationStateChangedEventReceiver.OnAnimStateExit
 void AnimationStateChangedEventReceiver::onAnimatorStateEvent(const AnimatorStateEvent& e) {
     if (!e.behaviours) return;
     for (u32 i = 0; i < e.behaviours->size(); ++i) {

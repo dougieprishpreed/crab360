@@ -1138,6 +1138,7 @@ void TmpFontLocaleApplier::awake() {
     }
 }
 
+// C#: TmpFontLocaleMappings.get_Instance
 TMPFont* TmpFontLocaleApplier::fontForLocale(const char* code, TMPFont** defFont) {
     static bool init = false;
     static std::vector<std::string> codes;
@@ -1168,13 +1169,14 @@ void TmpFontLocaleApplier::apply() {
     TMPFont* def = 0;
     TMPFont* f = fontForLocale(loc().locale().c_str(), &def);
     if (f) {
-        m_text->setFont(f);          // material keeps its style (outline...), atlas comes from the font
+        m_text->setFont(f);          // C#: TmpMaterialUtility.GetStyledMaterial (the material keeps its style, the atlas comes from the font)
     } else if (m_text->font() != def && m_defaultFont) {
         m_text->setFont(m_defaultFont);
         m_text->setFontMaterial(m_defaultMaterial);
     }
 }
 
+// C#: TmpFontLocaleApplier.OnDestroy (the game unsubscribes from the locale change; the port polls the locale version)
 void TmpFontLocaleApplier::update() {
     if (m_version != loc().version()) apply();
 }

@@ -23,7 +23,7 @@ void PincerChaseAttack_Projectile_Sandshark::load(LoadContext& ctx, const Node& 
     _outroDurationBeforeDisappearing = d[kOutro].asFloat(0.5f);
 }
 
-// PincerChaseAttack_Projectile_Sandshark.CoInitializeAttack: intro, snap until the time is up (or StopAttack), outro, expire
+// C#: PincerChaseAttack_Projectile_Sandshark.CoInitializeAttack: intro, snap until the time is up (or StopAttack), outro, expire
 class PincerInitializeAttackCo : public Coroutine<PincerChaseAttack_Projectile_Sandshark> {
 public:
     explicit PincerInitializeAttackCo(PincerChaseAttack_Projectile_Sandshark* p) : Coroutine<PincerChaseAttack_Projectile_Sandshark>(p), m_endTime(0) {}

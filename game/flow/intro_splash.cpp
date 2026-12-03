@@ -34,6 +34,7 @@ public:
         _timeToWaitForVideoPreparation = d[kPrep].asFloat(3);
         _timeToWaitForVideoToPlay = d[kPlay].asFloat(10);
     }
+    // C#: PlayIntroSplashScreen.Awake, PlayIntroSplashScreen.CoHandleFlow, PlayIntroSplashScreen.set_CurrentState (start + update)
     void start() {
         MainMenuScreenUI::ShouldShowWelcomeWaitingScreen = true;
         StartVideo(_oddVideoPlayer, _backgroundColourDuringOddVideo, _logoAudioSfx, State_Odd);
@@ -63,7 +64,7 @@ public:
     }
     int updateFlags() const { return WANT_UPDATE; }
 private:
-    // CoWaitFor1stVideoToFinish / CoWaitFor2ndVideoToFinish: the background colour, Prepare, the logo's sound, Play
+    // C#: PlayIntroSplashScreen.CoWaitFor1stVideoToFinish, PlayIntroSplashScreen.CoWaitFor2ndVideoToFinish: the background colour, Prepare, the logo's sound, Play
     void StartVideo(VideoPlayer* player, const Color& background, const AkEventRef& sfx, int state) {
         m_state = state;
         if (_renderingCamera) _renderingCamera->background = background;

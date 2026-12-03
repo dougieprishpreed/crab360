@@ -48,7 +48,7 @@ CRAB_REGISTER_SCRIPT(PlayerStatInfoUI, "World.UI.CharacterScreen.PlayerStatInfoU
 CRAB_REGISTER_SCRIPT(StatSectionDrawerUI, "World.UI.CharacterScreen.StatSectionDrawerUI")
 CRAB_REGISTER_SCRIPT(CharacterScreenUI, "World.UI.CharacterScreen.CharacterScreenUI")
 
-// MoreMountains MMVector2Extensions.MMRotate: the vector turned by degrees (counter-clockwise)
+// C#: MMVector2Extensions.MMRotate (MoreMountains): the vector turned by degrees (counter-clockwise)
 static Vec2 mm_rotate(const Vec2& v, float degrees) {
     float r = degrees * 0.017453292f, s = sinf(r), c = cosf(r);
     return Vec2(v.x * c - v.y * s, v.x * s + v.y * c);

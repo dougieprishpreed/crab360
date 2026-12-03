@@ -254,6 +254,7 @@ void ContextualDeathManager::awake() {
     continueAwakeBase();
 }
 
+// C#: ContextualDeathManager.ContinueOnDestroy
 void ContextualDeathManager::onDestroy() {
     Unbind();
     continueOnDestroyBase();

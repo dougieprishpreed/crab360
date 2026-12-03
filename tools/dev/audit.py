@@ -677,6 +677,11 @@ def main():
 
     print('port model...')
     port = scan_port()
+    # the generated AEvolutionAbilityData property table: each row reads the serialized field behind a property getter
+    gen = os.path.join(ROOT, 'game', 'world', 'evolutions', 'ability_vars_gen.cpp')
+    if os.path.exists(gen):
+        for m in re.finditer(r'\{ "([\w.]+)", "(\w+)", "\w+", \'\w\', \w+ \}', open(gen, encoding='utf-8').read()):
+            port['mapped'].setdefault((m.group(1).split('.')[-1], 'get_' + m.group(2)), ('k_abilityDataVars', ''))
     reg = cov.registered()
     registered = set()
     for k in reg:

@@ -53,7 +53,14 @@ void ui_rebuild_layout(RectTransform* rt);
 // World.UI.UIScreens.ScreenManagement (pausable screen tracking): the first IPauseOnShowingUIScreen shown
 // triggers TopDownEngineEvent Pause, the last one hidden UnPause.  The screens manage Time.timeScale themselves.
 struct ScreenManagement {
+    // C#: ScreenManagement.RegisterScreenShowing, ScreenManagement.UnregisterScreenShowing (the pausing part): the pause
+    // events only while IsAllowedToFreezeGameOnPauseScreenShowing
     static void SetPausableScreenShown(const void* screen, bool shown);
+    // C#: ScreenManagement.set_IsAllowedToFreezeGameOnPauseScreenShowing: the map allows it once it can start and stops
+    // allowing it when it goes; turning it off drops the shown pausing screens and unpauses
+    static void SetIsAllowedToFreezeGameOnPauseScreenShowing(bool value);
+    static bool IsAllowedToFreezeGameOnPauseScreenShowing() { return s_isAllowedToFreezeGameOnPauseScreenShowing; }
+    static bool s_isAllowedToFreezeGameOnPauseScreenShowing;
     // _activeScreenUIs: every AUIScreen registers itself while it is shown (AUIScreen.OnEnable / OnDisable)
     static void SetScreenUIActive(const void* screen, bool active);
     static int ActiveScreenCount();

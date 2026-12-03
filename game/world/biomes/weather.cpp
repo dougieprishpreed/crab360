@@ -719,6 +719,7 @@ ObjRef WeatherController::FetchMirageUnderlyingPrefab(const char* realMapElement
 
 namespace {
 // ChanceHelpers.PureRandom (UnityEngine.Random)
+// C#: PureRandom_NonSeeded.GetNextFloat, PureRandom_NonSeeded.GetNextInt
 struct PureRandomFloat : IRandomFloatProvider {
     float nextFloat() { return Random::range(0.0f, 1.0f); }
 };

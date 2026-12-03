@@ -370,6 +370,7 @@ void CheerleadingAttack_Shared::onEnable() {
     ReevaluateCanUse();
 }
 
+// C#: CheerleadingAttack_Shared.OnDestroy (the bindings go when it is disabled, before it is destroyed)
 void CheerleadingAttack_Shared::onDisable() {
     EICCharacterAttack::onDisable();
     if (_attackInProgress) {
