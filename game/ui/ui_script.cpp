@@ -722,6 +722,9 @@ bool ui_script_pre_frame(int frame) {
                      e ? (int)e->Status().HasStatus(Status_Stunned) : 0, e && e->detection() ? (int)e->detection()->IsCharmedByPlayer() : 0,
                      e && pc && pc->CourtedAlly() == e->detection() ? 1 : 0, e ? e->transform()->position().x : 0.0f,
                      e ? e->transform()->position().y : 0.0f);
+            if (e && e->behaviourTree() && e->behaviourTree()->instance())
+                CRAB_LOG("script[%d]: %s %s: tree running %s\n", frame, c.cmd.c_str(), e->gameObject()->name().c_str(),
+                         e->behaviourTree()->instance()->runningLeaves().c_str());
         } else if (c.cmd == "spawn" && c.args.size() >= 1 && p) {
             // spawn <EEnemyArchetype> [rank] [dx dy]: an enemy next to the player (becomes the "enemy" of later commands)
             EnemyDirector* dir = EnemyDirector::instance();

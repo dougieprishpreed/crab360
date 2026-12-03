@@ -1,4 +1,4 @@
-// BehaviorDesigner runtime replacement.
+// BehaviorDesigner runtime.
 //
 // Trees come from ExternalBehaviorTree assets / BehaviorTree components whose
 // task data the converter decodes into a `bd` node (see tools/crabconv/bd.py):
@@ -6,9 +6,11 @@
 //   bd.tasks[]     = {type, parent, id, name, instant, disabled, fields{...}}
 // Shared variable fields are {"$sv": type, name, value} (name "" = local constant).
 //
-// Execution follows BehaviorDesigner semantics: tasks have OnAwake/OnStart/
-// OnUpdate/OnEnd, parents drive children, non-instant tasks yield a tick after
-// finishing, and composites support conditional aborts (Self / LowerPriority).
+// Execution is BehaviorDesigner's BehaviorManager: each enabled tree is flattened into a task list with parent,
+// children, composite and conditional indexes (AddToTaskList), runs on a set of active task stacks (parallel
+// children get their own stack), and is ticked by RunTask / RunParentTask / PushTask / PopTask with the parents'
+// CanExecute / CurrentChildIndex / OnChildExecuted / Decorate / OverrideStatus API, conditional aborts
+// (ReevaluateConditionalTasks), parent reevaluation (ReevaluateParentTasks, UtilitySelector) and interrupts.
 #ifndef CRAB_BD_H
 #define CRAB_BD_H
 
@@ -86,74 +88,87 @@ public:
     bool b(const Node& fields, const char* name, bool def = false) { Node n = fields[name]; return n.valid() ? n.asBool(def) : def; }
 };
 
+// BehaviorDesigner.Runtime.NodeData: the runtime fields the manager keeps per task
+struct NodeData {
+    NodeData() : pushTime(-1), popTime(-1), interruptTime(-1), executionStatus(Inactive), isReevaluating(false) {}
+    float pushTime, popTime, interruptTime;
+    TaskStatus executionStatus;
+    bool isReevaluating;
+};
+
 class Task {
 public:
     static const TypeInfo s_type;
     virtual const TypeInfo* typeInfo() const { return &s_type; }
     Task();
     virtual ~Task() {}
-    // ---- BehaviorDesigner API
+    // ---- BehaviorDesigner API (Task's virtual methods)
     virtual void load(TaskLoader& l, const Node& fields) { (void)l; (void)fields; }
     virtual void OnAwake() {}
     virtual void OnStart() {}
     virtual TaskStatus OnUpdate() { return Success; }
     virtual void OnEnd() {}
+    virtual void OnPause(bool paused) { (void)paused; }
+    virtual void OnConditionalAbort() {}
+    virtual float GetUtility() { return 0; }
     virtual void OnBehaviorRestart() {}
     virtual void OnBehaviorComplete() {}
-    virtual float GetUtility() { return 0; }
     virtual void OnTriggerEnter2D(Collider2D* c) { (void)c; }
     virtual void OnTriggerExit2D(Collider2D* c) { (void)c; }
+    // type tests (C# `is Conditional` / `is ParentTask` / `is Composite` / `is Decorator`)
     virtual bool isConditional() const { return false; }
     virtual bool isParent() const { return false; }
-
-    // ---- runtime
-    TaskStatus run();                  // start if needed, update, end when finished
-    virtual void abort();              // stop a running task (and its running children)
-    TaskStatus status() const { return m_status; }
-    TaskStatus lastStatus() const { return m_lastStatus; }
-    bool isRunning() const { return m_status == Running; }
+    virtual bool isComposite() const { return false; }
 
     // context
     std::string typeName;
     std::string friendlyName;
     int id;
-    bool instant;
-    bool disabled;
-    Task* parent;
+    bool instant;                      // IsInstant
+    bool disabled;                     // Disabled
+    int referenceID;                   // the task's index in the tree's task list
+    NodeData nodeData;
     Instance* inst;
     BehaviorTree* owner;
     GameObject* gameObject;
     Transform* transform;
     template <class T> T* GetComponent() const { return gameObject ? gameObject->getComponent<T>() : 0; }
-protected:
-    friend class Instance;
-    friend class ParentTask;
-    virtual TaskStatus tick() { return OnUpdate(); }
-    TaskStatus m_status;
-    TaskStatus m_lastStatus;
 };
 
 class ParentTask : public Task {
 public:
     static const TypeInfo s_type;
     const TypeInfo* typeInfo() const { return &s_type; }
-    ParentTask() : abortType(AbortNone), m_index(0), m_yield(false), m_condsBuilt(false) {}
-    void load(TaskLoader& l, const Node& f);
     bool isParent() const { return true; }
-    void abort();
     std::vector<Task*> children;
-    int abortType;
-    // Conditionals this composite re-evaluates for conditional aborts
-    const std::vector<std::pair<Task*, int> >& reevalConditionals();
-    // returns index of the first child whose conditional changed status, or -1
-    int checkConditionalChange(int beforeIndex);
-protected:
-    friend class Task;
-    TaskStatus runChildrenSequential(bool isSequence);
-    int m_index;
-    bool m_yield;
-    bool m_condsBuilt;
-    std::vector<std::pair<Task*, int> > m_conds;   // (conditional, top-level child index)
+    // ParentTask's virtual API, with BehaviorDesigner's defaults
+    virtual int MaxChildren() { return 0x7fffffff; }
+    virtual bool CanRunParallelChildren() { return false; }
+    virtual int CurrentChildIndex() { return 0; }
+    virtual bool CanExecute() { return true; }
+    virtual TaskStatus Decorate(TaskStatus status) { return status; }
+    virtual bool CanReevaluate() { return false; }
+    virtual void OnChildExecuted(TaskStatus childStatus) { (void)childStatus; }
+    virtual void OnChildExecuted(int childIndex, TaskStatus childStatus) { (void)childIndex; (void)childStatus; }
+    virtual void OnChildStarted() {}
+    virtual void OnChildStarted(int childIndex) { (void)childIndex; }
+    virtual TaskStatus OverrideStatus(TaskStatus status) { return status; }
+    virtual TaskStatus OverrideStatus() { return Running; }
+    virtual void OnConditionalAbort(int childIndex) { (void)childIndex; }
+    float GetUtility();
+    using Task::OnConditionalAbort;
+};
+
+class Composite : public ParentTask {
+public:
+    static const TypeInfo s_type;
+    const TypeInfo* typeInfo() const { return &s_type; }
+    Composite() : abortType(AbortNone) {}
+    void load(TaskLoader& l, const Node& f);
+    bool isComposite() const { return true; }
+    virtual bool OnReevaluationStarted() { return false; }
+    virtual void OnReevaluationEnded(TaskStatus status) { (void)status; }
+    int abortType;                     // AbortType
 };
 
 class Action : public Task {
@@ -173,9 +188,7 @@ class Decorator : public ParentTask {
 public:
     static const TypeInfo s_type;
     const TypeInfo* typeInfo() const { return &s_type; }
-    virtual TaskStatus Decorate(TaskStatus s) { return s; }
-protected:
-    TaskStatus tick();
+    int MaxChildren() { return 1; }
 };
 
 typedef Task* (*TaskFactory)();
@@ -206,15 +219,21 @@ public:
     static TreeDef* get(const ObjRef& r);   // cached per asset
 };
 
-// Runtime instance of a tree for one BehaviorTree owner
+// BehaviorManager.BehaviorTree.ConditionalReevaluate
+struct ConditionalReevaluate {
+    int index;
+    TaskStatus taskStatus;
+    int compositeIndex;
+    int stackIndex;
+};
+
+// One BehaviorTree component's tasks (built once per external tree) and its BehaviorManager.BehaviorTree state (the
+// lists LoadBehavior fills each time the behaviour is enabled)
 class Instance : NonCopyable {
 public:
     Instance(BehaviorTree* owner);
     ~Instance();
     bool build(TreeDef* def);
-    TaskStatus tick();
-    void restart();
-    void stop();
     SharedVar* variable(const std::string& name) { return m_root.find(name); }
     Scope& rootScope() { return m_root; }
     SharedVar* newVar() { SharedVar* v = new SharedVar(); m_vars.push_back(v); return v; }
@@ -222,11 +241,26 @@ public:
     Task* rootTask() const { return m_rootTask; }
     const std::vector<Task*>& tasks() const { return m_tasks; }
     LoadContext* loadContext() { return 0; }
-    void dispatchTriggerEnter(Collider2D* c);
-    void dispatchTriggerExit(Collider2D* c);
-    // debug: type names of the running leaf tasks ("EIC_Wander", "EIC_PursueDynamicTarget+MakeAttack" ...)
+    // debug: type names of the tasks on top of the active stacks ("EIC_Wander", "EIC_PursueDynamicTarget+MakeAttack" ...)
     std::string runningLeaves() const;
-    TaskStatus executionStatus;
+
+    // ---- BehaviorManager.BehaviorTree
+    void clearRuntime();
+    std::vector<Task*> taskList;
+    std::vector<int> parentIndex;
+    std::vector<std::vector<int> > childrenIndex;          // empty for tasks that aren't parents (C# null)
+    std::vector<int> relativeChildIndex;
+    std::vector<std::vector<int> > activeStack;            // Stack<int>: back() is the top
+    std::vector<TaskStatus> nonInstantTaskStatus;
+    std::vector<int> interruptionIndex;
+    std::vector<TaskStatus> interruptionTaskStatus;
+    std::vector<ConditionalReevaluate*> conditionalReevaluate;
+    std::map<int, ConditionalReevaluate*> conditionalReevaluateMap;
+    std::vector<int> parentReevaluate;
+    std::vector<int> parentCompositeIndex;
+    std::vector<std::vector<int> > childConditionalIndex;
+    int executionCount;
+    bool destroyBehavior;
 private:
     Task* buildSubtree(TreeDef* def, Scope* scope, int depth);
     BehaviorTree* m_owner;
@@ -247,28 +281,27 @@ public:
 
 } // namespace bd
 
-// BehaviorDesigner.Runtime.BehaviorTree component
+// BehaviorDesigner.Runtime.BehaviorTree component (Behavior)
 class BehaviorTree : public Component {
     CRAB_DECLARE_COMPONENT(BehaviorTree)
 public:
     BehaviorTree();
     ~BehaviorTree();
     void load(LoadContext& ctx, const Node& d);
+    void start();
     void onEnable();
     void onDisable();
     void onDestroy();
     void onTriggerEnter2D(Collider2D* c);
     void onTriggerExit2D(Collider2D* c);
 
-    // assign the external tree to run (BehaviorTree.ExternalBehavior = ...)
+    // C#: set_ExternalBehavior
     void setExternalBehavior(const ObjRef& tree);
     ObjRef externalBehavior() const { return m_external; }
     void EnableBehavior();
-    void DisableBehavior(bool pause = false);
-    bool isRunning() const { return m_inst != 0 && m_enabledBehavior; }
-    // Tick the tree (BehaviorManager.Tick for manual update mode)
-    void Tick();
-    float lastTickTime;
+    void DisableBehavior();                // pauseWhenDisabled
+    void DisableBehavior(bool pause);
+    bool isRunning() const { return executionStatus == bd::Running; }
 
     // SharedVariable access by name (GetVariable / SetVariableValue)
     bd::SharedVar* GetVariable(const char* name);
@@ -278,32 +311,72 @@ public:
     void SetVec3(const char* name, const Vec3& v) { bd::SharedVar* s = GetVariable(name); if (s) s->v = v; }
     void SetGameObject(const char* name, GameObject* g) { bd::SharedVar* s = GetVariable(name); if (s) s->go = g; }
     bd::Instance* instance() const { return m_inst; }
+    // builds the tasks for the current external tree (C#: CheckForSerialization)
+    bd::Instance* buildInstance();
 
     bool startWhenEnabled, pauseWhenDisabled, restartWhenComplete, resetValuesOnRestart;
-    // Called after the tree instance is built (lets owners bind variables)
+    // when the director last ticked the tree (the game keeps it on the enemy)
+    float lastTickTime;
+    bd::TaskStatus executionStatus;
+    bool isPaused;
+    bool initialized;
+    // C#: OnBehaviorStart (invoked each time the behaviour loads)
     Event1<BehaviorTree*> OnBehaviorStart;
 private:
-    void buildInstance();
     ObjRef m_external;
     ObjRef m_selfSource;          // tree stored inline on this component
     bd::Instance* m_inst;
-    bool m_enabledBehavior;
-    bool m_paused;
 };
 
-// Simple manager: ticks registered manual trees (BehaviorManager with updateInterval Manual)
+// BehaviorDesigner.Runtime.BehaviorManager (UpdateIntervalType.Manual in this game: the EnemyDirector ticks trees)
 class BehaviorManager {
 public:
     static BehaviorManager& get();
-    void add(BehaviorTree* t);
-    void remove(BehaviorTree* t);
-    // tick all trees due (interval seconds), at most maxPerFrame (0 = unlimited)
+    void EnableBehavior(BehaviorTree* behavior);
+    void DisableBehavior(BehaviorTree* behavior, bool paused = false, bd::TaskStatus executionStatus = bd::Success);
+    void DestroyBehavior(BehaviorTree* behavior, bd::TaskStatus executionStatus = bd::Success);
+    void RestartBehavior(BehaviorTree* behavior);
+    bool IsBehaviorEnabled(BehaviorTree* behavior) const;
+    void Tick(BehaviorTree* behavior);
+    void Interrupt(BehaviorTree* behavior, bd::Task* task, bd::TaskStatus interruptTaskStatus = bd::Success);
+    void Interrupt(BehaviorTree* behavior, bd::Task* task, bd::Task* interruptionTask, bd::TaskStatus interruptTaskStatus);
+    void BehaviorOnTriggerEnter2D(Collider2D* other, BehaviorTree* behavior);
+    void BehaviorOnTriggerExit2D(Collider2D* other, BehaviorTree* behavior);
+
+    // the port's stand-in for the EnemyDirector's PriorityUpdateManager slot: ticks the enabled trees not ticked for
+    // `interval` seconds, at most maxPerFrame of them (0 = all)
     void update(float interval, int maxPerFrame);
-    u32 count() const { return (u32)m_trees.size(); }
-    bool autoTick;        // tick from World update hook (true unless a director ticks)
+    u32 count() const { return (u32)behaviorTrees.size(); }
+
+    int executionsPerTick;        // ExecutionsPerTickType: 0 NoDuplicates, 1 Count
+    int maxTaskExecutionsPerTick;
 private:
-    BehaviorManager() : autoTick(true), m_cursor(0) {}
-    std::vector<Ref<BehaviorTree> > m_trees;
+    BehaviorManager();
+    bool LoadBehavior(BehaviorTree* behavior, bd::Instance* bt);
+    void LoadBehaviorComplete(BehaviorTree* behavior, bd::Instance* bt);
+    void Tick(bd::Instance* bt);
+    void ReevaluateParentTasks(bd::Instance* bt);
+    void ReevaluateConditionalTasks(bd::Instance* bt);
+    bd::TaskStatus RunTask(bd::Instance* bt, int taskIndex, int stackIndex, bd::TaskStatus previousStatus);
+    bd::TaskStatus RunParentTask(bd::Instance* bt, int taskIndex, int& stackIndex, bd::TaskStatus status);
+    void PushTask(bd::Instance* bt, int taskIndex, int stackIndex);
+    void PopTask(bd::Instance* bt, int taskIndex, int stackIndex, bd::TaskStatus& status, bool popChildren,
+                 bool notifyOnEmptyStack = true);
+    void RemoveStack(bd::Instance* bt, int stackIndex);
+    void RemoveChildConditionalReevaluate(bd::Instance* bt, int compositeIndex);
+    void Restart(bd::Instance* bt);
+    int FindLCA(bd::Instance* bt, int taskIndex1, int taskIndex2);
+    bool IsChild(bd::Instance* bt, int taskIndex1, int taskIndex2);
+    bool IsParentTask(bd::Instance* bt, int possibleParent, int possibleChild);
+    bd::Instance* treeOf(BehaviorTree* behavior) const;
+public:
+    // drops every reference to a BehaviorTree being deleted
+    void Forget(BehaviorTree* behavior);
+private:
+    std::vector<bd::Instance*> behaviorTrees;
+    std::map<BehaviorTree*, bd::Instance*> pausedBehaviorTrees;
+    std::map<BehaviorTree*, bd::Instance*> behaviorTreeMap;
+    std::vector<int> conditionalParentIndexes;
     u32 m_cursor;
 };
 

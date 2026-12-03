@@ -171,6 +171,7 @@ public:
     static MMFloatingTextSpawner* Registered(int n);
     int Channel;
 private:
+    // C#: MMFloatingText.OnEnable, MMFloatingText.Update, MMFloatingText.TurnOff
     // a text's MMFloatingText state: the remaps picked for it at the spawn
     struct Live {
         Ref<GameObject> go;

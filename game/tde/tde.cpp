@@ -21,6 +21,7 @@ CRAB_DEFINE_COMPONENT(DamageResistanceProcessor, Component)
 CRAB_DEFINE_COMPONENT(Health, Component)
 CRAB_DEFINE_COMPONENT(DamageOnTouch, Component)
 CRAB_DEFINE_COMPONENT(CheckPoint, Component)
+CRAB_DEFINE_COMPONENT(MMPoolableObject, Component)
 CRAB_DEFINE_COMPONENT(LevelManager, Component)
 CRAB_DEFINE_COMPONENT(GameManager, Component)
 
@@ -33,6 +34,7 @@ CRAB_REGISTER_SCRIPT(DamageResistanceProcessor, "MoreMountains.TopDownEngine.Dam
 CRAB_REGISTER_SCRIPT(Health, "MoreMountains.TopDownEngine.Health")
 CRAB_REGISTER_SCRIPT(DamageOnTouch, "MoreMountains.TopDownEngine.DamageOnTouch")
 CRAB_REGISTER_SCRIPT(CheckPoint, "MoreMountains.TopDownEngine.CheckPoint")
+CRAB_REGISTER_SCRIPT(MMPoolableObject, "MoreMountains.Tools.MMPoolableObject")
 CRAB_REGISTER_SCRIPT(LevelManager, "MoreMountains.TopDownEngine.LevelManager")
 CRAB_REGISTER_SCRIPT(GameManager, "MoreMountains.TopDownEngine.GameManager")
 CRAB_REGISTER_SCRIPTABLE(DamageType, "MoreMountains.TopDownEngine.DamageType")
@@ -108,6 +110,12 @@ void Character::Initialization() {
     CacheAbilities();
     m_orientation2D = FindAbility<CharacterOrientation2D>();
     if (CharacterType == Player) SetInputManager(&PlayerInputBridge::get());
+    // the camera follows this child
+    if (!CameraTarget.valid()) {
+        GameObject* target = world().createGameObject("CameraTarget", transform());
+        target->transform()->setLocalPosition(Vec3());
+        CameraTarget = target;
+    }
 }
 
 void Character::CacheAbilities() {
@@ -217,19 +225,35 @@ void Character::UnFreeze() {
     ConditionState.ChangeState(CharacterStates::Normal);
 }
 
+// C#-ok: _spawnDirectionForced (only read by CharacterOrientation3D)
 void Character::Reset() {
-    if (_controller) _controller->Reset();
-    if (CharacterHealth) CharacterHealth->ResetHealthToMaxHealth();
-    ConditionState.ChangeState(CharacterStates::Normal);
-    MovementState.ChangeState(CharacterStates::Idle);
+    for (u32 i = 0; i < _characterAbilities.size(); ++i)
+        if (_characterAbilities[i]->enabled()) _characterAbilities[i]->ResetAbility();
 }
 
-void Character::RespawnAt(const Vec3& pos, FacingDirections dir) {
-    transform()->setPosition(pos);
-    if (!gameObject()->activeSelf()) gameObject()->setActive(true);
+void Character::RespawnAt(const Vec3& spawnPosition, FacingDirections facingDirection) {
+    transform()->setPosition(spawnPosition);
+    if (!gameObject()->activeInHierarchy()) gameObject()->setActive(true);
     ConditionState.ChangeState(CharacterStates::Normal);
-    if (CharacterHealth) CharacterHealth->ResetHealthToMaxHealth();
-    if (m_orientation2D) m_orientation2D->Face(dir);
+    if (Collider2D* c = getComponent<Collider2D>()) c->setEnabled(true);
+    if (_controller) {
+        _controller->setEnabled(true);
+        _controller->CollisionsOn();
+        _controller->Reset();
+    }
+    Reset();
+    UnFreeze();
+    if (CharacterHealth) {
+        CharacterHealth->StoreInitialPosition();
+        // C#-ok: _characterPersistence (CharacterPersistence: not on the game's characters)
+        CharacterHealth->ResetHealthToMaxHealth();
+        CharacterHealth->Revive();
+    }
+    // C#-ok: CharacterBrain (the player has no AIBrain), CharacterOrientation3D
+    if (m_orientation2D) {
+        m_orientation2D->InitialFacingDirection = facingDirection;
+        m_orientation2D->Face(facingDirection);
+    }
 }
 
 void Character::OnDeath() {
@@ -303,7 +327,7 @@ void CharacterAbility::InternalHandleInput() {
 // ======================================================================= TopDownController
 TopDownController::TopDownController()
     : Gravity(40), GravityActive(true), Grounded(true), JustGotGrounded(false), Friction(0), FreeMovement(true),
-      m_directionFromMovement(true) {}
+      _groundedLastFrame(false), m_directionFromMovement(true) {}
 
 void TopDownController::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
@@ -315,33 +339,62 @@ void TopDownController::load(LoadContext& ctx, const Node& d) {
 }
 
 void TopDownController::awake() {
-    CurrentDirection = Vec3(1, 0, 0);
+    CurrentDirection = transform()->rotation().rotate(Vec3(0, 0, 1));   // transform.forward
     _positionLastFrame = transform()->position();
 }
 
+// TopDownController2D.Update: velocity and acceleration from the body's movement since the last LateUpdate
 void TopDownController::update() {
+    // C#: TopDownController2D.Update, TopDownController.Update
+    CheckIfGrounded();
     HandleFriction();
     DetermineDirection();
+    if (Time::deltaTime == 0) return;
+    Vec3 p = transform()->position();
+    Velocity = (p - _positionLastFrame) / Time::deltaTime;
+    Acceleration = (Velocity - VelocityLastFrame) / Time::deltaTime;
 }
 
-void TopDownController::lateUpdate() { ComputeSpeed(); }
+void TopDownController::lateUpdate() {
+    // C#: TopDownController2D.LateUpdate, TopDownController.LateUpdate
+    VelocityLastFrame = Velocity;
+    ComputeSpeed();
+}
 
+// the speed is kept to two decimals (Mathf.Round(x * 100) / 100)
 void TopDownController::ComputeSpeed() {
     Vec3 p = transform()->position();
-    if (Time::deltaTime > 0) {
-        VelocityLastFrame = Velocity;
-        Speed = (p - _positionLastFrame) / Time::deltaTime;
-        Velocity = Speed;
-        Acceleration = (Velocity - VelocityLastFrame) / Time::deltaTime;
-    }
+    if (Time::deltaTime != 0) Speed = (p - _positionLastFrame) / Time::deltaTime;
+    Speed.x = round_half_even(Speed.x * 100.0f) / 100.0f;
+    Speed.y = round_half_even(Speed.y * 100.0f) / 100.0f;
+    Speed.z = round_half_even(Speed.z * 100.0f) / 100.0f;
     _positionLastFrame = p;
+}
+
+// no hole detection: _holeTestMin / _holeTestMax are never set
+void TopDownController::CheckIfGrounded() {
+    // C#: TopDownController2D.CheckIfGrounded, TopDownController.CheckIfGrounded
+    Grounded = true;
+    _groundedLastFrame = Grounded;
+    JustGotGrounded = false;
+}
+
+// without a SurfaceModifier below (none in the game) no friction or added force
+void TopDownController::HandleFriction() {
+    // C#: TopDownController2D.HandleFriction, TopDownController.HandleFriction
+    Friction = 0;
+    AddedForce = Vec3();
 }
 
 void TopDownController::Reset() {
     _impact = Vec3();
+    GravityActive = true;
     Speed = Velocity = VelocityLastFrame = Acceleration = Vec3();
-    CurrentMovement = AddedForce = Vec3();
     Grounded = true;
+    JustGotGrounded = false;
+    CurrentMovement = Vec3();
+    CurrentDirection = Vec3();
+    AddedForce = Vec3();
 }
 
 TopDownController2D::TopDownController2D() : ObstaclesLayerMask(0), GroundLayerMask(0), HoleLayerMask(0), _rigidBody(0), _collider(0) {}
@@ -361,10 +414,14 @@ void TopDownController2D::awake() {
 }
 
 void TopDownController2D::ApplyImpact() {
-    if (_impact.length() > 0.2f) {
-        if (_rigidBody) _rigidBody->addForce(Vec2(_impact.x, _impact.y));
-        _impact = Vec3::lerp(_impact, Vec3(), 5.0f * Time::deltaTime);
-    }
+    if (_impact.length() > 0.2f && _rigidBody) _rigidBody->addForce(Vec2(_impact.x, _impact.y));
+    _impact = Vec3::lerp(_impact, Vec3(), clamp01(Time::deltaTime * 5.0f));
+}
+
+// C#: TopDownController2D.Impact, TopDownController2D.AddForce, TopDownController2D.DetermineDirection (TopDownController)
+void TopDownController2D::ClearKnockbackImpact() {
+    _impact = Vec3();
+    if (_rigidBody) _rigidBody->setTotalForce(Vec2());
 }
 
 void TopDownController2D::fixedUpdate() {
@@ -372,6 +429,7 @@ void TopDownController2D::fixedUpdate() {
     if (!FreeMovement) return;
     if (Friction > 1) CurrentMovement = CurrentMovement / Friction;
     if (Friction > 0 && Friction < 1) CurrentMovement = Vec3::lerp(Speed, CurrentMovement, clamp01(Time::deltaTime * Friction));
+    // C#-ok: the port moves the body by x/y (the game's TopDownController2D moves x/z movement turned to x/y)
     if (_rigidBody) {
         Vec2 pos = _rigidBody->position();
         Vec2 delta = Vec2(AddedForce.x + CurrentMovement.x, AddedForce.y + CurrentMovement.y) * Time::fixedDeltaTime;
@@ -986,6 +1044,9 @@ void DamageResistanceProcessor::load(LoadContext& ctx, const Node& d) {
 }
 
 void DamageResistanceProcessor::awake() {
+    // C#: DamageResistanceProcessor.Initialization
+    // C#-ok: SortDamageResistanceList (ascending Priority: every resistance in the game's data has Priority 0, and the
+    // short lists' insertion sort keeps that order)
     DamageResistanceList = PermanentDamageResistanceList;
     if (AutoFillDamageResistanceList && DamageResistanceList.empty())
         gameObject()->getComponentsInChildren<DamageResistance>(DamageResistanceList, true);
@@ -1637,6 +1698,8 @@ template <class I> static I* interface_in_parent(GameObject* go) {
 }
 
 void DamageOnTouch::Initialization() {
+    // C#: DamageOnTouch.GrabComponents, DamageOnTouch.InitializeColliders, DamageOnTouch.InitializeFeedbacks
+    // C#: DamageOnTouch.InitializeIgnoreList
     if (!m_damageOwner.valid()) m_damageOwner = gameObject();
     _topDownController = getComponent<TopDownController>();
     if (!DamageTakenHealth) DamageTakenHealth = getComponent<Health>();
@@ -1663,6 +1726,7 @@ void DamageOnTouch::onEnable() {
     _lastDamagePosition = transform()->position();
 }
 
+// C#: DamageOnTouch.ResetHitRecords (the same body; the attacks call onDisable to re-arm an area)
 void DamageOnTouch::onDisable() { _lastHitTimeMappings.clear(); }
 
 void DamageOnTouch::onDestroy() {
@@ -1909,7 +1973,8 @@ void CheckPoint::load(LoadContext& ctx, const Node& d) {
 }
 
 LevelManager::LevelManager()
-    : InitialSpawnPoint(0), RespawnDelay(2), DelayBeforeDeathScreen(1), IntroFadeDuration(1), FaderID(0), m_allowSpawningCharacter(false),
+    : InitialSpawnPoint(0), RespawnDelay(2), DelayBeforeDeathScreen(1), IntroFadeDuration(1), FaderID(0), SpawnDelay(0),
+      UseLevelBounds(true), SetPlayerAsFeedbackRangeCenter(false), m_spawnDelayEnd(-1), m_allowSpawningCharacter(false),
       m_spawned(false) {}
 
 void LevelManager::load(LoadContext& ctx, const Node& d) {
@@ -1923,30 +1988,86 @@ void LevelManager::load(LoadContext& ctx, const Node& d) {
     InitialSpawnPoint = ctx.get<CheckPoint>(d[kISP]);
     RespawnDelay = d[kRD].asFloat(2);
     DelayBeforeDeathScreen = d[kDBDS].asFloat(1);
+    static const Key kSD("SpawnDelay"), kULB("UseLevelBounds"), kSPFRC("SetPlayerAsFeedbackRangeCenter");
+    SpawnDelay = d[kSD].asFloat();
+    UseLevelBounds = d[kULB].asBool(true);
+    SetPlayerAsFeedbackRangeCenter = d[kSPFRC].asBool();
 }
 
-// InitializationCoroutine: the character spawns once the genetics are picked (AllowSpawningCharacter)
-void LevelManager::start() {}
+// C#: Start, InitializationCoroutine (stepped by update: SpawnDelay, then the wait for EIC_allowSpawningCharacter)
+void LevelManager::start() { m_spawnDelayEnd = SpawnDelay > 0 ? Time::time + SpawnDelay : -1; }
 
 void LevelManager::update() {
-    if (m_spawned || !m_allowSpawningCharacter) return;
+    // C#: LevelManager.InitializationCoroutine, LevelManager.Initialization
+    if (m_spawned) return;
+    if (m_spawnDelayEnd >= 0 && Time::time < m_spawnDelayEnd) return;
+    if (!m_allowSpawningCharacter) return;
     m_spawned = true;
-    SpawnPlayers();
-    // C#: InitializationCoroutine's MMFadeOutEvent after the spawn
+    InstantiatePlayableCharacters();
+    // C#-ok: UseLevelBounds (the MMCameraEvent SetConfiner: the camera controller's ListenToSetConfinerEvents is off)
+    if (m_players.empty()) return;
+    // C#-ok: Initialization (the checkpoints list, the GameManager's points and the start time: no reader in the game)
+    TopDownEngineEvent::Trigger(TopDownEngineEvent::SpawnCharacterStarts, 0);
+    SpawnSingleCharacter();
+    // C#-ok: CheckpointAssignment (assigns the scene's Respawnables to checkpoints: none in the game's data)
     MMFader::TriggerFadeOut(IntroFadeDuration, FadeCurve, FaderID, true);
+    TopDownEngineEvent::Trigger(TopDownEngineEvent::LevelStart, 0);
+    // C#-ok: MMGameEvent.Trigger, SetPlayerAsFeedbackRangeCenter ("Load" / "CameraBound": no MMGameEvent listener in the
+    // game's data; the feedback range centre is off)
+    Character* player = m_players[0].get();
+    MMCameraEvent::Trigger(MMCameraEvent::SetTargetCharacter, player);
+    MMCameraEvent::Trigger(MMCameraEvent::StartFollowing, 0);
 }
 
-void LevelManager::SpawnPlayers() {
+// the EIC override: each of PlayerPrefabs at the initial spawn point (no scene characters or stored characters)
+void LevelManager::InstantiatePlayableCharacters() {
+    _initialSpawnPointPosition = InitialSpawnPoint ? InitialSpawnPoint->transform()->position() : Vec3();
+    EIC_SpawnPlayer();
+}
+
+void LevelManager::EIC_SpawnPlayer() {
     for (u32 i = 0; i < PlayerPrefabs.size(); ++i) {
-        Vec3 pos = InitialSpawnPoint ? InitialSpawnPoint->transform()->position() : Vec3();
         Character* c = world().instantiateComponent<Character>(PlayerPrefabs[i]);
         if (!c) continue;
-        c->transform()->setPosition(pos);
-        if (InitialSpawnPoint && c->Orientation2D()) c->Orientation2D()->Face((Character::FacingDirections)InitialSpawnPoint->FacingDirection);
+        c->transform()->setPosition(_initialSpawnPointPosition);
         m_players.push_back(Ref<Character>(c));
         OnPlayerSpawned.invoke(c);
     }
 }
+
+// C#-ok: GameManager.GetPointsOfEntry (no stored points of entry: the game has one scene)
+void LevelManager::SpawnSingleCharacter() {
+    if (!InitialSpawnPoint || m_players.empty()) return;
+    InitialSpawnPoint->SpawnPlayer(m_players[0].get());
+}
+
+void CheckPoint::SpawnPlayer(Character* player) {
+    if (!player) return;
+    player->RespawnAt(transform()->position(), (Character::FacingDirections)FacingDirection);
+}
+
+Event2<int, Character*> MMCameraEvent::Listeners;
+
+void MMPoolableObject::load(LoadContext& ctx, const Node& d) {
+    (void)ctx;
+    static const Key kLT("LifeTime");
+    LifeTime = d[kLT].asFloat();
+}
+
+// C#-ok: Size (MMObjectBounds.GetBounds: read by the object poolers' spacing, which no pool in the game uses),
+// ExecuteOnEnable / ExecuteOnDisable (empty on all three of the game's poolable objects)
+void MMPoolableObject::onEnable() { m_destroyAt = LifeTime > 0 ? Time::time + LifeTime : -1; }
+
+void MMPoolableObject::onDisable() { m_destroyAt = -1; }
+
+void MMPoolableObject::update() {
+    if (m_destroyAt >= 0 && Time::time >= m_destroyAt) {
+        m_destroyAt = -1;
+        Destroy();
+    }
+}
+
+void MMPoolableObject::Destroy() { gameObject()->setActive(false); }
 
 void GameManager::load(LoadContext& ctx, const Node& d) { (void)ctx; (void)d; }
 

@@ -267,8 +267,8 @@ void AIDetectionController::onDisable() {
 void AIDetectionController::EnableAIBehaviourTree() {
     if (!_behaviourTree) return;
     _behaviourTree->setEnabled(true);
-    if (_behaviourTree->instance()) _behaviourTree->instance()->restart();
-    _behaviourTree->EnableBehavior();
+    BehaviorManager::get().RestartBehavior(_behaviourTree);
+    BehaviorManager::get().EnableBehavior(_behaviourTree);
 }
 
 // ======================================================================= behaviour tree stats

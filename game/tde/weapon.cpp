@@ -449,7 +449,7 @@ void Weapon::updateAnimator(Animator* a, const AnimParams& p) {
 WeaponAim::WeaponAim()
     : AimControl(SecondaryMovement), AimControlActive(true), RotationMode(Free), WeaponRotationSpeed(1), MinimumAngle(-180),
       MaximumAngle(180), MinimumMagnitude(0.2f), _weapon(0), _additionalAngle(0), _initialized(false), m_currentAngle(0),
-      m_currentAngleAbsolute(0) {}
+      m_currentAngleAbsolute(0), m_eventsBound(false) {}
 
 void WeaponAim::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
@@ -467,6 +467,27 @@ void WeaponAim::load(LoadContext& ctx, const Node& d) {
 float WeaponAim::CurrentAngleRelative() const {
     if (_weapon && _weapon->Owner()) return m_currentAngle;
     return 0;
+}
+
+void WeaponAim::onEnable() {
+    // C#: WeaponAim2D.OnEnable
+    if (m_eventsBound) return;
+    m_eventsBound = true;
+    TopDownEngineEvent::Listeners.add<WeaponAim, &WeaponAim::OnMMEvent>(this);
+}
+
+void WeaponAim::onDisable() {
+    // C#: WeaponAim2D.OnDisable
+    if (!m_eventsBound) return;
+    m_eventsBound = false;
+    TopDownEngineEvent::Listeners.remove<WeaponAim, &WeaponAim::OnMMEvent>(this);
+}
+
+void WeaponAim::OnMMEvent(int eventType, Character* originCharacter) {
+    (void)originCharacter;
+    if (eventType != TopDownEngineEvent::LevelStart) return;
+    _initialized = false;
+    Initialization();
 }
 
 void WeaponAim::Initialization() {
@@ -850,12 +871,20 @@ void CharacterHandleWeapon::InstantiateWeapon(const ObjRef& newWeapon, const std
     w->SetWeaponID(weaponID);
     w->FlipWeapon();
     _weaponAim = w->getComponent<WeaponAim>();
+    HandleWeaponAim();
+    // C#-ok: HandleWeaponIK, HandleWeaponModel (no WeaponIK or WeaponModel in the game's data)
     w->Initialization();
     w->InitializeComboWeapons();
     w->InitializeAnimatorParameters();
     _weaponEquippedAnimationParameter = animator_parameter_if_exists(_animator, "WeaponEquipped");
     _weaponEquippedIDAnimationParameter = animator_parameter_if_exists(_animator, "WeaponEquippedID");
     OnEquippedNewWeapon(w);
+}
+
+void CharacterHandleWeapon::HandleWeaponAim() {
+    if (!_weaponAim || !_weaponAim->enabled()) return;
+    if (ForceWeaponAimControl) _weaponAim->AimControl = ForcedWeaponAimControl;
+    _weaponAim->ApplyAim();
 }
 
 void CharacterHandleWeapon::UpdateAnimator() {

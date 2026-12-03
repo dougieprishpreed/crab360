@@ -210,6 +210,13 @@ struct Rect {
 
 inline float lerpf(float a, float b, float t) { return a + (b - a) * t; }
 inline float clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+// Mathf.Round / Math.Round: halves go to the even neighbour
+inline float round_half_even(float v) {
+    float f = floorf(v), d = v - f;
+    if (d > 0.5f) return f + 1.0f;
+    if (d < 0.5f) return f;
+    return fmodf(f, 2.0f) == 0.0f ? f : f + 1.0f;
+}
 inline float inverseLerp(float a, float b, float v) { return a != b ? clamp01((v - a) / (b - a)) : 0.0f; }
 inline float signf(float v) { return v >= 0 ? 1.0f : -1.0f; }
 inline float moveTowards(float cur, float target, float maxDelta) {

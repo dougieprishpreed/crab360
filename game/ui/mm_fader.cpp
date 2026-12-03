@@ -150,11 +150,13 @@ void MMFader::TriggerFade(float duration, float targetAlpha, const MMTweenType& 
 }
 
 void MMFader::TriggerFadeIn(float duration, const MMTweenType& curve, int id, bool ignoreTimeScale) {
+    // C#: MMFadeInEvent.Trigger
     std::vector<MMFader*> v = faders();
     for (u32 i = 0; i < v.size(); ++i) v[i]->StartFading(v[i]->InactiveAlpha, v[i]->ActiveAlpha, duration, curve, id, ignoreTimeScale);
 }
 
 void MMFader::TriggerFadeOut(float duration, const MMTweenType& curve, int id, bool ignoreTimeScale) {
+    // C#: MMFadeOutEvent.Trigger
     std::vector<MMFader*> v = faders();
     for (u32 i = 0; i < v.size(); ++i) v[i]->StartFading(v[i]->ActiveAlpha, v[i]->InactiveAlpha, duration, curve, id, ignoreTimeScale);
 }

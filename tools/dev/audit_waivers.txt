@@ -9,6 +9,139 @@ BehaviorDesigner.Runtime.JSONDeserialization   behaviour trees are converted off
 BehaviorDesigner.Runtime.TaskUtility           reflection helpers for tree deserialization (converted offline)
 BehaviorDesigner.Runtime.MiniJSON              JSON for tree deserialization (converted offline)
 
+# --- BehaviorDesigner: editor, logging and loading parts, and options no tree or BehaviorTree in the game's data uses
+BehaviorDesigner.Runtime.Behavior.SaveResetValues          resetValuesOnRestart is off on all 181 BehaviorTree components
+BehaviorDesigner.Runtime.Behavior.SaveValue                resetValuesOnRestart is off on all 181 BehaviorTree components
+BehaviorDesigner.Runtime.Behavior.ResetValue               resetValuesOnRestart is off on all 181 BehaviorTree components
+BehaviorDesigner.Runtime.Behavior.CheckForEventMethods     which physics callbacks to forward (hasEvent); the port forwards the triggers to the active tasks, whose base methods do nothing
+BehaviorDesigner.Runtime.Behavior.GetHasEventTypesMethodBitmaskForType  as CheckForEventMethods
+BehaviorDesigner.Runtime.Behavior.OnCollisionEnter2D       no task in the game's trees overrides OnCollisionEnter2D (HasEnteredCollision2D and the Stacked tasks are in no tree)
+BehaviorDesigner.Runtime.Behavior.OnCollisionExit2D        no task in the game's trees overrides OnCollisionExit2D
+BehaviorDesigner.Runtime.BehaviorManager.BehaviorOnCollisionEnter2D  no task in the game's trees overrides OnCollisionEnter2D
+BehaviorDesigner.Runtime.BehaviorManager.BehaviorOnCollisionExit2D   no task in the game's trees overrides OnCollisionExit2D
+BehaviorDesigner.Runtime.BehaviorManager.LateUpdate        passes OnLateUpdate to the active tasks: no task in the game's trees overrides it
+BehaviorDesigner.Runtime.BehaviorManager.FixedUpdate       passes OnFixedUpdate to the active tasks: no task in the game's trees overrides it
+BehaviorDesigner.Runtime.BehaviorManager.FixedTick         as FixedUpdate
+BehaviorDesigner.Runtime.BehaviorManager.Awake             the singleton set-up (BehaviorManager::get)
+BehaviorDesigner.Runtime.BehaviorManager.OnDestroy         the singleton's teardown at quit
+BehaviorDesigner.Runtime.BehaviorManager.OnApplicationQuit  the singleton's teardown at quit
+BehaviorDesigner.Runtime.BehaviorManager.RoundedTime       task-change logging (logTaskChanges is off)
+BehaviorDesigner.Runtime.BehaviorManager.set_IsPlaying     editor play-mode flag
+BehaviorDesigner.Runtime.BehaviorManager.set_OnEnableBehavior  set by the Behavior Designer sample BehaviorSelection only, which no scene has
+BehaviorDesigner.Runtime.BehaviorManager.BehaviorThreadLoader  asynchronous loading: asynchronousLoad is off on all 181 BehaviorTree components
+BehaviorDesigner.Runtime.BehaviorManager.ThirdPartyTask    PlayMaker / uScript / Dialogue System tasks, in no tree
+BehaviorDesigner.Runtime.EventTypesExt                     event type names for logging
+BehaviorDesigner.Runtime.ObjectPool                        pooling of the manager's lists (plain containers in the port)
+BehaviorDesigner.Runtime.FieldSerializationData            task data, converted offline by crabconv
+BehaviorDesigner.Runtime.VariableSerializationData         variable data, converted offline by crabconv
+BehaviorDesigner.Runtime.GenericVariable                   variable data, converted offline by crabconv
+BehaviorDesigner.Runtime.NamedVariable                     variable data, converted offline by crabconv
+BehaviorDesigner.Runtime.SharedNamedVariable               variable data, converted offline by crabconv
+BehaviorDesigner.Runtime.SharedGenericVariable             variable data, converted offline by crabconv
+BehaviorDesigner.Runtime.SharedBool                        the tasks' field defaults: the converted trees carry every field's value
+BehaviorDesigner.Runtime.SharedFloat                       the tasks' field defaults: the converted trees carry every field's value
+BehaviorDesigner.Runtime.SharedInt                         the tasks' field defaults: the converted trees carry every field's value
+BehaviorDesigner.Runtime.SharedGameObject                  the tasks' field defaults: the converted trees carry every field's value
+BehaviorDesigner.Runtime.SharedVariable.InitializePropertyMapping  property-bound variables: no variable in the game's trees has a property mapping
+BehaviorDesigner.Runtime.SharedVariable.get_Tooltip        editor
+BehaviorDesigner.Runtime.NodeData                          editor node data (the port keeps the runtime times and status on bd::NodeData)
+BehaviorDesigner.Runtime.Tasks.Task.OnReset                editor reset to default field values (also each task's OnReset): the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.BehaviorReference.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Movement.AEICNavmeshGroupMovement.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Movement.AEICNavmeshMovement.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Movement.EIC_CircleTarget.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Movement.EIC_Flee.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Movement.EIC_PursueDynamicTarget.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Movement.EIC_Seek.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Movement.EIC_Wander.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Movement.FancyFootwork_Krabaroo.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Movement.WithinDistance.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Repeater.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.Math.BoolComparison.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.Math.IntComparison.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.CompareSharedGameObject.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.CompareSharedGameObjectList.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.CompareSharedObject.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.CompareSharedObjectList.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.CompareSharedTransform.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.CompareSharedTransformList.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.SetSharedGameObjectList.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.SetSharedObject.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.SetSharedObjectList.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.SetSharedTransform.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.SetSharedTransformList.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.SharedGameObjectToTransform.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.SharedGameObjectsToGameObjectList.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.SharedTransformToGameObject.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.SharedVariables.SharedTransformsToTransformList.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.UnityAudioSource.SetAudioClip.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.UnityGameObject.Find.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.UnityLight.SetCookie.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.UnityNavMeshAgent.GetIsStopped.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.UnityNavMeshAgent.Stop.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.UnityRenderer.SetMaterial.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.UnityString.BuildString.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.UnityString.GetRandomString.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.UnityTransform.GetParent.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.UnityTransform.IsChildOf.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Unity.UnityTransform.SetParent.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Wait.OnReset  editor reset to default field values: the converted trees carry every field's value
+BehaviorDesigner.Runtime.Tasks.Task.GetDefaultGameObject   used by the reflection / behaviour-control tasks only, which are in no tree
+BehaviorDesigner.Runtime.Tasks.Task.GetPriority            used by PrioritySelector only, which is in no tree
+BehaviorDesigner.Runtime.Tasks.Task.OnLateUpdate           no task in the game's trees overrides it
+BehaviorDesigner.Runtime.Tasks.Task.OnFixedUpdate          no task in the game's trees overrides it
+BehaviorDesigner.Runtime.Tasks.Task.OnCollisionEnter2D     no task in the game's trees overrides it
+BehaviorDesigner.Runtime.Tasks.Task.OnCollisionExit2D      no task in the game's trees overrides it
+BehaviorDesigner.Runtime.Tasks.ParallelComplete            in no tree
+BehaviorDesigner.Runtime.Tasks.ParallelSelector            in no tree
+BehaviorDesigner.Runtime.Tasks.SelectorEvaluator           in no tree
+BehaviorDesigner.Runtime.Tasks.Movement.MovementUtility.LineOfSight  WithinDistance's line-of-sight check: off in every WithinDistance of the game's trees
+BehaviorDesigner.Runtime.Tasks.Movement.MovementUtility.IsAncestor   part of LineOfSight
+BehaviorDesigner.Runtime.Tasks.HelpURLAttribute            editor attribute
+BehaviorDesigner.Runtime.Tasks.InspectTaskAttribute        editor attribute
+BehaviorDesigner.Runtime.Tasks.LinkedTaskAttribute         editor attribute
+BehaviorDesigner.Runtime.Tasks.ObjectDrawerAttribute       editor attribute
+BehaviorDesigner.Runtime.Tasks.RequiredComponentAttribute  editor attribute
+BehaviorDesigner.Runtime.Tasks.RequiredFieldAttribute      editor attribute
+BehaviorDesigner.Runtime.Tasks.SharedRequiredAttribute     editor attribute
+BehaviorDesigner.Runtime.Tasks.SkipErrorCheckAttribute     editor attribute
+BehaviorDesigner.Runtime.Tasks.TaskCategoryAttribute       editor attribute
+BehaviorDesigner.Runtime.Tasks.TaskDescriptionAttribute    editor attribute
+BehaviorDesigner.Runtime.Tasks.TaskIconAttribute           editor attribute
+BehaviorDesigner.Runtime.Tasks.TaskNameAttribute           editor attribute
+BehaviorDesigner.Runtime.Tasks.TooltipAttribute            editor attribute
+
+# --- TopDownEngine parts no game data turns on
+MoreMountains.TopDownEngine.DamageOnTouch.ApplyKnockback3D   3D knockback: every DamageOnTouch in the game is 2D
+MoreMountains.TopDownEngine.DamageOnTouch.SetGizmoOffset     editor gizmos
+MoreMountains.TopDownEngine.DamageOnTouch.InitalizeGizmos    editor gizmos
+MoreMountains.TopDownEngine.WeaponAim2D.MoveTarget           moves the camera target towards the reticle: MoveCameraTargetTowardsReticle is off on all 110 aims
+MoreMountains.TopDownEngine.CharacterHandleWeapon.HandleWeaponIK     no WeaponIK in the game's data
+MoreMountains.TopDownEngine.CharacterHandleWeapon.HandleWeaponModel  no WeaponModel in the game's data
+MoreMountains.TopDownEngine.CharacterMovement.DisableWalkParticles   the player's CharacterMovement has no WalkParticles
+MoreMountains.TopDownEngine.LevelManager.CheckpointAssignment        assigns Respawnables to checkpoints: none in the game's data
+MoreMountains.TopDownEngine.CheckPoint.AssignObjectToCheckPoint      as CheckpointAssignment
+MoreMountains.Tools.MMProgressBar.ShowBar                           nothing in the game's code or data (no UnityEvent) calls it
+MoreMountains.Tools.MMProgressBar.HideBar                           nothing in the game's code or data (no UnityEvent) calls it
+MoreMountains.TopDownEngine.CheckPoint.TriggerEnter                 sets the level's current checkpoint, read only by the TopDownEngine respawn the game doesn't use (LevelManager.PlayerDead does nothing)
+MoreMountains.TopDownEngine.CheckPoint.OnTriggerEnter2D             as TriggerEnter
+MoreMountains.Feedbacks.MMF_FlickerOnDamage.AutomateTargetAcquisition  runs only when BoundSpriteRenderers is null: every flicker feedback in the game's data carries the list
+MoreMountains.TopDownEngine.DamageResistanceProcessor.SortDamageResistanceList  ascending Priority: every DamageResistance in the game's data has Priority 0 and the short lists' insertion sort keeps their order
+MoreMountains.TopDownEngine.DamageResistanceProcessor.<>c   the sort's comparers (SortDamageResistanceList)
+MoreMountains.TopDownEngine.LevelManager.OnEnable           listens for PlayerDeath (PlayerDead does nothing in this build) and RespawnStarted (never sent)
+MoreMountains.TopDownEngine.LevelManager.OnDisable          as OnEnable
+MoreMountains.TopDownEngine.LevelManager.Awake              the bounds collider, used only for the camera confiner, which is off (ListenToSetConfinerEvents)
+MoreMountains.TopDownEngine.LevelManager.set_BoundsCollider as Awake
+MoreMountains.TopDownEngine.LevelManager.get_BoundsCollider as Awake
+MoreMountains.TopDownEngine.LevelManager.set_Checkpoints    the level's checkpoint list: read only by the TopDownEngine respawn the game doesn't use
+MoreMountains.TopDownEngine.LevelManager.OnDestroy          the singleton's teardown
+MoreMountains.TopDownEngine.WeaponAim2D.FixedUpdate         MoveTarget and MoveReticle only: the camera target never moves towards a reticle and no aim has one
+MoreMountains.TopDownEngine.Character.OnDestroy             unsubscribes from its Health's OnDeath / OnRevive: the port's Health calls the character directly
+MoreMountains.TopDownEngine.TopDownEnginePointEvent         points: PointsWhenDestroyed is 0 on all 185 Health components
+MoreMountains.Tools.TransformExtensions.ChangeLayersRecursively  Health.ChangeLayersRecursivelyOnDeath is off on all 185 Health components
+MoreMountains.Tools.MMGameEvent                             no MMGameEvent listener in the game's data ("Load", "CameraBound", "Save")
+MoreMountains.Tools.MMObjectBounds                                   MMPoolableObject.Size for the poolers' spacing, which no pool in the game uses
+
 # --- Unity / platform plumbing the port replaces with its own layer
 UnityEngine.InputSystem.                       Unity Input System bindings; the port reads the pad through its own input layer
 MoreMountains.TopDownEngine.InputManager       Unity input axes/buttons; the port's PlayerInputBridge feeds the same inputs

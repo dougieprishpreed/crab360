@@ -42,15 +42,6 @@ static Vec2 rotate(const Vec2& v, float deg) {
     return Vec2(v.x * c - v.y * s, v.x * s + v.y * c);
 }
 
-static bool walkable(const Vec2& p, Vec2& out) {
-    NavGrid& g = NavGrid::get();
-    if (!g.valid()) { out = p; return true; }
-    NavHit h;
-    if (!g.samplePosition(p, 1.5f, 0xFFFFFFFFu, h)) return false;
-    out = h.position;
-    return true;
-}
-
 // ======================================================================= stock tasks
 class Wait : public Action {
     BD_TASK(Wait, Action)
@@ -61,11 +52,18 @@ public:
         m_min = l.var(f, "randomWaitMin", SV_FLOAT);
         m_max = l.var(f, "randomWaitMax", SV_FLOAT);
     }
-    void OnStart() { m_end = Time::time + (m_random->b ? Random::range(m_min->f, m_max->f) : m_wait->f); }
-    TaskStatus OnUpdate() { return Time::time >= m_end ? Success : Running; }
+    void OnStart() {
+        startTime = Time::time;
+        waitDuration = m_random->b ? Random::range(m_min->f, m_max->f) : m_wait->f;
+    }
+    TaskStatus OnUpdate() { return startTime + waitDuration < Time::time ? Success : Running; }
+    void OnPause(bool paused) {
+        if (!paused) startTime += Time::time - pauseTime;
+        pauseTime = Time::time;
+    }
 private:
     SharedVar *m_wait, *m_random, *m_min, *m_max;
-    float m_end;
+    float waitDuration, startTime, pauseTime;
 };
 BD_DEFINE_TASK(Wait, Action, "BehaviorDesigner.Runtime.Tasks.Wait")
 
@@ -637,42 +635,89 @@ BD_DEFINE_TASK(EIC_CircleTarget, EICMovement, "BehaviorDesigner.Runtime.Tasks.Mo
 // heads, from where it stands, along its neighbours' (within m_NeighborDistance) mean heading, towards their centre and
 // away from them (the three weighted), for the look-ahead times that sum's length but at least twice the owner's
 // radius; where the navmesh refuses that point, the other way.
-class EIC_Flocking : public EICMovement {
-    BD_TASK(EIC_Flocking, EICMovement)
+// AEICNavmeshGroupMovement: moves the agents of m_Agents through their own NavMeshControllers (found on the agent or
+// above it). The owner is under group movement while the task runs; an agent's controller takes a destination only
+// while it is under group movement too.
+class AEICNavmeshGroupMovement : public Action {
+    BD_TASK(AEICNavmeshGroupMovement, Action)
 public:
+    AEICNavmeshGroupMovement() : m_MovementState(0), m_Agents(0), _owningNavMeshController(0) {}
     void load(TaskLoader& l, const Node& f) {
-        m_state = l.var(f, "m_MovementState", SV_INT);
-        m_arrive = l.var(Node(), SV_FLOAT);
-        m_stopOnEnd = l.var(Node(), SV_BOOL);
-        m_agents = l.var(f, "m_Agents", SV_GOLIST);
-        m_neigh = l.var(f, "m_NeighborDistance", SV_FLOAT);
-        m_look = l.var(f, "m_LookAheadDistance", SV_FLOAT);
-        m_align = l.var(f, "m_AlignmentWeight", SV_FLOAT);
-        m_coh = l.var(f, "m_CohesionWeight", SV_FLOAT);
-        m_sep = l.var(f, "m_SeparationWeight", SV_FLOAT);
+        m_MovementState = l.var(f, "m_MovementState", SV_INT);
+        m_Agents = l.var(f, "m_Agents", SV_GOLIST);
     }
-    // AEICNavmeshGroupMovement.OnStart / OnEnd: the owner is under group movement (in this task's movement state)
     void OnStart() {
-        if (!m_nav) return;
-        m_nav->IsCurrentlyControllerByGroupMovementBehaviour = true;
-        m_nav->SetMovementType(m_state->i);
-    }
-    void OnEnd() {
-        if (m_nav) m_nav->IsCurrentlyControllerByGroupMovementBehaviour = false;
+        RefreshReferences();
+        if (!_owningNavMeshController) return;
+        _owningNavMeshController->IsCurrentlyControllerByGroupMovementBehaviour = true;
+        _owningNavMeshController->SetMovementType(m_MovementState->i);
     }
     TaskStatus OnUpdate() {
-        const std::vector<Ref<GameObject> >& agents = m_agents->list;
-        float minDistance = selfRadius() * 2.0f;
+        if (m_Agents->list.size() != _transforms.size()) RefreshReferences();
+        return Running;
+    }
+    void OnEnd() {
+        if (_owningNavMeshController) _owningNavMeshController->IsCurrentlyControllerByGroupMovementBehaviour = false;
+    }
+protected:
+    void RefreshReferences() {
+        _owningNavMeshController = GetComponent<NavMeshController>();
+        const std::vector<Ref<GameObject> >& agents = m_Agents->list;
+        _navMeshControllers.clear();
+        _transforms.clear();
         for (u32 i = 0; i < agents.size(); ++i) {
             GameObject* g = agents[i].get();
-            if (!g) continue;
+            _transforms.push_back(Ref<Transform>(g ? g->transform() : 0));
+            _navMeshControllers.push_back(Ref<NavMeshController>(g ? g->getComponentInParent<NavMeshController>() : 0));
+        }
+    }
+    bool SetDestination(int index, const Vec2& target) {
+        NavMeshController* nav = _navMeshControllers[index].get();
+        if (!nav || !nav->IsCurrentlyControllerByGroupMovementBehaviour) return false;
+        if ((nav->Destination() - target).sqrLength() < 9.9999994e-11f) return true;   // already heading there
+        return nav->SetDestination(this, target);
+    }
+    Vec2 Velocity(int index) {
+        NavMeshController* nav = _navMeshControllers[index].get();
+        return nav ? nav->MovementVelocity() : Vec2();
+    }
+    SharedVar* m_MovementState;
+    SharedVar* m_Agents;
+    std::vector<Ref<NavMeshController> > _navMeshControllers;
+    std::vector<Ref<Transform> > _transforms;
+    NavMeshController* _owningNavMeshController;
+};
+BD_DEFINE_TASK(AEICNavmeshGroupMovement, Action, "BehaviorDesigner.Runtime.Tasks.Movement.AEICNavmeshGroupMovement")
+
+// EIC_Flocking: each agent heads along its weighted alignment (the neighbours' velocities), cohesion (towards their
+// centre) and separation (away from them), at least twice the owner's agent radius ahead, or the other way when that
+// point can't be reached.
+class EIC_Flocking : public AEICNavmeshGroupMovement {
+    BD_TASK(EIC_Flocking, AEICNavmeshGroupMovement)
+public:
+    EIC_Flocking() : m_NeighborDistance(0), m_LookAheadDistance(0), m_AlignmentWeight(0), m_CohesionWeight(0), m_SeparationWeight(0) {}
+    void load(TaskLoader& l, const Node& f) {
+        AEICNavmeshGroupMovement::load(l, f);
+        m_NeighborDistance = l.var(f, "m_NeighborDistance", SV_FLOAT);
+        m_LookAheadDistance = l.var(f, "m_LookAheadDistance", SV_FLOAT);
+        m_AlignmentWeight = l.var(f, "m_AlignmentWeight", SV_FLOAT);
+        m_CohesionWeight = l.var(f, "m_CohesionWeight", SV_FLOAT);
+        m_SeparationWeight = l.var(f, "m_SeparationWeight", SV_FLOAT);
+    }
+    TaskStatus OnUpdate() {
+        if (m_Agents->list.size() != _transforms.size()) RefreshReferences();
+        int count = (int)m_Agents->list.size();
+        for (int i = 0; i < count; ++i) {
+            Transform* t = _transforms[i].get();
+            if (!t) continue;      // C#-ok: a destroyed agent throws in the game's GetPosition
             Vec2 alignment, cohesion, separation;
             DetermineFlockParameters(i, alignment, cohesion, separation);
-            Vec2 sum = alignment * m_align->f + cohesion * m_coh->f + separation * m_sep->f;
-            float distance = crab_max(sum.length() * m_look->f, minDistance);
-            Vec2 dir = normalized_or_zero(sum);
-            Vec2 pos = go_pos(g);
-            if (!SetAgentDestination(g, pos + dir * distance)) SetAgentDestination(g, pos - dir * distance);
+            Vec2 velocity = alignment * m_AlignmentWeight->f + cohesion * m_CohesionWeight->f + separation * m_SeparationWeight->f;
+            Vec2 position = t->position2();
+            float radius = _owningNavMeshController ? _owningNavMeshController->Radius() : 0.0f;
+            float lookAhead = crab_max(velocity.length() * m_LookAheadDistance->f, radius + radius);
+            Vec2 direction = normalized_or_zero(velocity);
+            if (!SetDestination(i, position + direction * lookAhead)) SetDestination(i, position - direction * lookAhead);
         }
         return Running;
     }
@@ -681,39 +726,30 @@ private:
         float l = v.length();
         return l > 1e-5f ? v / l : Vec2();
     }
-    void DetermineFlockParameters(u32 index, Vec2& alignment, Vec2& cohesion, Vec2& separation) {
+    void DetermineFlockParameters(int index, Vec2& alignment, Vec2& cohesion, Vec2& separation) {
         alignment = cohesion = separation = Vec2();
-        const std::vector<Ref<GameObject> >& agents = m_agents->list;
-        Vec2 pos = go_pos(agents[index].get());
-        int n = 0;
-        for (u32 j = 0; j < agents.size(); ++j) {
-            GameObject* other = agents[j].get();
-            if (j == index || !other) continue;
-            Vec2 p = go_pos(other);
-            if ((p - pos).length() >= m_neigh->f) continue;
-            alignment += go_velocity(other);
+        Vec2 position = _transforms[index]->position2();
+        int count = (int)m_Agents->list.size();
+        int neighbourCount = 0;
+        for (int j = 0; j < count; ++j) {
+            if (j == index) continue;
+            Transform* other = j < (int)_transforms.size() ? _transforms[j].get() : 0;
+            if (!other) continue;
+            Vec2 p = other->position2();
+            if ((p - position).length() >= m_NeighborDistance->f) continue;
+            alignment += Velocity(j);
             cohesion += p;
-            separation += p - pos;
-            ++n;
+            separation += p - position;
+            ++neighbourCount;
         }
-        if (!n) return;
-        alignment = normalized_or_zero(alignment / (float)n);
-        cohesion = normalized_or_zero(cohesion / (float)n - pos);
-        separation = normalized_or_zero(separation / (float)n * -1.0f);
+        if (!neighbourCount) return;
+        alignment = normalized_or_zero(alignment / (float)neighbourCount);
+        cohesion = normalized_or_zero(cohesion / (float)neighbourCount - position);
+        separation = normalized_or_zero(separation / (float)neighbourCount * -1.0f);
     }
-    // AEICNavmeshGroupMovement.SetDestination: the agent's own NavMeshController, only while it is under group
-    // movement; a destination it already has counts as set
-    bool SetAgentDestination(GameObject* agent, const Vec2& p) {
-        NavMeshController* nav = agent->getComponent<NavMeshController>();
-        if (!nav || !nav->IsCurrentlyControllerByGroupMovementBehaviour) return false;
-        if ((nav->Destination() - p).sqrLength() < 9.9999994e-11f) return true;
-        Vec2 q;
-        if (!walkable(p, q)) return false;      // C#-ok: NavMeshController.SetDestination fails off the navmesh
-        return nav->SetDestination(this, q);
-    }
-    SharedVar *m_agents, *m_neigh, *m_look, *m_align, *m_coh, *m_sep;
+    SharedVar *m_NeighborDistance, *m_LookAheadDistance, *m_AlignmentWeight, *m_CohesionWeight, *m_SeparationWeight;
 };
-BD_DEFINE_TASK(EIC_Flocking, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_Flocking")
+BD_DEFINE_TASK(EIC_Flocking, AEICNavmeshGroupMovement, "BehaviorDesigner.Runtime.Tasks.Movement.EIC_Flocking")
 
 // FancyFootwork_Krabaroo: the Krabaroo dances around its target for TimeToRunBeforeReturningControl seconds, heading
 // for a point at a random angle (MinMaxAngleOfPositionChange, either sign) and range (MinMaxRangeFromTarget) from it;
@@ -721,6 +757,16 @@ BD_DEFINE_TASK(EIC_Flocking, EICMovement, "BehaviorDesigner.Runtime.Tasks.Moveme
 class FancyFootwork_Krabaroo : public EICMovement {
     BD_TASK(FancyFootwork_Krabaroo, EICMovement)
 public:
+    FancyFootwork_Krabaroo() : _haveLastCell(false), _nextUpdateTime(0), _whenToGiveUpControl(0), m_navMeshBound(false) {}
+    ~FancyFootwork_Krabaroo() { UnbindNavMesh(); }
+    // the nav mesh rebuilding (NearbyNavMeshGenerator.NavMeshUpdated) asks for a new point at once
+    void OnAwake() {
+        EICMovement::OnAwake();
+        UnbindNavMesh();
+        NavGrid::get().OnNavMeshUpdated.add<FancyFootwork_Krabaroo, &FancyFootwork_Krabaroo::OnNavMeshRebuilt>(this);
+        m_navMeshBound = true;
+    }
+    void OnNavMeshRebuilt() { _nextUpdateTime = Time::time; }
     void load(TaskLoader& l, const Node& f) {
         EICMovement::load(l, f);
         m_freq = l.var(f, "UpdateTimeFrequency", SV_FLOAT);
@@ -771,6 +817,12 @@ private:
     GridCellId _lastKnownTargetGridCellId;
     bool _haveLastCell;
     float _nextUpdateTime, _whenToGiveUpControl;
+    bool m_navMeshBound;
+    void UnbindNavMesh() {
+        if (!m_navMeshBound) return;
+        NavGrid::get().OnNavMeshUpdated.remove<FancyFootwork_Krabaroo, &FancyFootwork_Krabaroo::OnNavMeshRebuilt>(this);
+        m_navMeshBound = false;
+    }
 };
 BD_DEFINE_TASK(FancyFootwork_Krabaroo, EICMovement, "BehaviorDesigner.Runtime.Tasks.Movement.FancyFootwork_Krabaroo")
 
@@ -848,97 +900,109 @@ public:
 BD_DEFINE_TASK(IsAlpha_Conditional, Conditional, "World.AI.Custom_BT_Support.IsAlpha_Conditional")
 
 // ======================================================================= attacks
-// Decorator over one attack (AttackType = EAttackSlot): claims the attack manager's CurrentAttackInProgress, runs its
-// child (MakeAttack) once if the attack can be used, and reports the attack's utility to the UtilitySelector.
-class CanUseAttack_Conditional : public Decorator {
-    BD_TASK(CanUseAttack_Conditional, Decorator)
+// Parent task over one attack (AttackType = EAttackSlot): claims the attack manager's CurrentAttackInProgress, runs
+// its child (the pursue-and-attack sequence) once while the attack can be used, and reports the attack's utility to
+// the UtilitySelector. When its child finishes CanExecute is false, so it reports Failure and the selector moves on.
+class CanUseAttack_Conditional : public ParentTask {
+    BD_TASK(CanUseAttack_Conditional, ParentTask)
 public:
-    CanUseAttack_Conditional() : AttackType(AttackSlot_Primary), _attackManager(0), _executionStatus(Inactive), _currentChildIndex(0),
-                                 _lastUtilityScore(-FLT_MAX), m_childStarted(false) {}
-    void load(TaskLoader& l, const Node& f) {
-        Decorator::load(l, f);
-        AttackType = l.i(f, "AttackType", AttackSlot_Primary);
-    }
+    CanUseAttack_Conditional()
+        : AttackType(AttackSlot_Primary), _attackManager(0), _currentChildIndex(0), _lastUtilityScore(0),
+          _executionStatus(Inactive) {}
+    void load(TaskLoader& l, const Node& f) { AttackType = l.i(f, "AttackType", AttackSlot_Primary); }
     void OnAwake() {
         _attackManager = GetComponent<EnemyAttackManager>();
         _executionStatus = Inactive;
     }
-    void OnBehaviorRestart() { OnAwake(); }
+    void OnBehaviorRestart() {
+        _attackManager = GetComponent<EnemyAttackManager>();
+        _executionStatus = Inactive;
+    }
     void OnStart() {
-        m_childStarted = false;
         if (!_attackManager) return;
-        if (_attackManager->CurrentAttackInProgress != 0) { _executionStatus = Failure; return; }
+        if (_attackManager->CurrentAttackInProgress != 0) {
+            _executionStatus = Failure;
+            return;
+        }
         _attackManager->CurrentAttackInProgress = AttackType;
     }
-    void OnEnd() { ResetAttackInProgress(); }
-    void abort() {
-        Decorator::abort();
-        // OnConditionalAbort
-        _currentChildIndex = 0;
-        _executionStatus = Inactive;
-        if (_attackManager && _attackManager->CurrentAttackInProgress == AttackType) _attackManager->CurrentAttackInProgress = 0;
+    bool CanExecute() {
+        if (_currentChildIndex >= (int)children.size() || _executionStatus == Failure) return false;
+        if (!CanUseWeapon()) {
+            _lastUtilityScore = -FLT_MAX;
+            return false;
+        }
+        return TryCalculateUtilityScore();
+    }
+    bool CanReevaluate() {
+        if (!_attackManager) return false;
+        if (_attackManager->CurrentAttackInProgress != 0 || !CanUseWeapon()) return false;
+        return _attackManager->CurrentActiveAttack() == 0;
     }
     float GetUtility() {
         if (disabled) return -FLT_MAX;
         if (CanReevaluate()) TryCalculateUtilityScore();
         return _lastUtilityScore;
     }
-protected:
-    TaskStatus tick() {
-        if (!m_childStarted) {
-            if (!CanExecute() || children.empty()) return OverrideStatus();
-            m_childStarted = true;
-        }
-        TaskStatus s = children[0]->run();
-        if (s == Running) return Running;
-        // OnChildExecuted
+    int CurrentChildIndex() { return _currentChildIndex; }
+    TaskStatus OverrideStatus(TaskStatus status) {
+        (void)status;
+        return CanExecute() ? _executionStatus : Failure;
+    }
+    void OnChildExecuted(TaskStatus childStatus) {
         ++_currentChildIndex;
-        _executionStatus = s;
-        return OverrideStatus();
+        _executionStatus = childStatus;
     }
+    void OnConditionalAbort(int childIndex) {
+        _currentChildIndex = childIndex;
+        _executionStatus = Inactive;
+        ResetAttackInProgress();
+    }
+    void OnEnd() {
+        _executionStatus = Inactive;
+        _currentChildIndex = 0;
+        ResetAttackInProgress();
+    }
+    using ParentTask::OverrideStatus;
+    using ParentTask::OnChildExecuted;
+    using ParentTask::OnConditionalAbort;
 private:
-    TaskStatus OverrideStatus() { return CanExecute() ? (TaskStatus)_executionStatus : Failure; }
-    bool CanExecute() {
-        if (_currentChildIndex >= (int)children.size() || _executionStatus == Failure) return false;
-        if (!CanUseWeapon()) { _lastUtilityScore = -FLT_MAX; return false; }
-        return TryCalculateUtilityScore();
-    }
-    bool CanUseWeapon() const {
+    bool CanUseWeapon() {
         if (!_attackManager) return false;
         if (_attackManager->CurrentAttackInProgress != 0 && _attackManager->CurrentAttackInProgress != AttackType) return false;
         EICCharacterAttack* a = 0;
         if (!_attackManager->TryGetAttackInSlot(AttackType, a)) return false;
         EICCharacterAttack* active = _attackManager->CurrentActiveAttack();
-        if (active && active == a) return true;     // this attack is the one running
-        AAttackHandler* h = a->AttackHandler();
+        if (active == a && active) return true;     // this attack is the one running
+        AAttackHandler* h = a ? a->AttackHandler() : 0;
         if (!h || !h->AbilityPermitted || !h->AbilityAuthorized()) return false;
         return a->WeaponCurrentlyActive && a->WeaponIsReadyToUse() && _attackManager->CanUseAttackOfType(AttackType);
     }
-    bool CanReevaluate() const {
-        return _attackManager && _attackManager->CurrentAttackInProgress == 0 && CanUseWeapon() && !_attackManager->CurrentActiveAttack();
-    }
     bool TryCalculateUtilityScore() {
-        if (!_attackManager) { _lastUtilityScore = -FLT_MAX; return false; }
+        if (!_attackManager) {
+            _lastUtilityScore = -FLT_MAX;
+            return false;
+        }
         EICCharacterAttack* active = _attackManager->CurrentActiveAttack();
         bool ok = false;
         if (!active) ok = _attackManager->TryGetUtilityValueForAttackInSlot(AttackType, _lastUtilityScore);
         EICCharacterAttack* a = 0;
-        if (_attackManager->TryGetAttackInSlot(AttackType, a) && a == active) { _lastUtilityScore = FLT_MAX; ok = true; }
+        if (_attackManager->TryGetAttackInSlot(AttackType, a) && a == active) {
+            _lastUtilityScore = FLT_MAX;
+            ok = true;
+        }
         return ok;
     }
     void ResetAttackInProgress() {
-        _executionStatus = Inactive;
-        _currentChildIndex = 0;
         if (_attackManager && _attackManager->CurrentAttackInProgress == AttackType) _attackManager->CurrentAttackInProgress = 0;
     }
     int AttackType;
     EnemyAttackManager* _attackManager;
-    int _executionStatus;
     int _currentChildIndex;
     float _lastUtilityScore;
-    bool m_childStarted;
+    TaskStatus _executionStatus;
 };
-BD_DEFINE_TASK(CanUseAttack_Conditional, Decorator, "World.AI.Custom_BT_Support.CanUseAttack_Conditional")
+BD_DEFINE_TASK(CanUseAttack_Conditional, ParentTask, "World.AI.Custom_BT_Support.CanUseAttack_Conditional")
 
 // Aims the attack of AttackType at Target and fires it; runs until the weapon is idle again.
 class MakeAttack : public Action {
@@ -1026,7 +1090,10 @@ public:
         _currentEdible = _associatedAIDetectionController->CurrentFoodTarget();
     }
     void OnEnd() {
-        // C#: OnConditionalAbort (the same body; Task::abort ends the task)
+        if (_associatedConsumer) _associatedConsumer->SetCanCurrentlyEat(false);
+        _currentEdible = 0;
+    }
+    void OnConditionalAbort() {
         if (_associatedConsumer) _associatedConsumer->SetCanCurrentlyEat(false);
         _currentEdible = 0;
     }

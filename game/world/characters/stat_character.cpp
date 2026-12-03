@@ -300,6 +300,7 @@ void HealthAutoRefill::load(LoadContext& ctx, const Node& d) {
 }
 
 void HealthAutoRefill::awake() {
+    // C#: HealthAutoRefill.Initialization
     if (!TargetHealth) TargetHealth = getComponent<Health>();
 }
 

@@ -1,6 +1,7 @@
 #include "cinemachine.h"
 #include "cinemachine_impulse.h"
 #include "../mapgen/map_generator.h"
+#include "../../tde/tde.h"
 
 namespace crab {
 
@@ -187,23 +188,58 @@ void CinemachineCameraController::load(LoadContext& ctx, const Node& d) {
     FollowsAPlayer = d[kF].asBool(true);
 }
 
-void CinemachineCameraController::start() { m_vcam = getComponent<CinemachineCamera>(); }
+// C#-ok: _confiner (ListenToSetConfinerEvents is off), ManualUpVector
+void CinemachineCameraController::awake() { m_vcam = getComponent<CinemachineCamera>(); }
 
-void CinemachineCameraController::SetTarget(Transform* t) {
-    if (!m_vcam) m_vcam = getComponent<CinemachineCamera>();
-    if (m_vcam) m_vcam->SetTarget(t);
+void CinemachineCameraController::onEnable() {
+    if (m_bound) return;
+    m_bound = true;
+    MMCameraEvent::Listeners.add<CinemachineCameraController, &CinemachineCameraController::OnMMEvent>(this);
 }
 
-void CinemachineCameraController::update() {
-    if (!FollowsAPlayer || !m_vcam || m_vcam->trackingTarget.valid()) return;
-    // TDE's controller listens for the player spawn event; the tracked map target is the player
-    WorldMapGridCellTrackable* p = WorldMapGridCellTrackable::player();
-    Transform* t = p ? p->transform()->root() : 0;
-    if (!t) {
-        GameObject* go = world().findWithTag("Player");
-        t = go ? go->transform() : 0;
+void CinemachineCameraController::onDisable() {
+    if (!m_bound) return;
+    m_bound = false;
+    MMCameraEvent::Listeners.remove<CinemachineCameraController, &CinemachineCameraController::OnMMEvent>(this);
+}
+
+void CinemachineCameraController::SetTarget(Character* character) { TargetCharacter = character; }
+
+void CinemachineCameraController::StartFollowing() {
+    if (!FollowsAPlayer) return;
+    FollowsPlayer = true;
+    Character* c = TargetCharacter.get();
+    GameObject* target = c ? c->CameraTarget.get() : 0;
+    if (!target || !m_vcam) return;
+    m_vcam->SetTarget(target->transform());
+    m_vcam->setEnabled(true);
+}
+
+void CinemachineCameraController::StopFollowing() {
+    if (!FollowsAPlayer) return;
+    FollowsPlayer = false;
+    if (!m_vcam) return;
+    m_vcam->SetTarget(0);
+    m_vcam->setEnabled(false);
+}
+
+// C#-ok: RefreshPosition, ResetPriorities, SetConfiner (nothing in the game sends them; the confiner events are off)
+void CinemachineCameraController::OnMMEvent(int eventType, Character* targetCharacter) {
+    switch (eventType) {
+    case MMCameraEvent::SetTargetCharacter:
+        SetTarget(targetCharacter);
+        break;
+    case MMCameraEvent::StartFollowing:
+        if (targetCharacter && targetCharacter != TargetCharacter.get()) return;
+        StartFollowing();
+        break;
+    case MMCameraEvent::StopFollowing:
+        if (targetCharacter && targetCharacter != TargetCharacter.get()) return;
+        StopFollowing();
+        break;
+    default:
+        break;
     }
-    if (t) m_vcam->SetTarget(t);
 }
 
 void register_camera_components() {}

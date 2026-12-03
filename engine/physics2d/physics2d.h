@@ -161,6 +161,8 @@ public:
     void setPosition(const Vec2& p);
     void movePosition(const Vec2& p) { m_moveTarget = p; m_hasMoveTarget = true; }
     void addForce(const Vec2& f, bool impulse = false);
+    // Rigidbody2D.totalForce: the force added this step
+    void setTotalForce(const Vec2& f) { m_force = f; }
     bool isKinematic() const { return bodyType == (int)KINEMATIC; }
     void setKinematic(bool k) { bodyType = (int)(k ? KINEMATIC : DYNAMIC); }
 private:

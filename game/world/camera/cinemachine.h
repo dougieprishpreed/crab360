@@ -73,18 +73,27 @@ private:
 };
 
 // MoreMountains.TopDownEngine.CinemachineCameraController: follows the player
+class Character;
+
+// TopDownEngine's CinemachineCameraController: follows the character the LevelManager names (MMCameraEvent)
 class CinemachineCameraController : public Component {
     CRAB_DECLARE_COMPONENT(CinemachineCameraController)
 public:
-    CinemachineCameraController() : FollowsAPlayer(true), m_vcam(0) {}
+    CinemachineCameraController() : FollowsAPlayer(true), FollowsPlayer(false), m_vcam(0), m_bound(false) {}
     void load(LoadContext& ctx, const Node& d);
-    void start();
-    void update();
-    int updateFlags() const { return WANT_UPDATE; }
-    void SetTarget(Transform* t);
+    void awake();
+    void onEnable();
+    void onDisable();
+    void SetTarget(Character* character);
+    void StartFollowing();
+    void StopFollowing();
+    void OnMMEvent(int eventType, Character* targetCharacter);
     bool FollowsAPlayer;
+    bool FollowsPlayer;
+    Ref<Character> TargetCharacter;
 private:
     CinemachineCamera* m_vcam;
+    bool m_bound;
 };
 
 void register_camera_components();

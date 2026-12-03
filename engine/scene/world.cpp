@@ -508,10 +508,13 @@ void World::tick(float unscaledDt) {
     // fixed update
     m_fixedAccum += Time::deltaTime;
     int steps = 0;
+    const float frameDeltaTime = Time::deltaTime;
     while (m_fixedAccum >= Time::fixedDeltaTime && steps < 4) {
         m_fixedAccum -= Time::fixedDeltaTime;
         Time::fixedTime += Time::fixedDeltaTime;
         Time::inFixedUpdate = true;
+        // Unity: inside FixedUpdate (and the step's physics callbacks) Time.deltaTime is the fixed step
+        Time::deltaTime = Time::fixedDeltaTime;
         std::vector<Component*>& fu = m_updates[2];
         if (prof) t0 = platform_time();
         for (u32 i = 0; i < fu.size(); ++i) {
@@ -532,6 +535,7 @@ void World::tick(float unscaledDt) {
         if (m_physicsHook) m_physicsHook(Time::fixedDeltaTime);
         if (prof) profile.physicsMs += (platform_time() - t1) * 1000.0;
         Time::inFixedUpdate = false;
+        Time::deltaTime = frameDeltaTime;
         ++steps;
     }
     if (steps == 4) m_fixedAccum = 0;

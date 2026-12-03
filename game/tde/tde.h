@@ -213,16 +213,18 @@ public:
     void update();
     void lateUpdate();
     int updateFlags() const { return WANT_UPDATE | WANT_LATE_UPDATE | WANT_FIXED_UPDATE; }
+    // the game's movement vectors are x/z, the port's x/y
     virtual void SetMovement(const Vec3& m) {
+        // C#: TopDownController2D.SetMovement, TopDownController.SetMovement
         CurrentMovement = m;
         m_directionFromMovement = true;
-        if (m.x != 0 || m.y != 0) CurrentDirection = m.normalized();
     }
     // port: an enemy's NavMeshAgent velocity moves its body through the controller, but its facing direction is
     // AEnemyCharacter's (the game's agent moves the transform itself and never sets the controller's movement)
     void SetMovementKeepingDirection(const Vec3& m) { CurrentMovement = m; m_directionFromMovement = false; }
-    virtual void AddForce(const Vec3& f) { AddedForce += f; }
-    virtual void Impact(const Vec3& direction, float force) { _impact = direction.normalized() * force; }
+    // TopDownController2D: a force is an impact along it
+    virtual void AddForce(const Vec3& f) { Impact(normalize_or_zero(f), f.length()); }
+    virtual void Impact(const Vec3& direction, float force) { _impact = _impact + normalize_or_zero(direction) * force; }
     virtual void ClearKnockbackImpact() { _impact = Vec3(); }
     virtual void SetKinematic(bool k) { (void)k; }
     virtual void CollisionsOn() {}
@@ -246,11 +248,20 @@ public:
     Vec3 AddedForce;
     bool FreeMovement;
 protected:
-    virtual void HandleFriction() {}
+    static Vec3 normalize_or_zero(const Vec3& v) {
+        float l = v.length();
+        return l > 1e-5f ? v / l : Vec3();
+    }
+    virtual void CheckIfGrounded();
+    virtual void HandleFriction();
     virtual void DetermineDirection() {
-        if (m_directionFromMovement && (CurrentMovement.x != 0 || CurrentMovement.y != 0)) CurrentDirection = CurrentMovement.normalized();
+        // C#: TopDownController2D.DetermineDirection
+        // port: an enemy's agent velocity drives its CurrentMovement (see SetMovementKeepingDirection), not its direction
+        if (!m_directionFromMovement) return;
+        if (CurrentMovement.dot(CurrentMovement) >= 9.9999994e-11f) CurrentDirection = normalize_or_zero(CurrentMovement);
     }
     virtual void ComputeSpeed();
+    bool _groundedLastFrame;
     Vec3 _positionLastFrame;
     Vec3 _impact;
     bool m_directionFromMovement;
@@ -268,6 +279,7 @@ public:
     void CollisionsOff();
     void MovePosition(const Vec3& p);
     void Reset();
+    void ClearKnockbackImpact();
     Rigidbody2D* rigidBody() const { return _rigidBody; }
     void ResizeColliderRadius(float r);
     u32 ObstaclesLayerMask;
@@ -600,6 +612,8 @@ public:
     bool ResistantToAttacksFromBasicEnemies;
     virtual void Kill();
     virtual void Revive();
+    // C#: StoreInitialPosition (where the character respawns from)
+    virtual void StoreInitialPosition() { _initialPosition = transform()->position(); }
     virtual void ReceiveHealth(float health, GameObject* instigator);
     void SetHealth(float h);
     void ResetHealthToMaxHealth();
@@ -839,11 +853,32 @@ class CheckPoint : public Component {
     CRAB_DECLARE_COMPONENT(CheckPoint)
 public:
     void load(LoadContext& ctx, const Node& d);
+    // the character respawns here, facing FacingDirection (the checkpoint's Respawnables: none in the game's data)
+    void SpawnPlayer(Character* player);
     int FacingDirection;
     int CheckPointOrder;
 };
 
 // TDE LevelManager: spawns the player prefab(s) at the initial spawn point
+// MoreMountains.Tools.MMPoolableObject: a pooled object that turns itself off after LifeTime seconds (0: never)
+class MMPoolableObject : public Component {
+    CRAB_DECLARE_COMPONENT(MMPoolableObject)
+public:
+    MMPoolableObject() : LifeTime(0), m_destroyAt(-1) {}
+    void load(LoadContext& ctx, const Node& d);
+    void onEnable();
+    void onDisable();
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
+    // turns the object off (back to its pool)
+    virtual void Destroy();
+    void TriggerOnSpawnComplete() { OnSpawnComplete.invoke(); }
+    float LifeTime;
+    Event0 OnSpawnComplete;
+private:
+    float m_destroyAt;
+};
+
 class LevelManager : public Singleton<LevelManager> {
     CRAB_DECLARE_COMPONENT(LevelManager)
 public:
@@ -854,8 +889,9 @@ public:
     int updateFlags() const { return WANT_UPDATE; }
     // EIC_allowSpawningCharacter: the genetics were picked (MapGenerator.OnGeneticsSelectionComplete)
     void AllowSpawningCharacter() { m_allowSpawningCharacter = true; }
-    virtual void SpawnPlayers();
-    const std::vector<Ref<Character> >& Players() const { return m_players; }
+    void InstantiatePlayableCharacters();
+    void EIC_SpawnPlayer();
+    virtual void SpawnSingleCharacter();    const std::vector<Ref<Character> >& Players() const { return m_players; }
     Character* MainPlayer() const { return m_players.empty() ? 0 : m_players[0].get(); }
     std::vector<ObjRef> PlayerPrefabs;
     CheckPoint* InitialSpawnPoint;
@@ -863,9 +899,14 @@ public:
     float IntroFadeDuration;
     int FaderID;
     MMTweenType FadeCurve;
+    float SpawnDelay;
+    bool UseLevelBounds;
+    bool SetPlayerAsFeedbackRangeCenter;
     Event1<Character*> OnPlayerSpawned;
 private:
     std::vector<Ref<Character> > m_players;
+    Vec3 _initialSpawnPointPosition;
+    float m_spawnDelayEnd;
     bool m_allowSpawningCharacter, m_spawned;
 };
 
@@ -896,6 +937,15 @@ struct TopDownEngineEvent {
     };
     static void Trigger(int eventType, Character* originCharacter) { Listeners.invoke(eventType, originCharacter); }
     static Event2<int, Character*> Listeners;    // (EventType, OriginCharacter)
+};
+
+// MoreMountains.TopDownEngine.MMCameraEvent (the level's bounds collider isn't carried: no camera listens to SetConfiner)
+struct MMCameraEvent {
+    enum MMCameraEventTypes {
+        SetTargetCharacter = 0, SetConfiner = 1, StartFollowing = 2, StopFollowing = 3, RefreshPosition = 4, ResetPriorities = 5
+    };
+    static void Trigger(int eventType, Character* targetCharacter) { Listeners.invoke(eventType, targetCharacter); }
+    static Event2<int, Character*> Listeners;    // (EventType, TargetCharacter)
 };
 
 // MoreMountains.TopDownEngine.MMDamageTakenEvent: a health took a hit (Health.Damage), broadcast through MMEventManager

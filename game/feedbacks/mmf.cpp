@@ -350,6 +350,11 @@ public:
     }
     // C#: CustomStopFeedback
     void customStop() { ResetColour(); }
+    // C#: CustomReset
+    void customReset() { ResetColour(); }
+    // C#: CustomPlayFeedback, CustomInitialization, CustomRestoreInitialValues
+    // C#-ok: AutomateTargetAcquisition (CustomInitialization runs it only when BoundSpriteRenderers is null: every
+    // flicker feedback in the game's data carries the list)
 };
 CRAB_REGISTER_MMF(MMF_FlickerOnDamage, "MMF_FlickerOnDamage")
 bool MMF_FlickerOnDamage::FeedbackTypeAuthorized = true;

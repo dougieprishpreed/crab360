@@ -182,6 +182,9 @@ public:
     WeaponAim();
     void load(LoadContext& ctx, const Node& d);
     void start() { Initialization(); }
+    void onEnable();
+    void onDisable();
+    void OnMMEvent(int eventType, Character* originCharacter);
 
     Quat CurrentRotation() const { return transform()->rotation(); }
     const Vec3& CurrentAim() const { return _currentAim; }
@@ -220,6 +223,7 @@ protected:
     float _additionalAngle;
     bool _initialized;
     float m_currentAngle, m_currentAngleAbsolute;
+    bool m_eventsBound;
 };
 
 class WeaponAim2D : public WeaponAim {
@@ -313,6 +317,8 @@ protected:
     virtual void HandleBuffer();
     virtual void ExtendBuffer();
     virtual void InstantiateWeapon(const ObjRef& newWeapon, const std::string& weaponID, bool combo);
+    // the new weapon's aim takes effect at once (its aim control forced when ForceWeaponAimControl)
+    virtual void HandleWeaponAim();
     virtual void OnEquippedNewWeapon(Weapon* newWeapon) { (void)newWeapon; }
     virtual void OnUnequippedWeapon() {}
     virtual void OnHitHealthDamageable(Health* health) { (void)health; }

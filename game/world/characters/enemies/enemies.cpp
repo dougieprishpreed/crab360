@@ -1086,7 +1086,6 @@ void EnemyDirector::ReturnCourtedTargetController(CourtedTargetController* court
 // TimeManager: the run's clock stops while a boss is out or about to come
 void EnemyDirector::continueAwake() {
     register_bd_components();
-    BehaviorManager::get().autoTick = false;
     // InitializeDynamicLookAheadValues: AI pursuit looks less far ahead during boss fights
     if (bd::SharedVar* v = bd::GlobalVariables::find("PursueDynamicLookAheadValue")) _initialPursueDynamicLookAheadValue = v->f;
     if (!m_bossEventsBound) {
