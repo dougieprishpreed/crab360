@@ -214,12 +214,17 @@ void MapGenerator::load(LoadContext& ctx, const Node& d) {
 }
 
 void MapGenerator::continueAwake() {
+    // C#-ok: _createPatchesPriorityBasedHack (Low: patch visuals, which the game never places),
+    // _gridCellDepthPriorityBasedHack (Lowest: works out the water depths of new active regions ahead of use; the port
+    // works each out on first use, from the same terrain, and forgets it on a terraform as the game does)
+    if (PriorityUpdateManager* pum = PriorityUpdateManager::Instance()) pum->Register(this, UpdatePriority_Critical);
     WorldEvents::BeforeLevelRestarted.add<MapGenerator, &MapGenerator::OnBeforeLevelRestarted>(this);
     WorldEvents::EndlessStarted.add<MapGenerator, &MapGenerator::RecreateMapForEndless>(this, 0x7fffffff);   // C#: priority int.MaxValue
 }
 
 // WorldEvents.ResetTriggerWhenReadyEventsRelatedToRun
 void MapGenerator::continueOnDestroy() {
+    if (PriorityUpdateManager* pum = PriorityUpdateManager::Instance()) pum->Unregister(this);
     if (m_geneticsBound) WorldEvents::GeneticsConfirmed.remove<MapGenerator, &MapGenerator::OnGeneticsSelectionComplete>(this);
     m_geneticsBound = false;
     WorldEvents::BeforeLevelRestarted.remove<MapGenerator, &MapGenerator::OnBeforeLevelRestarted>(this);
@@ -1885,25 +1890,15 @@ void MapGenerator::update() {
         return;
     }
     if (!TrackedTarget()) return;
-    // C#: DynamicPriorityUpdater.PriorityUpdateManager's time slice (its MapGenerator part): RunPriorityBasedUpdate
-    // again while it has more to do, up to 100 times, within the frame's milliseconds (10 at 30 fps, 7 at 60, 5 at
-    // 90, 4 at 120 and up; the scene's PriorityUpdateManager values, at least 2)
-    int fps = FpsManager::FPS();
-    double msAllowed = fps == 30 ? 10 : fps == 60 ? 7 : fps == 90 ? 5 : 4;
-    double start = platform_time();
-    int r = 0;
-    for (int n = 0; n < 100; ++n) {
-        r = RunPriorityBasedUpdate(n);
-        if (r != 1 || (platform_time() - start) * 1000.0 >= msAllowed) break;
-    }
+    // the map work itself runs in RunPriorityBasedUpdate (PriorityUpdateManager, Critical); this counts the frames the
+    // first build around the player took
     if (m_builtFrames >= 0 && m_builtFrames < 1000) ++m_builtFrames;
     if (!m_buildLogged && PlayerCharacter::IsSpawned()) {
         ++m_buildFrames;
-        m_buildMs += (platform_time() - start) * 1000.0;
-        if (r == 0 && m_pendingStates.empty() && m_visualCellsToCreate.empty() && !m_needsRebuildingNavMeshAfterCreatingRegions) {
+        if (m_pendingStates.empty() && m_visualCellsToCreate.empty() && !m_needsRebuildingNavMeshAfterCreatingRegions) {
             m_buildLogged = true;
             m_builtFrames = 0;
-            CRAB_LOG("mapgen: the map around the player built in %d frames, %.0f ms of work\n", m_buildFrames, m_buildMs);
+            CRAB_LOG("mapgen: the map around the player built in %d frames\n", m_buildFrames);
         }
     }
 }

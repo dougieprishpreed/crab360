@@ -6,6 +6,7 @@
 #define CRAB_MAP_GENERATOR_H
 
 #include "../../core/csharp.h"
+#include "../../core/priority_update.h"
 #include "../../../engine/tilemap/tilemap.h"
 #include "../../../engine/audio/ak_components.h"
 #include "seeds.h"
@@ -154,7 +155,7 @@ struct TerrainTileMapData {
 
 class WorldMapGridCellTrackable;
 
-class MapGenerator : public Singleton<MapGenerator> {
+class MapGenerator : public Singleton<MapGenerator>, public IPriorityUpdatable {
     CRAB_DECLARE_COMPONENT(MapGenerator)
 public:
     MapGenerator();

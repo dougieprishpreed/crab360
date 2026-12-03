@@ -1002,13 +1002,12 @@ ObjRef BehaviourTreeManager::TreeForArchetype(int archetype) {
 CRAB_DEFINE_COMPONENT(EnemyDirector, Component)
 CRAB_REGISTER_SCRIPT(EnemyDirector, "World.Characters.Enemies.EnemyDirector")
 
-float EnemyDirector::s_timeBetweenAiUpdatesOverride = -1;
 
 EnemyDirector::EnemyDirector()
     : TotalEnemiesSpawned(0), TotalEnemiesKilled(0), AdditionalApexRankFromEndless(0), ForceAttackPlayerOnSightDueToExtinctionLevel(false),
       HasSpawnedInitialWaveOfEnemies(false), PlayerHasTracker(false), BossSpawnedTime(0), ForcePreventDroppingBossFruit(false), ProtectBossDurationTimeAfterSpawn(0),
       ProtectBossDurationTimeAfterEnragement(0), WasFinalBossDeathCausedByMeteor(false), IsInFinalBossFight(false), _enemyParentTransform(0),
-      _timeBetweenAiUpdates(0.075f), _extinctionLevelToForceAttackPlayerOnSight(1), _playerMovementPredictionStrength(0), _isSpawnListDirty(false),
+      _timeBetweenAiUpdates(0.075f), _lastIndexUpdated(0), _numTreesUpdatedLastFrame(0), _extinctionLevelToForceAttackPlayerOnSight(1), _playerMovementPredictionStrength(0), _isSpawnListDirty(false),
       m_bossGeneratorSeeded(false), m_enemyToBossGeneratorSeeded(false), m_terraformingSeeded(false),
       _fightingAreaGridCellsWidth(9), _fightingAreaGridCellsHeight(9), _bossFruitDropRadius(1), _pursueDynamicLookAheadLimitedRangeDuringBossCombat(0.5f),
       _initialPursueDynamicLookAheadValue(0), _triggerRealBossState(TriggerBoss_NotStarted), _remainingTimeBeforeForceSpawningBoss(0),
@@ -1102,6 +1101,10 @@ void EnemyDirector::continueAwake() {
 }
 
 void EnemyDirector::continueOnDestroy() {
+    if (PriorityUpdateManager* pum = PriorityUpdateManager::Instance()) {
+        pum->Unregister(this);
+        pum->Unregister(&_enemyAI_PUMA);
+    }
     CurrentRegionAssociatedToEnemy.clear();
     if (m_bossEventsBound) {
         m_bossEventsBound = false;
@@ -1449,34 +1452,116 @@ void EnemyDirector::UnregisterAIReadyToStart(AIDetectionController* c) {
         if (m_waitingBts[i].get() == c) { m_waitingBts.erase(m_waitingBts.begin() + i); return; }
 }
 
-void EnemyDirector::update() {
-    // drop destroyed refs
-    for (u32 i = 0; i < m_active.size();) {
-        if (!m_active[i].valid()) m_active.erase(m_active.begin() + i);
-        else ++i;
+// C#: Start (the priority updates)
+void EnemyDirector::start() {
+    if (PriorityUpdateManager* pum = PriorityUpdateManager::Instance()) {
+        pum->Register(this, UpdatePriority_High);
+        pum->Register(&_enemyAI_PUMA, UpdatePriority_Critical);
     }
-    // RunPriorityBasedUpdate (time-sliced by the game's PriorityUpdateManager, a couple of spawns a frame here): the
-    // spawns wait for the new regions' navmesh; the first wave comes out at once with its behaviour trees enabled, later
-    // enemies spawn and switch on one by one
-    TrySortEnemySpawnRequests();
-    MapGenerator* map = MapGenerator::instance();
-    if (!map || !map->NeedsRebuildingNavMeshAfterCreatingRegions()) {
-        if (HasSpawnedInitialWaveOfEnemies) {
-            for (int k = 0; k < 2 && TrySpawnNextQueuedEnemy(); ++k) {}
-            EnableNextWaitingAIBehaviourTree();
+}
+
+// C#: Update is the active boss's tick (the port also drops the destroyed enemies from its list)
+void EnemyDirector::update() {
+    for (u32 i = 0; i < m_active.size();) {
+        if (!m_active[i].valid()) {
+            m_active.erase(m_active.begin() + i);
+            if ((int)i < _lastIndexUpdated) --_lastIndexUpdated;
         } else {
-            bool spawned = false;
-            while (TrySpawnNextQueuedEnemy()) spawned = true;
-            while (EnableNextWaitingAIBehaviourTree()) {}
-            if (spawned) HasSpawnedInitialWaveOfEnemies = true;
+            ++i;
         }
     }
-    float interval = s_timeBetweenAiUpdatesOverride >= 0 ? s_timeBetweenAiUpdatesOverride : _timeBetweenAiUpdates;
-    BehaviorManager::get().update(interval, 5);
-    UpdateBossTimer();
+    TickActiveBossUpdate();
+}
+
+// the spawns wait for the new regions' navmesh; the first wave comes out at once with its behaviour trees enabled, later
+// enemies spawn and switch on one per update
+int EnemyDirector::RunPriorityBasedUpdate(int numUpdatesThisFrame) {
+    (void)numUpdatesThisFrame;
+    MapGenerator* map = MapGenerator::instance();
+    if (!map || map->NeedsRebuildingNavMeshAfterCreatingRegions()) return FinishedForThisUpdate;
+    if (HasSpawnedInitialWaveOfEnemies) {
+        if (TrySpawnNextQueuedEnemy()) return RequiresMoreUpdating;
+        return EnableNextWaitingAIBehaviourTree() ? RequiresMoreUpdating : FinishedForThisUpdate;
+    }
+    bool spawned = false;
+    while (TrySpawnNextQueuedEnemy()) spawned = true;
+    while (EnableNextWaitingAIBehaviourTree()) {}
+    if (spawned) HasSpawnedInitialWaveOfEnemies = true;
+    return FinishedForThisUpdate;
+}
+
+// the boss timer (true when it forced the bosses out), the on-screen enemies every 0.2 s and the boss countdown
+bool EnemyDirector::UpdateBossTimerAndEnemiesOnScreen_PriorityBasedUpdate() {
+    bool forcedBossSpawn = false;
+    if (_triggerRealBossState == TriggerBoss_WaitingToReceiveWwiseEvent) {
+        _remainingTimeBeforeForceSpawningBoss -= Time::deltaTime;
+        if (_remainingTimeBeforeForceSpawningBoss <= 0) {
+            CRAB_LOG("EnemyDirector: force spawning the bosses (the music's cue didn't come in time)\n");
+            std::vector<BossSpawnInfo> bosses = _bossesToTrigger;
+            SpawnBosses(bosses, _bossTimeOutOrDeathResult, _bossTimeoutDuration);
+            forcedBossSpawn = true;
+        }
+    }
+    if (forcedBossSpawn) return true;
     _timeSinceLastCalculatingOnScreenEnemies += Time::deltaTime;
     if (_timeSinceLastCalculatingOnScreenEnemies >= 0.2f || _isDirty) CalculateTotalEnemiesOnScreen();
-    TickActiveBossUpdate();
+    if (_isBossCountdownTicking) BossRequestCountdownTicked.invoke(clamp01((Time::time - _bossRequestStartTime) / 14.0f));
+    return false;
+}
+
+// EnemyDirector.UPDATE_MODES (the game's static array)
+static const int UPDATE_MODES[9] = {
+    EnemyDirector::OnScreenOnly, EnemyDirector::OnScreenOnly, EnemyDirector::Active,
+    EnemyDirector::OnScreenOnly, EnemyDirector::OnScreenOnly, EnemyDirector::NonActive,
+    EnemyDirector::OnScreenOnly, EnemyDirector::OnScreenOnly, EnemyDirector::Active
+};
+
+// every _timeBetweenAiUpdates the next pass of UPDATE_MODES ticks its trees, five per update
+int EnemyDirector::EnemyAI_PUMA::RunPriorityBasedUpdate(int numUpdatesThisFrame) {
+    EnemyDirector* d = EnemyDirector::instance();
+    if (!d) return FinishedForThisUpdate;
+    if (numUpdatesThisFrame == 0) {
+        bool forced = d->UpdateBossTimerAndEnemiesOnScreen_PriorityBasedUpdate();
+        d->TrySortEnemySpawnRequests();
+        if (forced) return RequiresMoreUpdating;
+    }
+    float now = Time::time;
+    if (now < _timeToNextUpdate) return FinishedForThisUpdate;
+    if (!d->RunBehaviourTreeUpdates_PriorityBasedUpdate(UPDATE_MODES[_currentUpdateTypeIndex])) return RequiresMoreUpdating;
+    d->_lastIndexUpdated = 0;
+    _timeToNextUpdate = crab_max(_timeToNextUpdate + d->TimeBetweenAiUpdates(), now);
+    if (++_currentUpdateTypeIndex >= 9) _currentUpdateTypeIndex = 0;
+    return FinishedForThisUpdate;
+}
+
+bool EnemyDirector::RunBehaviourTreeUpdates_PriorityBasedUpdate(int updateType) {
+    _numTreesUpdatedLastFrame = 0;
+    float now = Time::time;
+    MapGenerator* map = MapGenerator::instance();
+    for (;;) {
+        if (_lastIndexUpdated >= (int)m_active.size()) return true;
+        BasicEnemyCharacter* e = m_active[_lastIndexUpdated].get();
+        ++_lastIndexUpdated;
+        if (!e || !e->health() || !e->health()->IsAlive() || !e->isActiveAndEnabled()) continue;
+        AIDetectionController* ai = e->detection();
+        if (!ai || !ai->HasInitializedBt()) continue;
+        BehaviorTree* behavior = e->behaviourTree();
+        if (!behavior || behavior->externalBehavior().isNull()) continue;
+        if (!IsEnemyOnScreen(e)) {
+            WorldMapGridCellTrackable* gct = e->GridCellTrackable();
+            Region* region = gct && map ? map->GetRegionFromRegionId(gct->CurrentRegionId(), false) : 0;
+            if (!region) continue;
+            bool update = false;
+            if (region->state == RS_Active) update = (updateType & Active) != 0;
+            else if (region->state == RS_LowlySimulated) update = (updateType & LowlySimulated) != 0;
+            else if (region->state == RS_HighlySimulated) update = (updateType & HighlySimulated) != 0;
+            if (!update) continue;
+        }
+        BehaviorManager::get().Tick(behavior);
+        ++_numTreesUpdatedLastFrame;
+        behavior->lastTickTime = now;
+        if (_numTreesUpdatedLastFrame > 4) return false;
+    }
 }
 
 // the living enemies of active regions inside the camera: seen in the codex (a shiny boss counts for an achievement),
@@ -1706,16 +1791,6 @@ void EnemyDirector::BossStartTriggered() {
 }
 
 // the boss request falls back to spawning after FORCE_SPAWNING_BOSS_TIMER; the countdown bar fills over 14 s
-void EnemyDirector::UpdateBossTimer() {
-    if (_triggerRealBossState == TriggerBoss_WaitingToReceiveWwiseEvent) {
-        _remainingTimeBeforeForceSpawningBoss -= Time::deltaTime;
-        if (_remainingTimeBeforeForceSpawningBoss <= 0) {
-            std::vector<BossSpawnInfo> bosses = _bossesToTrigger;
-            SpawnBosses(bosses, _bossTimeOutOrDeathResult, _bossTimeoutDuration);
-        }
-    }
-    if (_isBossCountdownTicking) BossRequestCountdownTicked.invoke(clamp01((Time::time - _bossRequestStartTime) / 14.0f));
-}
 
 // Spawns each boss in turn (one frame apart).  A fight boss joins the active bosses, gets the fight health scaling
 // and makes everything off screen and outside the arena go away; once all are out the bosses ignore each other,

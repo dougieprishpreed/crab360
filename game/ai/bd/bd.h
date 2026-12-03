@@ -343,9 +343,6 @@ public:
     void BehaviorOnTriggerEnter2D(Collider2D* other, BehaviorTree* behavior);
     void BehaviorOnTriggerExit2D(Collider2D* other, BehaviorTree* behavior);
 
-    // the port's stand-in for the EnemyDirector's PriorityUpdateManager slot: ticks the enabled trees not ticked for
-    // `interval` seconds, at most maxPerFrame of them (0 = all)
-    void update(float interval, int maxPerFrame);
     u32 count() const { return (u32)behaviorTrees.size(); }
 
     int executionsPerTick;        // ExecutionsPerTickType: 0 NoDuplicates, 1 Count
@@ -377,7 +374,6 @@ private:
     std::map<BehaviorTree*, bd::Instance*> pausedBehaviorTrees;
     std::map<BehaviorTree*, bd::Instance*> behaviorTreeMap;
     std::vector<int> conditionalParentIndexes;
-    u32 m_cursor;
 };
 
 void register_bd_components();

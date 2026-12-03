@@ -547,9 +547,19 @@ def scan_port():
                         fn_r = [r for r in inner if r[3]]
                         host = min(fn_r, key=lambda r: r[1] - r[0]) if fn_r else min(inner, key=lambda r: r[1] - r[0])
                     else:
-                        host = (0, 0, rel, None)       # file scope (data tables): only qualified Class.Member entries count
+                        # a comment block right above a function definition documents that function; elsewhere at
+                        # file scope (data tables) only qualified Class.Member entries count
+                        host = (0, 0, rel, None)
+                        after = [r for r in ranges if r[3] and r[0] > pos]
+                        if after:
+                            nxt = min(after, key=lambda r: r[0])
+                            gap = code[pos:nxt[0]]
+                            lines_between = [l.strip() for l in gap.split('\n')[1:]]
+                            code_lines = [l for l in lines_between if l and not l.startswith('//')]
+                            if len(code_lines) <= 3 and gap.count('\n') <= 12:
+                                host = nxt
                     for e in re.split(r'[,\s]+', mm.group(1).strip()):
-                        e = e.strip().rstrip('.;()')
+                        e = e.strip().rstrip('.;():')
                         if not e:
                             continue
                         if '.' in e:

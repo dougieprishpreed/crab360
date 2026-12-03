@@ -668,7 +668,7 @@ BehaviorManager& BehaviorManager::get() {
 }
 
 // the scene's BehaviorManager: Manual updates, NoDuplicates, at most 100 task executions per tick
-BehaviorManager::BehaviorManager() : executionsPerTick(0), maxTaskExecutionsPerTick(100), m_cursor(0) {}
+BehaviorManager::BehaviorManager() : executionsPerTick(0), maxTaskExecutionsPerTick(100) {}
 
 Instance* BehaviorManager::treeOf(BehaviorTree* behavior) const {
     std::map<BehaviorTree*, Instance*>::const_iterator it = behaviorTreeMap.find(behavior);
@@ -1289,23 +1289,6 @@ void BehaviorManager::BehaviorOnTriggerExit2D(Collider2D* other, BehaviorTree* b
     }
 }
 
-void BehaviorManager::update(float interval, int maxPerFrame) {
-    std::vector<Ref<BehaviorTree> > trees;
-    for (u32 i = 0; i < behaviorTrees.size(); ++i) trees.push_back(Ref<BehaviorTree>(behaviorTrees[i]->owner()));
-    u32 n = (u32)trees.size();
-    if (!n) return;
-    int done = 0;
-    for (u32 k = 0; k < n; ++k) {
-        if (m_cursor >= n) m_cursor = 0;
-        BehaviorTree* t = trees[m_cursor].get();
-        ++m_cursor;
-        if (!t) continue;
-        if (t->lastTickTime >= 0 && Time::time - t->lastTickTime < interval) continue;
-        t->lastTickTime = Time::time;
-        Tick(t);
-        if (maxPerFrame > 0 && ++done >= maxPerFrame) break;
-    }
-}
 
 void register_bd_components() { GlobalVariables::init(); }
 

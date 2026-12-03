@@ -4,6 +4,7 @@
 #ifndef CRAB_ENEMIES_H
 #define CRAB_ENEMIES_H
 
+#include "../../../core/priority_update.h"
 #include "../stat_character.h"
 #include "../../combat/combat.h"
 #include "../../stats/ai/ai_stats.h"
@@ -384,15 +385,36 @@ struct EnemySpawnInfo {
 // while that listener still exists)
 typedef void (*EnemySpawnedCallback)(Component* listener, BasicEnemyCharacter* spawned);
 
-class EnemyDirector : public Singleton<EnemyDirector>, public CoroutineHost {
+class EnemyDirector : public Singleton<EnemyDirector>, public CoroutineHost, public IPriorityUpdatable {
     CRAB_DECLARE_COMPONENT(EnemyDirector)
 public:
     EnemyDirector();
     void load(LoadContext& ctx, const Node& d);
     void continueAwake();
+    void start();
     void continueOnDestroy();
     void update();
     int updateFlags() const { return WANT_UPDATE; }
+    // the queued spawns and the waiting behaviour trees (PriorityUpdateManager, High)
+    int RunPriorityBasedUpdate(int numUpdatesThisFrame);
+    // EBTUpdateType: which enemies' trees a pass ticks (on screen always; otherwise by their region's state)
+    enum EBTUpdateType {
+        OnScreenOnly = 0, Active = 1, LowlySimulated = 2, HighlySimulated = 4, ActivePlusLowlySimulated = 3,
+        ActivePlusHighlySimulated = 5, NonActive = 6
+    };
+    // EnemyAI_PUMA: the boss timer, the on-screen count and the behaviour tree passes (PriorityUpdateManager, Critical)
+    class EnemyAI_PUMA : public IPriorityUpdatable {
+    public:
+        EnemyAI_PUMA() : _timeToNextUpdate(0), _currentUpdateTypeIndex(0) {}
+        int RunPriorityBasedUpdate(int numUpdatesThisFrame);
+    private:
+        float _timeToNextUpdate;
+        int _currentUpdateTypeIndex;
+    };
+    bool UpdateBossTimerAndEnemiesOnScreen_PriorityBasedUpdate();
+    // ticks up to five more trees of the pass; true once the pass reached the end of the active enemies
+    bool RunBehaviourTreeUpdates_PriorityBasedUpdate(int updateType);
+    float TimeBetweenAiUpdates() const { return _timeBetweenAiUpdates; }
 
     BasicEnemyCharacter* CreateEnemy(const EnemySpawnInfo& info, bool ignoreMax = false);
     // EEnemyShinyState by the world's shiny chance (never shiny under Chaos Theory)
@@ -489,7 +511,6 @@ public:
     bool TryGetEnemyCharacterPrefab(int archetype, int rank, int shiny, ObjRef& out) const;
     Event1<BasicEnemyCharacter*> OnEnemySpawned;
     Event1<BasicEnemyCharacter*> OnEnemyDespawned;
-    static float s_timeBetweenAiUpdatesOverride;
 private:
     // the forced request first, then (outside a boss arena) the closest regular one; a request that fails is dropped
     bool TrySpawnNextQueuedEnemy();
@@ -499,7 +520,6 @@ private:
     friend class DoSpawnBossesCo;
     void KillAllOutsideOfBossArenaAndScreen(bool kill, bool includeBosses, bool includeCharmedAllies);
     void KillAllEnemies(bool kill, bool includeBosses);
-    void UpdateBossTimer();
     void TickActiveBossUpdate();
     void TriggerBossTimeout();
     void BossDefeatedAnimationFinished(StatCharacter* statCharacter);
@@ -543,6 +563,9 @@ private:
     Transform* _enemyParentTransform;
     ObjRef _enemyStatusControllerPrefab, _hitReactionControllerPrefab, _courtedTargetControllerPrefab;
     float _timeBetweenAiUpdates;
+    EnemyAI_PUMA _enemyAI_PUMA;
+    int _lastIndexUpdated;
+    int _numTreesUpdatedLastFrame;
     int _extinctionLevelToForceAttackPlayerOnSight;
     AnimationCurve _enemyMoveSpeedToDistanceStopperRangeCurve;
     float _playerMovementPredictionStrength;

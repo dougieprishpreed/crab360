@@ -1,3 +1,4 @@
+#include "../../core/priority_update.h"
 #include "nav_grid.h"
 #include "../world_events.h"
 #include "../mapgen/map_generator.h"
@@ -982,7 +983,7 @@ CRAB_DEFINE_COMPONENT(NavigationUpdater, Component)
 // surface's volume, centred on the player's region, when the player changes region or a rebuild is requested.
 // C#-ok: the port's grid is the navmesh (cells of one unit; obstacles carve it at the rebuild, so a changed obstacle
 // rebuilds it too); the flying surface shares it.
-class NearbyNavMeshGenerator : public Component {
+class NearbyNavMeshGenerator : public Component, public IPriorityUpdatable {
     CRAB_DECLARE_COMPONENT(NearbyNavMeshGenerator)
 public:
     NearbyNavMeshGenerator() : _defaultNavMeshSurface(0), _needsToRebuildNavMesh(true), m_bound(false), m_haveRegion(false) {}
@@ -999,33 +1000,45 @@ public:
         if (MapGenerator* mg = MapGenerator::instance()) mg->ForceRebuildNavMesh.add<NearbyNavMeshGenerator, &NearbyNavMeshGenerator::onRebuild>(this);
         WorldEvents::RequestRebuildNavMesh.add<NearbyNavMeshGenerator, &NearbyNavMeshGenerator::onRebuild>(this);
         m_bound = true;
+        if (PriorityUpdateManager* pum = PriorityUpdateManager::Instance()) pum->Register(this, UpdatePriority_High);
     }
     void onDestroy() {
+        if (PriorityUpdateManager* pum = PriorityUpdateManager::Instance()) pum->Unregister(this);
         if (!m_bound) return;
         if (MapGenerator* mg = MapGenerator::instance()) mg->ForceRebuildNavMesh.remove<NearbyNavMeshGenerator, &NearbyNavMeshGenerator::onRebuild>(this);
         WorldEvents::RequestRebuildNavMesh.remove<NearbyNavMeshGenerator, &NearbyNavMeshGenerator::onRebuild>(this);
         m_bound = false;
     }
     void onRebuild() { _needsToRebuildNavMesh = true; }
-    // C#: RunPriorityBasedUpdate (and the player's OnCurrentRegionChanged)
+    // C#: OnPlayerSpawned (the first nav mesh at once), OnCurrentRegionChanged (the player's region: a rebuild is due)
     void update() {
         MapGenerator* mg = MapGenerator::instance();
         Transform* t = mg ? mg->TrackedTarget() : 0;
         if (!t) return;
         RegionId region = mg->GetRegionIdFromWorldPos(t->position2());
-        if (!m_haveRegion || region != m_region) {
+        if (!m_haveRegion) {
             m_region = region;
             m_haveRegion = true;
+            RebuildNavMesh();
+        } else if (region != m_region) {
+            m_region = region;
             _needsToRebuildNavMesh = true;
         }
+        // NavMeshObstacle carving (Unity's own, every frame)
         NavGrid& grid = NavGrid::get();
-        if (!_needsToRebuildNavMesh && !grid.dirty() && grid.valid()) {
-            grid.refreshCarving();
-            return;
-        }
+        if (grid.valid() && !grid.dirty()) grid.refreshCarving();
+    }
+    int RunPriorityBasedUpdate(int numUpdatesThisFrame) {
+        (void)numUpdatesThisFrame;
+        if (_needsToRebuildNavMesh || NavGrid::get().dirty()) RebuildNavMesh();
+        return FinishedForThisUpdate;
+    }
+    void RebuildNavMesh() {
+        MapGenerator* mg = MapGenerator::instance();
+        if (!mg || !m_haveRegion) return;
         Vec2 centre = mg->GetWorldPosFromRegionId(m_region);
         if (NavMeshSurface* s = _defaultNavMeshSurface) centre += Vec2(s->center.x, s->center.z);
-        grid.rebuild(centre);
+        NavGrid::get().rebuild(centre);
         _needsToRebuildNavMesh = false;
     }
     int updateFlags() const { return WANT_UPDATE; }
