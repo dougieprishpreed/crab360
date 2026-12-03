@@ -390,7 +390,43 @@ void PlayerStats::CloneForNewPlayer() {
     g_playerStats->enableEnforceRangeLimits();
 }
 
-void PlayerStats::MarkStatsWhichCanReceiveStatChangeMultiplierEffect() {}
+// C#: EStatExt.AllStats (Enum.GetValues: every EStat in value order)
+static const EStat kAllStats[] = {
+    EStat_Invalid, EStat_BasePhysicalDamage, EStat_BaseAbilityDamage, EStat_GeneralDamageModifier, EStat_PoisonDamageModifier,
+    EStat_MovementAttackPenaltyReduction, EStat_CooldownModifier, EStat_DashCooldownModifier, EStat_AttackArea, EStat_Size,
+    EStat_MaxHp, EStat_HpRegeneration, EStat_MaxHpIncreaseFromHpFood, EStat_MaxPlating, EStat_GeneralDamageResistance,
+    EStat_HeatAdaptation, EStat_ColdAdaptation, EStat_ShieldedStatusDamageResistance, EStat_SoakAdaptation,
+    EStat_StunResistance, EStat_PoisonResistance, EStat_CataclysmResistance, EStat_DodgeChance,
+    EStat_TemporaryInvulnerabilityDuration, EStat_FeedingSpeed, EStat_FeedingDistance, EStat_FoodContribution,
+    EStat_ProgressToNextLevelModifier, EStat_VegetationFoodContribution, EStat_MeatFoodContribution,
+    EStat_FishFoodContribution, EStat_Social, EStat_MovementSpeed, EStat_TerrainAdaptation, EStat_SprintSpeedMultiplier,
+    EStat_SprintRecoveryImpactSpeedMultiplier, EStat_SandTerrainAdaptation, EStat_SnowTerrainAdaptation,
+    EStat_WaterTerrainAdaptation, EStat_EffectsDuration, EStat_Senses, EStat_EffectAreaSize, EStat_StunDurationMultiplier,
+    EStat_NumberOfStandardEvolutionChoices, EStat_NumberOfBranchingEvolutionChoices, EStat_UpgradeEvolutionDiscount,
+    EStat_RerollEvolutionDiscount, EStat_StatChangeMultiplier, EStat_NumExtraPoisonTics, EStat_PoisonTicksSpeedModifier,
+    EStat_ChaseSpeed, EStat_FleeSpeed, EStat_SocialResistance, EStat_TurningSpeed, EStat_PassiveCharmChanceMultiplier
+};
+
+// C#: EStatExt.CanBeAffectedByPlayerStatChangeMultiplier
+static bool can_be_affected_by_player_stat_change_multiplier(EStat stat) {
+    switch (stat) {
+    case EStat_Invalid: case EStat_Size: case EStat_StunDurationMultiplier: case EStat_NumberOfStandardEvolutionChoices:
+    case EStat_NumberOfBranchingEvolutionChoices: case EStat_StatChangeMultiplier: case EStat_NumExtraPoisonTics:
+        return false;
+    default:
+        return true;
+    }
+}
+
+// C#: PlayerStats.MarkStatsWhichCanBeReceiveStatChangeMultiplierEffect: every stat the multiplier can affect changes
+// through StatChangeMultiplier from now on (the player's stats right after they are cloned for a new player)
+void PlayerStats::MarkStatsWhichCanReceiveStatChangeMultiplierEffect() {
+    for (size_t i = 0; i < sizeof(kAllStats) / sizeof(kAllStats[0]); ++i) {
+        EStat stat = kAllStats[i];
+        if (!can_be_affected_by_player_stat_change_multiplier(stat)) continue;
+        if (AStatValue* v = getStatValue(stat)) v->setMultiplier(&StatChangeMultiplier);
+    }
+}
 
 // ---------------------------------------------------------------- enemies
 void AEnemyStats::entries(std::vector<Entry>& o) {

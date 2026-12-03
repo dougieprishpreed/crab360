@@ -95,8 +95,6 @@ BehaviorDesigner.Runtime.Tasks.Task.OnCollisionExit2D      no task in the game's
 BehaviorDesigner.Runtime.Tasks.ParallelComplete            in no tree
 BehaviorDesigner.Runtime.Tasks.ParallelSelector            in no tree
 BehaviorDesigner.Runtime.Tasks.SelectorEvaluator           in no tree
-BehaviorDesigner.Runtime.Tasks.Movement.MovementUtility.LineOfSight  WithinDistance's line-of-sight check: off in every WithinDistance of the game's trees
-BehaviorDesigner.Runtime.Tasks.Movement.MovementUtility.IsAncestor   part of LineOfSight
 BehaviorDesigner.Runtime.Tasks.HelpURLAttribute            editor attribute
 BehaviorDesigner.Runtime.Tasks.InspectTaskAttribute        editor attribute
 BehaviorDesigner.Runtime.Tasks.LinkedTaskAttribute         editor attribute

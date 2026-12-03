@@ -886,6 +886,7 @@ void ACharmedAlliesPassive::UnbindCharmController() {
 }
 
 void ACharmedAlliesPassive::onDestroy() {
+    // C#: Pack_EvoAbility.OnDestroy, Commanding_EvoAbility.OnDestroy, StrengthInNumbers_EvoAbility.OnDestroy
     APassiveEvoAbility::onDestroy();
     UnbindCharmController();
     _charmedEnemies.clear();

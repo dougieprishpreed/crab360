@@ -746,6 +746,7 @@ void PlayerCharacter::awake() {
 void PlayerCharacter::Initialization() {
     if (m_initialized) return;
     PlayerStats::CloneForNewPlayer();
+    PlayerStats::Instance()->MarkStatsWhichCanReceiveStatChangeMultiplierEffect();
     StatCharacter::Initialization();
     if (CharacterHealth) {
         CharacterHealth->OnTryAvoidHit = this;

@@ -1,3 +1,5 @@
+#include <deque>
+#include <set>
 #include "../../meta/run_id_tracker.h"
 #include "../../meta/tutorial.h"
 #include "map_generator.h"
@@ -187,6 +189,8 @@ void MapGenerator::load(LoadContext& ctx, const Node& d) {
     m_decorationsDensity = d[kDD].asFloat(0.075f);
     m_brambleMap = ctx.get<Tilemap>(d[kBram]);
     m_numTilesToShoreToWaterDepth.load(d[kShore]);
+    _waterDepthOfMaxTilesToShore = m_numTilesToShoreToWaterDepth.empty() ? 0.0f
+        : m_numTilesToShoreToWaterDepth.key(m_numTilesToShoreToWaterDepth.keyCount() - 1).time;
     m_waterDepthToSpeedImpact.load(d[kSpeed]);
     loadTerrainData(d[kTDM], ctx);
     // config data
@@ -432,21 +436,43 @@ void GridCellIdExt::SortGridCellsByClosestToIdealPosition(std::vector<GridCellId
     std::sort(gridCells.begin(), gridCells.end(), cmp);
 }
 
+// C#: _closestNumTilesToDifferentBiome (cached until a terraform changes the cell)
 int MapGenerator::GetNumTilesToDifferentBiome(const GridCellId& c) const {
     int* cached = m_depthCache.find(c.pack());
     if (cached) return *cached;
-    int own = GetTerrainTypeAtGridCell(c);
-    int result = MAX_DEPTH_TO_CALCULATE;
-    // ring search (Chebyshev rings) - cheap enough for depths <= 10
-    for (int r = 1; r <= MAX_DEPTH_TO_CALCULATE && result == MAX_DEPTH_TO_CALCULATE; ++r) {
-        for (int i = -r; i <= r && result == MAX_DEPTH_TO_CALCULATE; ++i) {
-            if (GetTerrainTypeAtGridCell(c.X + i, c.Y + r) != own || GetTerrainTypeAtGridCell(c.X + i, c.Y - r) != own ||
-                GetTerrainTypeAtGridCell(c.X + r, c.Y + i) != own || GetTerrainTypeAtGridCell(c.X - r, c.Y + i) != own)
-                result = r - 1;
+    return CalculateNumTilesToShore(c);
+}
+
+int MapGenerator::CalculateNumTilesToShore(const GridCellId& originGridCellId) const {
+    // C#: CalculateNumTilesToShore, TryEnqueueShoreNode (breadth first over the 8 neighbours)
+    int maxDistance = (int)round_half_even(_waterDepthOfMaxTilesToShore);
+    if (maxDistance > MAX_DEPTH_TO_CALCULATE) maxDistance = MAX_DEPTH_TO_CALCULATE;
+    std::set<u64> alreadyBeingChecked;
+    std::deque<std::pair<GridCellId, int> > open;
+    alreadyBeingChecked.insert(originGridCellId.pack());
+    int originTerrain = GetTerrainTypeAtGridCell(originGridCellId);
+    open.push_back(std::make_pair(originGridCellId, 0));
+    int closest = maxDistance;
+    while (!open.empty()) {
+        std::pair<GridCellId, int> node = open.front();
+        open.pop_front();
+        int distance = node.second;
+        if (distance >= closest) continue;
+        if (GetTerrainTypeAtGridCell(node.first) == originTerrain) {
+            int next = distance + 1;
+            if (next > maxDistance) continue;
+            static const int offsets[8][2] = { { -1, 1 }, { 0, 1 }, { 1, 1 }, { -1, 0 }, { 1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 } };
+            for (int k = 0; k < 8; ++k) {
+                GridCellId n(node.first.X + offsets[k][0], node.first.Y + offsets[k][1]);
+                if (alreadyBeingChecked.insert(n.pack()).second) open.push_back(std::make_pair(n, next));
+            }
+        } else {
+            closest = distance;
+            if (distance == 1) break;
         }
     }
-    m_depthCache.insert(c.pack(), result);
-    return result;
+    m_depthCache.insert(originGridCellId.pack(), closest);
+    return closest;
 }
 
 bool MapGenerator::IsGridCellOnBlockingBrambleTileWallCell(const GridCellId& c) const {
@@ -794,8 +820,7 @@ void MapGenerator::DestroyBlockingBramble(u32 blockingBrambleId) {
 
 float MapGenerator::GetWaterDepth(const GridCellId& c) const {
     if (GetTerrainTypeAtGridCell(c) != TT_Water) return 0;
-    int n = GetNumTilesToDifferentBiome(c) + 1;
-    return clamp01(m_numTilesToShoreToWaterDepth.empty() ? n / 5.0f : m_numTilesToShoreToWaterDepth.evaluate((float)n));
+    return m_numTilesToShoreToWaterDepth.evaluate((float)GetNumTilesToDifferentBiome(c));
 }
 
 float MapGenerator::GetWaterPenaltySpeedImpact(const Vec2& p) const {
@@ -955,6 +980,7 @@ struct RegionDistLess {
 };
 
 bool MapGenerator::CheckNeedsToExpandRegions(bool force) {
+    // C#: RegionId.FetchRegionsCoveringRingAroundRegion (fetchRing), MapGenerator.SortRegionBasedOnDistanceToProjectedPlayerRegion
     GridCellId cell = TargetCell();
     RegionId rid = GetRegionIdFromGridCellId(cell);
     if (!force && m_haveLastRegion && rid == m_lastPlayerRegion && !m_regions.empty()) return false;
@@ -1284,6 +1310,7 @@ void MapGenerator::InitializeRegion(Region* r) {
 
 // ------------------------------------------------------------------ enemies
 void MapGenerator::InitializeEnemiesInRegion(Region* region) {
+    // C#: MapGenerator.DoInitializeEnemiesInRegion, MapGenerator.CanPotentiallyCreateMoreEnemiesInRegion
     TimeManager* tm = TimeManager::instance();
     if (!tm || !region) return;
     MinMaxInt range = tm->GetCurrentNumEnemiesToSpawnPerRegion();

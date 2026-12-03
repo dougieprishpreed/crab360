@@ -210,6 +210,11 @@ public:
     void GetRegionsOfStateSortedByProximityToPlayer(ERegionState state, std::vector<Region*>& out);
     // Distance in tiles to a different biome (0..MAX_DEPTH_TO_CALCULATE)
     int GetNumTilesToDifferentBiome(const GridCellId& c) const;
+    // the cached depth, else CalculateNumTilesToShore (the weather's biome depth)
+    int GetTerrainBiomeDepth(const GridCellId& c) const { return GetNumTilesToDifferentBiome(c); }
+    // the steps (8-neighbour) through the cell's own terrain to the nearest other terrain, at most the water depth
+    // curve's last key (rounded, at most 10), which it is when no other terrain is that close
+    int CalculateNumTilesToShore(const GridCellId& originGridCellId) const;
     // Water depth (0..1) and the matching speed penalty factor
     float GetWaterDepth(const GridCellId& c) const;
     float GetWaterPenaltySpeedImpact(const Vec2& worldPos) const;
@@ -347,6 +352,7 @@ private:
     Transform* m_poiParent;
     float m_decorationsDensity;
     AnimationCurve m_numTilesToShoreToWaterDepth;
+    float _waterDepthOfMaxTilesToShore;     // the curve's last key's time
     AnimationCurve m_waterDepthToSpeedImpact;
     // config
     std::vector<int> m_ruleTerrain;

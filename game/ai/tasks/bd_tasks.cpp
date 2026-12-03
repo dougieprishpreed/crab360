@@ -3,6 +3,8 @@
 // (Seek / Flee / Wander / Pursue / KeepTargetInAttackRange / CircleTarget / Flocking)
 // and the custom World.AI.Custom_BT_Support tasks.
 #include "../bd/bd.h"
+#include "../../world/characters/attackable.h"
+#include "../../../engine/physics2d/physics2d.h"
 #include "../../world/characters/enemies/enemies.h"
 #include "../../world/items/items.h"
 #include "../../world/navigation/nav_grid.h"
@@ -841,31 +843,72 @@ private:
 };
 BD_DEFINE_TASK(GameObjectExists, Conditional, "World.AI.Custom_BT_Support.GameObjectExists")
 
+// BehaviorDesigner.Runtime.Tasks.Movement.MovementUtility.LineOfSight (the 2D form): what a linecast from the
+// transform (+ its offset) to the target (+ its offset) hits first, through every layer but the ignored ones
+static Transform* line_of_sight(Transform* transform, const Vec3& positionOffset, GameObject* targetObject, const Vec3& targetOffset,
+                                u32 ignoreLayerMask) {
+    if (!transform || !targetObject) return 0;
+    Vec3 start = transform->transformPoint(positionOffset);
+    Vec3 end = targetObject->transform()->transformPoint(targetOffset);
+    RaycastHit2D hit;
+    if (!Physics2D::get().linecast(Vec2(start.x, start.y), Vec2(end.x, end.y), ~ignoreLayerMask, hit)) return 0;
+    return hit.transform();
+}
+
+// MovementUtility.IsAncestor: one of the two is the other or under it
+static bool is_ancestor(Transform* target, Transform* hitTransform) {
+    if (!hitTransform) return false;
+    return hitTransform->isChildOf(target) || (target && target->isChildOf(hitTransform));
+}
+
+// EIC_WithinDistanceToObject: the target is closer than the distance (with both radii when asked; worked out when the
+// task starts), and in sight when asked; the target goes to m_ReturnedObject
 class EIC_WithinDistanceToObject : public Conditional {
     BD_TASK(EIC_WithinDistanceToObject, Conditional)
 public:
+    EIC_WithinDistanceToObject() : m_SqrMagnitude(0), m_LineOfSightIgnoreLayerMask(0), _ownerAiDetectionController(0) {}
     void load(TaskLoader& l, const Node& f) {
-        m_target = l.var(f, "m_TargetObject", SV_GAMEOBJECT);
-        m_dist = l.var(f, "m_Distance", SV_FLOAT);
-        m_ownRadius = l.b(f, "m_IncludeAgentOwnRadius");
-        m_returned = l.var(f, "m_ReturnedObject", SV_GAMEOBJECT);
+        m_TargetObject = l.var(f, "m_TargetObject", SV_GAMEOBJECT);
+        m_Distance = l.var(f, "m_Distance", SV_FLOAT);
+        m_IncludeAgentOwnRadius = l.var(f, "m_IncludeAgentOwnRadius", SV_BOOL);
+        m_LineOfSight = l.var(f, "m_LineOfSight", SV_BOOL);
+        m_LineOfSightIgnoreLayerMask = layer_mask(f["m_LineOfSightIgnoreLayerMask"]);
+        m_Offset = l.var(f, "m_Offset", SV_VEC3);
+        m_TargetOffset = l.var(f, "m_TargetOffset", SV_VEC3);
+        m_ReturnedObject = l.var(f, "m_ReturnedObject", SV_GAMEOBJECT);
+    }
+    void OnAwake() { _ownerAiDetectionController = GetComponent<AIDetectionController>(); }
+    void OnBehaviorRestart() { _ownerAiDetectionController = GetComponent<AIDetectionController>(); }
+    void OnStart() {
+        float distance = m_Distance->f;
+        if (m_IncludeAgentOwnRadius->b) {
+            if (_ownerAiDetectionController) distance += _ownerAiDetectionController->EntityRadius();
+            GameObject* target = m_TargetObject->gameObject();
+            if (IAttackableEntity* attackable = target ? get_attackable(target) : 0) distance += attackable->EntityRadius();
+        }
+        m_SqrMagnitude = distance * distance;
     }
     TaskStatus OnUpdate() {
-        GameObject* g = m_target->gameObject();
-        if (!g || g->isDestroyed()) return Failure;
-        float d = (go_pos(g) - transform->position2()).length();
-        float lim = m_dist->f;
-        if (m_ownRadius) {
-            StatCharacter* s = GetComponent<StatCharacter>();
-            lim += s ? s->Radius() : 0;
-        }
-        if (d > lim) return Failure;
-        m_returned->go = g;
-        return Success;
+        m_ReturnedObject->go = 0;
+        GameObject* target = m_TargetObject->gameObject();
+        if (target && !target->isDestroyed() && IsWithinDistance(target)) m_ReturnedObject->go = target;
+        return m_ReturnedObject->gameObject() ? Success : Failure;
     }
 private:
-    SharedVar *m_target, *m_dist, *m_returned;
-    bool m_ownRadius;
+    bool IsWithinDistance(GameObject* target) {
+        Vec3 t = target->transform()->position();
+        Vec3 own = transform->position() + m_Offset->v;
+        float dx = t.x - own.x, dy = t.y - own.y;
+        if (m_SqrMagnitude <= dx * dx + dy * dy) return false;
+        if (!m_LineOfSight->b) return true;
+        Transform* hit = line_of_sight(transform, m_Offset->v, target, m_TargetOffset->v, m_LineOfSightIgnoreLayerMask);
+        if (!hit) return false;
+        return is_ancestor(hit, target->transform());
+    }
+    SharedVar *m_TargetObject, *m_Distance, *m_IncludeAgentOwnRadius, *m_LineOfSight, *m_Offset, *m_TargetOffset, *m_ReturnedObject;
+    float m_SqrMagnitude;
+    u32 m_LineOfSightIgnoreLayerMask;
+    AIDetectionController* _ownerAiDetectionController;
 };
 BD_DEFINE_TASK(EIC_WithinDistanceToObject, Conditional, "World.AI.Custom_BT_Support.EIC_WithinDistanceToObject")
 
@@ -877,6 +920,7 @@ public:
         m_value = l.f(f, "_remainingHealth", 0.25f);
     }
     TaskStatus OnUpdate() {
+        // C#: HasAtLeastXHp.OnAwake, HasAtLeastXHp.OnBehaviorRestart (the component they keep is looked up here)
         StatCharacter* s = GetComponent<StatCharacter>();
         Health* h = s ? s->health() : 0;
         if (!h) return Failure;
@@ -893,6 +937,7 @@ class IsAlpha_Conditional : public Conditional {
     BD_TASK(IsAlpha_Conditional, Conditional)
 public:
     TaskStatus OnUpdate() {
+        // C#: IsAlpha_Conditional.OnAwake, IsAlpha_Conditional.OnBehaviorRestart (the component they keep is looked up here)
         AIDetectionController* d = GetComponent<AIDetectionController>();
         return d && d->IsAlpha() ? Success : Failure;
     }
@@ -1048,6 +1093,8 @@ public:
         if (!w) return Failure;
         return w->WeaponState.CurrentState != Weapon::WeaponStates::WeaponIdle ? Running : Success;
     }
+    // the game's OnBehaviorComplete is the same function as OnEnd
+    void OnBehaviorComplete() { OnEnd(); }
     void OnEnd() {
         if (_stopNavMavMeshAgentMode & StopNavMesh_OnAttackTaskEnd) stopMovement();
         _stopNavMavMeshAgentMode = 0;
