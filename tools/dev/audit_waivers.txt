@@ -367,3 +367,7 @@ World.UI.KeyboardMouseCursor                   the mouse cursor (the console has
 World.Evolutions.UI.EvolutionPickerUI.CoRunForcePickedResults  Twitch poll's forced result (GamePolls_Response)
 World.UI.PoiChoicePickerUI.CoRunForcePickedResults  Twitch poll's forced result (GamePolls_Response)
 GameFlow.GameFlowController.CheckForCheating   PC tamper check at startup (mod loaders, modified files; UnityLogger)
+World.UI.MainMenuScreen.DoomsdayClock          the demo's end-date countdown ("End of the Demo is imminent"); the full game is always playable
+World.UI.EndResultsScreen.FinalBossTeaserPanel  shown only while CoreSaveData.ShowEndingTeaser is set, and no game code sets it
+World.UI.EndResultsScreen.EndResultsScreenUI.OnTeaserTrailerFinished  the teaser panel's continuation (see FinalBossTeaserPanel)
+World.UI.MainMenuScreen.MainMenuScreenUI.BTN_QuitPressed  quit-to-desktop (QuitPopupUI)
