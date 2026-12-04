@@ -27,7 +27,7 @@
 namespace crab {
 
 static const char* s_shotDir = "";   // --shot-dir: where relative screenshot paths go (default: working directory)
-// main loop progress for the test watchdog (platform_start_watchdog)
+// main loop progress for the test watchdog (platform_start_watchdog) and the console's log writer
 static volatile int s_frameCount = 0;
 
 static void watchdog_report() {
@@ -151,6 +151,7 @@ int game_main(const PlatformConfig& cfg, int argc, char** argv) {
     else GameFlowController::Boot();
 
     if (script) platform_start_watchdog(&s_frameCount, &g_mainStage, 5.0f, &watchdog_report);
+    log_watch_frames(&s_frameCount);     // the console's log is written while frames stop (engine/core/log.cpp)
     double last = platform_time();
     int frame = 0;
     // --profile: the main loop's stages, summed over 10 s of frames

@@ -58,6 +58,14 @@ namespace crab {
 
 void log_printf(const char* fmt, ...);
 void fatal_error(const char* file, int line, const char* fmt, ...);
+// The console holds log lines in memory during play and writes them while frames stop (loads, stalls), at
+// least every 30 s, and at log_flush (engine/core/log.cpp). log_watch_frames gives it the main loop's frame
+// counter; until then each line is written at once. Both do nothing on the PC, which writes each line.
+void log_watch_frames(const volatile int* frame);
+void log_flush();
+// For a CPU fault handler: the line goes to the log and the log to the drive without waiting on a lock the
+// faulting thread may hold (the line is dropped then).
+void log_emergency(const char* line);
 
 #define CRAB_LOG(...) ::crab::log_printf(__VA_ARGS__)
 

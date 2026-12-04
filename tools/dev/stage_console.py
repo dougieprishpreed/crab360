@@ -107,14 +107,16 @@ def main():
         print('default.xex: %.1f MB' % (os.path.getsize(args.xex) / 1048576.0))
     readme = (
         'crab360 - test build for the Xbox 360 (xSDK + vulkan4xenon)\r\n\r\n'
-        'The port is far from complete: the core run (menu, a run, eating, levelling up, evolution\r\n'
-        'choices, death, results) works; many evolutions\' special effects, mushrooms, burrows, genetics,\r\n'
-        'the codex and many screens are missing or show placeholder text.\r\n\r\n'
+        'The whole game is ported (runs, every evolution and boss, mushrooms, burrows, genetics, the\r\n'
+        'codex, challenges and the menus), but it has not been played through on a console yet: expect\r\n'
+        'bugs and slow moments.\r\n\r\n'
         'Copy this whole folder to the console\'s drive (for example USB:\\Games\\crab360) and start default.xex\r\n'
         'from the dashboard of a console that runs homebrew. GameData\\ holds your own converted game data:\r\n'
         'don\'t share it.\r\n\r\n'
         'Hold Back + Start for two seconds to go back to the dashboard.\r\n'
         'crab360.log beside default.xex is the log of the last session (copy it off before the next run).\r\n'
+        'It is written while the game loads or stalls and when you quit with Back + Start; if the console\r\n'
+        'freezes, its last moments may be missing. A crash adds "fault:" lines at its end.\r\n'
         'Saves go to save\\.\r\n')
     open(os.path.join(args.to, 'README.txt'), 'w', encoding='ascii', newline='').write(readme)
     lic = os.path.join(ROOT, 'out', 'console', 'licenses')

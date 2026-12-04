@@ -1,0 +1,180 @@
+# Stress check (crab360 <GameData> --headless --script tests/scripts/stress.txt [--sample|--profile])
+# title -> new run (pressure 10) -> night and rain -> 80 late enemies in two rings around the invulnerable player and a
+# Crabtaur fight; sampleclear starts the sampler's count once they are all up; then every enemy is killed at once (a mass
+# death: corpses, drops, pools), the rings are spawned again from the pools and killed again.
+70 tap A
+170 newrun 10
+500 god
+510 time night 0
+520 weather rain 1
+600 spawn 3 0 7.0 0.0
+600 spawn 6 0 6.9 1.1
+600 spawn 22 0 6.7 2.2
+600 spawn 32 0 6.2 3.2
+600 spawn 42 0 5.7 4.1
+600 spawn 52 0 4.9 4.9
+600 spawn 72 0 4.1 5.7
+600 spawn 92 0 3.2 6.2
+600 spawn 102 0 2.2 6.7
+600 spawn 111 0 1.1 6.9
+601 spawn 3 0 0.0 7.0
+601 spawn 6 0 -1.1 6.9
+601 spawn 22 0 -2.2 6.7
+601 spawn 32 0 -3.2 6.2
+601 spawn 42 0 -4.1 5.7
+601 spawn 52 0 -4.9 4.9
+601 spawn 72 0 -5.7 4.1
+601 spawn 92 0 -6.2 3.2
+601 spawn 102 0 -6.7 2.2
+601 spawn 111 0 -6.9 1.1
+602 spawn 3 0 -7.0 0.0
+602 spawn 6 0 -6.9 -1.1
+602 spawn 22 0 -6.7 -2.2
+602 spawn 32 0 -6.2 -3.2
+602 spawn 42 0 -5.7 -4.1
+602 spawn 52 0 -4.9 -4.9
+602 spawn 72 0 -4.1 -5.7
+602 spawn 92 0 -3.2 -6.2
+602 spawn 102 0 -2.2 -6.7
+602 spawn 111 0 -1.1 -6.9
+603 spawn 3 0 -0.0 -7.0
+603 spawn 6 0 1.1 -6.9
+603 spawn 22 0 2.2 -6.7
+603 spawn 32 0 3.2 -6.2
+603 spawn 42 0 4.1 -5.7
+603 spawn 52 0 4.9 -4.9
+603 spawn 72 0 5.7 -4.1
+603 spawn 92 0 6.2 -3.2
+603 spawn 102 0 6.7 -2.2
+603 spawn 111 0 6.9 -1.1
+620 spawn 3 0 12.0 0.0
+620 spawn 6 0 11.9 1.9
+620 spawn 22 0 11.4 3.7
+620 spawn 32 0 10.7 5.4
+620 spawn 42 0 9.7 7.1
+620 spawn 52 0 8.5 8.5
+620 spawn 72 0 7.1 9.7
+620 spawn 92 0 5.4 10.7
+620 spawn 102 0 3.7 11.4
+620 spawn 111 0 1.9 11.9
+621 spawn 3 0 0.0 12.0
+621 spawn 6 0 -1.9 11.9
+621 spawn 22 0 -3.7 11.4
+621 spawn 32 0 -5.4 10.7
+621 spawn 42 0 -7.1 9.7
+621 spawn 52 0 -8.5 8.5
+621 spawn 72 0 -9.7 7.1
+621 spawn 92 0 -10.7 5.4
+621 spawn 102 0 -11.4 3.7
+621 spawn 111 0 -11.9 1.9
+622 spawn 3 0 -12.0 0.0
+622 spawn 6 0 -11.9 -1.9
+622 spawn 22 0 -11.4 -3.7
+622 spawn 32 0 -10.7 -5.4
+622 spawn 42 0 -9.7 -7.1
+622 spawn 52 0 -8.5 -8.5
+622 spawn 72 0 -7.1 -9.7
+622 spawn 92 0 -5.4 -10.7
+622 spawn 102 0 -3.7 -11.4
+622 spawn 111 0 -1.9 -11.9
+623 spawn 3 0 -0.0 -12.0
+623 spawn 6 0 1.9 -11.9
+623 spawn 22 0 3.7 -11.4
+623 spawn 32 0 5.4 -10.7
+623 spawn 42 0 7.1 -9.7
+623 spawn 52 0 8.5 -8.5
+623 spawn 72 0 9.7 -7.1
+623 spawn 92 0 10.7 -5.4
+623 spawn 102 0 11.4 -3.7
+623 spawn 111 0 11.9 -1.9
+640 boss 1000
+900 log
+910 sampleclear
+1500 shot stress_crowd.png
+1510 enemystate
+1600 killenemies
+1700 shot stress_deaths.png
+1800 spawn 3 0 7.0 0.0
+1800 spawn 6 0 6.9 1.1
+1800 spawn 22 0 6.7 2.2
+1800 spawn 32 0 6.2 3.2
+1800 spawn 42 0 5.7 4.1
+1800 spawn 52 0 4.9 4.9
+1800 spawn 72 0 4.1 5.7
+1800 spawn 92 0 3.2 6.2
+1800 spawn 102 0 2.2 6.7
+1800 spawn 111 0 1.1 6.9
+1801 spawn 3 0 0.0 7.0
+1801 spawn 6 0 -1.1 6.9
+1801 spawn 22 0 -2.2 6.7
+1801 spawn 32 0 -3.2 6.2
+1801 spawn 42 0 -4.1 5.7
+1801 spawn 52 0 -4.9 4.9
+1801 spawn 72 0 -5.7 4.1
+1801 spawn 92 0 -6.2 3.2
+1801 spawn 102 0 -6.7 2.2
+1801 spawn 111 0 -6.9 1.1
+1802 spawn 3 0 -7.0 0.0
+1802 spawn 6 0 -6.9 -1.1
+1802 spawn 22 0 -6.7 -2.2
+1802 spawn 32 0 -6.2 -3.2
+1802 spawn 42 0 -5.7 -4.1
+1802 spawn 52 0 -4.9 -4.9
+1802 spawn 72 0 -4.1 -5.7
+1802 spawn 92 0 -3.2 -6.2
+1802 spawn 102 0 -2.2 -6.7
+1802 spawn 111 0 -1.1 -6.9
+1803 spawn 3 0 -0.0 -7.0
+1803 spawn 6 0 1.1 -6.9
+1803 spawn 22 0 2.2 -6.7
+1803 spawn 32 0 3.2 -6.2
+1803 spawn 42 0 4.1 -5.7
+1803 spawn 52 0 4.9 -4.9
+1803 spawn 72 0 5.7 -4.1
+1803 spawn 92 0 6.2 -3.2
+1803 spawn 102 0 6.7 -2.2
+1803 spawn 111 0 6.9 -1.1
+1820 spawn 3 0 12.0 0.0
+1820 spawn 6 0 11.9 1.9
+1820 spawn 22 0 11.4 3.7
+1820 spawn 32 0 10.7 5.4
+1820 spawn 42 0 9.7 7.1
+1820 spawn 52 0 8.5 8.5
+1820 spawn 72 0 7.1 9.7
+1820 spawn 92 0 5.4 10.7
+1820 spawn 102 0 3.7 11.4
+1820 spawn 111 0 1.9 11.9
+1821 spawn 3 0 0.0 12.0
+1821 spawn 6 0 -1.9 11.9
+1821 spawn 22 0 -3.7 11.4
+1821 spawn 32 0 -5.4 10.7
+1821 spawn 42 0 -7.1 9.7
+1821 spawn 52 0 -8.5 8.5
+1821 spawn 72 0 -9.7 7.1
+1821 spawn 92 0 -10.7 5.4
+1821 spawn 102 0 -11.4 3.7
+1821 spawn 111 0 -11.9 1.9
+1822 spawn 3 0 -12.0 0.0
+1822 spawn 6 0 -11.9 -1.9
+1822 spawn 22 0 -11.4 -3.7
+1822 spawn 32 0 -10.7 -5.4
+1822 spawn 42 0 -9.7 -7.1
+1822 spawn 52 0 -8.5 -8.5
+1822 spawn 72 0 -7.1 -9.7
+1822 spawn 92 0 -5.4 -10.7
+1822 spawn 102 0 -3.7 -11.4
+1822 spawn 111 0 -1.9 -11.9
+1823 spawn 3 0 -0.0 -12.0
+1823 spawn 6 0 1.9 -11.9
+1823 spawn 22 0 3.7 -11.4
+1823 spawn 32 0 5.4 -10.7
+1823 spawn 42 0 7.1 -9.7
+1823 spawn 52 0 8.5 -8.5
+1823 spawn 72 0 9.7 -7.1
+1823 spawn 92 0 10.7 -5.4
+1823 spawn 102 0 11.4 -3.7
+1823 spawn 111 0 11.9 -1.9
+2200 killenemies
+2400 enemystate
+2410 log
+2420 quit

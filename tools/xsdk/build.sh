@@ -52,6 +52,9 @@ cp "$OUT/cmake/crab360.xex" "$OUT/default.xex"
 DST="$ROOT/out/console"
 mkdir -p "$DST/xex" "$DST/licenses"
 cp "$OUT/default.xex" "$DST/xex/default.xex"
+# each build's link map, so a console fault report's addresses (crab360.log "fault:" lines) can be named later
+mkdir -p "$DST/maps"
+cp "$OUT/cmake/crab360.map" "$DST/maps/${COMMIT:-unknown}.map"
 cp "$XSDK/LICENSE" "$DST/licenses/xsdk.txt"
 cp "$XSDK/THIRD_PARTY_NOTICES.md" "$DST/licenses/xsdk-third-party.md" 2>/dev/null || true
 cp "$VULKAN4XENON/LICENSE" "$DST/licenses/vulkan4xenon.txt"
