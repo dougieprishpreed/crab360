@@ -69,7 +69,7 @@ public:
         CheckForEnd();
         if (m_endTimer >= 0) {
             m_endTimer -= Time::deltaTime;
-            if (m_endTimer < 0 && _extraText) _extraText->setEnabled(true);    // CoEndFlow
+            if (m_endTimer < 0 && _extraText) _extraText->setEnabled(true);    // C#: CreditsScreenUI.CoEndFlow
         }
     }
     int updateFlags() const { return WANT_UPDATE; }

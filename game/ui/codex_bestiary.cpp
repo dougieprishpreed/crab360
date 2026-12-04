@@ -1,4 +1,5 @@
 // World.UI.Codex.Bestiary: the codex's enemies (codex_ui.h)
+#include "virtual_mouse.h"
 #include "codex_ui.h"
 #include "tooltips.h"
 #include "../meta/meta_enums.h"
@@ -103,9 +104,15 @@ bool EnemyVisualRendererForUICanvas::onMessage(const char* fn, const Node& param
     return true;
 }
 
-// a death or attack replays once it has played out.  C#-ok: TrackMouseMovement (the model faces the mouse: no mouse on
-// the console)
+// while tracking, the model faces the mouse (on the console the gamepad cursor, Unity's virtual mouse device); a death or
+// attack replays once it has played out.  C#: EnemyVisualRendererForUICanvas.TrackMouseMovement
 void EnemyVisualRendererForUICanvas::update() {
+    if (_trackMouseMovement) {
+        const Vec2& mouse = VirtualMouseUI::LastSetVirtualMousePos();
+        float facing = transform()->position().x <= mouse.x ? 1.0f : -1.0f;
+        Vec3 scale = transform()->localScale();
+        transform()->setLocalScale(Vec3(fabsf(scale.x) * facing, scale.y, scale.z));
+    }
     if (_state == State_Idle || !_animator) return;
     if (_animator->currentState(0).normalizedTime < 1.0f) return;
     if (_state == State_Death) PlayDeathAnim();
@@ -280,6 +287,8 @@ bool BestiaryPageUI::onMessage(const char* fn, const Node& param) {
 
 // ExtendedMenuShortcuts while shown: LT the regular enemy, RT the shiny one (while their arrow can be pressed).
 // C#-ok: OnButtonNorth, OnLeftShoulder, OnRightShoulder (empty), the actions' Enable / Disable / SetCallbacks
+// C#: BestiaryPageUI.OnEnable, BestiaryPageUI.OnDisable, BestiaryPageUI.OnDestroy (the shortcuts' Enable / Disable:
+// C#: the port reads them in update, which runs only while the page is enabled)
 void BestiaryPageUI::update() {
     bool left = ui_trigger_pressed(0), right = ui_trigger_pressed(1);
     if ((!left && !right) || GenericPopupUI::IsShowing() || !_arrowsRoot || !_arrowsRoot->activeInHierarchy()) return;

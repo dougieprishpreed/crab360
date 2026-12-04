@@ -94,12 +94,14 @@ static std::map<int, CodexSectionInfo>& section_infos(const char* holderField, c
 }
 
 const CodexSectionInfo* codex_section_info(int section) {
+    // C#: CodexSectionsInfoHolder.get_Instance (GlobalGameDataHolder._codexSectionsInfoHolder)
     std::map<int, CodexSectionInfo>& m = section_infos("_codexSectionsInfoHolder", "_codexSectionsMappings");
     std::map<int, CodexSectionInfo>::const_iterator it = m.find(section);
     return it == m.end() ? 0 : &it->second;
 }
 
 const CodexSectionInfo* codex_achievements_section_info(int achievementCategory) {
+    // C#: AchievementsSectionsInfoHolder.get_Instance (GlobalGameDataHolder._achievementsSectionsInfoHolder)
     std::map<int, CodexSectionInfo>& m = section_infos("_achievementsSectionsInfoHolder", "_achievementsSectionsMappings");
     std::map<int, CodexSectionInfo>::const_iterator it = m.find(achievementCategory);
     return it == m.end() ? 0 : &it->second;
@@ -146,6 +148,8 @@ void CodexTabUI::load(LoadContext& ctx, const Node& d) {
     _canvas = ctx.get<Canvas>(d[kCanvas]);
 }
 
+// C#: CodexTabUI.OnDestroy (it removes the toggle listener; the port's listener holds a weak reference, so a destroyed
+// C#: tab's callback does nothing)
 void CodexTabUI::Initialise() {
     if (_tabToggle) _tabToggle->onValueChanged.add(this, &CodexTabUI::TabValueChange);
 }

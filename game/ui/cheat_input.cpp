@@ -24,6 +24,7 @@ static bool contains_ignore_case(const char* s, const char* sub) {
 }
 
 // C#-ok: InputSystem.onAnyButtonPress (the gamepad's presses; the console has no keyboard)
+// C#: ACheatInput.Start, ACheatInput.OnDestroy (the onAnyButtonPress subscription: the port reads the pad here)
 void ACheatInput::update() {
     const GamepadState& pad = input().pad();
     if (m_hasPrev)

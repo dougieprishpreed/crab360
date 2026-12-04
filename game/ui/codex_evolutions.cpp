@@ -237,6 +237,8 @@ bool EvolutionsPageUI::onMessage(const char* fn, const Node& param) {
 // ExtendedMenuShortcuts while shown: Y the specialisations (and back), LT / RT the level before / after (while their
 // arrow shows).  C#-ok: OnLeftShoulder, OnRightShoulder (empty), the actions' Enable / Disable / SetCallbacks, the
 // shortcut's Debug.Log
+// C#: EvolutionsPageUI.OnEnable, EvolutionsPageUI.OnDisable, EvolutionsPageUI.OnDestroy (the shortcuts' Enable / Disable:
+// C#: the port reads them in update, which runs only while the page is enabled)
 void EvolutionsPageUI::update() {
     if (GenericPopupUI::IsShowing()) return;
     if (ui_pad_pressed(PAD_Y)) {

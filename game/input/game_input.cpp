@@ -19,6 +19,7 @@
 namespace crab {
 
 // ---------------------------------------------------------------- GameInputSpriteMappingHolder
+// C#: GameInputSpriteMappingHolder.get_Instance (the holder the functions below read)
 namespace {
 struct SpriteMappings {
     std::map<std::string, Sprite*> paths;

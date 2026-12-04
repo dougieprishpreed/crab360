@@ -756,6 +756,7 @@ BD_DEFINE_TASK(EIC_Flocking, AEICNavmeshGroupMovement, "BehaviorDesigner.Runtime
 // FancyFootwork_Krabaroo: the Krabaroo dances around its target for TimeToRunBeforeReturningControl seconds, heading
 // for a point at a random angle (MinMaxAngleOfPositionChange, either sign) and range (MinMaxRangeFromTarget) from it;
 // a new point every UpdateTimeFrequency seconds, when the target changes cell, or when the path goes stale or ends.
+// C#: FancyFootwork_Krabaroo.OnBehaviorRestart (EICMovement's: the NavMeshController again)
 class FancyFootwork_Krabaroo : public EICMovement {
     BD_TASK(FancyFootwork_Krabaroo, EICMovement)
 public:

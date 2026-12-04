@@ -221,6 +221,8 @@ bool MyStatsSubsectionUI_General::onMessage(const char* fn, const Node& param) {
 
 // ExtendedMenuShortcuts while shown: LT the pressure and challenge before, RT the ones after (each while its arrow
 // shows).  C#-ok: OnButtonNorth, OnLeftShoulder, OnRightShoulder (empty), the actions' Enable / Disable / SetCallbacks
+// C#: MyStatsSubsectionUI_General.OnEnable, MyStatsSubsectionUI_General.OnDisable, MyStatsSubsectionUI_General.OnDestroy (the shortcuts' Enable / Disable:
+// C#: the port reads them in update, which runs only while the page is enabled)
 void MyStatsSubsectionUI_General::update() {
     bool left = ui_trigger_pressed(0), right = ui_trigger_pressed(1);
     if ((!left && !right) || GenericPopupUI::IsShowing()) return;

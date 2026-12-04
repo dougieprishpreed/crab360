@@ -303,6 +303,8 @@ public:
     void load(LoadContext& ctx, const Node& d);
     void start();
     void onEnable() { HideTooltip(); }
+    // C#: StatSectionDrawerUI.OnDisable (one body with OnStatHoverEnded)
+    void onDisable() { HideTooltip(); }
     void onDestroy();
     void update();
     int updateFlags() const { return WANT_UPDATE; }

@@ -253,7 +253,7 @@ void SettingsPanel::SetEvolutionRevealMusicVolume() {
     m_settingsChanged = true;
 }
 
-// C#-ok: kept in the prefs; the port has no virtual mouse for it to speed up
+// kept in the prefs, which VirtualMouseUI reads for the gamepad cursor's speed
 void SettingsPanel::SetCursorAccelerationMultiplier() {
     if (!_cursorAccelerationMultiplierSlider || _cursorAccelerationMultiplierSlider->maxValue == 0) return;
     float v = _cursorAccelerationMultiplierSlider->value / _cursorAccelerationMultiplierSlider->maxValue;

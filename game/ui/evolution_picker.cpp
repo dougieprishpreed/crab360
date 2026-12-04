@@ -165,9 +165,14 @@ void SpecializationInfoRowForEvolutionCardUI::BTN_LockOrUnlockHovered() {
     _tooltip->Show(passes ? &_requirementsUnlockedTitleLocKey : &_requirementsLockedTitleLocKey, &unlockDescription);
 }
 
+void SpecializationInfoRowForEvolutionCardUI::BTN_NameUnhovered() {
+    if (_tooltip) _tooltip->Hide();
+}
+
 bool SpecializationInfoRowForEvolutionCardUI::onMessage(const char* fn, const Node& param) {
     if (!strcmp(fn, "BTN_NameHovered")) BTN_NameHovered();
     else if (!strcmp(fn, "BTN_LockOrUnlockHovered")) BTN_LockOrUnlockHovered();
+    else if (!strcmp(fn, "BTN_NameUnhovered") || !strcmp(fn, "BTN_LockOrUnlockUnhovered")) BTN_NameUnhovered();
     else return Component::onMessage(fn, param);
     return true;
 }
@@ -2046,6 +2051,7 @@ void EvolutionPickerUI::OnAbilityMiniCardHoverStarted(AbilityMiniCardUI* ability
 }
 
 // back to the hovered card's tooltips
+// C#: EvolutionPickerUI.HideAllTooltips (one body with OnAffinityStatUiFinishHover)
 void EvolutionPickerUI::OnAbilityMiniCardHoverEnded(AbilityMiniCardUI*) {
     if (_abilityTooltipController) _abilityTooltipController->HideAllTooltips();
     if (_affinityStatUiTooltip) _affinityStatUiTooltip->Hide();

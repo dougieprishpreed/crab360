@@ -191,6 +191,7 @@ class PlayerDashAbilityUsageFeedback : public APlayerAbilityUsageFeedback {
 public:
     PlayerDashAbilityUsageFeedback() : m_dash(0) {}
     void start();
+    void onDestroy();
     void update();
 private:
     void OnDashStarted();

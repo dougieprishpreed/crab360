@@ -377,6 +377,7 @@ void DifficultySelectorScreenUI::RefreshPressureBar() {
     for (u32 i = 0; i < _unlockableVisualAnimals.size(); ++i) {
         InteractableAnimal* a = _unlockableVisualAnimals[i].Animal;
         if (!a) break;
+        // C#: InteractableAnimal.Hide (gameObject.SetActive(false))
         a->gameObject()->setActive(beaten.hasValue && _unlockableVisualAnimals[i].DifficultyToBeatToShow <= beaten.value);
     }
 }

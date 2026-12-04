@@ -656,6 +656,12 @@ void PlayerDashAbilityUsageFeedback::start() {
     SetEnabled(false);
 }
 
+// C#: APlayerAbilityUsageFeedback.OnDestroy (_eventBinder.UnBind)
+void PlayerDashAbilityUsageFeedback::onDestroy() {
+    if (m_dash) m_dash->OnDashStarted.remove<PlayerDashAbilityUsageFeedback, &PlayerDashAbilityUsageFeedback::OnDashStarted>(this);
+    m_dash = 0;
+}
+
 void PlayerDashAbilityUsageFeedback::OnDashStarted() {
     if (_imageFill) _imageFill->fillAmount = 0;
     SetEnabled(true);

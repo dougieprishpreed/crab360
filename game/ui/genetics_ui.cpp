@@ -1,6 +1,7 @@
 #include "genetics_ui.h"
 #include "mm_fader.h"
 #include "tooltips.h"
+#include "virtual_mouse.h"
 #include "../meta/genetics.h"
 #include "../meta/challenges.h"
 #include "../meta/runtime_data.h"
@@ -869,10 +870,34 @@ void GeneticsManagerUI::OnClose() {
 }
 
 // ======================================================================= GeneticsMicrobeManager / Microbe
-void GeneticsMicrobeManager::load(LoadContext&, const Node& d) {
+void GeneticsMicrobeManager::load(LoadContext& ctx, const Node& d) {
     static const Key kBounds("_swimmableScreenBounds"), kMin("_minMouseMovementNeededToAgitateMicrobes");
     if (d[kBounds].valid()) _swimmableScreenBounds = d[kBounds].asRect();
     _minMouseMovementNeededToAgitateMicrobes = d[kMin].asFloat();
+    static const Key kMicrobes("_microbes");
+    _microbes.clear();
+    for (Node::Iter it = d[kMicrobes].iter(); it.valid(); it.next())
+        if (Microbe* m = ctx.get<Microbe>(it.value())) _microbes.push_back(m);
+}
+
+void GeneticsMicrobeManager::update() {
+    Vec2 mousePos = VirtualMouseUI::LastSetVirtualMousePos();
+    if (!m_hasLastMousePos) {
+        m_hasLastMousePos = true;
+        m_lastMousePos = mousePos;
+        return;
+    }
+    Vec2 delta = mousePos - m_lastMousePos;    // C#: Mouse.current.delta
+    m_lastMousePos = mousePos;
+    if (fabsf(delta.x) < _minMouseMovementNeededToAgitateMicrobes && fabsf(delta.y) < _minMouseMovementNeededToAgitateMicrobes) return;
+    for (u32 i = 0; i < _microbes.size(); ++i) {
+        RectTransform* rt = _microbes[i] ? _microbes[i]->GetRectTransform() : 0;
+        if (!rt) continue;
+        const Rect& r = rt->rect();
+        Vec3 p = rt->position();
+        float left = p.x - r.w * 0.5f, bottom = p.y - r.h * 0.5f;
+        if (left <= mousePos.x && mousePos.x < left + r.w && bottom <= mousePos.y && mousePos.y < bottom + r.h) _microbes[i]->Agitate(delta);
+    }
 }
 
 Microbe::Microbe()

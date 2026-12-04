@@ -75,6 +75,8 @@ public:
     void onEnable() { HideTooltip(); }
     void onDisable() { HideTooltip(); }
     void ShowPortrait(Sprite* portrait, const LocalizedStringRef& tooltipTitle, const LocalizedStringRef& tooltipDescription);
+    // the description's smart string variables (DamageAmount, EnemyName), filled when the tooltip shows
+    void SetDescriptionVariable(const char* name, const std::string& value);
     void HidePortrait();
 private:
     void HideTooltip();
@@ -84,6 +86,7 @@ private:
     int _tooltipPosition;
     Vec2 _tooltipPadding;
     LocalizedStringRef _tooltipTitleLocKey, _tooltipDescriptionLocKey;
+    std::vector<std::string> m_descriptionVariableNames, m_descriptionVariableValues;
     AkEventRef _onHoverStartedSfx;
 };
 
@@ -120,6 +123,7 @@ private:
     void FinaliseScreenReady();
     // C#: SetupCaughtCheating (inlined in Show): the "caught" marks shown only when tampering was detected
     void SetupCaughtCheating();
+    void OnCharacterScreen();
     void CheckForAllChallengesFinalised();
     void CheckForAllAchievemntsFinalised();
     Ref<GameObject> _previouslyCaughtImage, _currentlyCaughtImage;

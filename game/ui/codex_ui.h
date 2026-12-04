@@ -151,6 +151,8 @@ public:
     void Init();
     void onDestroy();
     void onEnable();
+    // C#: StartSectionUI.OnDisable (the hovered section is forgotten)
+    void onDisable() { _currentHoveredSection = 0; }
 private:
     void SectionHovered(SectionBoxUI* sectionBoxUI);
     void SectionClicked(SectionBoxUI* sectionBoxUI);
@@ -365,6 +367,8 @@ public:
     bool IsOnButtonPage() const { return m_isOnButtonPage; }
     void Init();
     void onEnable() { ShowButtonPage(); }
+    // C#: AchievementsSectionUI.OnDisable (_achievementBinder.UnBind: the entries' hover and click)
+    void onDisable() { UnBindEntries(); }
     void onDestroy();
     void ShowButtonPage();
 private:
@@ -423,6 +427,8 @@ public:
                                        m_enemyArchetype(0), _state(State_Idle) {}
     void load(LoadContext& ctx, const Node& d);
     void awake();
+    // C#: EnemyVisualRendererForUICanvas.OnEnable (it stops following the cursor)
+    void onEnable() { _trackMouseMovement = false; }
     void update();
     int updateFlags() const { return WANT_UPDATE; }
     bool onMessage(const char* fn, const Node& param);

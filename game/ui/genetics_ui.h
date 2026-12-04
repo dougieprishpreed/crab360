@@ -258,16 +258,24 @@ private:
 };
 
 // World.UI.Genetics.GeneticsMicrobeManager
+class Microbe;
+
 class GeneticsMicrobeManager : public Singleton<GeneticsMicrobeManager> {
     CRAB_DECLARE_COMPONENT(GeneticsMicrobeManager)
 public:
-    GeneticsMicrobeManager() : _swimmableScreenBounds(-20, 50, 2000, 1030), _minMouseMovementNeededToAgitateMicrobes(0) {}
+    GeneticsMicrobeManager() : _swimmableScreenBounds(-20, 50, 2000, 1030), _minMouseMovementNeededToAgitateMicrobes(0), m_hasLastMousePos(false) {}
     void load(LoadContext& ctx, const Node& d);
     const Rect& SwimmableScreenBounds() const { return _swimmableScreenBounds; }
-    // C#-ok: Update, CheckForMouseMovement, AgitateMicrobesAtMousePosition (the mouse stirs the microbes up)
+    // C#: Update: the mouse moving faster than the minimum stirs up the microbes under it (on the console the mouse is the
+    // gamepad cursor, Unity's virtual mouse device)
+    void update();
+    int updateFlags() const { return WANT_UPDATE; }
 private:
     Rect _swimmableScreenBounds;
     float _minMouseMovementNeededToAgitateMicrobes;
+    std::vector<Microbe*> _microbes;
+    Vec2 m_lastMousePos;
+    bool m_hasLastMousePos;
 };
 
 // World.UI.Genetics.Microbe
@@ -282,6 +290,7 @@ public:
     int updateFlags() const { return WANT_UPDATE; }
     void Agitate(const Vec2& directionOfAgitation);
     void ResetAgitation();
+    RectTransform* GetRectTransform() const { return _rectTransform; }
 private:
     void SetState(int value);
     void ChooseNewMovementDirection();

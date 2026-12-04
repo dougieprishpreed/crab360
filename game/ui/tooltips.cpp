@@ -158,6 +158,7 @@ void TooltipManager::load(LoadContext& ctx, const Node& d) {
     _availableTooltipsParent = ctx.get<Transform>(d[kParent]);
 }
 
+// C#: TooltipManagerExtensions.SetTooltipAtBestPosition (the extension forwards here)
 void TooltipManager::SetTooltipAtBestPosition(ATooltip* tooltip, RectTransform* target, int tooltipPosition, const Vec2& padding) {
     if (!tooltip || !target) return;
     Vec3 targetScale = target->lossyScale();
@@ -218,6 +219,7 @@ GenericTooltip* TooltipManager::RentGenericTooltip(Transform* parent) {
     return static_cast<GenericTooltip*>(DoRentTooltip(_genericTooltipPrefab, &GenericTooltip::s_type, parent));
 }
 
+// C#: TooltipManager.RentAndGenerateSpecialTooltip (the charm chance tooltip: the only special tooltip type)
 CharmChanceTooltip* TooltipManager::RentCharmChanceTooltip(Transform* parent) {
     return static_cast<CharmChanceTooltip*>(DoRentTooltip(_charmChanceTooltipPrefab, &CharmChanceTooltip::s_type, parent));
 }
@@ -281,6 +283,8 @@ void GenericTooltip::load(LoadContext& ctx, const Node& d) {
 
 // C#-ok: the localize events' OnTitleLocKeyChanged / OnBodyLocKeyChanged listeners: the port's LocalizeStringEvent writes
 // its text itself, and only while it has a reference (HandleTextAsString clears it)
+// C#: GenericTooltip.OnDestroy, ChallengeLockTooltip.Awake, ChallengeLockTooltip.OnDestroy (the loc handlers' update listeners:
+// C#: the port's text listeners hold weak references)
 void GenericTooltip::awake() { _ownRectTransform = getComponent<RectTransform>(); }
 
 void GenericTooltip::onEnable() {

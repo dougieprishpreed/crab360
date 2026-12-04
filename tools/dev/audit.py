@@ -584,6 +584,12 @@ def port_names_for(method):
         return [UNITY_MESSAGES[n], n]
     if n in EVENT_MESSAGES:
         return [EVENT_MESSAGES[n], n]
+    # Feel's MMF_Feedback hooks: the port's MMF_Feedback members
+    MMF = {'CustomPlayFeedback': 'customPlay', 'CustomStopFeedback': 'customStop', 'CustomReset': 'customReset',
+           'CustomInitialization': 'customInitialization', 'CustomRestoreInitialValues': 'customRestoreInitialValues',
+           'CustomSkipToTheEnd': 'customSkipToTheEnd'}
+    if n in MMF:
+        return [MMF[n], n]
     m = re.match(r'^[gs]et_(\w+)$', n)
     if m:
         p = m.group(1)

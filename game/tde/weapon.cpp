@@ -19,6 +19,10 @@ int input_button_state(InputBridge* in, const char* action) {
     return Button_Off;
 }
 
+// C#: CharacterAbility.RegisterAnimatorParameter, CharacterAbility.BindAnimator, Character.AssignAnimator, Health.BindAnimator
+// C#: Character.set__animatorParameters, Character.get__animatorParameters, Weapon.AddParametersToAnimator
+// C#: CharacterHandleWeapon.InitializeAnimatorParameters (the registry of the parameters the animator has: the port keeps 0 for
+// C#: a missing one, which Animator ignores, as the registry check does)
 u32 animator_parameter_if_exists(Animator* a, const std::string& name) {
     if (!a || name.empty()) return 0;
     u32 h = crc32_str(name.c_str());

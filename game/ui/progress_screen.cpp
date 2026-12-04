@@ -465,6 +465,7 @@ void ProgressScreenUI::Show(const ProgressUnlockedSnapshotComparison& progressSn
     m_shownFrame = Time::frameCount;
 }
 
+// C#: ProgressScreenUI.EndReveal (one body with Hide)
 void ProgressScreenUI::Hide() {
     m_shown = false;
     gameObject()->setActive(false);
@@ -754,6 +755,7 @@ void ProgressScreenUI::OnGeneticHoverStarted(AGenericProgressUnlockUI* element) 
     if (_tooltip) _tooltip->Show(&data->_titleLocKey, &data->_descriptionLocKey);
     // the "unlocked by" tooltip under the description (C#: once the description's position is final)
     Transform* tt = _tooltip ? _tooltip->transform() : 0;
+    // C#: ProgressScreenUI.OnMainGeneticDescriptionTooltipPositionFinalised (under the description's tooltip once it is placed)
     if (manager && tt && tt->isRectTransform())
         manager->SetTooltipAtBestPosition(_progressBarTooltip, static_cast<RectTransform*>(tt), 1, _paddingBetweenDescriptionAndUnlockedByTooltips);
     if (_progressBarTooltip) _progressBarTooltip->Show(&_geneticsUnlockedByLocKey, &data->_unlockRequirementsDescriptionLocKey);

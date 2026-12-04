@@ -28,8 +28,6 @@ BehaviorDesigner.Runtime.BehaviorManager.OnApplicationQuit  the singleton's tear
 BehaviorDesigner.Runtime.BehaviorManager.RoundedTime       task-change logging (logTaskChanges is off)
 BehaviorDesigner.Runtime.BehaviorManager.set_IsPlaying     editor play-mode flag
 BehaviorDesigner.Runtime.BehaviorManager.set_OnEnableBehavior  set by the Behavior Designer sample BehaviorSelection only, which no scene has
-BehaviorDesigner.Runtime.BehaviorManager.BehaviorThreadLoader  asynchronous loading: asynchronousLoad is off on all 181 BehaviorTree components
-BehaviorDesigner.Runtime.BehaviorManager.ThirdPartyTask    PlayMaker / uScript / Dialogue System tasks, in no tree
 BehaviorDesigner.Runtime.EventTypesExt                     event type names for logging
 BehaviorDesigner.Runtime.ObjectPool                        pooling of the manager's lists (plain containers in the port)
 BehaviorDesigner.Runtime.FieldSerializationData            task data, converted offline by crabconv
@@ -371,3 +369,508 @@ World.UI.MainMenuScreen.DoomsdayClock          the demo's end-date countdown ("E
 World.UI.EndResultsScreen.FinalBossTeaserPanel  shown only while CoreSaveData.ShowEndingTeaser is set, and no game code sets it
 World.UI.EndResultsScreen.EndResultsScreenUI.OnTeaserTrailerFinished  the teaser panel's continuation (see FinalBossTeaserPanel)
 World.UI.MainMenuScreen.MainMenuScreenUI.BTN_QuitPressed  quit-to-desktop (QuitPopupUI)
+World.UI.RarityUISwapper.SetShow               only the GIF capture calls it (EndResultsScreenUI.DoCaptureGif)
+World.UI.GameInput.ContinueAwake               Unity Input System setup (action maps, device and focus hooks); the port's InputSystem reads the pad
+World.UI.GameInput.ContinueOnDestroy           Unity Input System teardown (see ContinueAwake)
+World.UI.GameInput.OnEnable                    Unity Input System action maps on (see ContinueAwake)
+World.UI.GameInput.OnDisable                   Unity Input System action maps off (see ContinueAwake)
+World.UI.GamepadInputData                      the input device data of the Unity Input System (see GameInput.ContinueAwake)
+World.UI.KbmInputData                          keyboard/mouse device data (the console has the gamepad only)
+World.UI.CharacterScreen.EvolutionsPanelUI.OnDestroy  drops its UIDefaultInputActions reference (Unity Input System)
+World.UI.Genetics.GeneticsManagerUI.OnDestroy  drops its UIDefaultInputActions reference (Unity Input System)
+World.UI.PoiChoiceCardUI.Hide                  no caller found (CoChooseCard marks the cards unusable inline)
+World.UI.PoiChoiceCardUI.GreyOut               only the Twitch poll's forced result calls it
+GameFlow.PlayIntroSplashScreen.get_CurrentState  a field getter (the port's m_state)
+World.UI.AbilityUsageFeedback.APlayerAbilityUsageFeedback.get_NormalizedCooldownTime  a field getter (UpdateNormalizedCooldownTime keeps it)
+World.UI.Codex.MyStats.CreationEntryUI.get_EvolutionHandler  a field getter
+World.UI.Codex.MyStats.CreationEntryUI.get_IsPlayerCharacter  folded constant return (true, 0x5A9B40)
+World.UI.ProgressScreen.ProgressBarUI.get_ProgressBarWithTextWithText  a field getter
+
+# --- engine (Feel / TopDownEngine / Behavior Designer)
+MoreMountains.TopDownEngine.GUIManager         no scene or prefab has one (the game's GUI is WorldGuiManager); GUIManager.Instance stays null
+BehaviorDesigner.Runtime.BehaviorManager.Update  ticks every tree each frame only with UpdateInterval EveryFrame; the scene's BehaviorManager is Manual (EnemyDirector ticks)
+BehaviorDesigner.Runtime.BehaviorSource        the editor-side tree source; the converter writes the trees
+MoreMountains.TopDownEngine.CinemachineCameraController.Start  confines the camera to the level bounds; ConfineCameraToLevelBounds is 0 in level7
+MoreMountains.Feedbacks.MMTimeManager          MMTimeScaleEvent time scaling; no feedback in the data sends one (GameManager's pause sets the time scale)
+MoreMountains.TopDownEngine.MMLifeCycleEvent.Trigger  Health.Kill/Revive's event; its only listener (KillsManager) is in no scene
+MoreMountains.Feedbacks.FeedbackHelpAttribute  editor attribute
+MoreMountains.Feedbacks.MMFHiddenPropertiesAttribute  editor attribute
+MoreMountains.Tools.MMHiddenPropertiesAttribute  editor attribute
+MoreMountains.Tools.MMEventManager.SubscriptionExists  the event manager's duplicate check (the port's events check on add)
+MoreMountains.Feedbacks.MMCameraShakeStopEvent  its delegate type (the port's events take member functions)
+MoreMountains.Feedbacks.MMSetFeedbackRangeCenterEvent  its delegate type (the port's events take member functions)
+MoreMountains.Feedbacks.MMF_Button             an inspector button and its delegate type
+MoreMountains.Tools.MMEmmiterReceiver          MMRadio receiver (none in the data)
+MoreMountains.Tools.MMRadioBroadcaster         MMRadio broadcaster (none in the data)
+MoreMountains.Tools.MMRadioLevelEvent          MMRadio event (no MMRadio in the data)
+MoreMountains.Tools.MMPlaylistPlayIndexEvent   MMPlaylist (the game's music is Wwise; no MMPlaylist in the data)
+MoreMountains.Tools.MMPlaylistNewSongStartedEvent  MMPlaylist (see MMPlaylistPlayIndexEvent)
+MoreMountains.Tools.MMPlaylistPauseEvent       MMPlaylist (see MMPlaylistPlayIndexEvent)
+MoreMountains.Tools.MMPlaylistPlayEvent        MMPlaylist (see MMPlaylistPlayIndexEvent)
+MoreMountains.Tools.MMPlaylistPlayNextEvent    MMPlaylist (see MMPlaylistPlayIndexEvent)
+MoreMountains.Tools.MMPlaylistPlayPreviousEvent  MMPlaylist (see MMPlaylistPlayIndexEvent)
+MoreMountains.Tools.MMPlaylistStopEvent        MMPlaylist (see MMPlaylistPlayIndexEvent)
+MoreMountains.TopDownEngine.AutoRespawn        no AutoRespawn in the data
+MoreMountains.TopDownEngine.TopDownController2D.get_ColliderSize  the original collider size for ResizeColliderHeight / ResetColliderSize, which nothing in the game calls
+MoreMountains.Tools.MMMaths.RoundToClosest     WeaponAim2D's RotationMode 2/3 only; all 124 WeaponAim2D in the data use RotationMode 0
+MoreMountains.Tools.GameObjectExtensions.MMGetComponentNoAlloc  a generic component lookup with no direct caller (the port's getComponent)
+MoreMountains.Tools.MMTween.Tween              its users (FloatController, MMAnimationCurveGenerator, MMF_FeedbackBase.SetValues) are in no scene or have no caller
+MoreMountains.TopDownEngine.Character.UpdateInputManagersInAbilities  no direct caller (the abilities read the character's InputBridge)
+MoreMountains.TopDownEngine.GameManager.SetActiveInventoryInputManager  inventory input (no inventory in the game)
+MoreMountains.TopDownEngine.Health.OnDestroy   drops its OnTryAvoidHit delegate (the port's pointer dies with the object)
+MoreMountains.TopDownEngine.AimMarker          no AimMarker in the data
+MoreMountains.Feedbacks.MMMiniPoolableObject   no MMMiniPoolableObject in the data
+MoreMountains.TopDownEngine.WeaponAutoShoot    no WeaponAutoShoot in the data
+MoreMountains.Tools.MMCinemachineZone          no MMCinemachineZone in the data
+MoreMountains.Tools.MMViewportEdgeTeleporter   no MMViewportEdgeTeleporter in the data
+MoreMountains.Tools.ShaderController           no ShaderController in the data
+MoreMountains.TopDownEngine.CharacterSwap      no CharacterSwap in the data
+MoreMountains.Tools.MMFadeInEvent  the event struct: the port's MMFader::TriggerFadeIn / TriggerFadeOut take its fields (game/ui/mm_fader.cpp)
+MoreMountains.Tools.MMFadeOutEvent  the event struct: the port's MMFader::TriggerFadeIn / TriggerFadeOut take its fields (game/ui/mm_fader.cpp)
+
+# --- one-instruction bodies, verified by disassembly of GameAssembly.dll (tools: classify.py over the calls-only gaps)
+MoreMountains.Feedbacks.MMF_Animation.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Animation.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AnimatorSpeed.get_CanForceInitialValue  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AnimatorSpeed.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AnimatorSpeed.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioFilterDistortion.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioFilterDistortion.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioFilterEcho.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioFilterEcho.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioFilterHighPass.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioFilterHighPass.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioFilterLowPass.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioFilterLowPass.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioFilterReverb.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioFilterReverb.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioSource.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioSource.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioSourcePitch.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioSourcePitch.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioSourceStereoPan.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioSourceStereoPan.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioSourceVolume.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_AudioSourceVolume.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Blink.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Broadcast.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_CameraClippingPlanes.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_CameraClippingPlanes.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_CameraFieldOfView.get_CanForceInitialValue  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_CameraFieldOfView.get_ForceInitialValueDelayed  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_CameraFieldOfView.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_CameraFieldOfView.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_CameraOrthographicSize.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_CameraShake.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_CameraShake.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_CameraZoom.get_CanForceInitialValue  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_CameraZoom.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_CanvasGroup.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_CanvasGroupBlocksRaycasts.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Collider.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Collider2D.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_DestinationTransform.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Destroy.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedback.AutomateTargetAcquisition  empty body (ret)
+MoreMountains.Feedbacks.MMF_Feedback.CustomInitialization  empty body (ret)
+MoreMountains.Feedbacks.MMF_Feedback.CustomRestoreInitialValues  empty body (ret)
+MoreMountains.Feedbacks.MMF_Feedback.CustomSkipToTheEnd  empty body (ret)
+MoreMountains.Feedbacks.MMF_Feedback.EvaluateRequiresSetup  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedback.get_CanForceInitialValue  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedback.get_DisplayFullHeaderColor  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedback.get_DrawGroupInspectors  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedback.get_ForceInitialValueDelayed  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedback.get_HasAutomatedTargetAcquisition  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedback.get_HasChannel  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedback.get_HasCustomInspectors  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedback.get_HasRandomness  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedback.get_HasRange  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedback.get_HoldingPause  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedback.get_LooperPause  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedback.get_LooperStart  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_FeedbackBase.get_HasCustomInspectors  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_FeedbackBase.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Feedbacks.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Flash.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Flash.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Flicker.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_FlickerOnDamage.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_FloatController.get_CanForceInitialValue  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_FloatController.get_ForceInitialValueDelayed  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_FloatController.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_FloatController.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_FloatingText.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_FloatingText.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Fog.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Graphic.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Graphic.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_GraphicCrossFade.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_GraphicCrossFade.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_HoldingPause.get_HoldingPause  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Image.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Image.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ImageAlpha.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ImageAlpha.get_HasCustomInspectors  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ImageFill.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ImageFill.get_HasCustomInspectors  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ImageRaycastTarget.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ImageTextureOffset.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ImageTextureOffset.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ImageTextureScale.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ImageTextureScale.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Light.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Light.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Light.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_LookAt.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_LookAt.get_HasRange  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Looper.get_LooperPause  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_LooperStart.get_LooperStart  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_MMSoundManagerSound.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Material.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_PPMovingFilter.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Particles.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_PlayerControl.get_HasChannel  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_PlayerEnabler.get_TargetMmfPlayer  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Position.get_CanForceInitialValue  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Position.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Position.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_PositionShake.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_PositionShake.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_PositionShake.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_PositionShake.get_HasRange  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Property.get_CanForceInitialValue  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Property.get_ForceInitialValueDelayed  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Property.get_HasCustomInspectors  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Property.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_RadioSignal.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_RadioSignal.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_RectTransformAnchor.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_RectTransformOffset.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_RectTransformPivot.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_RectTransformSizeDelta.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ReferenceHolder.get_DisplayFullHeaderColor  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Rigidbody.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Rigidbody2D.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_RotatePositionAround.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_RotatePositionAround.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Rotation.get_CanForceInitialValue  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Rotation.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Rotation.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_RotationShake.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_RotationShake.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_RotationShake.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_RotationShake.get_HasRange  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Scale.get_CanForceInitialValue  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Scale.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Scale.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ScaleShake.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ScaleShake.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ScaleShake.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ScaleShake.get_HasRange  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_SetActive.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_SetParent.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ShaderController.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_ShaderController.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Sound.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_SpriteRenderer.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_SpriteRenderer.get_HasChannel  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_SpriteRenderer.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_SquashAndStretch.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_SquashAndStretch.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Text.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_TextColor.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_TextFontSize.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_TextureOffset.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_TextureOffset.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_TextureScale.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_TextureScale.get_HasRandomness  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_VideoPlayer.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMF_Wiggle.get_HasAutomatedTargetAcquisition  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMFeedback.get_HoldingPause  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMFeedback.get_LooperPause  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMFeedback.get_LooperStart  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMFeedback.get_Owner  a field read (mov rax, qword ptr [rcx + 0x40] ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMFeedback.set_IsPlaying  a field write (mov byte ptr [rcx + 0x50], dl ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMFeedbackHoldingPause.get_HoldingPause  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMFeedbackLooper.get_LooperPause  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMFeedbackLooperStart.get_LooperStart  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMFeedbacks.OnDestroy  a field write (mov byte ptr [rcx + 0xa1], 0 ; ret): the port reads or writes the value where it is used
+MoreMountains.Feedbacks.MMFeedbacks.OnDisable  empty body (ret)
+MoreMountains.Feedbacks.MMFeedbacksEnabler.get_TargetMMFeedbacks  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+MoreMountains.Tools.MMAutoRotate.Orbit  a field write (mov byte ptr [rcx + 0x38], dl ; ret): the port reads or writes the value where it is used
+MoreMountains.Tools.MMBillboard.get_MainCamera  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+MoreMountains.Tools.MMUIFollowMouse.get_TargetCanvas  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+MoreMountains.TopDownEngine.AIDecisionNextFrame.Decide  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.TopDownEngine.Character.get_CharacterState  a field read (mov rax, qword ptr [rcx + 0x38] ; ret): the port reads or writes the value where it is used
+MoreMountains.TopDownEngine.CharacterAbility.InitializeAnimatorParameters  empty body (ret)
+MoreMountains.TopDownEngine.CharacterAbility.OnDisable  empty body (ret)
+MoreMountains.TopDownEngine.CheckPointEvent..ctor  a field write (mov dword ptr [rcx], edx ; ret): the port reads or writes the value where it is used
+MoreMountains.TopDownEngine.LevelManager.SpawnMultipleCharacters  empty body (ret)
+MoreMountains.TopDownEngine.LevelManager.get_BoundsCollider  a field read (mov rax, qword ptr [rcx + 0x90] ; ret): the port reads or writes the value where it is used
+MoreMountains.TopDownEngine.LevelManager.get_Checkpoints  a field read (mov rax, qword ptr [rcx + 0x98] ; ret): the port reads or writes the value where it is used
+MoreMountains.TopDownEngine.MMCinemachineBrainEvent..ctor  a field write (movss dword ptr [rcx + 4], xmm2 ; mov dword ptr [rcx], edx ; ret): the port reads or writes the value where it is used
+MoreMountains.TopDownEngine.TopDownController.CanGoBackToOriginalSize  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+MoreMountains.TopDownEngine.TopDownController.FixedUpdate  empty body (ret)
+MoreMountains.TopDownEngine.TopDownController.get_SurfaceModifierBelow  a field read (mov rax, qword ptr [rcx + 0xa0] ; ret): the port reads or writes the value where it is used
+MoreMountains.TopDownEngine.Weapon.get_WeaponAmmo  a field read (mov rax, qword ptr [rcx + 0x1a0] ; ret): the port reads or writes the value where it is used
+MoreMountains.TopDownEngine.WeaponAim.MoveTarget  empty body (ret)
+MoreMountains.TopDownEngine.WeaponAim.Update  empty body (ret)
+World.CarcinisationEffects.Effects.EggsHaveBoss_CarcinisationEffectData.get_BossSpawnChances  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+World.Characters.Enemies.DamageOnTouchDamageModifier.get_CharmedBy  a constant / this (xor eax, eax ; ret): the port reads or writes the value where it is used
+World.Characters.PlayerCharacter.get_AttackableEntity  a constant / this (mov rax, rcx ; ret): the port reads or writes the value where it is used
+World.Characters.PlayerCharacter.get_CharmController  a field read (mov rax, qword ptr [rcx + 0x298] ; ret): the port reads or writes the value where it is used
+World.Characters.PlayerCharacter.get_MovementController  a field read (mov rax, qword ptr [rcx + 0x278] ; ret): the port reads or writes the value where it is used
+World.Characters.PlayerCharacter.get_ShouldConsiderFleeingFrom  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+World.Evolutions.Abilities.Attacks.AAttackEvolutionAbilityData.get_IsUltimateAttack  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+World.Evolutions.Abilities.Attacks.FungalBreath_Krabken.get_IsConsideredAPhysicalContactAttack  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+World.Evolutions.Abilities.Attacks.Krabken.EggSpitAttack_Krabken.get_IsConsideredAPhysicalContactAttack  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+World.Evolutions.Abilities.Attacks.TertiaryAttack_Handler.get_HandleWeaponID  a constant / this (mov eax, 3 ; ret): the port reads or writes the value where it is used
+World.Evolutions.Abilities.Attacks.Thief.ThrowSpear_Attack_Spitfish.get_IsConsideredAPhysicalContactAttack  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+World.Evolutions.Abilities.Attacks.Unique.Krabaroo.CheerleadingAttack_Shared.ListenForHitHealthDamageable  empty body (ret)
+World.Evolutions.Abilities.Attacks.Unique.Krabaroo.CheerleadingAttack_Shared.UnlistenForHitHealthDamageable  empty body (ret)
+World.Evolutions.Abilities.Attacks.Unique.Krabaroo.MultiAttack_Krabaroo.EndAttackSignalling  empty body (ret)
+World.Evolutions.Abilities.Attacks.Unique.Player.Burrower_UltimateAttack.ListenForHitHealthDamageable  empty body (ret)
+World.Evolutions.Abilities.Attacks.Unique.Player.Burrower_UltimateAttack.SetDamage  empty body (ret)
+World.Evolutions.Abilities.Attacks.Unique.Player.Burrower_UltimateAttack.UnlistenForHitHealthDamageable  empty body (ret)
+World.Evolutions.Abilities.Dashes.ADashEvolutionAbilityData.get_CooldownPerLevel  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+World.Evolutions.Abilities.Dashes.BasicStartingEvoAbilityDash.OnAddedLevel  empty body (ret)
+World.Evolutions.Abilities.Passive.Extremophile_EvoAbilityData.get_CataclysmResistancePercentageToIncreaseEachLevel  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+World.Evolutions.Abilities.Passive.Shifty_EvoAbilityData.get_DodgeMultiplierPerLevel  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+World.Evolutions.Constraints.And_Constraint.get_ConstraintType  a constant / this (mov eax, 3 ; ret): the port reads or writes the value where it is used
+World.Evolutions.Specializations.SpecializationPickerUI.get_ShouldAllowSkipping  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+World.ISpawningClearRadius.get_CanAffectTutorialText  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+World.MapGeneration.EnemyLoadouts.EnemyLoadout.get_AlphaEnemy  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+World.MapGeneration.MapGenerator.get_NumOfRegionsSpawned  a field read (mov eax, dword ptr [rcx + 0x140] ; ret): the port reads or writes the value where it is used
+World.MapGeneration.TerrainTypeData.get_TemperatureChangerData  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+World.MapGeneration.TerrainTypeRuleTile.get_TerrainType  a field read (mov eax, dword ptr [rcx + 0x40] ; ret): the port reads or writes the value where it is used
+World.MapGeneration.WorldMapGridCellTrackable.get_CurrentTerrainTypeData  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+World.Mushrooms.Effects.Amusing.Amusing_Logic.DoGenerateFreshImpactData  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+World.Mushrooms.Effects.Deafening.Deafening_Logic.DoGenerateFreshImpactData  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+World.Mushrooms.Effects.Hallucinogen.Hallucinogen_Logic.DoGenerateFreshImpactData  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+World.Mushrooms.Effects.Mystical.Mystical_Logic.DoGenerateFreshImpactData  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+World.Mushrooms.Effects.Nutritious.Nutritious_Logic.DoGenerateFreshImpactData  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+World.Mushrooms.Effects.Prolific.Prolific_Logic.DoGenerateFreshImpactData  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+World.Mushrooms.Effects.Refreshing.Refreshing_Logic.DoGenerateFreshImpactData  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+World.POIs.ChaosTree_Poi.get_PoiType  a constant / this (mov eax, 3 ; ret): the port reads or writes the value where it is used
+World.POIs.DummyTarget_EmptyNest.get_Animator  a field read (mov rax, qword ptr [rcx + 0x50] ; ret): the port reads or writes the value where it is used
+World.POIs.DummyTarget_EmptyNest.get_AttackableEntity  a constant / this (mov rax, rcx ; ret): the port reads or writes the value where it is used
+World.POIs.DummyTarget_EmptyNest.get_CharmController  a field read (mov rax, qword ptr [rcx + 0x70] ; ret): the port reads or writes the value where it is used
+World.POIs.DummyTarget_EmptyNest.get_EvolutionHandler  a field read (mov rax, qword ptr [rcx + 0x48] ; ret): the port reads or writes the value where it is used
+World.POIs.DummyTarget_EmptyNest.get_IsPlayer  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+World.POIs.DummyTarget_EmptyNest.get_IsVisibleToEnemies  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+World.POIs.DummyTarget_EmptyNest.get_MovementController  a field read (mov rax, qword ptr [rcx + 0x68] ; ret): the port reads or writes the value where it is used
+World.POIs.DummyTarget_EmptyNest.get_PhysicalCollider  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+World.TimeManagement.TimeBracketData.get_TimeDataOverrides  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+Unlockables.AUnlockableInfoEntry.get_HasUnlockableRequirements  a constant / this (mov al, 1 ; ret): the port reads or writes the value where it is used
+Unlockables.Achievements.AchievementUnlockableInfoEntry.get_HasUnlockableRequirements  a constant / this (xor al, al ; ret): the port reads or writes the value where it is used
+Unlockables.Challenges.ChallengesUnlockableInfoHolder.get_FutureContentChallenge  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+Unlockables.Challenges.WildWildWorld.WildWildWorld_ChallengeData.get_WildBossDropLootMultiplierCurve  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+Unlockables.Genetics.GeneticsUnlockableInfoHolder.get_HiddenInfoEntry  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+Unlockables.Genetics.Grandiose.Grandiose_GeneticData.get_RarityMultiplierCurve  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+Unlockables.Genetics.Underdog.Underdog_GeneticData.get_StatsAdjustments  a field read (mov rax, qword ptr [rcx + 0x20] ; ret): the port reads or writes the value where it is used
+
+# --- engine library types the game's data never instantiates (checked against every converted scene and prefab)
+MoreMountains.Feedbacks.MMFeedbacksHelpers  Remap: the port's remap helpers (MMMaths.Remap, ui_common.cpp)
+MoreMountains.Feedbacks.MMFloatingTextSpawnEvent  the floating text event: the port's MMFloatingTextSpawner is called directly (ui_common.cpp)
+MoreMountains.Feedbacks.MMTimeScaleEvent  MMTimeManager's event (no MMTimeManager use: see MoreMountains.Feedbacks.MMTimeManager)
+MoreMountains.Tools.MMCoroutine  coroutine wait helpers (WaitFor frames/seconds): the port's coroutines wait by their own counters
+MoreMountains.Tools.MMDebugLogCommandAttribute  editor/debug attribute
+MoreMountains.Tools.MMExecutionOrderAttribute  editor attribute (script execution order)
+MoreMountains.Tools.MMFPSUnlock  no MMFPSUnlock in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.Tools.MMLayers  LayerInLayerMask: the port tests layer masks inline ((mask >> layer) & 1)
+MoreMountains.Tools.MMPeriodicExecution  no MMPeriodicExecution in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.Tools.MMPreventPassingThrough3D  no MMPreventPassingThrough3D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.Tools.MMRequiresConstantRepaintAttribute  editor attribute
+MoreMountains.TopDownEngine.AIActionAimWeaponAtMovement  no AIActionAimWeaponAtMovement in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIActionChangeWeapon  no AIActionChangeWeapon in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIActionCrouchStart  no AIActionCrouchStart in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIActionCrouchStop  no AIActionCrouchStop in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIActionDoNothing  no AIActionDoNothing in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIActionFaceTowardsTarget2D  no AIActionFaceTowardsTarget2D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIActionInvertPatrolDirection  no AIActionInvertPatrolDirection in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIActionPathfinderToPatrol3D  no AIActionPathfinderToPatrol3D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIActionResetTarget  no AIActionResetTarget in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIActionRotateTowardsTarget2D  no AIActionRotateTowardsTarget2D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIActionRotateTowardsTarget3D  no AIActionRotateTowardsTarget3D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIActionSetLastKnownPositionAsTarget  no AIActionSetLastKnownPositionAsTarget in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIActionSwapBrain  no AIActionSwapBrain in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionDetectTargetConeOfVision2D  no AIDecisionDetectTargetConeOfVision2D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionDetectTargetConeOfVision3D  no AIDecisionDetectTargetConeOfVision3D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionDetectTargetLine3D  no AIDecisionDetectTargetLine3D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionDetectTargetRadius2D  no AIDecisionDetectTargetRadius2D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionDetectTargetRadius3D  no AIDecisionDetectTargetRadius3D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionDistanceToTarget  no AIDecisionDistanceToTarget in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionGrounded  no AIDecisionGrounded in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionHealth  no AIDecisionHealth in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionHit  no AIDecisionHit in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionLineOfSightToTarget2D  no AIDecisionLineOfSightToTarget2D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionLineOfSightToTarget3D  no AIDecisionLineOfSightToTarget3D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionNextFrame  no AIDecisionNextFrame in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionRandom  no AIDecisionRandom in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionReloadNeeded  no AIDecisionReloadNeeded in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionTargetFacingAI2D  no AIDecisionTargetFacingAI2D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionTargetIsAlive  no AIDecisionTargetIsAlive in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionTargetIsNull  no AIDecisionTargetIsNull in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionTimeInState  no AIDecisionTimeInState in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AIDecisionTimeSinceStart  no AIDecisionTimeSinceStart in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.AchievementRules  no AchievementRules in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.ButtonActivator  no ButtonActivator in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.CharacterAbilityNodeSwap  no CharacterAbilityNodeSwap in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.CharacterAnimationFeedbacks  no CharacterAnimationFeedbacks in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.CharacterConeOfVision  no CharacterConeOfVision in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.CharacterFallDownHoles2D  no CharacterFallDownHoles2D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.CharacterStates  the state enums' holder (the port's CharacterStates namespace)
+MoreMountains.TopDownEngine.CharacterSwapManager  no CharacterSwapManager in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.ChargeWeapon  no ChargeWeapon in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.CheckPointEvent  an event struct (no listener in the game)
+MoreMountains.TopDownEngine.ComboWeapon  no ComboWeapon in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.CrouchZone  no CrouchZone in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.DialogueBox  no DialogueBox in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.HealthChangeEvent  an event struct (the port's events carry the values)
+MoreMountains.TopDownEngine.InventoryEngineChest  no InventoryEngineChest in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.LevelLimits  no LevelLimits in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.MMCharacterEvent  an event struct (the port's events carry the values)
+MoreMountains.TopDownEngine.MMCinemachineBrainEvent  an event struct (no listener in the game)
+MoreMountains.TopDownEngine.MMLifeCycleEvent  an event struct; its only listener (KillsManager) is in no scene
+MoreMountains.TopDownEngine.Magnetic  no Magnetic in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.MouseDrivenPathfinderAI3D  no MouseDrivenPathfinderAI3D in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.MusicSwitch  no MusicSwitch in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.PathedProjectile  no PathedProjectile in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.PathedProjectileSpawner  no PathedProjectileSpawner in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.PauseButton  no PauseButton in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.SfxSwitch  no SfxSwitch in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.TopDownCharacterAnimationParameter  a parameter record for the animator registry (see animator_parameter_if_exists)
+MoreMountains.TopDownEngine.TopDownEngineStarEvent  an event struct (no star collectable in the game)
+MoreMountains.TopDownEngine.WeaponHandler  no WeaponHandler in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.WeaponModel  no WeaponModel in any scene or prefab (none in the converted data); its code never runs
+MoreMountains.TopDownEngine.WeaponModelEnabler  no WeaponModelEnabler in any scene or prefab (none in the converted data); its code never runs
+
+# --- engine: the rest (nested types are attributed to their outer class)
+BehaviorDesigner.Runtime.BehaviorManager.set_Thread  BehaviorThreadLoader's thread (Behavior Designer's threaded loading; the port loads trees at scene load)
+BehaviorDesigner.Runtime.BehaviorManager.Initialize  ThirdPartyTask.Initialize (no third-party task in the game's trees)
+MoreMountains.Tools.MMGeometry                 geometry helpers and MMEdge (no game code queries them)
+MoreMountains.Tools.MMSingleton                the generic singleton base: the port's Singleton<T> (game/core/csharp.h)
+MoreMountains.Tools.MMPersistentSingleton      the generic persistent singleton base: the port's Singleton<T> on the Preload scene's objects
+MoreMountains.TopDownEngine.Character.set_CharacterState  auto-property setter (no decompiled body; the port assigns the field)
+MoreMountains.TopDownEngine.Character.set_Orientation3D  auto-property setter (3D orientation; the game is 2D)
+MoreMountains.TopDownEngine.LevelManager.set_BoundsCollider  auto-property setter
+MoreMountains.TopDownEngine.Weapon.set_WeaponAmmo  auto-property setter (no ammo in the game's weapons)
+MoreMountains.TopDownEngine.WeaponAim.LateUpdate  WeaponAim3D/2D's base no-op (no decompiled body)
+MoreMountains.TopDownEngine.WeaponAim.OnDestroy  restores the PC mouse pointer it replaced (ReplaceMousePointer)
+MoreMountains.TopDownEngine.CharacterMovement.OnDisable  the base CharacterAbility.OnDisable call (empty body)
+MoreMountains.TopDownEngine.GameManager.OnDestroy  MMSingleton's OnDestroy (the port's Singleton clears the instance)
+MoreMountains.TopDownEngine.GameManager.Start  TopDownEngine's lives counter (no lives in the game)
+MoreMountains.TopDownEngine.Character.CacheAbilitiesAtInit  caches the abilities once (the port's Character caches them at Initialization)
+MoreMountains.TopDownEngine.TopDownMonoBehaviour.get_Transform  the cached transform (the port's transform())
+MoreMountains.TopDownEngine.LevelSelector       its field initialisers (the port's LevelSelector loads the data)
+MoreMountains.TopDownEngine.WeaponPreventShooting  its field initialisers (no WeaponPreventShooting in the data)
+MoreMountains.Feedbacks.MMFeedback.set_Owner   auto-property setter (the port's feedbacks keep their owner)
+MoreMountains.Feedbacks.MMSequencer            Feel's sequencer (no MMSequencer in the data)
+MoreMountains.Feedbacks.MMShaker               the shaker base's OnEnable (no shaker in the data)
+MoreMountains.Tools.MMPathMovement             path movement (no MMPathMovement in the data)
+MoreMountains.Feedbacks.MMFloatingTextSpawner.Initialization  the spawner's pool set-up: the port's MMFloatingTextSpawner pools on use (ui_common.cpp)
+MoreMountains.Feedbacks.MMFloatingTextSpawner.Start  the spawner's pool set-up (see Initialization)
+MoreMountains.Feedbacks.MMFloatingTextSpawner.GrabMainCamera  the spawner's camera (the port's UI camera)
+MoreMountains.Feedbacks.MMFloatingTextSpawner.InstantiateObjectPool  the spawner's pool set-up (see Initialization)
+# Feel's feedback hooks: Feel's own assembly is not in the decompiled reference (no bodies to compare); the port's MMF player
+# (game/feedbacks/mmf.cpp) plays the data's feedback types (Animation, Feedbacks, Flash, FlickerOnDamage, ImageAlpha,
+# ParticlesInstantiation, Player, PlayerControl, Scale, SetActive) by their behaviour
+MoreMountains.Feedbacks.MMF_Animation          see the note above
+MoreMountains.Feedbacks.MMF_Feedback           see the note above
+MoreMountains.Feedbacks.MMF_Feedbacks          see the note above
+MoreMountains.Feedbacks.MMF_Flash              see the note above
+MoreMountains.Feedbacks.MMF_FloatingText       see the note above
+MoreMountains.Feedbacks.MMF_ImageAlpha         see the note above
+MoreMountains.Feedbacks.MMF_ParticlesInstantiation  see the note above
+MoreMountains.Feedbacks.MMF_Player             see the note above
+MoreMountains.Feedbacks.MMF_PlayerControl      see the note above
+MoreMountains.Feedbacks.MMF_Scale              see the note above
+MoreMountains.Feedbacks.MMF_SetActive          see the note above
+MoreMountains.Feedbacks.MMFeedback             see the note above (the legacy feedbacks)
+MoreMountains.Feedbacks.MMFeedbackScale        see the note above (the legacy feedbacks)
+MoreMountains.Feedbacks.MMFeedbacks            see the note above (the legacy feedbacks)
+MoreMountains.Feedbacks.MMFlash                see the note above (the legacy flash)
+
+# --- the last gameplay/meta helpers (callers checked in GameAssembly.dll)
+FloatExtensions.IsNaN  inlined in its ported caller(s): EIC_PursueDynamicTarget.PredictTargetDestination
+General.RarityMapping<T>  the serialized per-rarity table (generic): the port reads the rarity's entry from the data
+General.RingBuffer<T>  a generic ring buffer (no game instantiation calls these members)
+General.StatNameMappings.StatMappingDataEntry.get_StatSprite  a serialized field getter (stat_name_mappings.cpp reads the field)
+Helpers.Animation.AnimationStateChangedEvent.StateChangedDelegate..ctor  a delegate type (the port's Event1 takes member functions)
+Helpers.CoroutineRunner.OnDestroy  the coroutine runner singleton: the port's start_coroutine / Task runner
+Helpers.CoroutineRunner.get_Instance  the coroutine runner singleton: the port's start_coroutine / Task runner
+Helpers.Events.BaseEvent..ctor  the event base: the port's Event0..Event3 (game/core/csharp.h)
+SeededRandom.PureRandom_NonSeeded.GetRandomIsEven  inlined in its ported caller(s): CataclysmManager.GeneratePositionForMeteor
+ShaderSupport.Holograms.HolographicManipulator.OnDestroy  destroys its runtime material copy; the port keeps the hologram values per renderer, with no material copy
+SpawningPoolManager.ContinueAwake  creates the pooled parent object; the port's SpawningPoolManager uses m_PooledParent from the data (spawning_pool.cpp)
+SpriteFillShaderHelper.OnDestroy  destroys its runtime material copy; the port keeps the fill per renderer (m_fill), with no material copy
+Vector3Extensions.IsNaN  a NaN check its callers make inline (NavMeshController)
+WaterShader.WaterLevelVisualApplicator.Awake  creates the shared MaterialPropertyBlock; the port sets the water values on the renderer
+World.AI.AIDetectionController.get_CharacterType  inlined in its ported caller(s): BasicEnemyCharacter.InitEnemyInstanceStatsIfNeeded
+World.AI.Custom_BT_Support.EIC_WithinDistanceToObject.OnReset  Behavior Designer's editor-time reset of the task's fields
+World.ASpawner.DisableSpawner  folded gameObject.SetActive(false) (0x5C8CD0); no spawner in the port's map reports preparation (see MapGenerator.CheckCanStartMap)
+World.CarcinisationEffects.CarcinisationEffectsMappingData.CarcinisationEffectMapping.get_DescriptionLocKey  a serialized field getter (carcinisation_effects.cpp reads the field)
+World.Characters.AStatCharacter<TStats>  generic accessors (Stats, IsPlayer): the port's StatCharacter members
+World.Characters.Enemies.AEnemyCharacter<TStats>  generic accessors (CharmController, EvolutionHandler, EvolutionLevel, MovementController, IsPlayer): the port's BasicEnemyCharacter members
+World.Characters.Enemies.EEnemyArchetypeExt.IsBabyBoss  inlined in its ported caller(s): AIDetectionController.get_IsBabyBoss; AIDetectionController.get_IsBossOrBabyBoss; BossBar.SetBoss
+World.Characters.Enemies.EEnemyArchetypeExt.IsSpider  inlined in its ported caller(s): AIDetectionController.ShouldConsiderAttackingTarget
+World.Characters.Enemies.Mimic.MimicAsFruit.get_CurrentState  reads the tree's IsHiding variable; mimic.cpp reads _isHidingBT where it uses the state
+World.Characters.PlayerCharacter.OnCurrentTilePosChanged  raises PlayerCharacter.OnPlayerGridCellChanged; its listeners are ported against the cell trackable directly (terrain ambience, tutorial, burrows) or waived (MapGenerator.OnPlayerGridCellChanged)
+World.Characters.PlayerCharacter.OnLevelRestarted  hides the player before the restart; the port's restart reloads the gameplay scene (WorldGuiManager restart)
+World.Characters.PlayerCharacter.get_Radius  inlined in its ported caller(s): EIC_Wander.TryMoveTowardsPlayer
+World.Evolutions.Abilities.AEvolutionAbility<TAbilityData>.OnDestroy  the generic base's OnDestroy: the port's AEvolutionAbility::onDestroy
+World.Evolutions.Abilities.Attacks.CharacterAttackManager.AttackCooldownData.get_NormalizedCooldownTime  the cooldown fraction: AttackCooldownData::NormalizedCooldownTime (combat.h)
+World.Evolutions.Abilities.Attacks.CharacterChargeAttack.OnAnimatorStateReachedEndEvent  no decompiled body (folded); the charge attack reacts in its animation event handler (charge_attack.cpp)
+World.Evolutions.Abilities.Attacks.Unique.SpiderCrabette_CreateNestEggDeployableAttack.SetOwner  caches the owner's AIDetectionController; the port looks it up from the nav controller where it is used (spider_crabette_attacks.cpp)
+World.Evolutions.Abilities.Dashes.GenericDashCharacterAbility.InitializeAnimatorParameters  the Dashing / DashingDirectionX / Y parameters: dashes.cpp uses their hashes directly
+World.Evolutions.Abilities.Dashes.PlayerDashManager.EquipDash  inlined in its ported caller(s): PlayerDashManager.Initialization; EvolutionPickerUI.OnDragAndDroppedHudAbilitySlot; EvolutionPickerUI.OnReroll; EvolutionPickerUI.TryClickEquipSlot
+World.Evolutions.Abilities.Dashes.SlideEvoAbilityDash.Initialize  the base Initialize call (17 lines of call plumbing); dashes.cpp
+World.Evolutions.Abilities.Dashes.TriggerDashOnAbilityUsed_Receiver.OnDestroy  unbinds its event binder; the port's receiver unbinds in onDisable before destruction (dashes.cpp)
+World.Evolutions.Abilities.Passive.CheekPouch_EvoAbilityData..ctor  field initialisers of serialized data (the data sets every field)
+World.Evolutions.Abilities.Passive.Outlier_EvoAbility..ctor  its field initialisers (the bias defaults; the port reads the level value)
+World.Evolutions.Abilities.Passive.PrehensileTail_EvoAbilityData..ctor  field initialisers of serialized data (the data sets every field)
+World.Evolutions.Affinities.AffinityGrowth.get_Growth  inlined in its ported caller(s): AAbilityIdInformationEntry.InflateVariablesFromString
+World.Evolutions.Empty_SpecialTooltipProvider..ctor  an empty tooltip provider (the port shows no special tooltip then)
+World.Evolutions.EvolutionAbilitiesData.GetEvolutionDataForLevel  no direct caller (only its argument check differs from EvolutionAbilitiesData's level lookups)
+World.Evolutions.Specializations.SpecializationPickerUI.OnDestroy  folded _eventBinder.UnBind (0x5DDE50); the port's picker unbinds its events in onDestroy (evolution_picker.cpp)
+World.MapGeneration.AMapElement.OnDestroy  inlined in its ported caller(s): Mirage.OnDestroy; Burrow.OnDestroy; APointOfInterest.OnDestroy
+World.MapGeneration.AMapElement.get_RegionState  inlined in its ported caller(s): FoodSpawner.Update
+World.MapGeneration.GridCellBounds.get_BottomRight  inlined in its ported caller(s): CrabbyBrambleAttack_WallSpawner.DetermineCells; CrabbyBrambleAttack_WallSpawner.Init
+World.MapGeneration.GridCellBounds.get_TopLeft  inlined in its ported caller(s): CrabbyBrambleAttack_WallSpawner.DetermineCells; CrabbyBrambleAttack_WallSpawner.Init
+World.MapGeneration.MapGenerator.GetExistingTerrainTypeAtCell  inlined in its ported caller(s): AudioManager.StartPoiPickerMusic; MapGeneratorNavMeshSourceProvider.CollectTileSources; TerrainSampler.ResampleTerrain; WeatherCover.get_TerrainTypeAssociated; SpawnInRadiusAroundTarget_DetermineSpawn
+World.MapGeneration.MapGenerator.get_NumOfRegionsExplored  inlined in its ported caller(s): TrackRunData.RecordRunEndedEvent
+World.MapGeneration.MapGenerator.<WaitForTerraformFrameToCoverMap>d__248  waits a frame for the terraform to show; the port terraforms in place within the frame
+World.MapGeneration.NearbyNavMeshGenerator.get_IsFrameWhenRebuilt  inlined in its ported caller(s): EIC_CircleTarget.OnUpdate
+World.POIs.DummyTarget_EmptyNest.SetSprintMode  throws NotImplementedException in the game (the empty nest never sprints)
+World.Stats.AIStats.BasicAiAttackStatsData.get_CanGiveUpPursuit  inlined in its ported caller(s): AIDetectionController.Start; AIDetectionController.UpdateAttackTarget
+World.Stats.EnemyStats.Clone  inlined in its ported caller(s): ADifficultyRuntimeLogic.GenerateEnemyStats; DifficultiesRuntimeManager.GenerateEnemyStats
+World.Stats.PlayerStats.Clone  inlined in its ported caller(s): PlayerCharacter.Initialization
+World.Stats.StatIncreaseInfo.op_Multiply  inlined in its ported caller(s): Underdog_GeneticRuntimeLogic.IncreaseStats
+World.Statuses.StatusController.StatusDataMappingEntry.get_AppearSfx  a serialized field getter (the port reads the field)
+World.WorldGuiManager.get_IsInputRebindigOpen  inlined in its ported caller(s): ToggleStatsScreen.ToggleCharacterScreen; ToggleStatsScreen.TogglePauseScreen
+Unlockables.Evolutions.EvolutionInfo..ctor  inlined in its ported caller(s): EvolutionsPageUI.OnAbilityMiniCardHoverStarted; EvolutionsPageUI.ShowEvolution
+Unlockables.Genetics.Lycanthrope_GeneticRuntimeLogic  no EGenetic value maps to it (dump.cs: EGenetic lists no Lycanthrope), so no run uses it
+MoreMountains.Tools.MMSingleton<T>             the generic singleton base: the port's Singleton<T> (game/core/csharp.h)
+MoreMountains.Tools.MMPersistentSingleton<T>   the generic persistent singleton base: the port's Singleton<T> on the Preload scene's objects
+World.Characters.Bosses.BossTierData.get_Instance  the data holder's instance: BossTierData::load reads GlobalGameDataHolder._bossTierData (boss_tier_data.cpp)
+World.Evolutions.Abilities.Attacks.EAttackAbilityIdExt.IsUltimateAttack  inlined in its ported callers (HudAbilityManager, the picker's CoChooseCard, GetUnlockedAttacks)
+World.MapGeneration.CustomTiles.TerrainSelectionRule.PassesRules  inlined in MapGenerator::GetTerrainTypeAtGridCell's selection-rule loop (map_generator.cpp)
+World.MapGeneration.GridCellBoundsExt.ToGridCellBounds  inlined in MapGenerator::DoTerraform's bounds (map_generator.cpp)
+World.MapGeneration.Regions.ERegionStateExtensions.AllowsEnemies  inlined in its ported callers (RunIDTracker.MarkRunEnded, the region state checks); the other callers listed share its folded body
+World.MapGeneration.WorldMapGridCellTrackable.get_CurrentRegion  inlined in its ported callers (AIDetectionController, EIC_Wander, AutoGuideToPlayer); the other callers listed share its folded body
+World.Stats.StatChangedResult.ToStatIncreaseInfo  a value copy (folded struct copy body); the port copies the struct
+World.Stats.StatIncreaseInfo.Clone             a value copy (folded struct copy body); the port copies the struct
+World.WorldConsts.get_MAX_MINS_FOR_CURRENT_DEVELOPMENT  the 16-minute constant the port's TimeManager, Fungoid and HUD use (time_manager.cpp, hud.cpp)
+# (key forms the audit matches: constructors by their whole type, nested types by their outer class)
+General.StatNameMappings.get_StatSprite        StatMappingDataEntry's serialized field getter (stat_name_mappings.cpp reads the field)
+World.CarcinisationEffects.CarcinisationEffectsMappingData.get_DescriptionLocKey  CarcinisationEffectMapping's serialized field getter (carcinisation_effects.cpp)
+World.Evolutions.Abilities.Attacks.CharacterAttackManager.get_NormalizedCooldownTime  AttackCooldownData's: AttackCooldownData::NormalizedCooldownTime (combat.h)
+World.Statuses.StatusController.get_AppearSfx  StatusDataMappingEntry's serialized field getter
+World.MapGeneration.MapGenerator.WaitForTerraformFrameToCoverMap  waits a frame for the terraform to show; the port terraforms in place within the frame
+Helpers.Animation.AnimationStateChangedEvent   its StateChangedDelegate type (the port's Event1 takes member functions)
+Helpers.Events.BaseEvent                       the event base's constructor: the port's Event0..Event3 (game/core/csharp.h)
+World.Evolutions.Abilities.Passive.CheekPouch_EvoAbilityData  field initialisers of serialized data (the data sets every field)
+World.Evolutions.Abilities.Passive.PrehensileTail_EvoAbilityData  field initialisers of serialized data (the data sets every field)
+World.Evolutions.Abilities.Passive.Outlier_EvoAbility  its constructor's field initialisers (the port reads the level's bias value)
+World.Evolutions.Empty_SpecialTooltipProvider  an empty tooltip provider (the port shows no special tooltip then)
+Unlockables.Evolutions.EvolutionInfo           a record the codex evolutions page fills; the port passes the values directly (codex_evolutions.cpp)

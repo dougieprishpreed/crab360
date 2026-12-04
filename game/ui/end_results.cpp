@@ -10,6 +10,7 @@
 #include "../save/save_manager.h"
 #include "../audio/audio_manager.h"
 #include "../meta/difficulties.h"
+#include "../world/mapgen/seeds.h"
 #include "../meta/challenges.h"
 #include "generic_popup.h"
 #include "../tde/tde.h"
@@ -324,8 +325,7 @@ int EndResultsScreenUI::GetHighestDamageInstigator(float& damage) const {
     return instigator;
 }
 
-// the predator's portrait and tooltip texts (C#-ok: the tooltip texts' DamageAmount / EnemyName variables: only the mouse
-// hover shows the tooltip)
+// the predator's portrait and tooltip texts (their DamageAmount / EnemyName variables: SetupPredatorAndPrey)
 Sprite* EndResultsScreenUI::FetchAssociatedSpriteForBiggestDamageToPlayer(LocalizedStringRef& tooltipTitle, LocalizedStringRef& tooltipDescription) {
     tooltipTitle = LocalizedStringRef();
     tooltipDescription = LocalizedStringRef();
@@ -379,13 +379,25 @@ Sprite* EndResultsScreenUI::FetchAssociatedSpriteForBiggestDamageToPlayer(Locali
     return assets().load<Sprite>(portrait);
 }
 
+// C#: EndResultsScreenUI.SetDamageAmountVar, EndResultsScreenUI.SetEnemyNameAmountVar (the smart strings' DamageAmount, as
+// (int)Math.Round of the damage, and EnemyName variables)
+static std::string damage_amount_text(float damage) {
+    char b[24];
+    snprintf(b, sizeof(b), "%d", round_half_even((double)damage));
+    return b;
+}
+
 // the predator (what hurt the player most) and the prey (the enemy type the player hurt most)
 void EndResultsScreenUI::SetupPredatorAndPrey() {
     LocalizedStringRef title, description;
     Sprite* predator = FetchAssociatedSpriteForBiggestDamageToPlayer(title, description);
     if (_mostDamagedByPortrait) {
-        if (predator) _mostDamagedByPortrait->ShowPortrait(predator, title, description);
-        else _mostDamagedByPortrait->HidePortrait();
+        if (predator) {
+            _mostDamagedByPortrait->ShowPortrait(predator, title, description);
+            // every predator's description takes the damage received; an enemy's its name too (the title)
+            _mostDamagedByPortrait->SetDescriptionVariable("DamageAmount", damage_amount_text(_highestDamageReceived));
+            if (_highestDamageInstigator == Instigator_Enemy) _mostDamagedByPortrait->SetDescriptionVariable("EnemyName", loc().get(title));
+        } else _mostDamagedByPortrait->HidePortrait();
     }
     TrackRunData* tr = TrackRunData::instance();
     int archetype = 0, rank = 0;
@@ -395,8 +407,12 @@ void EndResultsScreenUI::SetupPredatorAndPrey() {
     if (tr && tr->IdentifyEnemyTypeMostDamagedByPlayer(archetype, rank, damage) && mappings && mappings->TryGetEnemyLoadout(archetype, loadout)) {
         ObjRef portrait = loadout.PortraitIcon();
         if (rank == 2 && (archetype - 0x3c < 2u || archetype == 0x3e)) portrait = _alphaSpineapplePortrait;
-        if (_mostDamagedEnemyPortrait) _mostDamagedEnemyPortrait->ShowPortrait(assets().load<Sprite>(portrait), loadout.PlayerFacingNameLocKey(),
-                                                                              _mostDamageDealtToEnemyDescriptionLocKey);
+        if (_mostDamagedEnemyPortrait) {
+            _mostDamagedEnemyPortrait->ShowPortrait(assets().load<Sprite>(portrait), loadout.PlayerFacingNameLocKey(),
+                                                   _mostDamageDealtToEnemyDescriptionLocKey);
+            _mostDamagedEnemyPortrait->SetDescriptionVariable("DamageAmount", damage_amount_text(damage));
+            _mostDamagedEnemyPortrait->SetDescriptionVariable("EnemyName", loc().get(loadout.PlayerFacingNameLocKey()));
+        }
         return;
     }
     if (_mostDamagedEnemyPortrait) _mostDamagedEnemyPortrait->HidePortrait();
@@ -429,10 +445,26 @@ void DamageElementPortraitUI::EXTERN_TryShowTooltip() {
     TooltipManager* tm = TooltipManager::instance();
     if (!tm || !_tooltip) return;
     tm->SetTooltipAtBestPosition(_tooltip, _portraitRectTransform, _tooltipPosition, _tooltipPadding);
-    _tooltip->Show(&_tooltipTitleLocKey, &_tooltipDescriptionLocKey);
+    if (m_descriptionVariableNames.empty()) _tooltip->Show(&_tooltipTitleLocKey, &_tooltipDescriptionLocKey);
+    else _tooltip->Show(&_tooltipTitleLocKey, loc_format_named(loc().get(_tooltipDescriptionLocKey), m_descriptionVariableNames, m_descriptionVariableValues));
+}
+
+void DamageElementPortraitUI::SetDescriptionVariable(const char* name, const std::string& value) {
+    for (u32 i = 0; i < m_descriptionVariableNames.size(); ++i)
+        if (m_descriptionVariableNames[i] == name) {
+            m_descriptionVariableValues[i] = value;
+            return;
+        }
+    m_descriptionVariableNames.push_back(name);
+    m_descriptionVariableValues.push_back(value);
 }
 
 void DamageElementPortraitUI::ShowPortrait(Sprite* portrait, const LocalizedStringRef& tooltipTitle, const LocalizedStringRef& tooltipDescription) {
+    if (!(tooltipDescription.table == _tooltipDescriptionLocKey.table && tooltipDescription.keyId == _tooltipDescriptionLocKey.keyId &&
+          tooltipDescription.key == _tooltipDescriptionLocKey.key)) {
+        m_descriptionVariableNames.clear();
+        m_descriptionVariableValues.clear();
+    }
     _tooltipTitleLocKey = tooltipTitle;
     _tooltipDescriptionLocKey = tooltipDescription;
     HideTooltip();
@@ -622,6 +654,7 @@ bool EndResultsScreenUI::onMessage(const char* fn, const Node& param) {
     else if (!strcmp(fn, "OnEndlessButtonHoverEnded")) OnEndlessButtonHoverEnded();
     else if (!strcmp(fn, "BTN_EndlessButtonClicked")) BTN_EndlessButtonClicked();
     else if (!strcmp(fn, "BTN_MainMenuButtonClicked")) OnMainMenu();
+    // C#: EndResultsScreenUI.BTN_ShowProgressButtonClick (the results hide and the progress screen shows from its first state)
     else if (!strcmp(fn, "BTN_ShowProgressButtonClick")) {
         if (WorldGuiManager* gui = WorldGuiManager::instance()) gui->ShowProgressScreen(_progressionFromRun);
     }
@@ -629,13 +662,25 @@ bool EndResultsScreenUI::onMessage(const char* fn, const Node& param) {
     return true;
 }
 
-// EndScreenShortcuts: Continue (hold X: the progress, else retry) and Main Menu (hold B)
+// EndScreenShortcuts: Continue (hold X: the progress, else retry), Main Menu (hold B) and CharacterScreen (Back)
 void EndResultsScreenUI::update() {
     if (!m_shown || Time::frameCount == m_shownFrame) return;
+    if (InputAction* cs = input().action("EndScreenShortcuts", "CharacterScreen"))
+        if (cs->wasPressedThisFrame()) OnCharacterScreen();
     InputCallbackContext cont = input_hold_context(input().action("EndScreenShortcuts", "Continue"), m_continueHeld, m_continuePerformed);
     InputCallbackContext menu = input_hold_context(input().action("EndScreenShortcuts", "Main Menu"), m_mainMenuHeld, m_mainMenuPerformed);
     if (cont.started || cont.performed || cont.canceled) OnContinue(cont);
     if (menu.started || menu.performed || menu.canceled) OnMainMenuShortcut(menu);
+}
+
+// C#: EndResultsScreenUI.OnCharacterScreen, EndResultsScreenUI.ToggleCharacterScreen, WorldGuiManager.ShowCharacterScreen: while
+// C#: the results show, the character screen opens or closes (the teaser panel never shows: see below)
+void EndResultsScreenUI::OnCharacterScreen() {
+    if (!_mainContentRoot || !_mainContentRoot->activeInHierarchy()) return;
+    WorldGuiManager* gui = WorldGuiManager::instance();
+    if (!gui) return;
+    if (gui->IsShowingCharacterScreen()) gui->CloseCharacterScreen();
+    else gui->SetCharacterScreen(true);
 }
 
 // C#-ok: _finalBossTeaserPanel (shown only while CoreSaveData.ShowEndingTeaser is set, and nothing in the game sets it)

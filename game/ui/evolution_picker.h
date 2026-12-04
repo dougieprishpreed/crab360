@@ -91,6 +91,9 @@ public:
     // the cursor over the name: the specialisation's description; over the lock: its requirements and whether they are met
     void BTN_NameHovered();
     void BTN_LockOrUnlockHovered();
+    // C#: SpecializationInfoRowForEvolutionCardUI.BTN_NameUnhovered, SpecializationInfoRowForEvolutionCardUI.BTN_LockOrUnlockUnhovered
+    // (one body: the tooltip hides)
+    void BTN_NameUnhovered();
     bool onMessage(const char* fn, const Node& param);
 private:
     GenericTooltip* _tooltip;

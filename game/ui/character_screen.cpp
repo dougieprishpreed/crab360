@@ -304,6 +304,7 @@ AbilityMiniCardUI::AbilityMiniCardUI()
     for (int i = 0; i < 5; ++i) _levelDots[i] = 0;
 }
 
+// C#: AbilityMiniCardUI.Awake (the hover feedbacks set up for this object: the port's feedbacks set themselves up on play)
 void AbilityMiniCardUI::load(LoadContext& ctx, const Node& d) {
     static const Key kImg("_abilityImage"), kBan("_banImage"), kLock("_lockedImage"), kRoot("_levelDotsRoot"), kDot("_levelDotUIPrefab"),
         kInf("_infinitelyUpgradeableParent"), kInfT("_infinitelyUpgradeableCurrentLevelText"), kRar("_rarityUISwapper"),
@@ -427,6 +428,7 @@ void AbilityMiniCardUI::ClearAbility() {
     HideLevelDots();
 }
 
+// C#: LevelDotUI.GreyOutAbility (each level dot's greyscale controller)
 void AbilityMiniCardUI::GreyOutAbility(bool isGreyedOut) {
     if (_greyscaleMaterialController) _greyscaleMaterialController->SetIsGreyScaleInstantly(isGreyedOut);
     for (int i = 0; i < 5; ++i)

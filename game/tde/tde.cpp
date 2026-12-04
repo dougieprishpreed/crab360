@@ -261,6 +261,8 @@ void Character::OnDeath() {
     for (u32 i = 0; i < _characterAbilities.size(); ++i) _characterAbilities[i]->OnDeath();
 }
 
+// C#: CharacterAbility.OnDestroy (the game removes each ability's Health.OnRevive / OnDeath listener; the port's Character
+// C#: calls its abilities directly, so there is nothing to remove)
 void Character::OnRevive() {
     ConditionState.ChangeState(CharacterStates::Normal);
     for (u32 i = 0; i < _characterAbilities.size(); ++i) _characterAbilities[i]->OnRespawn();
@@ -987,6 +989,7 @@ void TypedDamage::load(const Node& n) {
     MovementMultiplierDuration = n[kMMD].asFloat();
 }
 
+// C#: DamageResistance.Awake (OnDamageReceived.Initialization: the port's feedbacks set themselves up on play)
 void DamageResistance::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
     static const Key kP("Priority"), kL("Label"), kDTM("DamageTypeMode"), kTR("TypeResistance"), kDMM("DamageModifierMode"),
@@ -1965,6 +1968,7 @@ void ATrigger_DamageOnTouch::load(LoadContext& ctx, const Node& d) {
 }
 
 // ======================================================================= level/game managers
+// C#: CheckPoint.Awake (its respawnable listeners list)
 void CheckPoint::load(LoadContext& ctx, const Node& d) {
     (void)ctx;
     static const Key kFD("FacingDirection"), kO("CheckPointOrder");
