@@ -60,16 +60,38 @@ def write_pack(path, entries):
     os.replace(path + '.part', path)
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--data', default=os.path.join(ROOT, 'out', 'GameData'))
-    ap.add_argument('--to', default=os.path.join(ROOT, 'out', 'console', 'crab360'))
-    ap.add_argument('--xex', help='default.xex to stage')
-    args = ap.parse_args()
+README = (
+    'crab360 - test build for the Xbox 360 (xSDK + vulkan4xenon)\r\n\r\n'
+    'The whole game is ported (runs, every evolution and boss, mushrooms, burrows, genetics, the\r\n'
+    'codex, challenges and the menus) and playable, but barely tested on a console so far: expect\r\n'
+    'bugs, crashes and slow moments.\r\n\r\n'
+    'Copy this whole folder to the console\'s drive (for example USB:\\Games\\crab360) and start default.xex\r\n'
+    'from the dashboard of a console that runs homebrew. GameData\\ holds your own converted game data:\r\n'
+    'don\'t share it.\r\n\r\n'
+    'Hold Back + Start for two seconds to go back to the dashboard.\r\n'
+    'crab360.log beside default.xex is the log of the last session (copy it off before the next run).\r\n'
+    'It is written while the game loads or stalls and when you quit with Back + Start; if the console\r\n'
+    'freezes, its last moments may be missing. A crash adds "fault:" lines at its end.\r\n'
+    'Saves go to save\\.\r\n')
 
-    files = list_files(args.data)
+FATX_NAME_MAX = 42       # the Xbox 360's own drive keeps names up to 42 characters
+
+
+def fatx_long_names(folder):
+    """Paths under folder with a name too long for the console's hard drive."""
+    out = []
+    for dirpath, dirs, files in os.walk(folder):
+        for n in dirs + files:
+            if len(n) > FATX_NAME_MAX:
+                out.append(os.path.relpath(os.path.join(dirpath, n), folder))
+    return out
+
+
+def build_packs(data, to):
+    """The converted data folder `data` as packs in <to>/GameData, rebuilt only when the data changed."""
+    files = list_files(data)
     if not files:
-        sys.exit('no converted data in ' + args.data)
+        sys.exit('no converted data in ' + data)
     hashes = {}
     for rel, _, _, _ in files:
         h = fnv64(rel)
@@ -77,7 +99,7 @@ def main():
             sys.exit('key hash collision: %s and %s' % (rel, hashes[h]))
         hashes[h] = rel
 
-    gd = os.path.join(args.to, 'GameData')
+    gd = os.path.join(to, 'GameData')
     os.makedirs(gd, exist_ok=True)
     manifest = ''.join('%s %d %d\n' % (rel, size, mtime) for rel, _, size, mtime in files)
     man_path = os.path.join(gd, 'manifest.txt')
@@ -101,24 +123,19 @@ def main():
         open(man_path, 'w', encoding='utf-8', newline='\n').write(manifest)
     else:
         print('packs up to date (%d files)' % len(files))
+    open(os.path.join(to, 'README.txt'), 'w', encoding='ascii', newline='').write(README)
 
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--data', default=os.path.join(ROOT, 'out', 'GameData'))
+    ap.add_argument('--to', default=os.path.join(ROOT, 'out', 'console', 'crab360'))
+    ap.add_argument('--xex', help='default.xex to stage')
+    args = ap.parse_args()
+    build_packs(args.data, args.to)
     if args.xex:
         shutil.copy2(args.xex, os.path.join(args.to, 'default.xex'))
         print('default.xex: %.1f MB' % (os.path.getsize(args.xex) / 1048576.0))
-    readme = (
-        'crab360 - test build for the Xbox 360 (xSDK + vulkan4xenon)\r\n\r\n'
-        'The whole game is ported (runs, every evolution and boss, mushrooms, burrows, genetics, the\r\n'
-        'codex, challenges and the menus) and playable, but barely tested on a console so far: expect\r\n'
-        'bugs, crashes and slow moments.\r\n\r\n'
-        'Copy this whole folder to the console\'s drive (for example USB:\\Games\\crab360) and start default.xex\r\n'
-        'from the dashboard of a console that runs homebrew. GameData\\ holds your own converted game data:\r\n'
-        'don\'t share it.\r\n\r\n'
-        'Hold Back + Start for two seconds to go back to the dashboard.\r\n'
-        'crab360.log beside default.xex is the log of the last session (copy it off before the next run).\r\n'
-        'It is written while the game loads or stalls and when you quit with Back + Start; if the console\r\n'
-        'freezes, its last moments may be missing. A crash adds "fault:" lines at its end.\r\n'
-        'Saves go to save\\.\r\n')
-    open(os.path.join(args.to, 'README.txt'), 'w', encoding='ascii', newline='').write(readme)
     lic = os.path.join(ROOT, 'out', 'console', 'licenses')
     if os.path.isdir(lic):
         shutil.copytree(lic, os.path.join(args.to, 'licenses'), dirs_exist_ok=True)

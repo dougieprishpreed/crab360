@@ -35,7 +35,8 @@ of the reasons above ([docs/AUDIT.md](docs/AUDIT.md)).
 ## Building
 
 See [docs/BUILDING.md](docs/BUILDING.md): converting your game data, building the console version in Linux or WSL,
-and building for Windows.
+and building for Windows. The `360convert` folder converts your game data with nothing to install: run its
+`360convert.cmd` and choose `Everything is Crab.exe`.
 
 The console version runs on an Xbox 360 that runs homebrew (such as with ABadAvatar).
 

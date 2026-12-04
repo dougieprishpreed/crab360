@@ -9,6 +9,25 @@ crab360 contains **no game content**. You need your own copy of the PC version o
 
 ## Convert your game data
 
+### With 360convert (nothing to install)
+
+The `360convert` folder (from the releases, or built with `cmd /c tools\convert\build_360convert.cmd` into
+`build\360convert\360convert`) carries the official Python from python.org in its `python` folder and the converter
+in `app`, so there is nothing to install. You need about 1.5 GB of free disk space.
+
+1. Extract the `360convert` folder and run `360convert.cmd` in it (or drop `Everything is Crab.exe` on it). It asks
+   for `Everything is Crab.exe` in your game folder.
+2. It converts the game's data and packs it for the console into a `crab360` folder beside itself (`GameData\`
+   and `README.txt`). This takes several minutes. The two logo videos need [ffmpeg](https://ffmpeg.org): one on
+   your `PATH`, or `ffmpeg.exe` put beside `360convert.cmd`. Without it they're left out and the game skips the
+   logos.
+3. Copy your `default.xex` (and its `licenses` folder) into `crab360`.
+4. Copy the `crab360` folder to your Xbox 360's drive, for example as `E:\Apps\crab360`, and start `default.xex`.
+
+Never share the `crab360` folder or `default.xex`: they are made from your copy of the game.
+
+### By hand (for development)
+
 You need Python 3.10–3.13, 64-bit (`py -3 --version`), and about 1.5 GB of free disk space.
 
 From the repository root:
