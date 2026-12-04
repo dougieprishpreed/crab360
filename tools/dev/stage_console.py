@@ -108,8 +108,8 @@ def main():
     readme = (
         'crab360 - test build for the Xbox 360 (xSDK + vulkan4xenon)\r\n\r\n'
         'The whole game is ported (runs, every evolution and boss, mushrooms, burrows, genetics, the\r\n'
-        'codex, challenges and the menus), but it has not been played through on a console yet: expect\r\n'
-        'bugs and slow moments.\r\n\r\n'
+        'codex, challenges and the menus) and playable, but barely tested on a console so far: expect\r\n'
+        'bugs, crashes and slow moments.\r\n\r\n'
         'Copy this whole folder to the console\'s drive (for example USB:\\Games\\crab360) and start default.xex\r\n'
         'from the dashboard of a console that runs homebrew. GameData\\ holds your own converted game data:\r\n'
         'don\'t share it.\r\n\r\n'
