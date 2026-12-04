@@ -10,33 +10,27 @@ The same code also builds as a Windows program, which is how the port is tested 
 
 ## Status
 
-**Work in progress, not playable on the console yet.** Gameplay is being ported first, so that the first console
-test can be a normal run. Earlier builds booted on the console; the next console build will be a gameplay
-candidate.
+**Playable on the console, but barely tested there.** The whole game is ported, and it's played and checked day to
+day on the Windows build, but it has had very little testing on real hardware so far: expect bugs, crashes and
+slow moments on the Xbox 360, most likely in crowded fights. Reports with the console's `crab360.log` help.
 
-On Windows a run plays from the title screen through the map, the evolution picker, death and the results, and
-back to the menu. Ported so far:
+What's in:
 
-- **The map:** generation from the run seed, regions, terrain and water, day and night, food, trees, burrows and the
-  points of interest.
-- **Mushrooms:** they grow around the map, each run's ten kinds get secret effects from the seed, and all 14
-  effects work (poisons, healing, evolution points, stat boosts and more).
-- **Evolutions:** the picker, affinities and specialisations; the attack evolutions; all 7 ultimates; nearly every
-  passive with its own behaviour, not just its stats.
+- **Runs:** map generation from the run seed, regions, terrain and water, weather, day and night, food, trees,
+  burrows and the points of interest; mushrooms with each run's secret effects; endless mode.
+- **Evolutions:** the picker, affinities and specialisations, every attack, passive and ultimate evolution.
 - **The player:** health, plating, eating, charming allies and courting.
-- **Enemies:** their behaviour trees and the director that spawns them, melee and ranged attacks, and the bosses.
+- **Enemies:** every enemy and boss with its behaviour trees, attacks and the director that spawns them, up to the
+  final boss.
+- **Menus and progress:** saving and resuming runs, genetics, challenges, pressures, achievements, cosmetics, the
+  codex, the progress and results screens, settings and button rebinding, in all 14 languages.
+- **Controls:** the gamepad throughout, with a stick-driven cursor where the PC game uses the mouse.
 
-Still missing, roughly in the order they'll be ported:
+Left out on purpose: the PC store, Steam, Twitch, analytics, online services and PC-only options such as the
+screen resolution.
 
-- **Enemies:** parts of the shared enemy code and a few enemy-specific behaviours, plus the weather.
-- **In-run interface:** the trackers, keyword tooltips, boss bar and the pause and results screens are
-  incomplete.
-- **Menus and progress:** saving and resuming runs, genetics, challenges, difficulties, achievements, the codex,
-  the progress screen and most of the main menu's options.
-- **Sound:** some ambience and effects, and the muffled mix of the Deafening mushroom.
-
-Measured against the game's own code, about two thirds of the gameplay code a run can reach is ported, and about a
-fifth of the interface code.
+Measured against the game's own code, every method a run or a menu can reach is either ported or left out for one
+of the reasons above ([docs/AUDIT.md](docs/AUDIT.md)).
 
 ## Building
 

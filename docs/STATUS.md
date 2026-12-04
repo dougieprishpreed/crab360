@@ -1,9 +1,9 @@
 # Project status
 
-_2026-11-12. The port builds with xsdk + vulkan4xenon ([XSDK_PLAN.md](XSDK_PLAN.md)); the Microsoft XDK build is
+_2026-12-03. The port builds with xsdk + vulkan4xenon ([XSDK_PLAN.md](XSDK_PLAN.md)); the Microsoft XDK build is
 retired and frozen on the local `xdk` branch. Work happens on the Windows binary built from the same sources; the
-xSDK console build is checked before each commit. A platform-only console build (2469b34) booted on hardware. With
-the meta package in, the next console build is the alpha release candidate._
+xSDK console build is checked before each commit. The game is fully ported and playable on the console, but has had
+very little testing on hardware so far._
 
 ## Coverage
 From `py -3 tools/dev/audit.py out/GameData ../crab360-re/re` ([AUDIT.md](AUDIT.md)): the share of reachable game
